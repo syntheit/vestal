@@ -3,8 +3,8 @@ import Foundation
 // MARK: - Source expressions
 //
 // A source's `transform` and its histories' `value`: jq, evaluated with the
-// vestal functions and the config's own `functions`, under the expression
-// limits.
+// vestal functions and the config's own `functions`, under the limits of
+// ExprEnvironment (a `transform` has larger ones).
 
 public struct SourceExpressions: Sendable {
     public let environment: ExprEnvironment
@@ -19,14 +19,9 @@ public struct SourceExpressions: Sendable {
     }
 
     public func transform(_ expression: String, _ data: AnyJSON) throws -> AnyJSON {
-        let compiled: JQExpression
-        switch environment.compile(expression) {
+        switch environment.transform(expression, JQValue(data)) {
         case .failure(let error): throw SourceError("transform: \(error.message)")
-        case .success(let c): compiled = c
-        }
-        switch environment.first(compiled, input: JQValue(data), variables: [:], context: JQEvalContext()) {
-        case .failure(let error): throw SourceError("transform: \(error.message)")
-        case .success(let value): return (value ?? .null).anyJSON
+        case .success(let value): return value.anyJSON
         }
     }
 

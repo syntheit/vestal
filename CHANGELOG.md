@@ -21,3 +21,4 @@
 - Home Manager: `programs.vestal.claudeStatusLine` is gone, and a configuration that still sets it, even to `false`, stops with a message: delete the setting. Activation takes vestal out of `~/.claude/settings.json` and keeps the command it chained.
 - Linux: less work while the dashboard is shown: the mount table is read only when a path other than `/` is asked for, and with no player running `playerctl` is asked once a minute instead of every 3 seconds. A player that starts still shows up at once.
 - Linux: started hidden (`vestal daemon`), vestal loads the graphics driver at the start, so the first opening is faster. The hidden process uses the memory for it from the start, not from the first opening.
+- A source's `transform` may take 1,000,000 steps and 250 ms of CPU time instead of 100,000 and 50 ms. One that fails is reported in the diagnostics with its own code (`expr-limit`, for example).

@@ -191,6 +191,37 @@ final class SourceExpressionsTests: XCTestCase {
         }
     }
 
+    /// A transform that never ends stops at the limit once per change of
+    /// its data, not at every render.
+    func testRunawayTransformIsEvaluatedOncePerChange() throws {
+        let cache = RenderTransformCache()
+        let source = SourceConfig(type: "file", transform: "[range(1e9)] | length", path: "/s")
+        func render(_ data: String) -> (problem: ExprError?, cpu: Double) {
+            let input = RenderSourceInput(name: "s", definition: source, data: Data(data.utf8), meta: nil)
+            let start = Self.cpuTime()
+            let problem = cache.data(for: [input], environment: .standard, names: ["s"]).problems["s"]
+            return (problem, Self.cpuTime() - start)
+        }
+        let first = render("1")
+        XCTAssertEqual(first.problem?.code, "expr-limit")
+        // Whichever of a transform's own limits comes first.
+        XCTAssertTrue(["transform: evaluation took longer than 0.25 seconds",
+                       "transform: evaluation took more than 1000000 steps (is there an unbounded range, repeat or recursion?)"]
+            .contains(first.problem?.message), "\(first.problem?.message ?? "no error")")
+        for _ in 0..<5 {
+            let tick = render("1")
+            XCTAssertEqual(tick.problem, first.problem)
+            XCTAssertLessThan(tick.cpu, first.cpu / 10)
+        }
+        XCTAssertGreaterThan(render("2").cpu, first.cpu / 10, "new data is transformed")
+    }
+
+    private static func cpuTime() -> Double {
+        var t = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)
+        return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9
+    }
+
     func testUserFunctionsInTransforms() throws {
         let expressions = SourceExpressions(environment: ExprEnvironment(userFunctions: ["double": ". * 2"]))
         XCTAssertEqual(try expressions.transform(".n | double", .object(["n": .int(4)])), .int(8))

@@ -18,8 +18,9 @@ import Foundation
 // that call `now`; the difference goes out as a patch. Evaluation
 // runs on a serial queue, never on the main actor, which never waits for
 // it, so a slow or failing expression can't stall the UI (each one is
-// limited to 50 ms). One evaluation runs at a time: what changes meanwhile
-// is taken together by the next. Updates are delivered on the main actor.
+// limited to 50 ms, a source's transform to 250 ms). One evaluation runs at
+// a time: what changes meanwhile is taken together by the next. Updates are
+// delivered on the main actor.
 //
 // Actions: `popup`, `close` and `view` change the model. `hide` and Escape
 // call `onHide` (the resident hides, which calls `setVisible(false)`).

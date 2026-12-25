@@ -266,8 +266,8 @@ public final class RenderSession {
             diagnostics.append(RenderDiagnostic(severity: "warning", code: "unknown-color", message: problem))
         }
         for (source, problem) in data.problems.sorted(by: { $0.key < $1.key }) {
-            diagnostics.append(RenderDiagnostic(id: nil, field: source, severity: "error", code: "expr-runtime",
-                                                message: "source \(source): \(problem)"))
+            diagnostics.append(RenderDiagnostic(id: nil, field: source, severity: "error", code: problem.code,
+                                                message: "source \(source): \(problem.message)"))
         }
         for child in enabledStates.sorted(by: { $0.key < $1.key }) { diagnostics += child.value.child.diagnostics }
         for child in children { diagnostics += child.diagnostics }

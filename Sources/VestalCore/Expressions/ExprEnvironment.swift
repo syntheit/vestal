@@ -90,6 +90,9 @@ public struct ExprError: Error, Equatable, Sendable, CustomStringConvertible {
 public final class ExprEnvironment: @unchecked Sendable {
     /// At most 100,000 steps and 50 ms of CPU time per evaluation.
     public static let limits = JQLimits(maxSteps: 100_000, maxDuration: 0.05)
+    /// A source's `transform` may take 1,000,000 steps and 250 ms of CPU
+    /// time: it runs once per change of the data, not every second.
+    public static let transformLimits = JQLimits(maxSteps: 1_000_000, maxDuration: 0.25)
     /// A result above 4 MiB is an error.
     public static let maxResultBytes = 4 * 1024 * 1024
 
@@ -104,6 +107,7 @@ public final class ExprEnvironment: @unchecked Sendable {
 
     public let functions: JQFunctions
     public let limits: JQLimits
+    public let transformLimits: JQLimits
     /// The user functions that compiled, in definition order.
     public private(set) var userFunctionNames: [String] = []
     /// Problems with `functions`, by function name.
@@ -113,8 +117,10 @@ public final class ExprEnvironment: @unchecked Sendable {
     private var cache: [String: Result<JQExpression, ExprError>] = [:]
 
     /// `userFunctions`: the config's `functions`, name → jq body.
-    public init(userFunctions: [String: String] = [:], limits: JQLimits = ExprEnvironment.limits) {
+    public init(userFunctions: [String: String] = [:], limits: JQLimits = ExprEnvironment.limits,
+                transformLimits: JQLimits = ExprEnvironment.transformLimits) {
         self.limits = limits
+        self.transformLimits = transformLimits
         var base = JQFunctions()
         VestalFunctions.register(into: &base)
         if userFunctions.isEmpty {
@@ -185,6 +191,15 @@ public final class ExprEnvironment: @unchecked Sendable {
             return .failure(ExprError(error))
         } catch {
             return .failure(ExprError(kind: .runtime, code: "expr-runtime", message: "\(error)"))
+        }
+    }
+
+    /// `data` through a source's `transform`, under `transformLimits`.
+    public func transform(_ source: String, _ data: JQValue) -> Result<JQValue, ExprError> {
+        compile(source).flatMap { compiled in
+            var expression = compiled
+            expression.limits = transformLimits
+            return first(expression, input: data, variables: [:], context: JQEvalContext()).map { $0 ?? .null }
         }
     }
 
