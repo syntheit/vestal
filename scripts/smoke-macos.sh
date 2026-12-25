@@ -3,7 +3,8 @@
 #
 # Starts the built app (Vestal.app/Contents/MacOS/vestal) in the sandbox with a
 # config of its own and checks that it answers, shows its window, reloads an
-# edited config and quits, and that the `system` source reads this Mac. It
+# edited config and quits, that the `system` source reads this Mac, and that
+# the bundle has every sample and starter. It
 # opens a window, so it is for CI rather than a Mac in use.
 set -euo pipefail
 
@@ -92,6 +93,16 @@ quit() {
 }
 
 mkdir -p "${config%/*}"
+
+echo "== the bundled samples and starters"
+# Some are links to others.
+broken=$(find -L "${vestal%/*}/../Resources/samples" -type l)
+[ -z "$broken" ] || fail "broken links: $broken"
+"$vestal" gallery --out "$TMPDIR/gallery" --scale 1
+for starter in $("$vestal" init --list | cut -d' ' -f1); do
+  "$vestal" init --starter "$starter" --path "$TMPDIR/$starter.json" > /dev/null
+  "$vestal" check-config "$TMPDIR/$starter.json" > /dev/null
+done
 
 echo "== start"
 start one
