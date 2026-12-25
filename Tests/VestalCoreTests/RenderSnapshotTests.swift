@@ -24,10 +24,9 @@ final class RenderSnapshotTests: XCTestCase {
             let data = try recipeData(recipe.name)
             try write(out + "/recipes/" + recipe.name) { try FixtureRender(config, data: data, view: $0) }
         }
-        for (name, data) in [("full", "full"), ("full-keyvalue", "full"), ("charts", "charts")] {
-            try write(out + "/examples/" + name) {
-                try FixtureRender(Fixture.example(name + ".json"), data: Fixture.url(data), view: $0)
-            }
+        for file in try FileManager.default.contentsOfDirectory(atPath: Fixture.repository("examples").path) where file.hasSuffix(".json") {
+            let data = Fixture.url(file == "charts.json" ? "charts" : "full")
+            try write(out + "/examples/" + file.dropLast(5)) { try FixtureRender(Fixture.example(file), data: data, view: $0) }
         }
     }
 
