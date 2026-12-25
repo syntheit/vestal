@@ -474,7 +474,7 @@ final class LiveFetcherSourceTests: XCTestCase {
     func testMediaWithoutABackendIsOffAndSystemNeedsOne() async throws {
         let fetcher = LiveFetcher(platform: SourcePlatform())
         let media = try await fetcher.fetch(SourceConfig(type: "media"))
-        XCTAssertEqual(AnyJSON.decode(media).map(MediaSource.nowPlaying), .off)
+        XCTAssertEqual(AnyJSON.decode(media)?.objectValue?["state"], .string("off"))
         let system = LiveFetcher(platform: SourcePlatform(system: SystemSampler(stats: FixedStats(), audio: nil, os: "linux")))
         let data = try await system.fetch(SourceConfig(type: "system"))
         XCTAssertEqual(AnyJSON.decode(data)?.objectValue?["os"], .string("linux"))

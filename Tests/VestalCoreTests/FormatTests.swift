@@ -75,29 +75,8 @@ final class FormatTests: XCTestCase {
     }
 }
 
-/// Today's agenda from the platform's calendar entries.
+/// Calendar entries: their JSON, and what the agenda shows of them.
 final class AgendaTests: XCTestCase {
-    func testSortedCappedAndLabelled() {
-        let base = utc("2026-09-22T00:00:00Z")
-        func entry(_ title: String, _ hours: Double, allDay: Bool = false) -> CalendarEntry {
-            let start = base.addingTimeInterval(hours * 3600)
-            return CalendarEntry(title: title, start: start, end: start.addingTimeInterval(1800),
-                                 allDay: allDay, calendar: "Work")
-        }
-        let events = AsyncData.agendaEvents(
-            [entry("late", 20), entry("holiday", 0, allDay: true), entry("standup", 9.5), entry("lunch", 12)],
-            maxEvents: 3)
-
-        let label = DateFormatter()
-        label.dateFormat = "HH:mm"
-        XCTAssertEqual(events.map(\.title), ["holiday", "standup", "lunch"])
-        XCTAssertEqual(events.map(\.time), ["", label.string(from: base.addingTimeInterval(9.5 * 3600)),
-                                            label.string(from: base.addingTimeInterval(12 * 3600))])
-        XCTAssertEqual(events.map(\.isAllDay), [true, false, false])
-        XCTAssertEqual(events[1].startDate, base.addingTimeInterval(9.5 * 3600))
-        XCTAssertEqual(events[1].id, "standup\(Int(base.addingTimeInterval(9.5 * 3600).timeIntervalSince1970))")
-    }
-
     func testSnapshotFormat() throws {
         let entry = CalendarEntry(title: "a | b\nc", start: utc("2026-09-22T09:30:00Z"),
                                   end: utc("2026-09-22T10:00:00Z"), allDay: false, calendar: "Work")
@@ -112,22 +91,27 @@ final class AgendaTests: XCTestCase {
         XCTAssertEqual(try CalendarEntry.decodeList(data), [entry])
     }
 
-    func testAgendaFromSnapshotDropsEndedEvents() throws {
-        let now = utc("2026-09-22T12:00:00Z")
-        let entries = [
-            CalendarEntry(title: "yesterday", start: utc("2026-09-21T09:00:00Z"),
-                          end: utc("2026-09-21T10:00:00Z"), allDay: false, calendar: "Work"),
-            CalendarEntry(title: "ended", start: utc("2026-09-22T11:00:00Z"),
-                          end: now, allDay: false, calendar: "Work"),
-            CalendarEntry(title: "ongoing", start: utc("2026-09-22T11:30:00Z"),
-                          end: utc("2026-09-22T12:30:00Z"), allDay: false, calendar: "Work"),
-            CalendarEntry(title: "later", start: utc("2026-09-22T15:00:00Z"),
-                          end: utc("2026-09-22T16:00:00Z"), allDay: false, calendar: "Home"),
-        ]
-        let data = try CalendarEntry.encodeList(entries)
-        XCTAssertEqual(AsyncData.agenda(from: data, maxEvents: 5, now: now).map(\.title), ["ongoing", "later"])
-        XCTAssertEqual(AsyncData.agenda(from: data, maxEvents: 1, now: now).map(\.title), ["ongoing"])
-        XCTAssertEqual(AsyncData.agenda(from: nil, maxEvents: 5, now: now), [])
-        XCTAssertEqual(AsyncData.agenda(from: Data("{}".utf8), maxEvents: 5, now: now), [])
+    func testAgendaDropsEndedEventsThenSortsAndCaps() throws {
+        let model = RenderConfigModel(expanded: ConfigExpansion.expand(json(#"""
+            { "sources": { "calendar": { "type": "file", "path": "/c" } },
+              "widgets": { "agenda": { "type": "agendaList", "source": "calendar", "maxEvents": 3 } },
+              "views": { "main": { "children": ["agenda"] } } }
+            """#)))
+        func entry(_ title: String, _ start: String, _ end: String, allDay: Bool = false) -> CalendarEntry {
+            CalendarEntry(title: title, start: utc("2026-09-22T\(start):00Z"), end: utc("2026-09-22T\(end):00Z"),
+                          allDay: allDay, calendar: "Work")
+        }
+        let events = try CalendarEntry.encodeList([
+            entry("late", "20:00", "20:30"), entry("later", "15:00", "16:00"), entry("ended", "11:00", "12:00"),
+            entry("holiday", "00:00", "23:59", allDay: true), entry("ongoing", "11:30", "12:30"),
+        ])
+        let session = RenderSession(model: model)
+        session.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let data = RenderData(sources: ["calendar": try JQValue.parse(events)], names: model.sourceNames)
+        var texts: [String] = []
+        session.render(data: data, now: utc("2026-09-22T12:00:00Z")).root.walk { node in
+            if case .text(let text) = node.content { texts.append(text.text) }
+        }
+        XCTAssertEqual(texts, ["TODAY", "holiday", "today", "11:30", "ongoing", "now", "15:00", "later"])
     }
 }

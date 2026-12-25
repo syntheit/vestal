@@ -2,16 +2,9 @@ import Foundation
 import VestalCore
 import XCTest
 
-/// Exchange items and weather fields picked out of recorded payloads, the way
-/// the dashboard does it.
+/// Weather fields picked out of a recorded payload, the way the dashboard does
+/// it.
 final class PickingTests: XCTestCase {
-    typealias Rate = AsyncData.ExchangeRate
-
-    private func sources() throws -> [String: Any] {
-        ["dolares": try Fixture.json("dolarapi-dolares.json"),
-         "rates": try Fixture.json("exchange-rates.json")]
-    }
-
     /// The example setup (examples/full.json), which these payloads feed.
     private func fullConfig() throws -> Config {
         let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
@@ -19,86 +12,9 @@ final class PickingTests: XCTestCase {
         return loaded.config
     }
 
-    // MARK: Exchange
-
-    func testExampleExchangeItemsAgainstRecordedPayloads() throws {
-        let widget = try XCTUnwrap(try fullConfig().widgets["exchange"])
-        let rates = AsyncData.exchangeRates(
-            try XCTUnwrap(widget.items), defaultSource: try XCTUnwrap(widget.source),
-            parsedBySource: ["rates": try Fixture.json("full/rates.json")])
-        XCTAssertEqual(rates, [
-            Rate(label: "EUR", buy: "0.85", sell: ""),
-            Rate(label: "GBP", buy: "0.74", sell: ""),
-            Rate(label: "JPY", buy: "147.62", sell: ""),
-        ])
+    func testAWidgetReadsItsItemsSources() throws {
+        XCTAssertEqual(try fullConfig().widgets["exchange"]?.sourceNames, ["rates"])
     }
-
-    func testExampleExchangeRowsFromSnapshotData() throws {
-        // What the dashboard does with the runtime's snapshots: each source
-        // parsed once, looked up by name.
-        let widget = try XCTUnwrap(try fullConfig().widgets["exchange"])
-        let data = ["rates": try Fixture.data("full/rates.json")]
-        var asked: [String] = []
-        let rates = AsyncData.exchangeRates(for: widget) { name in
-            asked.append(name)
-            return data[name]
-        }
-        XCTAssertEqual(rates.map(\.label), ["EUR", "GBP", "JPY"])
-        XCTAssertEqual(Set(asked), ["rates"])
-        XCTAssertEqual(AsyncData.exchangeRates(for: widget) { _ in nil }, [])
-        XCTAssertEqual(AsyncData.exchangeRates(for: widget) { _ in Data("<html>".utf8) }, [])
-        XCTAssertEqual(widget.sourceNames, ["rates"])
-    }
-
-    func testItemsWhoseSourceHasNoDataAreSkipped() throws {
-        let items = [
-            PickItem(label: "Blue", match: ["casa": .string("blue")], picks: ["buy": "compra"], format: "int"),
-            PickItem(label: "BRL", source: "rates", pick: "rates.BRL", format: "decimal"),
-        ]
-        let rates = AsyncData.exchangeRates(
-            items, defaultSource: "dolares",
-            parsedBySource: ["rates": try Fixture.json("exchange-rates.json")])
-        XCTAssertEqual(rates, [Rate(label: "BRL", buy: "5.43", sell: "")])
-    }
-
-    func testUnmatchedSelectorAndItemsWithoutPicksAreSkipped() throws {
-        let items = [
-            PickItem(label: "None", match: ["casa": .string("nope")], picks: ["buy": "compra"]),
-            PickItem(label: "NoPick", match: ["casa": .string("blue")]),
-            PickItem(label: "Card", match: ["casa": .string("tarjeta"), "moneda": .string("USD")],
-                     picks: ["buy": "compra", "sell": "venta"]),
-        ]
-        let rates = AsyncData.exchangeRates(items, defaultSource: "dolares", parsedBySource: try sources())
-        XCTAssertEqual(rates, [Rate(label: "Card", buy: "1359.15", sell: "1411.15")])
-    }
-
-    func testFormats() throws {
-        let root: Any = ["whole": 1180.0, "frac": 5.4321, "int": 147, "text": "12.7", "word": "n/a"] as [String: Any]
-        func pick(_ path: String, _ format: String?) -> String {
-            AsyncData.exchangeRates(
-                [PickItem(label: "x", pick: path, format: format)],
-                defaultSource: "s", parsedBySource: ["s": root]
-            ).first?.buy ?? "<none>"
-        }
-        XCTAssertEqual(pick("whole", nil), "1180")
-        XCTAssertEqual(pick("frac", nil), "5.43")
-        XCTAssertEqual(pick("int", nil), "147")
-        XCTAssertEqual(pick("text", nil), "12.7")
-        XCTAssertEqual(pick("text", "int"), "12")
-        XCTAssertEqual(pick("text", "decimal"), "12.70")
-        XCTAssertEqual(pick("frac", "%.2f"), "5.43")
-        XCTAssertEqual(pick("frac", "integer"), "5")
-        XCTAssertEqual(pick("word", "int"), "n/a")
-        XCTAssertEqual(pick("missing", "int"), "")
-    }
-
-    func testMissingPickKeysGiveEmptyStrings() throws {
-        let items = [PickItem(label: "Blue", match: ["casa": .string("blue")], picks: ["sell": "venta"], format: "int")]
-        let rates = AsyncData.exchangeRates(items, defaultSource: "dolares", parsedBySource: try sources())
-        XCTAssertEqual(rates, [Rate(label: "Blue", buy: "", sell: "1200")])
-    }
-
-    // MARK: Weather
 
     /// The built-in defaults and examples/full.json use the same fields.
     private var bundledWeatherFields: [String: String] {

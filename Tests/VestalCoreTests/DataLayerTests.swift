@@ -362,15 +362,11 @@ final class BuiltinShapeTests: XCTestCase {
             "artist": .string("Aphex Twin"), "album": .string("Windowlicker"), "position": .double(83.2),
             "duration": .double(367), "players": .array([.string("Spotify"), .string("Music")]),
         ]))
-        XCTAssertEqual(MediaSource.nowPlaying(MediaSource.shape(playing)),
-                       NowPlaying(title: "Windowlicker", artist: "Aphex Twin", state: "playing",
-                                  album: "Windowlicker", position: 83.2, duration: 367))
         let off = MediaSource.shape(MediaReading(player: nil, playing: .off, players: []))
         XCTAssertEqual(off, .object([
             "player": .null, "state": .string("off"), "title": .string(""), "artist": .string(""),
             "album": .null, "artwork": .null, "position": .null, "duration": .null, "players": .array([]),
         ]))
-        XCTAssertEqual(MediaSource.nowPlaying(off), .off)
     }
 
     func testMediaScriptTrackParsing() {
@@ -382,6 +378,8 @@ final class BuiltinShapeTests: XCTestCase {
         XCTAssertEqual(MediaScript.parseTrack(["paused", "A | B", "C", "", "", "241.5"].joined(separator: sep), player: "Music"),
                        NowPlaying(title: "A | B", artist: "C", state: "paused", album: nil, position: nil, duration: 241.5))
         XCTAssertEqual(MediaScript.parseTrack("off", player: "Music"), .off)
+        XCTAssertEqual(MediaScript.parseTrack("", player: "Music"), .off)
+        XCTAssertEqual(MediaScript.parseTrack("playing\(sep)Song", player: "Music"), .off, "a cut-off answer")
         XCTAssertTrue(MediaScript.track(player: "Music").contains("tell application \"Music\""))
         XCTAssertEqual(MediaScript.nextTrack(player: "Spotify"), #"tell application "Spotify" to next track"#)
         XCTAssertEqual(MediaScript.candidates(["auto"]), ["Spotify", "Music"])

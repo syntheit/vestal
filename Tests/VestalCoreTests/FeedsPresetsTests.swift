@@ -340,8 +340,6 @@ final class FeedsPresetsTests: XCTestCase {
         let bare = NowPlaying(title: "T", artist: "A", state: "playing")
         XCTAssertEqual(MediaSource.shape(MediaReading(player: "Spotify", playing: bare, players: [])).objectValue?["artwork"], .null)
         XCTAssertEqual(MediaSource.shape(MediaReading(player: nil, playing: .off, players: [])).objectValue?["artwork"], .null)
-        XCTAssertEqual(MediaSource.nowPlaying(MediaSource.shape(MediaReading(player: "Spotify", playing: playing, players: []))).artwork,
-                       "https://i.scdn.co/image/abc")
     }
 
     func testAppleScriptTrackCarriesTheCover() {
