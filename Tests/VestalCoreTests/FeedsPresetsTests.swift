@@ -405,6 +405,56 @@ final class FeedsPresetsTests: XCTestCase {
         XCTAssertTrue(tile("sensor.d").contains("\"Rinse cycle\""), "an entity's own unit: " + tile("sensor.d"))
     }
 
+    func testHomeAssistantBinarySensorsReadAsWords() throws {
+        let cases: [(String, String, String, String)] = [
+            ("door", "on", "Open", " color=warn"), ("window", "off", "Closed", " color=good"),
+            ("connectivity", "on", "Connected", " color=good"), ("connectivity", "off", "Disconnected", " color=bad"),
+            ("lock", "on", "Unlocked", " color=warn"), ("motion", "on", "Detected", " color=warn"), ("motion", "off", "Clear", ""),
+            ("battery", "on", "Low", " color=warn"), ("problem", "off", "OK", ""), ("door", "unavailable", "Unavailable", " color=dim"),
+            ("smoke", "off", "Off", ""),
+        ]
+        let states = cases.map { ("binary_sensor.\($0.0)_\($0.1)", $0.1, ["device_class": $0.0]) }
+        let tile = try tiles(states)
+        for (state, expected) in zip(states, cases) {
+            XCTAssertTrue(tile(state.0).contains("text \"\(expected.2)\" size=17\(expected.3) lines=1"), tile(state.0))
+        }
+    }
+
+    func testHomeAssistantOwnColorsWin() throws {
+        let door: [(String, String, [String: Any])] = [("binary_sensor.door", "on", ["device_class": "door"])]
+        func color(_ colors: [String: String]? = nil, widget: [String: Any] = [:]) throws -> String {
+            try tiles(door, entities: colors.map { ["binary_sensor.door": ["colors": $0]] } ?? [:], widget: widget)("binary_sensor.door")
+        }
+        for colors in [["on": "bad"], ["open": "bad"], ["on": "bad", "open": "good"]] {
+            let tile = try color(colors)
+            XCTAssertTrue(tile.contains("text \"Open\" size=17 color=bad"), "\(colors): \(tile)")
+        }
+        // A `stateColors` written before the words still applies by state.
+        let old = try color(widget: ["stateColors": ["on": "accent"]])
+        XCTAssertTrue(old.contains("text \"Open\" size=17 color=accent"), old)
+    }
+
+    func testHomeAssistantTimes() throws {
+        let next: [(String, String, [String: Any])] = [
+            ("sensor.next", ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Self.after + 11_000)), ["device_class": "timestamp"]),
+            ("sensor.none", "unknown", ["device_class": "timestamp"]),
+        ]
+        let tile = try tiles(next)
+        XCTAssertTrue(tile("sensor.next").contains("\"in 3h\""), tile("sensor.next"))
+        XCTAssertTrue(tile("sensor.none").contains("\"Unknown\""), tile("sensor.none"))
+
+        // `since` names the day when it is not today's or last night's, then the date.
+        for (days, pattern) in [(0.5, "HH:mm"), (3, "EEE HH:mm"), (10, "d MMM")] {
+            let changed = Date(timeIntervalSince1970: Self.after - days * 86_400)
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.dateFormat = pattern
+            let tile = try tiles([("lock.door", "locked", [:])], entities: ["lock.door": ["since": true]],
+                                 changed: ISO8601DateFormatter().string(from: changed))
+            XCTAssertTrue(tile("lock.door").contains("\"since \(format.string(from: changed))\""), "\(days): " + tile("lock.door"))
+        }
+    }
+
     func testHomeAssistantDefaultSourceReadsTheSecret() throws {
         let loaded = ConfigLoader.load(path: try configURL(config(widgets: [
             "home": ["type": "homeAssistant", "url": "http://ha.local:8123", "entities": ["light.hall"]]])).path)

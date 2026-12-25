@@ -245,7 +245,7 @@ extension DefaultPresets {
           "entities": { "type": "array", "required": true, "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color}]" },
           "url": { "type": "string", "default": "http://homeassistant.local:8123", "description": "Home Assistant's base URL" },
           "columns": { "type": "integer", "default": 3 },
-          "stateColors": { "type": "object", "default": { "on": "warn", "open": "warn", "unlocked": "warn", "locked": "good", "closed": "good", "home": "good", "playing": "accent", "heat": "orange", "cool": "cyan", "unavailable": "dim", "unknown": "dim" }, "description": "State word to color, for entities without numbers" }
+          "stateColors": { "type": "object", "default": { "on": "warn", "open": "warn", "unlocked": "warn", "locked": "good", "closed": "good", "connected": "good", "disconnected": "bad", "home": "good", "playing": "accent", "heat": "orange", "cool": "cyan", "unavailable": "dim", "unknown": "dim" }, "description": "Word (as shown, in lower case) or state to color, for entities without numbers" }
         },
         "widget": {
           "type": "list", "direction": "grid", "columns": { "param": "columns" }, "gap": 10, "width": "fill",
@@ -257,15 +257,15 @@ extension DefaultPresets {
             "vars": {
               "e": "$data[.id]",
               "thr": ".thresholds",
-              "colorsOf": "$stateColors + (.colors // {})",
               "num": "try ($data[.id].state | tonumber) catch null",
               "prec": ".precision // 1",
               "unit": "(.unit // $data[.id].attributes.unit_of_measurement // \"\") | if . == \"\" or test(\"^[°%]\") or test(\"^ \") then . else \" \" + . end",
-              "word": "($data[.id].state // \"–\") | gsub(\"_\"; \" \") | capitalize",
+              "state": "{door: {on: \"open\", off: \"closed\"}, garage_door: {on: \"open\", off: \"closed\"}, window: {on: \"open\", off: \"closed\"}, opening: {on: \"open\", off: \"closed\"}, connectivity: {on: \"connected\", off: \"disconnected\"}, lock: {on: \"unlocked\", off: \"locked\"}, motion: {on: \"detected\", off: \"clear\"}, battery: {on: \"low\", off: \"normal\"}, problem: {on: \"problem\", off: \"OK\"}}[$e.attributes.device_class // \"\"][$e.state // \"\"] // $e.state",
+              "word": "if $e.attributes.device_class == \"timestamp\" and ($state | to_epoch) != null then ($state | fmt_relative) else ($state // \"–\" | gsub(\"_\"; \" \") | capitalize) end",
               "shown": "if $e == null then \"–\" elif $num != null then ((($num * pow(10; $prec)) | round) / pow(10; $prec) | tostring) + $unit elif .unit and $e.state != \"unavailable\" and $e.state != \"unknown\" then $word + $unit else $word end",
-              "tint": ".color // (if $e == null then \"dim\" elif $num != null then (if $thr then ($num | step($thr)) else \"text\" end) else ($colorsOf[$e.state] // \"text\") end)",
+              "tint": ".color // (if $e == null then \"dim\" elif $num != null then (if $thr then ($num | step($thr)) else \"text\" end) else (.colors[$e.state] // .colors[$state] // $stateColors[$state] // $stateColors[$e.state] // \"text\") end)",
               "icon": ".icon // ({temperature: \"thermometer\", humidity: \"drop\", power: \"lightning\", energy: \"lightning\", battery: \"battery-medium\", door: \"door\", garage_door: \"garage\", window: \"door\", motion: \"person-simple-walk\", lock: \"lock\", illuminance: \"sun\", wind_speed: \"wind\", water: \"drop\"}[$e.attributes.device_class // \"\"]) // ({sensor: \"gauge\", light: \"lightbulb\", lock: \"lock\", switch: \"plug\", fan: \"fan\", climate: \"thermometer\", cover: \"garage\", media_player: \"play\", sun: \"sun\", person: \"house\", weather: \"sun\", camera: \"video-camera\", binary_sensor: \"shield-check\", alarm_control_panel: \"shield-check\", automation: \"toggle-left\", input_boolean: \"toggle-left\"}[.id | split(\".\")[0]]) // \"house\"",
-              "second": "if .attribute != null then ($e.attributes[.attribute] as $v | if $v == null then null else ((if ($v | type) == \"number\" then (($v * 10 | round) / 10) else $v end | tostring) + (.attributeUnit // \"\") + (if .attributeLabel then \" \" + .attributeLabel else \"\" end)) end) elif .since and $e != null then \"since \" + ($e.lastChanged | fmt_time(\"HH:mm\")) else null end"
+              "second": "if .attribute != null then ($e.attributes[.attribute] as $v | if $v == null then null else ((if ($v | type) == \"number\" then (($v * 10 | round) / 10) else $v end | tostring) + (.attributeUnit // \"\") + (if .attributeLabel then \" \" + .attributeLabel else \"\" end)) end) elif .since and $e.lastChanged != null then ((now - $e.lastChanged) / 86400) as $days | \"since \" + ($e.lastChanged | fmt_time(if $days < 1 then \"HH:mm\" elif $days < 6 then \"EEE HH:mm\" else \"d MMM\" end)) else null end"
             },
             "children": [
               { "type": "row", "gap": 6, "children": [

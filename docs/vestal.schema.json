@@ -25582,7 +25582,9 @@
         "stateColors": {
           "default": {
             "closed": "good",
+            "connected": "good",
             "cool": "cyan",
+            "disconnected": "bad",
             "heat": "orange",
             "home": "good",
             "locked": "good",
@@ -25593,11 +25595,13 @@
             "unknown": "dim",
             "unlocked": "warn"
           },
-          "description": "State word to color, for entities without numbers",
+          "description": "Word (as shown, in lower case) or state to color, for entities without numbers",
           "examples": [
             {
               "closed": "good",
+              "connected": "good",
               "cool": "cyan",
+              "disconnected": "bad",
               "heat": "orange",
               "home": "good",
               "locked": "good",
@@ -34316,11 +34320,13 @@
           "x-vestal-since": "0.4"
         },
         "stateColors": {
-          "description": "State word to color, for entities without numbers",
+          "description": "Word (as shown, in lower case) or state to color, for entities without numbers",
           "examples": [
             {
               "closed": "good",
+              "connected": "good",
               "cool": "cyan",
+              "disconnected": "bad",
               "heat": "orange",
               "home": "good",
               "locked": "good",

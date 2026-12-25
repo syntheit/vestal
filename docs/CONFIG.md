@@ -936,7 +936,7 @@ Home Assistant entities as tiles (icon, label, state with unit, a second line), 
 | `entities` | list | required | `[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color}]`, or plain ids. |
 | `url` | string | `"http://homeassistant.local:8123"` | The base URL. |
 | `columns` | integer | `3` | Tiles per row. |
-| `stateColors` | object | `locked`, `closed` good; `on`, `open`, `unlocked` warn; `unavailable`, `unknown` dim | State word to color. |
+| `stateColors` | object | `locked`, `closed`, `connected` good; `on`, `open`, `unlocked` warn; `disconnected` bad; `unavailable`, `unknown` dim | Word shown, or state, to color. |
 
 ### `nowPlaying`
 

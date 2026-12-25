@@ -33,3 +33,4 @@
 - `yahooQuotes` and `coingecko` escape symbols in the URL, so `M&M.NS` works.
 - `headlines`: the `also` sources show when the first source fails, and a story that several sources have is listed once.
 - `homeAssistant`: an unavailable or unknown sensor reads `Unavailable`, not `Unavailable°C`.
+- `homeAssistant`: binary sensors read `Open` or `Closed`, `Connected` or `Disconnected` and so on by their device class instead of `On` or `Off`, and take the color of that word: a closed door is `good`, a connected router too. `colors` and `stateColors` written for `on` and `off` keep working. Timestamp sensors read `in 3h`, and `since` names the day, or after six days the date.
