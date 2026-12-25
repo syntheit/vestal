@@ -1,0 +1,7 @@
+stack v gap=24 align=center w=fill maxWidth=680 [main]
+  stack v gap=10 w=fill [main/dayTimeline]
+    timeline items=6 lanes=2 ticks=[08,10,12,14,16] now=0.35 (0-0.1 "Standup") (0.125-0.275 "Focus block") (0.4-0.575 "Design review") (0.475-0.625 "Dentist") (0.6-0.7 "1:1") (0.8-1 "Dinner") w=fill h=56 [main/dayTimeline/0]
+    stack h gap=10 align=center [main/dayTimeline/1]
+      text "6 events · 3 overlap" size=11 color=subtle [main/dayTimeline/1/0]
+      text "free until 11:00" size=11 color=dim [main/dayTimeline/1/1]
+diagnostics: 0

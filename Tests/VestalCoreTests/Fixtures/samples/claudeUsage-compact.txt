@@ -1,0 +1,7 @@
+stack v gap=12 align=center w=fill maxWidth=680 [main]
+  stack h gap=14 align=center w=fill h=18 spaceBefore=8 [main/claudeUsage]
+    stack h gap=4 align=center [main/claudeUsage/0]
+      icon hourglass size=9 color=dim [main/claudeUsage/0/0]
+      text "18% / 21%" size=11 font=mono color=subtle [main/claudeUsage/0/1]
+    spacer w=fill [main/claudeUsage/1]
+diagnostics: 0

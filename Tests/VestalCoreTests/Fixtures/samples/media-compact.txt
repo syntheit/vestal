@@ -1,0 +1,10 @@
+stack v gap=12 align=center w=fill maxWidth=680 [main]
+  stack h gap=10 align=center w=fill h=18 spaceBefore=4 [main/media]
+    icon play fill size=11 color=good action [main/media/0]
+    stack h gap=4 align=center w=fill [main/media/1/=on]
+      text "Clair de Lune" size=12 weight=500 lines=1 [main/media/1/=on/0]
+      text "— Claude Debussy" size=12 color=subtle lines=1 [main/media/1/=on/1]
+    stack h gap=5 align=center justify=end w=60 action [main/media/2]
+      icon speaker-low fill size=10 color=subtle [main/media/2/0]
+      text "64%" size=11 font=mono color=subtle [main/media/2/1]
+diagnostics: 0

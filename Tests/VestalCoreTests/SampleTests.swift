@@ -6,21 +6,21 @@ import VestalCore
 final class SampleTests: XCTestCase {
     static var directory: String { Fixture.repository("Resources/samples").path }
 
-    func loaded() -> SampleLibrary.Loaded { SampleLibrary.load(Self.directory) }
+    static let library = SampleLibrary.load(directory)
 
     func testEverySampleParses() {
-        let loaded = loaded()
+        let loaded = Self.library
         XCTAssertEqual(loaded.problems, [])
         XCTAssertGreaterThan(loaded.samples.count, 20)
         XCTAssertEqual(Set(loaded.samples.map(\.name)).count, loaded.samples.count)
     }
 
     func testEveryUserFacingPresetHasASample() {
-        XCTAssertEqual(SampleLibrary.missing(in: loaded().samples), [], "every new preset must ship a sample (docs/reference/samples.md)")
+        XCTAssertEqual(SampleLibrary.missing(in: Self.library.samples), [], "every new preset must ship a sample (docs/reference/samples.md)")
     }
 
     func testHelpersAreBuiltinsAndHaveNoSample() {
-        let names = Set(loaded().samples.compactMap(\.preset))
+        let names = Set(Self.library.samples.compactMap(\.preset))
         for helper in SampleLibrary.helpers {
             XCTAssertFalse(SampleLibrary.userFacingPresets.contains(helper), helper)
             XCTAssertFalse(names.contains(helper), "\(helper) is a helper: cover it through the preset that uses it")
@@ -29,7 +29,7 @@ final class SampleTests: XCTestCase {
     }
 
     func testDefaultAndFullDashboardsAreSamples() throws {
-        let samples = loaded().samples
+        let samples = Self.library.samples
         let full = try XCTUnwrap(samples.first { $0.name == "dashboard-full" })
         XCTAssertEqual(try String(contentsOfFile: full.configPath, encoding: .utf8),
                        try String(contentsOf: Fixture.repository("examples/full.json"), encoding: .utf8),
@@ -38,37 +38,32 @@ final class SampleTests: XCTestCase {
         XCTAssertEqual(standard.kind, "dashboard")
     }
 
-    func testEverySampleChecksAndRendersClean() {
-        for sample in loaded().samples {
-            let report = SampleLibrary.check(sample, platform: SourcePlatform())
-            XCTAssertEqual(report.configErrors, [], sample.name)
-            XCTAssertNil(report.failure, sample.name)
-            XCTAssertEqual(report.diagnostics.map(\.message), [], sample.name)
+    /// Each checks without errors, draws something with no diagnostics, and
+    /// draws what Fixtures/samples/<name>.txt says.
+    func testEverySampleRendersItsGolden() throws {
+        for sample in Self.library.samples {
+            let checked = ConfigCommands.checkConfig([sample.configPath])
+            XCTAssertEqual(checked.status, 0, "\(sample.name): \(checked.stdout)\(checked.stderr)")
+            let snapshot = try FixtureRender(sample).render()
+            XCTAssertEqual(snapshot.diagnostics, [], sample.name)
+            XCTAssertFalse(RenderText.picture(snapshot).allSatisfy(\.isWhitespace), "\(sample.name) renders nothing")
+            try assertGolden(RenderText.tree(snapshot), "samples/\(sample.name).txt")
         }
-    }
-
-    /// A sample that reads data shows it: no widget is left on its placeholders.
-    func testSamplesFindTheirData() throws {
-        for sample in loaded().samples where sample.kind == "widget" {
-            let output = RenderCommands.render(
-                ["--config", sample.configPath, "--data", sample.dataPath, "--at", sample.at, "--format", "text"],
-                platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
-                cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
-            XCTAssertEqual(output.status, 0, sample.name)
-            XCTAssertFalse(output.stdout.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, "\(sample.name) renders nothing")
-        }
+        let goldens = try FileManager.default.contentsOfDirectory(atPath: Fixture.url("samples").path)
+        XCTAssertEqual(goldens.sorted(), Self.library.samples.map { $0.name + ".txt" }.sorted(), "one golden per sample")
     }
 
     // MARK: vestal gallery
 
     func testGalleryWithoutAScreenValidatesAndWritesTheIndex() throws {
         let out = try makeTemporaryDirectory().path
-        let result = GalleryCommand.run(["--out", out, "--samples", Self.directory], platform: SourcePlatform(), shoot: nil)
+        let result = GalleryCommand.run(["--out", out, "--only", "clock", "dashboard-default", "--samples", Self.directory],
+                                        platform: SourcePlatform(), shoot: nil)
         XCTAssertEqual(result.status, 0, result.stderr)
         XCTAssertTrue(result.stderr.contains("not available"), result.stderr)
-        let index = try XCTUnwrap(AnyJSON.parse(try Data(contentsOf: URL(fileURLWithPath: out + "/index.json"))).successValue)
+        let index = try XCTUnwrap(AnyJSON.decode(try Data(contentsOf: URL(fileURLWithPath: out + "/index.json"))))
         let samples = try XCTUnwrap(index.objectValue?["samples"]?.arrayValue)
-        XCTAssertEqual(samples.count, loaded().samples.count)
+        XCTAssertEqual(samples.count, 2)
         for sample in samples {
             let object = try XCTUnwrap(sample.objectValue)
             XCTAssertEqual(object["image"], .null)
@@ -94,7 +89,7 @@ final class SampleTests: XCTestCase {
         XCTAssertEqual(calls.count, 2)
         XCTAssertEqual(Array(calls[0].prefix(2)), ["screenshot", out + "/badge.png"])
         XCTAssertTrue(calls[0].joined(separator: " ").contains("--size 680x80 --scale 1"), calls[0].joined(separator: " "))
-        let index = try XCTUnwrap(AnyJSON.parse(try Data(contentsOf: URL(fileURLWithPath: out + "/index.json"))).successValue)
+        let index = try XCTUnwrap(AnyJSON.decode(try Data(contentsOf: URL(fileURLWithPath: out + "/index.json"))))
         let first = try XCTUnwrap(index.objectValue?["samples"]?.arrayValue?.first?.objectValue)
         XCTAssertEqual(first["image"], .string("badge.png"))
         XCTAssertEqual(first["truncated"], .int(1))
@@ -103,7 +98,7 @@ final class SampleTests: XCTestCase {
     func testGalleryNoScreenStatusStopsDrawing() throws {
         let out = try makeTemporaryDirectory().path
         var calls = 0
-        let result = GalleryCommand.run(["--out", out, "--samples", Self.directory], platform: SourcePlatform(),
+        let result = GalleryCommand.run(["--out", out, "--only", "badge", "clock", "--samples", Self.directory], platform: SourcePlatform(),
                                         shoot: { _, _ in calls += 1; return (5, "", "needs Wayland") }, fixedSize: false)
         XCTAssertEqual(result.status, 0, result.stderr)
         XCTAssertEqual(calls, 1, "after exit 5 the rest are only checked")
@@ -133,8 +128,4 @@ final class SampleTests: XCTestCase {
         XCTAssertFalse((DocsCommand.text(of: "preset/claudeItem") ?? "").contains("Its sample"))
         XCTAssertNotNil(DocsCommand.text(of: "samples"))
     }
-}
-
-private extension Result {
-    var successValue: Success? { if case .success(let v) = self { return v }; return nil }
 }

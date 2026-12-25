@@ -68,16 +68,13 @@ final class StarterTests: XCTestCase {
     }
 
     func testEveryStarterHasADashboardSampleOfItsConfig() throws {
-        let samples = SampleLibrary.load(SampleTests.directory).samples
+        let samples = SampleTests.library.samples
         for starter in loaded().starters {
             let sample = try XCTUnwrap(samples.first { $0.name == "starter-" + starter.id }, starter.id)
             XCTAssertEqual(sample.kind, "dashboard")
             XCTAssertEqual(try String(contentsOfFile: sample.configPath, encoding: .utf8),
                            try String(contentsOfFile: starter.configPath, encoding: .utf8),
                            "the sample draws the starter's own config")
-            let report = SampleLibrary.check(sample, platform: SourcePlatform())
-            XCTAssertEqual(report.configErrors, [], starter.id)
-            XCTAssertEqual(report.diagnostics.map(\.message), [], starter.id)
         }
     }
 
