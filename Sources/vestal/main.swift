@@ -109,8 +109,8 @@ var linuxScreenshotRenderer: (renderer: ScreenshotCommand.Renderer?, unsupported
 
 // The UIs' development entry point: draws a render-model JSON file, on
 // screen with GTK (VestalLinux/RenderFileCommand.swift) or offscreen to a PNG
-// on macOS (VestalMac/Render/RenderFileCommand.swift). Not in `CLI` yet,
-// since it exists only until the render engine drives the UI.
+// on macOS (VestalMac/Render/RenderFileCommand.swift). Not in `CLI`:
+// it is a development tool. `vestal screenshot` shares its drawing code.
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "render-file" {
     #if os(Linux)
     exit(RenderFileCommand.run(Array(CommandLine.arguments.dropFirst(2))))
@@ -199,7 +199,7 @@ case .command(.loginItem(let action)):
     #if os(macOS)
     emit(MacLoginItem.run(action))
     #else
-    emit(CLI.Output(status: 1, stderr: "vestal: login-item is macOS only; on Linux the systemd user service starts vestal (see docs/reference/install.md)\n"))
+    emit(CLI.Output(status: 1, stderr: "vestal: login-item is macOS only; on Linux the systemd user service starts vestal (see `vestal docs install`)\n"))
     #endif
 
 case .command(.schema(let arguments)):

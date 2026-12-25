@@ -516,7 +516,8 @@ in
       description = ''
         Start vestal hidden (`vestal daemon`) at login and restart it if it
         crashes. On macOS this is a launchd agent. On Linux it is a systemd
-        user service (for packages with `passthru.supportsDaemon`).
+        user service (for packages with `passthru.supportsDaemon`), started
+        with the graphical session.
       '';
     };
 

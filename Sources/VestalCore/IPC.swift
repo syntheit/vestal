@@ -10,15 +10,14 @@ import Glibc
 //
 // The resident app and the `vestal` CLI talk over a unix domain socket, one
 // request per connection. The client writes a command and a newline
-// (`toggle`, `show`, `hide`, `reload`, `status` or `quit`), or, when the
-// request has arguments, one line of JSON: `{"cmd":"show","view":"focus"}`
+// (`toggle`, `status`, ...: `IPCCommand`), or, when the request has arguments, one line of JSON: `{"cmd":"show","view":"focus"}`
 // (a line that starts with `{`). The server answers with one line of JSON and
 // closes the connection:
 //
 //     {"ok":true}
 //     {"error":"unknown command 'x' ...","ok":false}
 //     {"ok":true,"status":{"pid":4242,"visible":false,...}}
-//     {"message":"no UI on this platform yet; ...","ok":true}
+//     {"message":"no window (running headless); ...","ok":true}
 //
 // Keys are sorted and dates are seconds since 1970. Decoding ignores unknown
 // keys and fills in missing ones, so a CLI and a resident app from different
@@ -420,8 +419,8 @@ public struct IPCStatus: Codable, Equatable, Sendable {
 }
 
 /// A reply: `ok`, plus `error` when it failed or `status` for `status`, and
-/// `message`, something the CLI should tell the user although it worked (on
-/// a platform without a UI, `show` says so). New kinds of payload go in as
+/// `message`, something the CLI should tell the user although it worked
+/// (`show` on a headless instance says there is no window). New kinds of payload go in as
 /// further optional fields.
 public struct IPCResponse: Codable, Equatable, Sendable {
     public var ok: Bool

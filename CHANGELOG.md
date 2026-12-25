@@ -14,3 +14,6 @@
 - The Nix flake no longer lists `x86_64-darwin` and `aarch64-linux`, which already failed to evaluate. Intel Macs keep the DMG and Homebrew.
 - An expression's 50 ms limit counts CPU time, so widgets no longer fail at random while the machine is busy. The limit now also stops a very large array subtraction, `contains` or `indices`, which used to run for seconds.
 - Linux: `render`, `gallery`, `screenshot` and the other one-shot commands use a quarter to half of the CPU they did.
+- The promise about older configs is now: within `version: 1` every shipped name keeps working and keeps its meaning. How the presets look may change, with a note here. The docs used to say the original presets keep their look too.
+- `vestal show`, `hide` and `toggle` on a `--headless` instance say `no window (running headless)`, not that the platform has no UI.
+- Docs: the `enabled` example for views works (`$sources.calendar | length > 0`), `vestal docs functions` names the jq functions that are really missing, and `vestal docs config` has no broken table rows. They now warn against secrets in a command's arguments, which other local users can read, and about configs from strangers.

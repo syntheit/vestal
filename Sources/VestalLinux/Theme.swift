@@ -122,8 +122,7 @@ final class ThemeState {
 
 // MARK: - Font rendering
 
-/// How this process draws text, closer to macOS's heavier glyphs (compared
-/// in docs/screenshots/linux/fonts): FreeType's stem darkening, which
+/// How this process draws text, closer to macOS's heavier glyphs: FreeType's stem darkening, which
 /// thickens stems at text sizes (for CFF fonts, and for TrueType ones
 /// through the autofitter GTK's slight hinting uses), and one weight step
 /// up for text below bold (`ThemeState.weight`). GTK's own automatic

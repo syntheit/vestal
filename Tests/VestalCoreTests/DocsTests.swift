@@ -79,6 +79,7 @@ final class DocsTests: XCTestCase {
         let plain = DocsCommand.run(["functions"]).stdout
         let legacy = DocsCommand.run(["functions", "--legacy"]).stdout
         XCTAssertFalse(plain.contains("`kv_legacy(item; defaultSource)`"), plain)
+        XCTAssertTrue(plain.contains("`path_get/1`"), plain)
         XCTAssertTrue(plain.contains("vestal docs functions --legacy"), plain)
         XCTAssertTrue(legacy.contains("`kv_legacy(item; defaultSource)`"), legacy)
         let prose = EmbeddedDocs.topics["functions"]!
@@ -115,6 +116,11 @@ final class DocsTests: XCTestCase {
         XCTAssertTrue(config.contains("\n### Widget `media` (alias: `spotify`)\n"), config)
         XCTAssertTrue(config.contains("| `maxEvents` | integer ≥ 1 | `5` | literal |"), config)
         XCTAssertTrue(config.contains("| `refresh` | duration | `\"30m\"` | literal |"), config)
+        // Every row has the five cells of its header.
+        let reference = config.components(separatedBy: "\n## Keys\n").last ?? ""
+        for row in reference.split(separator: "\n") where row.hasPrefix("|") {
+            XCTAssertEqual(row.replacingOccurrences(of: "\\|", with: "").filter { $0 == "|" }.count, 6, String(row))
+        }
     }
 
     func testUnknownTopicExitsFourWithASuggestion() {

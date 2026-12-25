@@ -4,9 +4,9 @@ import Foundation
 //
 // One declarative table of every config key: its type, default, kind,
 // description, examples, allowed values and the
-// version that introduced it. `vestal schema` (JSONSchema.swift), the key
-// tables of `check-config` (ConfigValidator) and `Config.keysByType` all read
-// from here, so they cannot drift. `vestal docs` reference pages will too.
+// version that introduced it. `vestal schema` (ConfigSchema.swift), the key
+// tables of `check-config` (ConfigValidator) and of `vestal docs`, and
+// `Config.keysByType` all read from here, so they cannot drift.
 //
 // The decoder in Config.swift is still hand-written; a test checks that every
 // key it reads is declared here and the other way round.
@@ -162,10 +162,10 @@ public enum SchemaRegistry {
                       + "null deletes a built-in one."),
             SchemaKey("widgets", .map(.widget), default: defaults("widgets"),
                       examples: [.object(["agenda": .object(["maxEvents": .int(3)])])],
-                      "Named widgets. A widget shows when a view's order lists its key. null deletes a built-in one."),
+                      "Named widgets. A widget shows when a view's children name its key. null deletes a built-in one."),
             SchemaKey("views", .map(.shape("view")), default: defaults("views"),
-                      examples: [.object(["main": .object(["order": .array([.string("clock"), .string("agenda")])])])],
-                      "Named views. The dashboard shows main."),
+                      examples: [.object(["main": .object(["children": .array([.string("clock"), .string("agenda")])])])],
+                      "Named views. The dashboard opens on defaultView; pages and keys move to the others."),
             SchemaKey("secrets", .map(.shape("secret")), since: "0.4",
                       examples: [.object(["gh": .object(["command": .array([.string("gh"), .string("auth"), .string("token")])])])],
                       "Named secrets, usable in source definitions as {{ $secrets.name }}. Never write a secret's value into the config."),
@@ -291,7 +291,7 @@ public enum SchemaRegistry {
                       "Shown by UIs that list views. Default: the name, capitalized."),
             SchemaKey("key", .string, since: "0.4", examples: [.string("2")],
                       "A key that switches to this view (a global binding)."),
-            SchemaKey("enabled", .booleanOrString, kind: .expr, default: .bool(true), since: "0.4", examples: [.bool(false), .string("$sources.calendar.events | length > 0")],
+            SchemaKey("enabled", .booleanOrString, kind: .expr, default: .bool(true), since: "0.4", examples: [.bool(false), .string("$sources.calendar | length > 0")],
                       "false: the view does not exist as far as the dashboard goes. No key, no paging, vestal show "
                       + "refuses it, nothing in it is evaluated. An expression (true or false, like when) turns the view "
                       + "on and off with the data; false or null skips it, and a current view that turns off is left for "
@@ -353,7 +353,7 @@ public enum SchemaRegistry {
             SchemaKey("every", .duration, since: "0.4", examples: [.string("5m")],
                       "The least time between samples. Default: the source's refresh."),
         ]),
-        SchemaShape("secret", "A secret, read when the config loads. Give exactly one key.", keys: [
+        SchemaShape("secret", "A secret, read the first time a source needs it after the config loads. Give exactly one key.", keys: [
             SchemaKey("file", .string, since: "0.4", examples: [.string("~/.config/vestal/secrets/token")],
                       "A file whose contents (trimmed) are the secret. A leading ~/ expands."),
             SchemaKey("env", .string, since: "0.4", examples: [.string("OPENWEATHER_KEY")], "An environment variable."),
@@ -393,7 +393,8 @@ public enum SchemaRegistry {
             SchemaKey("argv", .list(.string), kind: .text, required: true,
                       examples: [.array([.string("~/bin/health-json"), .string("--host"), .string("nas")])],
                       "The program and its arguments. argv[0] is looked up on PATH and the usual Nix and Homebrew directories. "
-                      + "A leading ~ or ~/ in any element expands to the home directory."),
+                      + "A leading ~ or ~/ in any element expands to the home directory. "
+                      + "Other local users can read a running program's arguments: pass a secret in env."),
             timeout("The command is killed after this long."),
             SchemaKey("env", .map(.string), kind: .text, examples: [.object(["TOKEN_FILE": .string("/run/secrets/token")])],
                       "Added to the command's environment."),

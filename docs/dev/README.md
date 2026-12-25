@@ -66,6 +66,17 @@ Tried once on GitHub's `macos-15` runner (macOS 15.8, Apple M1 (Virtual), 3 core
 | `nix` | Package checks, the Home Manager module, the site build and the generators below. |
 | `site` | The website; `node site/build.mjs` writes `site/dist`. See [site/README.md](../../site/README.md). |
 
+## Compatibility
+
+People run released versions, so within `version: 1`:
+
+- Every key, value, type, preset, parameter and jq function that shipped keeps working and keeps its meaning. New ones may be added. Removing one waits for `version: 2`.
+- For a rename, the old name keeps working. When both are set the new one wins with a warning, as `children` does over `order`.
+- Looks (spacing, sizes, colors, wording) may change, with a line in [CHANGELOG.md](../../CHANGELOG.md).
+- A command or a Nix option may go, with a line in the changelog and, for an option, `lib.mkRemovedOptionModule`.
+
+Four fixes to wrong behavior are accepted exceptions, each with a changelog line when it lands: an unset `$env.X` becomes `null`, not an empty string; `^` in a global match or `gsub` matches only at the start of the text; of a key written twice, the last counts; holding a key repeats a `run` action only with `"repeat": true`.
+
 ## Generated files
 
 These are committed. A test fails when one drifts from its source, so rerun the generator after editing the source and never merge them by hand.

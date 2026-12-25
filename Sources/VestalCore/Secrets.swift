@@ -45,7 +45,7 @@ public enum LoadTimeText {
                 case .success(let c): compiled = c
                 }
                 if compiled.references.callsNow {
-                    throw SourceError("\"{{ \(expression) }}\": source definitions have no `now` (they are evaluated once, at load)")
+                    throw SourceError("\"{{ \(expression) }}\": source definitions have no `now`")
                 }
                 var scopes: [String: [String: AnyJSON]] = ["secrets": [:], "env": [:]]
                 var read: [String] = []

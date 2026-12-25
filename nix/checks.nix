@@ -110,7 +110,7 @@ in
           test ! -e "$XDG_RUNTIME_DIR/vestal.sock"
           # The headless daemon (--headless): it takes the socket, answers
           # status with stats, keeps the visibility show and hide set while
-          # saying there is no UI, has no renderer for screenshots (exit 5),
+          # saying there is no window, has no renderer for screenshots (exit 5),
           # reloads, refuses a second instance, and quits.
           vestal daemon --headless 2> daemon.log &
           daemon=$!
@@ -121,7 +121,7 @@ in
           grep -q '^  memory: [0-9]*% used' status
           vestal status --json | jq -e '.stats.memory.ramPercent >= 0 and (.stats.uptime > 0)' > /dev/null
           vestal show 2> show.err
-          grep -qxF 'vestal: no UI on this platform yet; the dashboard is now shown' show.err
+          grep -qxF 'vestal: no window (running headless); the dashboard is now shown' show.err
           vestal status | grep -qx 'running: pid [0-9]*, shown'
           vestal toggle 2> /dev/null
           vestal status | grep -qx 'running: pid [0-9]*, hidden'

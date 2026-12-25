@@ -53,6 +53,19 @@ final class ViewEnabledExpressionTests: XCTestCase {
         XCTAssertEqual(s.view, "b")
     }
 
+    /// The documented example, against calendar data as the source gives it.
+    func testTheDocumentedExampleIsTrueWithEvents() throws {
+        let key = try XCTUnwrap(SchemaRegistry.shapes.first { $0.name == "view" }?.keys.first { $0.name == "enabled" })
+        let example = try XCTUnwrap(key.examples.compactMap(\.stringValue).first)
+        XCTAssertTrue(EmbeddedDocs.topics["views"]!.contains(example), example)
+        let m = model(config("\"\(example)\""))
+        for (events, views) in [(String(decoding: try Fixture.data("full/calendar.json"), as: UTF8.self), ["a", "b", "c"]),
+                                ("[]", ["a", "c"])] {
+            let data = RenderData(sources: ["calendar": try JQValue.parse(events)], names: m.sourceNames)
+            XCTAssertEqual(session(m).render(data: data, now: Self.now).views.map(\.name), views)
+        }
+    }
+
     func testFalseSkipsTheViewLikeDisabled() {
         let m = model(config(expression))
         let s = session(m)

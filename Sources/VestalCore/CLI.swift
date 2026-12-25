@@ -173,8 +173,8 @@ public enum CLI {
           check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]
                                Check a config file (default: the one vestal loads;
                                - reads stdin): each finding with its JSON pointer,
-                               line and a did-you-mean. --commands lists every
-                               program the config can run
+                               line and a did-you-mean. --commands lists the
+                               programs it finds
           print-config [path|-] [--origins | --expanded | --templates]
                                Print the effective config as JSON, defaults merged
                                in; --origins shows which layer set each value,

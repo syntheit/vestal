@@ -8,7 +8,7 @@ final class HeadlessTests: XCTestCase {
     // MARK: Visibility without a UI
 
     @MainActor
-    func testShowHideToggleSayThereIsNoUIAndKeepTheState() async {
+    func testShowHideToggleSayThereIsNoWindowAndKeepTheState() async {
         let loaded = LoadedConfig(path: nil, config: Config(views: ["main": ViewConfig(order: [])]),
                                   merged: .object([:]), warnings: [])
         let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
@@ -26,9 +26,9 @@ final class HeadlessTests: XCTestCase {
         resident.handle(.hide) { log.append($0) }
         XCTAssertEqual(log.value.map(\.ok), [true, true, true])
         XCTAssertEqual(log.value.map(\.message), [
-            "no UI on this platform yet; the dashboard is now shown",
-            "no UI on this platform yet; the dashboard is now hidden",
-            "no UI on this platform yet; the dashboard is now hidden",
+            "no window (running headless); the dashboard is now shown",
+            "no window (running headless); the dashboard is now hidden",
+            "no window (running headless); the dashboard is now hidden",
         ])
         XCTAssertEqual(resident.status().visible, false)
 
@@ -80,9 +80,9 @@ final class HeadlessTests: XCTestCase {
     }
 
     func testSendPrintsTheReplysMessage() {
-        let reply = IPCResponse(ok: true, message: "no UI on this platform yet; the dashboard is now shown")
+        let reply = IPCResponse(ok: true, message: "no window (running headless); the dashboard is now shown")
         let output = CLI.send(.show, client: { _ in reply }, launch: {})
-        XCTAssertEqual(output, CLI.Output(status: 0, stderr: "vestal: no UI on this platform yet; the dashboard is now shown\n"))
+        XCTAssertEqual(output, CLI.Output(status: 0, stderr: "vestal: no window (running headless); the dashboard is now shown\n"))
         XCTAssertEqual(CLI.send(.show, client: { _ in .ok }, launch: {}), CLI.Output(status: 0))
     }
 

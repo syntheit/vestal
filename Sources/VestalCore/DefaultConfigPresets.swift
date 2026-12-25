@@ -10,9 +10,8 @@ import Foundation
 // and the `foyer` source template. They live in their own registry
 // (TemplateRegistry), not in the merged config layers.
 //
-// Each legacy preset reproduces its SwiftUI view in VestalMac/Widgets (sizes,
-// weights, colors, spacing, order). Icons are Phosphor names. Nothing here may use `sf:` icons,
-// and nothing personal belongs here.
+// Icons are Phosphor names: nothing here may use `sf:` icons, and nothing
+// personal belongs here.
 
 public enum DefaultPresets {
     /// The templates, name → definition.

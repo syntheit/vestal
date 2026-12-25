@@ -7,8 +7,7 @@ import Foundation
 // MacPlatform: /proc and /sys for the stats, wpctl for the volume, playerctl
 // for media, the config's command and state file for privacy. Calendars come
 // from ICS only (a `calendar` source without `ics` yields `[]` with a note).
-// A Linux UI takes its providers from here; `headless()` is what
-// `vestal daemon` runs with until one exists.
+// Both the GTK app and `vestal daemon --headless` start from `headless()`.
 
 public enum LinuxPlatform {
     /// One shared instance for a UI's system bar and local host: its CPU and
@@ -34,7 +33,7 @@ public enum LinuxPlatform {
                               makeStats: { LinuxSystemStats() }),
         media: PlayerctlBackend())
 
-    /// For `HeadlessApp`: the sources above, the inotify config watcher, and
+    /// For `LinuxApp` and `HeadlessApp`: the sources above, the inotify config watcher, and
     /// stats for `vestal status` from their own provider, read once now so
     /// the first status has CPU and network rates since the start.
     public static func headless() -> HeadlessPlatform {
