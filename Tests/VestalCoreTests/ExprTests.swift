@@ -399,6 +399,14 @@ final class ExprTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
     }
 
+    func testShortExpressionsAreCheapOnTheMainThread() throws {
+        XCTAssertTrue(Thread.isMainThread)
+        let e = try JQExpression(".a")
+        let start = Date()
+        for _ in 0..<10_000 { _ = try e.first(["a": 1]) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+    }
+
     func testRunawayRecursionFailsCleanly() {
         XCTAssertEqual(error("def f: f; f")?.kind, .limit)
         XCTAssertEqual(error("def f: 1 + f; f")?.kind, .limit)

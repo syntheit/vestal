@@ -74,7 +74,16 @@ struct JQStackGuard {
     /// The lowest address evaluation may reach; 0 when unknown.
     let floor: UInt
 
+    /// Measured once: glibc reads /proc/self/maps to find the main thread's
+    /// stack.
+    private static let main = JQStackGuard(measuring: ())
+
+    /// The guard of the calling thread.
     init() {
+        self = Thread.isMainThread ? .main : JQStackGuard(measuring: ())
+    }
+
+    private init(measuring: Void) {
         var low: UInt = 0
         var size: UInt = 0
         #if canImport(Darwin)
