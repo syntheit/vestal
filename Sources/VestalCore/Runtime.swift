@@ -154,10 +154,8 @@ public final class AppRuntime {
 
     private let fetcher: SourceFetcher
     private let cache: SnapshotCache?
+    /// With the config's `functions`, renewed on every `apply`.
     private var expressions: SourceExpressions
-    /// Expressions a test injected; nil: the engine with the config's
-    /// `functions` (EngineSourceExpressions), renewed on every `apply`.
-    private let fixedExpressions: SourceExpressions?
     private var secrets: SecretStore
     /// Makes a secret store for a config (tests pass their own).
     private let makeSecrets: (Config) -> SecretStore
@@ -193,7 +191,6 @@ public final class AppRuntime {
         config: Config,
         fetcher: SourceFetcher = LiveFetcher(),
         cache: SnapshotCache? = SnapshotCache(),
-        expressions: SourceExpressions? = nil,
         secrets: @escaping (Config) -> SecretStore = { SecretStore($0.secrets) },
         now: @escaping () -> Date = Date.init,
         jitter: @escaping () -> Double = { Double.random(in: 0.9...1.1) }
@@ -201,8 +198,7 @@ public final class AppRuntime {
         self.fetcher = fetcher
         self.cache = cache
         self.config = config
-        self.fixedExpressions = expressions
-        self.expressions = expressions ?? EngineSourceExpressions(config: config)
+        expressions = SourceExpressions(config: config)
         self.makeSecrets = secrets
         self.secrets = secrets(config)
         self.now = now
@@ -332,7 +328,7 @@ public final class AppRuntime {
     public func apply(_ config: Config) {
         self.config = config
         secrets = makeSecrets(config)
-        if fixedExpressions == nil { expressions = EngineSourceExpressions(config: config) }
+        expressions = SourceExpressions(config: config)
         cancelVisibleOnlyFetches()
         let plans = Self.plans(for: config, view: view)
         var changed: [RuntimeKey] = []

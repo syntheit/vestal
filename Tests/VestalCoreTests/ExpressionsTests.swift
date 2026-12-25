@@ -177,9 +177,9 @@ final class LoadTimeTextTests: XCTestCase {
     }
 }
 
-final class EngineSourceExpressionsTests: XCTestCase {
+final class SourceExpressionsTests: XCTestCase {
     func testTransformAndNumber() throws {
-        let expressions = EngineSourceExpressions()
+        let expressions = SourceExpressions()
         let data: AnyJSON = .object(["a": .array([.int(1), .int(2)]), "x": .string("12.5"), "s": .string("n/a")])
         XCTAssertEqual(try expressions.transform(".a | map(. * 2)", data), .array([.int(2), .int(4)]))
         XCTAssertEqual(expressions.number(".x", data), 12.5)
@@ -192,7 +192,7 @@ final class EngineSourceExpressionsTests: XCTestCase {
     }
 
     func testUserFunctionsInTransforms() throws {
-        let expressions = EngineSourceExpressions(environment: ExprEnvironment(userFunctions: ["double": ". * 2"]))
+        let expressions = SourceExpressions(environment: ExprEnvironment(userFunctions: ["double": ". * 2"]))
         XCTAssertEqual(try expressions.transform(".n | double", .object(["n": .int(4)])), .int(8))
     }
 }

@@ -172,23 +172,7 @@ final class SecretsTests: XCTestCase {
     }
 }
 
-final class PathExpressionTests: XCTestCase {
-    func testPlainPathsWork() throws {
-        let data: AnyJSON = .object([
-            "items": .array([.object(["n": .int(1)]), .object(["n": .double(2.5)])]),
-            "odd key": .string("x"),
-        ])
-        let paths = PathExpressions()
-        XCTAssertEqual(try paths.transform(".", data), data)
-        XCTAssertEqual(try paths.transform(".items[1].n", data), .double(2.5))
-        XCTAssertEqual(try paths.transform(".items[-1].n", data), .double(2.5))
-        XCTAssertEqual(try paths.transform(#".["odd key"]"#, data), .string("x"))
-        XCTAssertEqual(try paths.transform(".missing.deeper", data), .null)
-        XCTAssertEqual(paths.number(".items[0].n", data), 1)
-        XCTAssertNil(paths.number(#".["odd key"]"#, data))
-        XCTAssertThrowsError(try paths.transform(".items | length", data))
-    }
-
+final class SourceDataTests: XCTestCase {
     func testTransformedAppliesTheTransformAndKeepsRawText() throws {
         let source = SourceConfig(type: "file", transform: ".a", path: "/x")
         XCTAssertEqual(try SourceData.transformed(Data(#"{"a": [1]}"#.utf8), source: source), .array([.int(1)]))

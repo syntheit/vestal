@@ -316,6 +316,38 @@ public final class ExprEnvironment: @unchecked Sendable {
     }
 }
 
+extension ExprEnvironment {
+    private static let cacheLock = NSLock()
+    private static var cache: [String: ExprEnvironment] = [:]
+
+    /// The environment for `config`'s user functions (shared between configs
+    /// with the same `functions`).
+    public static func forConfig(_ config: Config) -> ExprEnvironment {
+        forFunctions(userFunctions(of: config.expanded))
+    }
+
+    /// `functions` of an expanded (or merged) config tree: name → body.
+    public static func userFunctions(of tree: AnyJSON?) -> [String: String] {
+        var result: [String: String] = [:]
+        for (name, body) in tree?.objectValue?["functions"]?.objectValue ?? [:] {
+            if case .string(let text) = body { result[name] = text }
+        }
+        return result
+    }
+
+    public static func forFunctions(_ functions: [String: String]) -> ExprEnvironment {
+        if functions.isEmpty { return .standard }
+        let key = AnyJSON.object(functions.mapValues(AnyJSON.string)).canonicalText()
+        cacheLock.lock()
+        defer { cacheLock.unlock() }
+        if let cached = cache[key] { return cached }
+        let environment = ExprEnvironment(userFunctions: functions)
+        if cache.count > 16 { cache.removeAll() }
+        cache[key] = environment
+        return environment
+    }
+}
+
 // MARK: - Text templates
 
 /// A text field parsed once: literal runs and `{{ expr }}` holes. `{{{{`
