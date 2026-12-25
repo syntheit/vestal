@@ -65,12 +65,6 @@ public final class SystemSampler: @unchecked Sendable {
         return withLock { build(source, volume: volume) }
     }
 
-    /// The same, synchronously, with the audio provider's synchronous
-    /// reading: for the dashboard's first frame.
-    public func readNow(_ source: SourceConfig) -> AnyJSON {
-        withLock { build(source, volume: audio?.volume()) }
-    }
-
     private func build(_ source: SourceConfig, volume: VolumeInfo?) -> AnyJSON {
         let disks = source.disks ?? SourceConfig.defaultDisks
         let processes = source.processes ?? 0

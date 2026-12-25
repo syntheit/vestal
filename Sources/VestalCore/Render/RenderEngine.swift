@@ -105,6 +105,8 @@ public final class RenderEngine {
     /// Counts `show(view:)` calls, so that an older view from the queue
     /// doesn't replace the one asked for since.
     private var showRevision = 0
+    /// The view asked for while the queue still evaluates its `enabled`.
+    private var pendingView: String?
     private var seq = 0
     /// Send `visibility` after the next snapshot (a show).
     private var announce = false
@@ -168,11 +170,18 @@ public final class RenderEngine {
     // MARK: Visibility and views
 
     /// Shown: evaluate everything and send a snapshot, then visibility.
-    /// Hidden: stop evaluating (and the tick). Opens `defaultView` on show
-    /// unless `show(view:)` named one.
+    /// Hidden: stop evaluating (and the tick), and forget a `show(view:)`
+    /// that is still pending. The runtime's visible-only sources follow.
+    /// Opens `defaultView` on show unless `show(view:)` named one.
     public func setVisible(_ visible: Bool) {
+        if !visible {
+            showRevision += 1
+            pendingView = nil
+            announce = false
+        }
         guard visible != isVisible else { return }
         isVisible = visible
+        runtime.setVisible(visible)
         if visible {
             fullPending = true
             announce = true
@@ -194,23 +203,13 @@ public final class RenderEngine {
     /// Whether the config has a view called `name`.
     public func hasView(_ name: String) -> Bool { model.views[name] != nil }
 
-    /// The view `show(view:)` goes to.
-    private func target(_ view: String?) -> String {
-        view.flatMap { model.views[$0] != nil ? $0 : nil } ?? model.defaultView
-    }
-
-    /// The view `show(view:)` goes to, and the current one if an `enabled`
-    /// expression may keep it there.
-    func views(showing view: String?) -> Set<String> {
-        let target = target(view)
-        return model.enabledExpressions[target] == nil ? [target] : [target, currentView]
-    }
-
     /// Switches to `view` (and shows the dashboard's content for it).
     public func show(view: String?) {
-        let target = target(view)
+        let target = view.flatMap { model.views[$0] != nil ? $0 : nil } ?? model.defaultView
         showRevision += 1
+        pendingView = nil
         if target != currentView, model.enabledExpressions[target] != nil {
+            pendingView = target
             let generation = self.generation, revision = showRevision
             let inputs = collectInputs(), now = self.now()
             queue.async { [worker, weak self] in
@@ -220,6 +219,7 @@ public final class RenderEngine {
                 if enabled { worker.session.setView(target); worker.session.closePopup() }
                 Task { @MainActor [weak self] in
                     guard let self, self.generation == generation, self.showRevision == revision else { return }
+                    self.pendingView = nil
                     if enabled {
                         self.currentView = target
                         self.fullPending = true
@@ -243,7 +243,8 @@ public final class RenderEngine {
         if isVisible { schedule() } else { setVisible(true) }
     }
 
-    /// A new config (reload): same visibility, the model rebuilt.
+    /// A new config (reload): same visibility, the model rebuilt. A pending
+    /// `show(view:)` starts over with it.
     public func apply(_ fresh: LoadedConfig) {
         generation += 1
         showRevision += 1
@@ -254,6 +255,7 @@ public final class RenderEngine {
         queue.async { [worker] in worker.reset(model: model, view: view) }
         fullPending = true
         if isEvaluating { schedule() }
+        if let pendingView { show(view: pendingView) }
     }
 
     // MARK: Input

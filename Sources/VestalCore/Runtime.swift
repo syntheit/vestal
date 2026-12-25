@@ -15,10 +15,11 @@ import Foundation
 //     dashboard is shown and something in the current view can read it
 //     (TreeReaders), counted from the end of its last run, so a hanging
 //     AppleScript or command never runs back to back; showing the dashboard
-//     fetches it at once when it is stale. Hiding the dashboard and reloading
-//     the config cancel its fetch in flight. Its last good result is kept on
-//     disk (SnapshotCache) unless `cache` is false, and served on the next
-//     start unless it is older than `maxAge`.
+//     fetches it at once when it is stale. A fetch in flight ends and is kept
+//     whatever is on screen by then; only a reload that changes or removes its
+//     source cancels it. Its last good result is kept on disk (SnapshotCache)
+//     unless `cache` is false, and served on the next start unless it is older
+//     than `maxAge`.
 //   - a host's health (`host:<name>`), for each foyer host the main view
 //     shows: the command `foyer-api --host <url> /api/health`, every
 //     `interval`, visible-only as above, served from the cache on the next
@@ -229,7 +230,7 @@ public final class AppRuntime {
 
     /// Makes `view`'s widgets the readers (the dashboard switched views):
     /// its visible-only sources become due (stale ones fetch at once while
-    /// shown), the previous view's stop. Sources keep their data.
+    /// shown), the previous view's no longer do. Sources keep their data.
     public func setView(_ view: String) {
         guard view != self.view else { return }
         self.view = view
@@ -237,8 +238,6 @@ public final class AppRuntime {
         for (key, job) in jobs {
             guard let plan = plans[key], plan != job.plan, plan.source == job.plan.source else { continue }
             job.plan = plan
-            // A visible-only fetch the new view no longer reads stops now.
-            if plan.visibleOnly, !plan.wanted { cancel(key) }
         }
         replan()
     }
@@ -319,29 +318,26 @@ public final class AppRuntime {
         SnapshotCache.flush()
     }
 
-    /// Visible-only jobs run only while this is true. Becoming visible runs
+    /// Visible-only jobs start only while this is true. Becoming visible runs
     /// every one whose interval has passed at once (or whose data is older
-    /// than its source's `showRefreshSeconds`); becoming hidden cancels
-    /// their fetches in flight.
+    /// than its source's `showRefreshSeconds`). The render engine sets it,
+    /// after `setView`, so only the view shown fetches.
     public func setVisible(_ visible: Bool) {
         guard visible != isVisible else { return }
         isVisible = visible
         if visible { shownAt = now() }
-        if !visible { cancelVisibleOnlyFetches() }
         replan()
     }
 
     /// Switches to `config` (a reload). Unchanged sources and hosts keep their
     /// snapshot and schedule. Changed ones keep their data for now and fetch
     /// again at once. Removed ones are canceled and dropped.
-    /// Visible-only fetches in flight are canceled (and start again at once
-    /// if still due), and secrets are read again when next needed.
+    /// Secrets are read again when next needed.
     public func apply(_ config: Config) {
         self.config = config
         readers = TreeReaders(config: config)
         secrets = makeSecrets(config)
         expressions = SourceExpressions(config: config)
-        cancelVisibleOnlyFetches()
         let plans = Self.plans(for: config, readers: readers, view: view)
         var changed: [RuntimeKey] = []
         for (key, job) in jobs {
@@ -388,30 +384,6 @@ public final class AppRuntime {
     }
 
     // MARK: Fetching on demand
-
-    /// Reads the sources that `views` read, or that run unread, whose type
-    /// allows it synchronously (`system`, `file`, `timer`) and that have no data
-    /// younger than their interval, for the first frame of a view about to be
-    /// shown. Their schedules count from now.
-    public func readNow(for views: Set<String>) {
-        let now = self.now()
-        let read = views.reduce(into: Set<String>()) { $0.formUnion(readers.sources(in: $1)) }
-        for key in keys {
-            guard let job = jobs[key], job.problem == nil, tasks[key] == nil,
-                  read.contains(key.description) || (job.plan.wanted && !job.plan.visibleOnly),
-                  !LoadTimeText.hasHoles(job.plan.source.canonicalJSON)
-            else { continue }
-            if let fetchedAt = job.snapshot.fetchedAt, now.timeIntervalSince(fetchedAt) < job.plan.interval,
-               job.snapshot.data != nil { continue }
-            guard let data = fetcher.fetchNow(job.plan.source) else { continue }
-            job.snapshot = SourceSnapshot(data: data, fetchedAt: now)
-            job.lastStart = now
-            job.lastEnd = now
-            job.failed = false
-            notify(.snapshot(key))
-        }
-        replan()
-    }
 
     /// Fetches `key` now, whether or not it is scheduled (`vestal fetch`, a
     /// `refresh` action), and lands the result if the source is still the
@@ -691,12 +663,6 @@ public final class AppRuntime {
         jobs[key]?.running = 0   // no run has 0
     }
 
-    /// Hide and reload. The job keeps its last end,
-    /// so it is due again as soon as it may run.
-    private func cancelVisibleOnlyFetches() {
-        for (key, job) in jobs where job.plan.visibleOnly { cancel(key) }
-    }
-
     private func notify(_ event: RuntimeEvent) {
         for observer in observers { observer.handler(event) }
     }
@@ -829,6 +795,7 @@ public final class AppRuntime {
             // were recorded (nil) counts as this one.
             if entry.source == nil || entry.source == SnapshotCache.fingerprint(plan.source) {
                 job.lastStart = entry.snapshot.fetchedAt
+                job.lastEnd = entry.snapshot.fetchedAt
                 job.lastCached = entry.snapshot.fetchedAt
                 job.lastCachedData = entry.snapshot.data
             }

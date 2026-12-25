@@ -65,3 +65,7 @@
 - A clock that is set back no longer freezes the sources, their histories and `vestal subscribe`, or fetches `claude` and `codex` over and over, until the clock catches up. A history loses only the samples from after the new time.
 - A `refresh` action or `vestal fetch` that fails shows as the source's error (`$meta.error`, `vestal sources`) and in the log.
 - Reloading a config that sets `"cache": false` on a source removes its cached data at once, not at the next start.
+- A fetch that has started ends and is kept when you hide the dashboard, go to another view or reload the config, so a slow source loads even if you only glance, and flipping pages no longer starts it again each time. A reload cancels it only when its source changed.
+- Showing the dashboard no longer reads `system`, `file` and `timer` sources before anything else happens, which could freeze it. The first visit to a view may fill in a moment later.
+- Opening a view with an `enabled` expression no longer fetches for the view that was open before, and hiding or reloading right after `vestal show <view>` ends hidden or shown as asked.
+- After a restart, a source that is fetched only while shown (`flake`, or any with `"when": "visible"`) is not fetched again while its cached result is younger than `refresh`.

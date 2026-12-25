@@ -302,28 +302,6 @@ final class FetchDemandTests: XCTestCase {
 
     // MARK: Showing and reloading
 
-    /// The first frame of a view named by hand has its data, and one that
-    /// needs none reads none.
-    @MainActor
-    func testShowReadsWhatTheViewNeedsAtOnce() async {
-        for enabled in ["", #""enabled": "true", "#] {
-            let loaded = ConfigLoader.load(data: Data("""
-                { "views": { "main": { "children": ["clock"] }, "two": { \(enabled)"children": ["systemBar"] } } }
-                """.utf8))
-            let fetcher = SyncFetcher(), surface = NoSurface()
-            let runtime = AppRuntime(config: loaded.config, fetcher: fetcher, cache: nil)
-            let resident = Resident(loaded: loaded, runtime: runtime, surface: surface)
-            defer { runtime.shutdown() }
-            runtime.start()
-            resident.show()
-            XCTAssertEqual(fetcher.syncCount, 0, "a clock reads nothing")
-            resident.hide()
-            resident.show(view: "two")
-            XCTAssertNotNil(runtime.snapshot(.source("system"))?.data, enabled)
-            XCTAssertEqual(fetcher.syncCount, 1)
-        }
-    }
-
     @MainActor
     func testAReloadChangesWhatIsFetched() async {
         func config(_ children: String) -> Config {
@@ -363,14 +341,4 @@ final class FetchDemandTests: XCTestCase {
         XCTAssertEqual(usedBy["weather"], ["keys/w"])
         XCTAssertEqual(usedBy["claude"], [])
     }
-}
-
-@MainActor
-private final class NoSurface: ResidentSurface {
-    func beginInteractiveShow() {}
-    func setInteractiveAlpha(_ alpha: Double) {}
-    func show() {}
-    func hide() {}
-    func apply(_ loaded: LoadedConfig) {}
-    func quit() {}
 }

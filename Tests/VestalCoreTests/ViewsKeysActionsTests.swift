@@ -90,6 +90,13 @@ final class ViewsKeysActionsTests: XCTestCase {
 
         var engine: RenderEngine { resident.engine }
 
+        /// What a reload hands on.
+        func reload(_ config: String) {
+            let loaded = ConfigLoader.load(data: Data(config.utf8), path: "/test/config.json")
+            runtime.apply(loaded.config)
+            engine.apply(loaded)
+        }
+
         func text(_ id: String) -> String? {
             guard case .text(let t)? = engine.snapshot?.root.node(withId: id)?.content else { return nil }
             return t.text
@@ -238,6 +245,79 @@ final class ViewsKeysActionsTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertTrue(["a", "b"].contains(h.engine.view))
         XCTAssertEqual(h.engine.snapshot?.view, h.engine.view)
+    }
+
+    private static let pages = #"""
+        { "sources": { "a": { "type": "http", "url": "https://a.example", "when": "visible" },
+                       "b": { "type": "http", "url": "https://b.example", "when": "visible" },
+                       "on": { "type": "http", "url": "https://on.example" } },
+          "widgets": { "a": { "type": "text", "source": "a", "text": "a" }, "b": { "type": "text", "source": "b", "text": "b" } },
+          "views": { "a": { "children": ["a"] }, "b": { "children": ["b"] },
+                     "c": { "enabled": "$sources.on != null", "children": ["b"] } },
+          "defaultView": "a" }
+        """#
+
+    @MainActor
+    func testShowingAViewFetchesNothingForTheOneBefore() async {
+        for view in ["b", "c"] {
+            let h = Harness(config: Self.pages)
+            h.resident.start(hidden: true)
+            await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+            h.resident.show(view: view)
+            await waitUntil("view \(view)") { h.engine.snapshot?.view == view }
+            await waitUntil("b") { h.fetcher.count("https://b.example") == 1 }
+            await settle()
+            XCTAssertEqual(h.fetcher.count("https://a.example"), 0)
+        }
+    }
+
+    /// `show` of a view whose `enabled` is still being evaluated, then a hide
+    /// or a reload, in every order.
+    @MainActor
+    func testShowThenHideOrReloadEndsAsAsked() async {
+        let steps: [String: (Harness) -> Void] = [
+            "hide": { $0.resident.hide() },
+            "reload": { $0.reload(ViewsKeysActionsTests.pages) },
+        ]
+        for order in [["hide"], ["reload"], ["hide", "reload"], ["reload", "hide"]] {
+            for whileHidden in [false, true] {
+                let h = Harness(config: Self.pages)
+                h.engine.evaluatesWhileHidden = whileHidden
+                h.resident.start(hidden: true)
+                await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+                await settle()
+                let gate = DispatchSemaphore(value: 0)
+                h.engine.queue.async { gate.wait() }
+                h.resident.show(view: "c")
+                for step in order { steps[step]?(h) }
+                gate.signal()
+                let shown = !order.contains("hide")
+                if shown { await waitUntil("view c") { h.engine.isVisible && h.engine.snapshot?.view == "c" } }
+                await settle()
+                let name = "\(order) \(whileHidden)"
+                XCTAssertEqual(h.resident.isVisible, shown, name)
+                XCTAssertEqual(h.engine.isVisible, shown, name)
+                XCTAssertEqual(h.runtime.isVisible, shown, name)
+                XCTAssertEqual(h.fetcher.count("https://a.example"), 0, name)
+            }
+        }
+    }
+
+    /// Hidden before the first evaluation ended: nobody hears "visible" last.
+    @MainActor
+    func testAHideDuringTheFirstEvaluationIsTheLastWord() async {
+        let h = Harness(config: Self.pages)
+        h.engine.evaluatesWhileHidden = true
+        h.resident.start(hidden: true)
+        await waitUntil("evaluated") { h.engine.snapshot != nil }
+        h.resident.show(view: "b")
+        h.resident.hide()
+        await waitUntil("evaluated on b") { h.engine.snapshot?.view == "b" }
+        await settle()
+        let visible = h.updates.compactMap { update -> Bool? in
+            if case .visibility(let visible, _) = update { return visible } else { return nil }
+        }
+        XCTAssertEqual(visible, [false])
     }
 
     @MainActor

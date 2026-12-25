@@ -33,9 +33,6 @@ public protocol SourceFetcher: Sendable {
     /// diagnostic, such as ICS events left out). By default `fetch` with no
     /// note.
     func fetchResult(_ source: SourceConfig) async throws -> FetchResult
-    /// Reads `source` synchronously if its type allows (`system`, `file`),
-    /// for the dashboard's first frame; nil otherwise (the default).
-    func fetchNow(_ source: SourceConfig) -> Data?
     /// Follows the `player` lists of the `media` sources a shown dashboard
     /// reads (`MediaBackend.follow`); `changed` runs after a player changed,
     /// and `[]` stops. Nothing by default.
@@ -48,8 +45,6 @@ extension SourceFetcher {
     public func fetchResult(_ source: SourceConfig) async throws -> FetchResult {
         FetchResult(data: try await fetch(source))
     }
-
-    public func fetchNow(_ source: SourceConfig) -> Data? { nil }
 
     public func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {}
 }
@@ -209,15 +204,6 @@ public struct LiveFetcher: SourceFetcher {
             return FetchResult(data: data.canonicalData())
         default:
             return try await readCalendar(source)
-        }
-    }
-
-    public func fetchNow(_ source: SourceConfig) -> Data? {
-        switch source.type {
-        case "system": return platform.system?.readNow(source).canonicalData()
-        case "file": return try? readFile(source)
-        case "timer": return TimerStore.shared.data(settings: TimerSettings(source), at: now()).canonicalData()
-        default: return nil
         }
     }
 
