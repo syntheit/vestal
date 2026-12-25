@@ -8,6 +8,7 @@
 
 import { mount } from "./renderer/index.js";
 import { MountManager } from "./mounts.js";
+import { esc } from "./text.js";
 
 const S = globalThis.__VESTAL_SITE || {};
 const base = S.base || new URL("./", import.meta.url).href;
@@ -469,17 +470,6 @@ function buildLightbox() {
 }
 
 // MARK: Helpers
-
-export function esc(s) {
-  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-}
-
-export function highlightJSON(text) {
-  return esc(text).replace(/(&quot;(?:[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null|-?\d+(?:\.\d+)?)\b/g, (m, str, colon, lit) => {
-    if (str) return colon ? `<span class="k">${str}</span>${colon}` : `<span class="s">${str}</span>`;
-    return `<span class="n">${lit}</span>`;
-  });
-}
 
 export function wireCopy() {
   document.addEventListener("click", async (e) => {

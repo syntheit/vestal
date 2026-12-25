@@ -18,7 +18,7 @@ import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { esc as escHTML, render as renderMarkdown } from "./markdown.mjs";
+import { esc as escHTML, highlightJSON, render as renderMarkdown } from "./markdown.mjs";
 import { subsetFont } from "./fontsubset.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -452,7 +452,7 @@ const asks = readJSON(join(here, "asks.json")).map((a) => {
   return {
     id: a.id, ask: a.ask, title: s.meta.title, done: a.done, background: a.background || "aurora", wall: a.wall || "blue", size: s.meta.size,
     steps: askTranscript(a, s),
-    change: folded(fragment(s.config, a.change)),
+    change: highlightJSON(folded(fragment(s.config, a.change))),
     snapshot: g.snapshot,
   };
 });
@@ -463,7 +463,7 @@ for (const file of readdirSync(join(here, "snippets")).filter((f) => f.endsWith(
   const r = vestal(["check-config", "--json", join(here, "snippets", file)], { allowFail: true });
   const out = JSON.parse(r.stdout);
   if (out.counts.error || out.counts.warning) fail(`snippet ${file} does not check:\n${JSON.stringify(out.diagnostics, null, 2)}`);
-  snippets[file.replace(/\.json$/, "")] = readFileSync(join(here, "snippets", file), "utf8").trimEnd();
+  snippets[file.replace(/\.json$/, "")] = highlightJSON(readFileSync(join(here, "snippets", file), "utf8").trimEnd());
 }
 
 // MARK: Guides and recipes
@@ -621,6 +621,7 @@ const scripts = {
   ...Object.fromEntries(readdirSync(join(root, "web", "renderer")).filter((f) => f.endsWith(".js") && !f.endsWith(".test.mjs")).map((f) => [`renderer/${f}`, readFileSync(join(root, "web", "renderer", f), "utf8")])),
   "common.js": readFileSync(join(src, "common.js"), "utf8"),
   "mounts.js": readFileSync(join(src, "mounts.js"), "utf8"),
+  "text.js": readFileSync(join(src, "text.js"), "utf8"),
   "site.js": readFileSync(join(src, "site.js"), "utf8"),
   "docs/docs.js": readFileSync(join(src, "docs.js"), "utf8"),
 };

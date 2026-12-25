@@ -8,7 +8,8 @@
 // and an image resolver, and carries every render model inline, so nothing
 // here fetches.
 
-import { boot, sample, screen, pager, lightboxSet, expandable, wireHash, wireCopy, wireNavFade, esc, highlightJSON, reduced, saveData, hasIO, EAGER } from "./common.js";
+import { boot, sample, screen, pager, lightboxSet, expandable, wireHash, wireCopy, wireNavFade, reduced, saveData, hasIO, EAGER } from "./common.js";
+import { esc } from "./text.js";
 
 let data;
 
@@ -31,7 +32,7 @@ async function main() {
 // MARK: Sections
 
 function fillStatic() {
-  for (const pre of document.querySelectorAll("[data-snippet]")) pre.innerHTML = highlightJSON(data.snippets[pre.dataset.snippet] || "");
+  for (const pre of document.querySelectorAll("[data-snippet]")) pre.innerHTML = data.snippets[pre.dataset.snippet] || "";
   const docs = document.getElementById("docs-index");
   if (docs) docs.innerHTML = `<span class="p">$</span> vestal docs\n${esc(data.docsIndex)}`;
 }
@@ -150,7 +151,7 @@ function asks() {
     art.innerHTML = `<h4 class="ask-q">${esc(a.ask)}</h4>
       <div class="ask-log">${log(a.steps)}<p>${prose(a.done)}</p></div>
       <figure class="ask-result"><div class="frame" style="aspect-ratio:${a.size[0]}/${a.size[1]}"></div><figcaption class="note">The result, drawn from the config the agent checked.</figcaption></figure>
-      <details class="ask-change"${narrow ? "" : " open"}><summary>The change to the config</summary><pre class="code">${highlightJSON(a.change)}</pre></details>`;
+      <details class="ask-change"${narrow ? "" : " open"}><summary>The change to the config</summary><pre class="code">${a.change}</pre></details>`;
     track.appendChild(art);
     const frame = art.querySelector(".frame");
     expandable(frame, `ask-${a.id}`, { label: "Show the result larger" });

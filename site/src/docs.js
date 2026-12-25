@@ -3,7 +3,8 @@
 // recipe drawn by web/renderer from its sample data, as on the home page, and
 // mounted, dropped and paused by the same manager.
 
-import { boot, fetchJSON, screen, pager, lightboxSet, expandable, wireHash, wireCopy, wireNavFade, esc } from "../common.js";
+import { boot, fetchJSON, screen, pager, lightboxSet, expandable, wireHash, wireCopy, wireNavFade } from "../common.js";
+import { esc, mark } from "../text.js";
 
 main().catch((e) => console.error("vestal docs:", e));
 
@@ -71,11 +72,6 @@ function wireSearch() {
   let index = null, hits = [], at = -1;
   const load = () => (index ||= fetchJSON("docs/search.json").catch(() => []));
   const close = () => { out.hidden = true; input.setAttribute("aria-expanded", "false"); at = -1; };
-  const mark = (text, words) => {
-    let html = esc(text);
-    for (const w of words) html = html.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig"), "<mark>$1</mark>");
-    return html;
-  };
   const show = async () => {
     const q = input.value.trim().toLowerCase();
     if (!q) { close(); return; }

@@ -67,6 +67,7 @@ Every dashboard, starter, widget and background has an expand button (and a clic
 | `src/index.html`, `src/site.css`, `src/site.js` | The page. `site.js` imports `./common.js`. |
 | `src/common.js` | What the home page and the docs share: the index and the per-preview data, drawing a render in a frame, page tabs, the lightbox. Imports `./renderer/index.js` and `./mounts.js`. |
 | `src/mounts.js` | The mount manager: which previews hold a live render and which of those move (below). Tests: `node --test site/src/*.test.mjs`. |
+| `src/text.js` | Escaping, and marking the words a search found. |
 | `src/docs.js`, `src/docs.css` | The docs pages' search, live examples and look (over `site.css`). |
 | `markdown.mjs` | The Markdown renderer the build uses for the docs. |
 
