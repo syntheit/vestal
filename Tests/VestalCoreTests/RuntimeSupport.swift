@@ -216,6 +216,16 @@ func runtimeConfig(sources: [String: SourceConfig] = [:], hosts: [HostConfig] = 
         views: ["main": ViewConfig(order: ["systems"])])
 }
 
+/// `config` as ConfigLoader hands it over: expanded, so what reads its
+/// sources is known.
+func expanded(_ config: Config) -> Config {
+    guard let data = try? JSONEncoder().encode(config), let tree = AnyJSON.decode(data) else {
+        XCTFail("the config doesn't encode")
+        return config
+    }
+    return ConfigLoader.decode(tree)
+}
+
 func http(_ url: String, refresh: String = "30m") -> SourceConfig {
     SourceConfig(type: "http", url: url, refresh: refresh)
 }

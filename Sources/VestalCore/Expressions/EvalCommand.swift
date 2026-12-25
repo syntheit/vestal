@@ -112,8 +112,7 @@ public enum EvalCommand {
         let now = options.at ?? Date()
 
         // The data: the named source and every source the expression names.
-        var names = Set<String>()
-        TreeReaders.collect(.string(expression), into: &names, sourceNames: model.sourceNames)
+        var names = TreeReaders.named(in: expression, model: model)
         if let source = options.source {
             guard model.sourceNames.contains(source) else {
                 return failure(SourceCommands.unknownSourceMessage(source, among: Array(model.sourceNames)),

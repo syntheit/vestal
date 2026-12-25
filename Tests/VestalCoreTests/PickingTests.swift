@@ -12,10 +12,6 @@ final class PickingTests: XCTestCase {
         return loaded.config
     }
 
-    func testAWidgetReadsItsItemsSources() throws {
-        XCTAssertEqual(try fullConfig().widgets["exchange"]?.sourceNames, ["rates"])
-    }
-
     /// The built-in defaults and examples/full.json use the same fields.
     private var bundledWeatherFields: [String: String] {
         DefaultConfig.config.widgets["weather"]?.fields ?? [:]

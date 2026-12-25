@@ -10,13 +10,13 @@ import Foundation
 //     `always` source runs whether or not the dashboard is visible, every
 //     `refresh`, counted from the start of its last run so its cadence
 //     doesn't drift. A `visible` source (`system`, `media` and `claude` by
-//     default) runs only while the dashboard is shown and some widget of the
-//     main view reads it, counted from the end of its last run, so a hanging
-//     AppleScript or command never runs back to back; showing the dashboard
-//     fetches it at once when it is stale. Hiding the dashboard and reloading
-//     the config cancel its fetch in flight. Its last good result is kept on
-//     disk (SnapshotCache) unless `cache` is false, and served on the next
-//     start unless it is older than `maxAge`.
+//     default) runs only while the dashboard is shown and something in the
+//     current view can read it (TreeReaders), counted from the end of its
+//     last run, so a hanging AppleScript or command never runs back to back;
+//     showing the dashboard fetches it at once when it is stale. Hiding the
+//     dashboard and reloading the config cancel its fetch in flight. Its last
+//     good result is kept on disk (SnapshotCache) unless `cache` is false,
+//     and served on the next start unless it is older than `maxAge`.
 //   - a host's health (`host:<name>`), for each foyer host the main view
 //     shows: the command `foyer-api --host <url> /api/health`, every
 //     `interval`, visible-only as above, served from the cache on the next
@@ -147,8 +147,10 @@ public final class AppRuntime {
     /// fetched for this view only (views not shown cost nothing). The
     /// render engine sets it when it switches views.
     public private(set) var view = "main"
-    /// The config in effect, for replanning on a view switch.
+    /// The config in effect and what reads its sources, for replanning on a
+    /// view switch.
     private var config: Config
+    private var readers: TreeReaders
     /// The histories of every source.
     public let histories: HistoryStore
 
@@ -198,13 +200,14 @@ public final class AppRuntime {
         self.fetcher = fetcher
         self.cache = cache
         self.config = config
+        readers = TreeReaders(config: config)
         expressions = SourceExpressions(config: config)
         self.makeSecrets = secrets
         self.secrets = secrets(config)
         self.now = now
         self.jitter = jitter
         histories = HistoryStore(cache: cache)
-        for (key, plan) in Self.plans(for: config, view: view) {
+        for (key, plan) in Self.plans(for: config, readers: readers, view: view) {
             jobs[key] = makeJob(key, plan)
         }
         configureHistories()
@@ -229,7 +232,7 @@ public final class AppRuntime {
     public func setView(_ view: String) {
         guard view != self.view else { return }
         self.view = view
-        let plans = Self.plans(for: config, view: view)
+        let plans = Self.plans(for: config, readers: readers, view: view)
         for (key, job) in jobs {
             guard let plan = plans[key], plan != job.plan, plan.source == job.plan.source else { continue }
             job.plan = plan
@@ -250,9 +253,9 @@ public final class AppRuntime {
         job(key)?.plan.source
     }
 
-    /// The main view's widgets that read `key` (`view/widget`).
+    /// What reads `key`, in every view (`view/widget`).
     public func readers(_ key: RuntimeKey) -> [String] {
-        job(key)?.plan.readers ?? []
+        readers.readers(of: key.description)
     }
 
     /// `key`'s metadata now.
@@ -327,10 +330,11 @@ public final class AppRuntime {
     /// if still due), and secrets are read again when next needed.
     public func apply(_ config: Config) {
         self.config = config
+        readers = TreeReaders(config: config)
         secrets = makeSecrets(config)
         expressions = SourceExpressions(config: config)
         cancelVisibleOnlyFetches()
-        let plans = Self.plans(for: config, view: view)
+        let plans = Self.plans(for: config, readers: readers, view: view)
         var changed: [RuntimeKey] = []
         for (key, job) in jobs {
             guard let plan = plans[key] else {
@@ -378,13 +382,13 @@ public final class AppRuntime {
     // MARK: Fetching on demand
 
     /// Reads the sources whose type allows it synchronously (`system`,
-    /// `file`) and have no data younger than their interval, so the first
-    /// frame is complete. `keys` nil means every such
-    /// source. Their schedules count from now.
+    /// `file`), are read and have no data younger than their interval, so the
+    /// first frame is complete. `keys` nil means every such source. Their
+    /// schedules count from now.
     public func readNow(_ keys: [RuntimeKey]? = nil) {
         let now = self.now()
         for key in keys ?? self.keys {
-            guard let job = jobs[key], job.problem == nil, tasks[key] == nil,
+            guard let job = jobs[key], job.problem == nil, job.plan.wanted, tasks[key] == nil,
                   !LoadTimeText.hasHoles(job.plan.source.canonicalJSON)
             else { continue }
             if let fetchedAt = job.snapshot.fetchedAt, now.timeIntervalSince(fetchedAt) < job.plan.interval,
@@ -721,10 +725,9 @@ public final class AppRuntime {
         var fromEnd = false
         /// Set when the config rules the job out (an unknown provider).
         var problem: String?
-        /// The main view's widgets that read it.
-        var readers: [String] = []
-        /// Scheduled at all: an `always` job, or a visible-only one that a
-        /// widget reads.
+        /// Scheduled at all: something on screen can read it, or it is an
+        /// `always` source, and not a built-in one that nothing can bring on
+        /// screen.
         var wanted = true
     }
 
@@ -758,16 +761,16 @@ public final class AppRuntime {
     /// instead. A name listed twice keeps its first entry, as on the
     /// dashboard (`DashboardLayout.hosts`), so a later `url` host of that
     /// name gets no job.
-    private static func plans(for config: Config, view: String) -> [RuntimeKey: Plan] {
+    private static func plans(for config: Config, readers: TreeReaders, view: String) -> [RuntimeKey: Plan] {
         var plans: [RuntimeKey: Plan] = [:]
-        let readers = SourceReaders.readers(of: config, view: view)
+        let shown = readers.sources(in: view)
         for (name, source) in config.runtimeSources {
             let visibleOnly = source.isVisibleOnly
-            let used = readers[name] ?? []
+            let runsUnread = !visibleOnly && (readers.reachable.contains(name) || config.origin(ofSource: name) != "builtin")
             plans[.source(name)] = Plan(
                 source: source, interval: source.refreshSeconds, visibleOnly: visibleOnly,
                 cacheName: name, maxCacheAge: source.maxAge.flatMap(ConfigDuration.seconds),
-                fromEnd: visibleOnly, readers: used, wanted: !visibleOnly || !used.isEmpty)
+                fromEnd: visibleOnly, wanted: shown.contains(name) || runsUnread)
         }
         let defaultInterval = ConfigDuration.seconds(HostConfig.defaultInterval) ?? 5
         var names = Set<String>()
@@ -784,8 +787,7 @@ public final class AppRuntime {
                     source: command, interval: ConfigDuration.seconds(host.interval) ?? defaultInterval,
                     visibleOnly: true, cacheName: "host:\(host.name)", maxCacheAge: hostCacheMaxAge,
                     fromEnd: true,
-                    problem: provider == "foyer" ? nil : "unknown health provider \"\(provider)\"",
-                    readers: ["main/\(entry.key)"])
+                    problem: provider == "foyer" ? nil : "unknown health provider \"\(provider)\"")
             }
         }
         return plans

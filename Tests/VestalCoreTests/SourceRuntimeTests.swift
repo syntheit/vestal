@@ -10,10 +10,10 @@ import XCTest
 /// A config whose main view shows a system bar (so `system` has a reader),
 /// with `sources` added over the given ones.
 private func configWithBar(_ sources: [String: SourceConfig], secrets: [String: SecretConfig] = [:]) -> Config {
-    Config(sources: sources,
-           widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
-           views: ["main": ViewConfig(order: ["bar"])],
-           secrets: secrets)
+    expanded(Config(sources: sources,
+                    widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
+                    views: ["main": ViewConfig(order: ["bar"])],
+                    secrets: secrets))
 }
 
 /// Answers `fetchNow` for `system` and records the calls; async fetches go
@@ -130,10 +130,10 @@ final class SourceRuntimeTests: XCTestCase {
     func testSwitchingToAViewThatDoesNotReadASourceCancelsItsFetch() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
         fetcher.reply("system", .hold)
-        let config = Config(sources: ["system": SourceConfig(type: "system")],
-                            widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"]),
-                                      "clock": WidgetConfig(type: "clock")],
-                            views: ["main": ViewConfig(order: ["bar"]), "other": ViewConfig(order: ["clock"])])
+        let config = expanded(Config(sources: ["system": SourceConfig(type: "system")],
+                                     widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"]),
+                                               "clock": WidgetConfig(type: "clock")],
+                                     views: ["main": ViewConfig(order: ["bar"]), "other": ViewConfig(order: ["clock"])]))
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.start()
         runtime.setVisible(true)

@@ -203,7 +203,8 @@ public enum RenderCommands {
         let data = RenderSources.load(
             model: model, view: session.view, mode: options.mode, platform: platform, cache: cache,
             allowCommands: !runsNothing && (!draft || options.allowCommands), allowNetwork: !options.noNetwork,
-            timeout: options.timeout, now: now, secrets: loaded.config.secrets, environment: environment, home: home)
+            timeout: options.timeout, now: now, secrets: loaded.config.secrets, environment: environment, home: home,
+            pressing: !options.press.isEmpty)
         var snapshot = session.render(data: data, now: now)
         for key in options.press {
             let effects = session.key(key, data: data, now: now)
@@ -234,15 +235,15 @@ public enum RenderCommands {
 
 public enum RenderSources {
     /// The sources `view` reads, from fixtures, the cache or fetched now,
-    /// as `RenderData`.
+    /// as `RenderData`. `pressing`: with those of its popups and keys.
     public static func load(model: RenderConfigModel, view: String, mode: RenderCommands.DataMode,
                             platform: SourcePlatform, cache: SnapshotCache, allowCommands: Bool, allowNetwork: Bool,
                             timeout: TimeInterval, now: Date, secrets: [String: SecretConfig] = [:],
                             environment: [String: String] = ProcessInfo.processInfo.environment,
-                            home: String = CommandRunner.homeDirectory(), needed override: Set<String>? = nil) -> RenderData {
+                            home: String = CommandRunner.homeDirectory(), pressing: Bool = false,
+                            needed override: Set<String>? = nil) -> RenderData {
         let names = model.sourceNames
-        let needed = (override ?? Set(TreeReaders.readers(of: model.expanded.tree, view: view, sourceNames: names).keys))
-            .intersection(names)
+        let needed = (override ?? TreeReaders(model: model, actions: pressing).sources(in: view)).intersection(names)
         var inputs: [RenderSourceInput] = []
         switch mode {
         case .fixtures(let dir):

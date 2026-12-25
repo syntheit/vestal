@@ -338,7 +338,7 @@ extension ExprEnvironment {
     /// The environment for `config`'s user functions (shared between configs
     /// with the same `functions`).
     public static func forConfig(_ config: Config) -> ExprEnvironment {
-        forFunctions(userFunctions(of: config.expanded))
+        forFunctions(userFunctions(of: config.expanded?.tree))
     }
 
     /// `functions` of an expanded (or merged) config tree: name → body.
