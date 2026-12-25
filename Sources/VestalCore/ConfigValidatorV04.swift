@@ -569,6 +569,11 @@ struct V04Checker {
                     if case .object(let o) = field, o.count == 1, o["expr"] != nil {
                         expr(o["expr"], path: "\(path).popup.\(key).expr", scope: scope, inTemplate: inTemplate)
                         fields[key] = .object([:])
+                        if key == "children" || key == "cases"
+                            || popup["type"]?.stringValue.flatMap(registry.lookup)?.params[key]?.type == "widgets" {
+                            add(.wrongType, "\(path).popup.\(key)", "a popup's widgets can't be computed, and none of these are shown; "
+                                + "write them here and compute their fields", severity: .warning)
+                        }
                     }
                 }
                 widget(.object(fields), path: "\(path).popup", scope: scope.adding(Self.rowVariables), inTemplate: inTemplate)
