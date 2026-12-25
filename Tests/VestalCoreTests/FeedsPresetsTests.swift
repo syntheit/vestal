@@ -51,6 +51,15 @@ final class FeedsPresetsTests: XCTestCase {
         return try XCTUnwrap(data.data(name)).anyJSON
     }
 
+    /// A data directory with `files`, source name → its data before the transform.
+    private func dataDir(_ files: [String: Any]) throws -> URL {
+        let dir = try makeTemporaryDirectory()
+        for (name, value) in files {
+            try JSONSerialization.data(withJSONObject: value).write(to: dir.appendingPathComponent("\(name).json"))
+        }
+        return dir
+    }
+
     private func rows(_ tree: String, containing text: String) -> [String] {
         tree.components(separatedBy: "\n").filter { $0.contains(text) }
     }
@@ -185,6 +194,49 @@ final class FeedsPresetsTests: XCTestCase {
         XCTAssertTrue(out.contains("text \"-5.8%\"") && out.contains("color=bad"), out)
     }
 
+    private func coin(_ id: String, _ price: Any) -> [String: Any] {
+        ["id": id, "symbol": id, "name": id, "current_price": price, "price_change_percentage_24h": 1.0]
+    }
+
+    private func price(_ id: String, _ tree: String) -> String? {
+        rows(tree, containing: "[main/c/@\(id)/4]").first?.components(separatedBy: "\"")[1]
+    }
+
+    func testCryptoTickerLowAndMissingPrices() throws {
+        let prices: [(String, Any, String)] = [
+            ("shib", 0.00000325, "$0.00000325"), ("cent", 0.0123, "$0.0123"), ("half", 0.5432, "$0.5432"),
+            ("zero", 0, "$0.0000"), ("none", NSNull(), "–"), ("one", 1.5, "$1.50"), ("many", 84_000, "$84,000"),
+        ]
+        let out = try tree(config(sources: ["crypto": ["type": "coingecko"]], widgets: ["c": ["type": "cryptoTicker", "source": "crypto"]]),
+                           data: try dataDir(["crypto": prices.map { coin($0.0, $0.1) }]))
+        for (id, _, expected) in prices { XCTAssertEqual(price(id, out), expected, id) }
+    }
+
+    func testCryptoTickerSignFollowsTheData() throws {
+        let data = try dataDir(["crypto": [coin("btc", 84_000)]])
+        func shown(_ currency: String, widget: [String: Any] = [:]) throws -> String? {
+            price("btc", try tree(config(sources: ["crypto": ["type": "coingecko", "currency": currency]],
+                                         widgets: ["c": widget.merging(["type": "cryptoTicker", "source": "crypto"]) { $1 }]), data: data))
+        }
+        XCTAssertEqual(try shown("eur"), "€84,000")
+        XCTAssertEqual(try shown("GBP"), "£84,000")
+        XCTAssertEqual(try shown("chf"), "CHF 84,000")
+        XCTAssertEqual(try shown("eur", widget: ["currency": "$"]), "$84,000", "the widget's own sign wins")
+        XCTAssertEqual(try shown("eur", widget: ["currency": ""]), "84,000")
+        // A source of the user's own, without a currency.
+        let own: [[String: Any]] = [["id": "btc", "symbol": "BTC", "name": "Bitcoin", "price": 84_000, "change24h": 1, "history": [1, 2]]]
+        let out = try tree(config(sources: ["own": ["type": "file", "path": "/nonexistent"]],
+                                  widgets: ["c": ["type": "cryptoTicker", "source": "own"]]), data: try dataDir(["own": own]))
+        XCTAssertEqual(price("btc", out), "$84,000")
+    }
+
+    func testSymbolsAreEscapedInTheURL() throws {
+        let cfg = config(sources: ["quotes": ["type": "yahooQuotes", "symbols": ["^GSPC", "EURUSD=X", "M&M.NS"]]],
+                         widgets: ["w": ["type": "watchlist", "source": "quotes"]])
+        let source = try XCTUnwrap(RenderConfigModel(loaded: ConfigLoader.load(path: try configURL(cfg).path)).sources["quotes"])
+        XCTAssertTrue(source.url?.contains("symbols=%5EGSPC,EURUSD%3DX,M%26M.NS&range=1d") == true, source.url ?? "")
+    }
+
     // MARK: watchlist
 
     func testYahooPackDropsUnknownSymbolsAndComputesTheDay() throws {
@@ -216,6 +268,41 @@ final class FeedsPresetsTests: XCTestCase {
         let bare = config(sources: ["quotes": ["type": "yahooQuotes", "symbols": ["MSFT"]]],
                           widgets: ["w": ["type": "watchlist", "source": "quotes", "header": false]])
         XCTAssertFalse(try tree(bare).contains("LAST"))
+    }
+
+    /// Yahoo's `end` is the end of the period: hours ahead for a coin or a currency.
+    func testWatchlistTimesAreNeverInTheFuture() throws {
+        let now = Int(Self.after)
+        func quote(last: Int?, end: Int) -> [String: Any] {
+            var out: [String: Any] = ["close": [10, 11], "chartPreviousClose": 10, "end": end]
+            if let last { out["timestamp"] = [last - 300, last] }
+            return out
+        }
+        func market(_ quotes: [String: Any]) throws -> String {
+            let cfg = config(sources: ["quotes": ["type": "yahooQuotes", "symbols": quotes.keys.sorted()]],
+                             widgets: ["w": ["type": "watchlist", "source": "quotes"]])
+            return try XCTUnwrap(rows(try tree(cfg, data: try dataDir(["quotes": quotes])), containing: "last quote").first)
+        }
+        func clock(_ time: Int) -> String {
+            let format = DateFormatter()
+            format.dateFormat = "HH:mm"
+            return format.string(from: Date(timeIntervalSince1970: TimeInterval(time)))
+        }
+        let stock = quote(last: now - 36_000, end: now - 36_000)
+        let coin = quote(last: now - 600, end: now + 60_000)
+
+        let mixed = try market(["AAPL": stock, "BTC-USD": coin])
+        XCTAssertTrue(mixed.contains("some markets open · last quote \(clock(now - 600))"), mixed)
+        let open = try market(["BTC-USD": coin])
+        XCTAssertTrue(open.contains("\"market open · last quote \(clock(now - 600))"), open)
+        let closed = try market(["AAPL": stock])
+        XCTAssertTrue(closed.contains("market closed · last quote \(clock(now - 36_000))"), closed)
+        // Delayed by 15 minutes and fetched 5 minutes ago is still open.
+        let delayed = try market(["AAPL": quote(last: now - 1500, end: now + 3600)])
+        XCTAssertTrue(delayed.contains("market open"), delayed)
+        // Without timestamps the end of the period counts, up to now.
+        let bare = try market(["BTC-USD": quote(last: nil, end: now + 60_000)])
+        XCTAssertTrue(bare.contains("market open · last quote \(clock(now))"), bare)
     }
 
     // MARK: homeAssistant

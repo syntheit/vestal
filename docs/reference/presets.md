@@ -638,13 +638,13 @@ programs.vestal.settings.widgets.news = { type = "headlines"; limit = 6; };
 
 ### `cryptoTicker`
 
-A row per coin: symbol, name, a day's line (green up, red down) with its area, the price and the 24-hour change in color. Clicking a row opens the coin on CoinGecko. Data from the `coingecko` pack, so one request every 5 minutes for all the coins.
+A row per coin: symbol, name, a day's line (green up, red down) with its area, the price (below 0.01 with three significant digits) and the 24-hour change in color. Clicking a row opens the coin on CoinGecko. Data from the `coingecko` pack, so one request every 5 minutes for all the coins.
 
 | Parameter | Default | |
 |---|---|---|
-| `source` | `coingecko` pack | A `coingecko` source, or any with `[{id, symbol, name, price, change24h, history}]`. |
+| `source` | `coingecko` pack | A `coingecko` source, or any with `[{id, symbol, name, price, change24h, history}]`, and a `currency` code (`eur`) in each row for its sign. |
 | `limit` | `8` | Rows. |
-| `currency` | `$` | Written before each price. The currency itself is the pack's `currency`. |
+| `currency` | `auto` | Written before each price. `auto` follows the data's currency, which is the pack's `currency`: `$`, `€`, `£`, or the code (`CHF 84,000`); `$` when the data names none. |
 
 ```json
 {
@@ -662,7 +662,7 @@ programs.vestal.settings.widgets.crypto = { type = "cryptoTicker"; source = "coi
 
 ### `watchlist`
 
-A short stock list: symbol, the session's line, the last price and the day's change in color, under a Symbol / Last / Day header, and a line for the market: `market open` or `market closed`, the time of the last quote and a reminder that it may be delayed. Open means the last quote is under 20 minutes old. Clicking a row opens the symbol on Yahoo Finance. Data from the `yahooQuotes` pack (Yahoo's unofficial chart endpoint, no key, one request for all symbols); `vestal docs sources` says why and what a keyed source would need.
+A short stock list: symbol, the session's line, the last price and the day's change in color, under a Symbol / Last / Day header, and a line for the market: `market open`, `some markets open` or `market closed`, the time of the last quote and a reminder that it may be delayed. A symbol's market counts as open while its last quote is under 30 minutes old. Clicking a row opens the symbol on Yahoo Finance. Data from the `yahooQuotes` pack (Yahoo's unofficial chart endpoint, no key, one request for all symbols); `vestal docs sources` says why and what a keyed source would need.
 
 | Parameter | Default | |
 |---|---|---|

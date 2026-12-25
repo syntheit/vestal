@@ -913,9 +913,9 @@ Symbol, name, a day's line, price and 24-hour change per coin (CoinGecko, no key
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `source` | source | `coingecko` pack | A `coingecko` source: `[{id, symbol, name, price, change24h, history}]`. |
+| `source` | source | `coingecko` pack | A `coingecko` source: `[{id, symbol, name, price, currency, change24h, history}]`. |
 | `limit` | integer | `8` | Rows. |
-| `currency` | string | `"$"` | Written before each price. |
+| `currency` | string | `"auto"` | Written before each price. `auto`: the sign of the data's currency. |
 
 ### `watchlist`
 
