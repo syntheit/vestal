@@ -400,10 +400,10 @@ final class VestalFunctionsTests: XCTestCase {
     }
 
     func testWeatherLegacyOnEveryKind() throws {
-        let paths = ["int", "whole", "frac", "neg", "negfrac", "text", "word", "empty", "nothing", "big", "list", "map", "missing"]
+        let paths = ["int", "whole", "frac", "neg", "negfrac", "text", "word", "empty", "yes", "nothing", "big", "list", "map", "missing"]
         XCTAssertEqual(try texts(paths.map { "weather_legacy({temp: \"\($0)\"}; \"metric\") | .temp" }, Self.mixed),
-                       ["\"147.0°C\"", "\"1180.0°C\"", "\"5.4321°C\"", "\"-3.0°C\"", "\"-0.126°C\"", "\"12.7°C\"", "\"n/a°C\"",
-                        "\"\"", "\"\"", "\"1e+21°C\"", "\"\"", "\"\"", "\"\""])
+                       ["\"147°C\"", "\"1180°C\"", "\"5.4321°C\"", "\"-3°C\"", "\"-0.126°C\"", "\"12.7°C\"", "\"n/a°C\"",
+                        "\"\"", "\"\"", "\"\"", "\"1e+21°C\"", "\"\"", "\"\"", "\"\""])
         XCTAssertEqual(try texts(["weather_legacy({temp: 1, sunrise: \"int\"}; null) | [.temp, .sunrise]"], Self.mixed), ["[\"\",null]"])
         let empty: JQValue = ["location": "", "condition": "", "temp": "", "sunrise": .null, "sunset": .null]
         XCTAssertEqual(try one("{}, [1] | weather_legacy({}; \"metric\")"), empty)

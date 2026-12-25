@@ -682,7 +682,10 @@ public enum VestalFunctions {
         guard input.objectValue != nil || input.arrayValue != nil else { return .null }
         func text(_ key: String) -> String {
             guard let path = fields[key]?.stringValue, let value = JSONPath.resolve(path, in: input) else { return "" }
-            return value.stringValue ?? legacyNumber(value).map { String($0) } ?? ""
+            switch value {
+            case .string, .number: return TextTemplate.stringify(value)
+            default: return ""
+            }
         }
         func sunTime(_ key: String) -> JQValue {
             let time = AsyncData.cleanTime(text(key))

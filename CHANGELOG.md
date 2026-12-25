@@ -43,3 +43,6 @@
 - macOS: a `moon` in a box larger than its `size` (`"width": "fill"`, for example) sits in the middle of it, as on Linux, not at the left.
 - Website: the flip clock has its two tones, a colon in the color of its digits and its place in the middle of a wide box; `sunMoon` shows the sun; library backgrounds use the config's colors, load and weather; and a background behind a bar or an image has square corners, as in the app.
 - `vestal docs render-model` lists `theme.background`, `backgroundParams`, `backgroundFPS` and `backgroundResolution`, and every default a node leaves out.
+- `weatherCard`: a temperature the source sends as a number reads `14°C`, not `14.0°C`, and a boolean is left out instead of reading `1.0`.
+- `keyValueList`: a value that is `null` is empty instead of `<null>`, and a list or an object prints as JSON.
+- `path_get` keeps an object's keys in the order the source sent them. It used to sort them.
