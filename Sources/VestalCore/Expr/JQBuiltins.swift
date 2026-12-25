@@ -370,9 +370,7 @@ enum JQBuiltins {
             switch (input, args[0]) {
             case (.object(let o), .string(let k)): return .bool(o[k] != nil)
             case (.array(let a), .number(let d)):
-                if d.isNaN { return .bool(false) }
-                let i = Int(max(min(d, Double(Int32.max)), Double(Int32.min)))
-                return .bool(i >= 0 && i < a.count)
+                return .bool(d > -1 && d < Double(a.count))
             default:
                 throw JQError.runtime("Cannot check whether \(input.typeName) has a \(args[0].typeName) key")
             }
