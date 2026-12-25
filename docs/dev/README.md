@@ -37,6 +37,21 @@ scripts/sandbox.sh --dir /tmp/v --display software bash -c 'vestal daemon & slee
 
 `--display` starts a private headless sway (Linux). Compare pictures only in `software` mode, with a fixed `--at` and `--background-time`. Take timings only in `gpu` mode, always on the same render node.
 
+## What the hosted Mac can draw
+
+Tried once on GitHub's `macos-15` runner (macOS 15.8, Apple M1 (Virtual), 3 cores) with the app bundle from `scripts/release-macos.sh build`, in [this run](https://github.com/syntheit/vestal/actions/runs/51791495459) of 25 December 2026. CI can rely on all four:
+
+| Tried | Works | Seen |
+| --- | --- | --- |
+| `bench-render --verify` | yes | Four sample dashboards, 85 to 231 frames each, identical to a fresh render. |
+| `screenshot --frames` with a PNG | yes | The same four. Two runs on one machine give the same frames and the same pixels. |
+| Metal backgrounds | yes | The aurora and the 11 library backgrounds, all different, none one flat color (238 to 15,787 colors; `none` has 1). `bench-background` runs too. |
+| The app's window | yes | Started directly and by `vestal show`: on screen, in a `screencapture`, gone after `vestal hide`. |
+
+- The Metal device is "Apple Paravirtual device", which lacks the Apple 7 GPU family. The screen is 1024x768 at scale 1, so give `--size`.
+- `screencapture` needs no permission there, but the app's calendar prompt covers part of the window.
+- The window's background did not move between two captures 2 s apart, only the clock did. The reason was not looked into (Reduce Motion may be on), so don't count on the runner to show motion.
+
 ## Code layout
 
 | Path | What it holds |
