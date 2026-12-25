@@ -18,9 +18,11 @@ The code targets Swift 5.10 (`swift-tools-version:5.9`), macOS 14 and up. There 
 
 The tests are XCTest, in `Tests/VestalCoreTests`. They import `VestalCore` without `@testable`.
 
-- Linux: `nix flake check` builds vestal, runs the tests and smoke-tests the CLI. `swift test` in the dev shell does not work there (nixpkgs' Swift has no libIndexStore), so the `tests` check generates an entry point with `nix/gen-linuxmain.py`.
+- Linux: `nix develop -c swift test`, or part of it with `--filter ExprTests` or `--filter ExprTests/testName`. A test that compares with a golden file rewrites it with `VESTAL_UPDATE_GOLDENS=1` (the clock line, which the comparison masks, changes with the time zone).
 - macOS: `swift test` needs Xcode; the Command Line Tools have no XCTest.
-- Web renderer: `node --test web/renderer/*.test.mjs`. Browser checks are in [web/README.md](../../web/README.md).
+- Web renderer and website: `node --test web/renderer/*.test.mjs site/src/*.test.mjs`. Browser checks are in [web/README.md](../../web/README.md).
+
+`nix flake check` runs all of these, builds the package and the website, and smoke-tests the CLI.
 
 CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux and `swift build` plus `swift test` with Xcode 15.4 (Swift 5.10) on macOS.
 

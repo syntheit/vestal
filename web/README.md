@@ -63,10 +63,10 @@ The script runs `vestal render --json --config … --data … --at …` for ever
 ## Tests
 
 ```sh
-node --test web/renderer/*.test.mjs
+nix develop -c node --test web/renderer/*.test.mjs
 ```
 
-Layout math (with a fixed-pitch fake measurer), patches, icon map against the bundled CSS, paging and swipe, drawing helpers. Not in the Nix flake checks (the closure has no node); run them by hand.
+Layout math (with a fixed-pitch fake measurer), patches, icon map against the bundled CSS, paging and swipe, drawing helpers. `nix flake check` runs them too, with the site build.
 
 ## Limits
 
