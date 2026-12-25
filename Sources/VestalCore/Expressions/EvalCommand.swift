@@ -91,7 +91,7 @@ public enum EvalCommand {
     public static func run(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         platform: SourcePlatform,
         client: SourceCommands.Client,
         cache: SnapshotCache = SnapshotCache(),

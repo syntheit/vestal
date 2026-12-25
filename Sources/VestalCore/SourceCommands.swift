@@ -30,7 +30,7 @@ public enum SourceCommands {
     public static func sources(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         client: Client,
         cache: SnapshotCache = SnapshotCache(),
         now: Date = Date()
@@ -120,7 +120,7 @@ public enum SourceCommands {
     public static func fetch(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         platform: SourcePlatform,
         client: Client,
         cache: SnapshotCache = SnapshotCache()

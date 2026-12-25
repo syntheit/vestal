@@ -6,7 +6,7 @@ The same reference ships in the binary, so an agent with only `vestal` has it: `
 
 ## Where vestal looks
 
-1. `$VESTAL_CONFIG`, if it is set and not empty. A leading `~/` expands to your home directory. If that file is missing or unreadable, vestal runs on the built-in defaults and reports the error.
+1. `$VESTAL_CONFIG`, if it is set and not empty. A leading `~/` expands to your home directory: `$HOME` when it is an absolute path, else the account's, here and for every other `~`. If that file is missing or unreadable, vestal runs on the built-in defaults and reports the error.
 2. `$XDG_CONFIG_HOME/vestal/config.json` if `XDG_CONFIG_HOME` is set to an absolute path, otherwise `~/.config/vestal/config.json`, if the file exists. This is the same on macOS and Linux.
 3. Otherwise there is no user file and the built-in defaults apply.
 
@@ -276,7 +276,7 @@ Text in a source definition (`url`, `also`, `argv`, `env`, `headers`, `path`, `i
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `argv` | list of text | required | The program and its arguments. Never run through a shell. `argv[0]` is looked up on `PATH`, then `~/.nix-profile/bin`, `/etc/profiles/per-user/$USER/bin`, `/run/current-system/sw/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. A leading `~` or `~/` in any element expands to your home directory (`$HOME`, which `env` may set). Under Nix, put the programs on the daemon's `PATH` with `programs.vestal.extraPackages`. |
+| `argv` | list of text | required | The program and its arguments. Never run through a shell. `argv[0]` is looked up on `PATH`, then `~/.nix-profile/bin`, `/etc/profiles/per-user/$USER/bin`, `/run/current-system/sw/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. A leading `~` or `~/` in any element expands to your home directory (from `$HOME`, which `env` may set). Under Nix, put the programs on the daemon's `PATH` with `programs.vestal.extraPackages`. |
 | `timeout` | duration | `"10s"` | The command is killed after this long. |
 | `parse` | string | `"json"` | As for `http`. The command must exit with status 0 either way. |
 | `env` | object of text | none | Added to the command's environment. |

@@ -81,7 +81,7 @@ public enum Typefaces {
     /// Whether a family can be drawn: bundled with vestal, or a font file
     /// whose name starts with it in a system font directory. A heuristic
     /// for `check-config`; the UIs ask the font system themselves.
-    public static func isAvailable(_ family: String, home: String = NSHomeDirectory()) -> Bool {
+    public static func isAvailable(_ family: String, home: String = CommandRunner.homeDirectory()) -> Bool {
         if isBundled(family) { return true }
         let squashed = family.lowercased().filter { $0.isLetter || $0.isNumber }
         guard !squashed.isEmpty else { return false }

@@ -172,12 +172,13 @@ public enum ImageGuard {
     /// macOS, `~/Library/Caches`.
     public static func artworkRoots() -> [String] {
         let env = ProcessInfo.processInfo.environment
+        let home = CommandRunner.homeDirectory(environment: env)
         var roots = ["/tmp", NSTemporaryDirectory(), SnapshotCache.platformDirectory()]
         if let cache = env["XDG_CACHE_HOME"], cache.hasPrefix("/") { roots.append(cache) }
-        roots.append(NSHomeDirectory() + "/.cache")
+        roots.append(home + "/.cache")
         if let runtime = env["XDG_RUNTIME_DIR"], runtime.hasPrefix("/") { roots.append(runtime) }
         #if os(macOS)
-        roots.append(NSHomeDirectory() + "/Library/Caches")
+        roots.append(home + "/Library/Caches")
         #endif
         return roots.map(resolved)
     }

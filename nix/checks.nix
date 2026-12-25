@@ -30,6 +30,14 @@ in
       }
       (
         ''
+          export HOME="$TMPDIR/home"
+          # `~` and the default paths follow $HOME alone.
+          mkdir -p "$HOME/.config/vestal"
+          echo '{"sources": {"probe": {"type": "file", "path": "~/probe.json"}}}' > "$HOME/.config/vestal/config.json"
+          echo '"here"' > "$HOME/probe.json"
+          [ "$(vestal fetch probe --local)" = '"here"' ]
+          rm "$HOME/.config/vestal/config.json"
+
           vestal version | tee version
           # The version from BuildInfo and a stamped commit, not "dev".
           grep -Eq '^vestal ${lib.escapeRegex vestal.version} \([^)]+\)$' version

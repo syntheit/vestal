@@ -33,7 +33,7 @@ public enum ConfigCommands {
     public static func checkConfig(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         stdin: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() }
     ) -> Output {
         let json = arguments.prefix { $0 != "--" }.contains("--json")
@@ -386,7 +386,7 @@ public enum ConfigCommands {
     public static func printConfig(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         stdin: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() }
     ) -> Output {
         let options: Options
@@ -456,7 +456,7 @@ public enum ConfigCommands {
     /// `vestal schema [--config <path>] [--out <file>]`: the JSON
     /// Schema of the config file. `--config` adds that config's own
     /// templates as types; a config without templates gets the same schema.
-    public static func schema(_ arguments: [String], home: String = NSHomeDirectory()) -> Output {
+    public static func schema(_ arguments: [String], home: String = CommandRunner.homeDirectory()) -> Output {
         let options: Options
         switch Options.parse(arguments, flags: [], valued: ["config", "out"]) {
         case .success(let parsed): options = parsed

@@ -188,7 +188,7 @@ public enum InitCommand {
     public static func run(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         platform: ConfigPlatform = .current,
         now: Date = Date()
     ) -> Output {

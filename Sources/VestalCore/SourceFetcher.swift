@@ -127,7 +127,7 @@ public struct LiveFetcher: SourceFetcher {
         now: @escaping @Sendable () -> Date = { Date() },
         allowCommands: Bool = true,
         allowNetwork: Bool = true,
-        home: String = NSHomeDirectory()
+        home: String = CommandRunner.homeDirectory()
     ) {
         self.platform = platform
         self.now = now

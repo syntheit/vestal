@@ -63,7 +63,7 @@ public final class LineProcess: LineStreamHandle, @unchecked Sendable {
         guard let executable = CommandRunner.resolveExecutable(name, environment: env) else {
             throw CommandError.notFound(name)
         }
-        let home = env["HOME"] ?? NSHomeDirectory()
+        let home = CommandRunner.homeDirectory(environment: env)
         let child = LineProcess(name: name, executable: executable,
                                 arguments: argv.dropFirst().map { CommandRunner.expandTilde($0, home: home) },
                                 environment: env, onLine: onLine, onExit: onExit)

@@ -24,6 +24,17 @@ The tests are XCTest, in `Tests/VestalCoreTests`. They import `VestalCore` witho
 
 CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux and `swift build` plus `swift test` with Xcode 15.4 (Swift 5.10) on macOS.
 
+## Run it without touching your account
+
+`scripts/sandbox.sh COMMAND` runs a vestal binary of any version, or a script that calls one, with its own home, config, cache and runtime folders, without a display or D-Bus, and with stubs for `claude`, `codex`, `gh` and `playerctl`. The top of the script lists its options.
+
+```sh
+scripts/sandbox.sh .build/debug/vestal capabilities
+scripts/sandbox.sh --dir /tmp/v --display software bash -c 'vestal daemon & sleep 3; vestal screenshot /tmp/a.png'
+```
+
+`--display` starts a private headless sway (Linux). Compare pictures only in `software` mode, with a fixed `--at` and `--background-time`. Take timings only in `gpu` mode, always on the same render node.
+
 ## Code layout
 
 | Path | What it holds |

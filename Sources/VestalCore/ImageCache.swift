@@ -211,11 +211,8 @@ public final class ImageCache: @unchecked Sendable {
         }
     }
 
-    /// `~` expanded and a relative path made absolute.
+    /// Surrounding space trimmed and `~` expanded.
     public static func expandedPath(_ text: String) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        if trimmed == "~" { return NSHomeDirectory() }
-        if trimmed.hasPrefix("~/") { return NSHomeDirectory() + String(trimmed.dropFirst(1)) }
-        return trimmed
+        CommandRunner.expandTilde(text.trimmingCharacters(in: .whitespaces))
     }
 }

@@ -118,7 +118,7 @@ public enum ScreenshotCommand {
     public static func run(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         platform: SourcePlatform,
         client: RenderCommands.Client,
         renderer: Renderer?,

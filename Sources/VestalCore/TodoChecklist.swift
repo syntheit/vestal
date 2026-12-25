@@ -174,7 +174,7 @@ public enum TodoChecklist {
     /// what was read, the line is not that open item, or the file can't be
     /// replaced.
     public static func toggle(path: String, line: Int, match: String, hash expected: String,
-                              home: String = NSHomeDirectory()) throws {
+                              home: String = CommandRunner.homeDirectory()) throws {
         let expanded = CommandRunner.expandTilde(path, home: home)
         // Replace the file a link points to, not the link.
         let target = URL(fileURLWithPath: expanded).resolvingSymlinksInPath().path
