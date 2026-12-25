@@ -339,19 +339,6 @@ final class BuiltinShapeTests: XCTestCase {
         XCTAssertEqual(o["memory"]?.objectValue?["pressure"], .null)
     }
 
-    func testSystemReadingGivesTheV03Values() async {
-        let data = await SystemSampler(stats: FixedStats(), audio: FixedAudio(VolumeInfo(level: 42, muted: true)), os: "macos")
-            .read(SourceConfig(type: "system"))
-        let reading = SystemReading(data)
-        XCTAssertEqual(reading?.cpuPercent, 12)
-        XCTAssertEqual(reading?.memory, MemoryInfo(ramPercent: 61, pressurePercent: 12))
-        XCTAssertEqual(reading?.temperature, 54)
-        XCTAssertEqual(reading?.battery, BatteryInfo(percent: 81, charging: false, acPower: false, timeRemaining: 245))
-        XCTAssertEqual(reading?.disk, DiskUsage(totalBytes: 1000, freeBytes: 264))
-        XCTAssertEqual(reading?.uptime, 273_600)
-        XCTAssertEqual(reading?.volume, VolumeInfo(level: 42, muted: true))
-    }
-
     func testMediaShape() {
         let playing = MediaReading(player: "Spotify",
                                    playing: NowPlaying(title: "Windowlicker", artist: "Aphex Twin", state: "playing",

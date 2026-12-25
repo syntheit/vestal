@@ -180,8 +180,6 @@ public enum SampleLibrary {
         public var failure: String?
         /// The render's own diagnostics.
         public var diagnostics: [RenderDiagnostic] = []
-
-        public var isClean: Bool { configErrors.isEmpty && failure == nil && diagnostics.isEmpty }
     }
 
     /// check-config on the sample's config, then a render of it from its data

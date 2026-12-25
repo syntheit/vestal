@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Widget data (weather, exchange, server health, agenda)
+// MARK: - Widget data (weather, exchange, server detail)
 //
 // What the widgets show, derived from AppRuntime's snapshots. Every function
 // here is pure, so each is tested against recorded payloads.
@@ -103,33 +103,6 @@ public enum AsyncData {
         }
     }
 
-    /// A keyValueList widget's rows from its sources' latest data (`data`
-    /// looks a source up by name). Items whose source has no data are skipped.
-    public static func exchangeRates(for widget: WidgetConfig, data: (String) -> Data?) -> [ExchangeRate] {
-        guard let items = widget.items else { return [] }
-        let defaultSource = widget.source ?? ""
-        var parsedBySource: [String: Any] = [:]
-        for src in Set(items.map { $0.source ?? defaultSource }) where !src.isEmpty {
-            if let raw = data(src), let obj = try? JSONSerialization.jsonObject(with: raw) {
-                parsedBySource[src] = obj
-            }
-        }
-        return exchangeRates(items, defaultSource: defaultSource, parsedBySource: parsedBySource)
-    }
-
-    /// Resolve every item against its parsed source, preserving config order.
-    /// Items whose source hasn't produced data yet are skipped.
-    /// `parsedBySource` maps a source name to its `JSONSerialization` tree.
-    public static func exchangeRates(
-        _ items: [PickItem], defaultSource: String, parsedBySource: [String: Any]
-    ) -> [ExchangeRate] {
-        items.compactMap { item in
-            let srcName = item.source ?? defaultSource
-            guard let root = parsedBySource[srcName] else { return nil }
-            return resolveExchangeItem(item, against: root)
-        }
-    }
-
     /// Apply a PickItem against parsed JSON. Handles array-of-objects with
     /// match selector + dict-keyed extraction (single via `pick`, multi via
     /// `picks`), then formats per `format`.
@@ -191,72 +164,12 @@ public enum AsyncData {
         return "\(value)"
     }
 
-    // MARK: - Server Health
-
-    public struct ServerHealth: Identifiable, Equatable, Sendable {
-        public var id: String { name }
-        public var name: String
-        public var ok: Bool
-        public var cpuPercent: Int?
-        public var ramPercent: Int?
-        public var memPressure: Int?  // compressed memory as % of total RAM
-        public var cpuTemp: Int?
-        public var uptimeSecs: Int?
-
-        public init(name: String, ok: Bool, cpuPercent: Int? = nil, ramPercent: Int? = nil,
-                    memPressure: Int? = nil, cpuTemp: Int? = nil, uptimeSecs: Int? = nil) {
-            self.name = name; self.ok = ok
-            self.cpuPercent = cpuPercent; self.ramPercent = ramPercent
-            self.memPressure = memPressure; self.cpuTemp = cpuTemp; self.uptimeSecs = uptimeSecs
-        }
-    }
-
-    /// A host's systems-row entry from its health snapshot: nil before the
-    /// first result, offline while the latest fetch fails.
-    public static func health(name: String, snapshot: SourceSnapshot?) -> ServerHealth? {
-        guard let snapshot, snapshot.lastError != nil || snapshot.data != nil else { return nil }
-        guard let json = healthPayload(snapshot) else { return ServerHealth(name: name, ok: false) }
-        return parseFoyerHealth(name: name, json: json)
-    }
-
-    /// The host popup's view of the same snapshot: nil before the first
-    /// result ("loading…"), offline while the latest fetch fails.
-    public static func detail(name: String, snapshot: SourceSnapshot?) -> ServerDetail? {
-        guard let snapshot, snapshot.lastError != nil || snapshot.data != nil else { return nil }
-        guard let json = healthPayload(snapshot) else { return .offline(name: name) }
-        return parseServerDetail(name: name, json: json)
-    }
-
-    /// The `/api/health` object, unless the latest fetch failed.
-    private static func healthPayload(_ snapshot: SourceSnapshot) -> [String: Any]? {
-        guard snapshot.lastError == nil, let data = snapshot.data else { return nil }
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-    }
-
-    // MARK: Foyer (the foyer-api binary handles the SSH key signing)
+    // MARK: - Foyer (the foyer-api binary handles the SSH key signing)
 
     /// argv for one foyer health request. The URL is a single argument, never
     /// part of a shell string, so a config value can't inject commands.
     public static func foyerHealthArgv(url: String) -> [String] {
         ["foyer-api", "--host", url, "/api/health"]
-    }
-
-    /// The systems-row summary of a foyer `/api/health` payload.
-    public static func parseFoyerHealth(name: String, json: [String: Any]) -> ServerHealth {
-        let cpu = (json["cpu"] as? [String: Any])?["usage_percent"] as? Double ?? 0
-        let memObj = json["memory"] as? [String: Any]
-        let mem = memObj?["usage_percent"] as? Double ?? 0
-        let cmpr = memObj?["compressed_percent"] as? Double ?? 0
-        let sys = json["system"] as? [String: Any]
-        let uptimeSec = sys?["uptime_seconds"] as? Double ?? 0
-        let temps = json["temperatures"] as? [String: Any]
-        let cpuTemp = temps?["cpu"] as? Int ?? 0
-
-        return ServerHealth(
-            name: name, ok: true,
-            cpuPercent: Int(cpu), ramPercent: Int(mem), memPressure: Int(cmpr),
-            cpuTemp: cpuTemp, uptimeSecs: Int(uptimeSec)
-        )
     }
 
     // MARK: - Server Detail (the host popup)
@@ -296,12 +209,6 @@ public enum AsyncData {
             self.rxBytesPerSec = rxBytesPerSec; self.txBytesPerSec = txBytesPerSec
             self.dockerRunning = dockerRunning; self.jellyfinStreams = jellyfinStreams
             self.minecraft = minecraft
-        }
-
-        /// "offline": the host didn't answer.
-        public static func offline(name: String) -> ServerDetail {
-            ServerDetail(name: name, ok: false, cpuPercent: 0, ramPercent: 0,
-                         pools: [], mounts: [], rxBytesPerSec: 0, txBytesPerSec: 0)
         }
     }
 
@@ -440,47 +347,5 @@ public enum AsyncData {
             jellyfinStreams: jellyfinStreams,
             minecraft: minecraft
         )
-    }
-
-    // MARK: - Calendar (today's agenda, from the platform's CalendarProvider)
-
-    public struct CalendarEvent: Identifiable, Equatable, Sendable {
-        public var id: String { "\(title)\(Int(startDate.timeIntervalSince1970))" }
-        public var title: String
-        public var time: String     // "14:30" or "" for all-day
-        public var startDate: Date
-        public var isAllDay: Bool
-
-        public init(title: String, time: String, startDate: Date, isAllDay: Bool) {
-            self.title = title; self.time = time; self.startDate = startDate; self.isAllDay = isAllDay
-        }
-    }
-
-    private static let timeFmt: DateFormatter = {
-        let f = DateFormatter(); f.dateFormat = "HH:mm"; return f
-    }()
-
-    /// The agenda from a calendar source's snapshot data (see
-    /// `CalendarEntry.encodeList`): events that haven't ended by `now`, so an
-    /// old cache never shows yesterday.
-    public static func agenda(from data: Data?, maxEvents: Int, now: Date) -> [CalendarEvent] {
-        guard let data, let entries = try? CalendarEntry.decodeList(data) else { return [] }
-        return agendaEvents(entries.filter { $0.end > now }, maxEvents: maxEvents)
-    }
-
-    /// Sorted by start, capped at `maxEvents`, labeled "HH:mm" (local time;
-    /// empty for all-day events).
-    public static func agendaEvents(_ entries: [CalendarEntry], maxEvents: Int) -> [CalendarEvent] {
-        entries
-            .sorted { $0.start < $1.start }
-            .prefix(maxEvents)
-            .map { e in
-                CalendarEvent(
-                    title: e.title,
-                    time: e.allDay ? "" : timeFmt.string(from: e.start),
-                    startDate: e.start,
-                    isAllDay: e.allDay
-                )
-            }
     }
 }

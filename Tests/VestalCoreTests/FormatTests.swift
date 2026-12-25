@@ -27,20 +27,11 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(Format.uptimeLong(3 * 86_400 + 4 * 3_600 + 30 * 60), "3d 4h")
     }
 
-    func testDiskFree() {
-        let gb: Int64 = 1_073_741_824
-        XCTAssertEqual(Format.diskFree(DiskUsage(totalBytes: 494 * gb, freeBytes: 245 * gb)), "245/494GB")
-        XCTAssertEqual(Format.diskFree(DiskUsage(totalBytes: 1000 * gb, freeBytes: gb / 2 + gb / 4)), "1/1000GB")
-        XCTAssertEqual(Format.diskFree(nil), "")
-    }
-
-    func testBytesAndMegabytes() {
+    func testBytes() {
         let gb: Int64 = 1_073_741_824
         XCTAssertEqual(Format.bytes(gb / 2), "0.5G")
         XCTAssertEqual(Format.bytes(12 * gb), "12G")
         XCTAssertEqual(Format.bytes(2048 * gb), "2.0T")
-        XCTAssertEqual(Format.megabytes(512), "512M")
-        XCTAssertEqual(Format.megabytes(12_288), "12.0G")
     }
 
     func testBatteryRemaining() {

@@ -310,7 +310,6 @@ public struct RingGeometry: Equatable, Sendable {
     public var start: Double
     public var sweep: Double
     public var ticks: Int
-    public var tickCount: Int { ticks }
     public var labelRadius: Double
 
     public init(side: Double, ring: RenderNode.Ring) {
