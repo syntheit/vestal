@@ -41,6 +41,7 @@ public final class RenderConfigModel: @unchecked Sendable {
 
     private let lock = NSLock()
     private var textCache: [String: Result<TextTemplate, ExprError>] = [:]
+    private var codeCache: Set<String>?
 
     public convenience init(loaded: LoadedConfig) {
         self.init(expanded: loaded.expanded, path: loaded.path)
@@ -154,6 +155,21 @@ public final class RenderConfigModel: @unchecked Sendable {
         }
         return RenderPages(items: items, index: pageOrder.firstIndex(of: view), direction: direction,
                            transition: pages.transition, indicator: pages.indicator, swipe: pages.swipe, wrap: pages.wrap)
+    }
+
+    /// The `{"expr"}` and `{"of"}` code written in the config or a template.
+    var writtenCode: Set<String> {
+        lock.lock()
+        defer { lock.unlock() }
+        if let codeCache { return codeCache }
+        var code = Set<String>()
+        ComputedValue.collectCode(expanded.tree, into: &code)
+        for template in Array(expanded.registry.builtins.values) + Array(expanded.registry.user.values) {
+            ComputedValue.collectCode(template.json, into: &code)
+            for body in template.variants.values { ComputedValue.collectCode(body, into: &code) }
+        }
+        codeCache = code
+        return code
     }
 
     /// A text field parsed once.

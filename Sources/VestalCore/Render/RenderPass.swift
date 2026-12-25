@@ -88,6 +88,8 @@ final class RenderPass {
     /// An evaluation read the time or `$meta`: from here on, nothing is
     /// replayed or recorded.
     private var moved = false
+    /// The code given to the templates of the popup being rendered.
+    private var popupCode: Set<String> = []
 
     init(model: RenderConfigModel, data: RenderData, now: Date, view: String,
          timeZone: TimeZone = .current, locale: Locale = .current, os: String = RenderPass.currentOS) {
@@ -191,9 +193,11 @@ final class RenderPass {
     }
 
     /// A popup: its widget is already expanded and its `{"expr"}`
-    /// values filled in.
-    func renderPopup(_ widget: [String: AnyJSON], replay: [MemoEntry] = []) -> RenderedChild {
+    /// values filled in. `code` is what its templates were given.
+    func renderPopup(_ widget: [String: AnyJSON], code: Set<String>, replay: [MemoEntry] = []) -> RenderedChild {
         begin(replay: replay)
+        popupCode = code
+        defer { popupCode = [] }
         let node = build(widget, id: "popup/0", scope: baseScope(), axis: .v)
         return finish(node)
     }
@@ -1030,7 +1034,12 @@ final class RenderPass {
 
     /// A color field: a name, hex, `name@alpha`, `{"steps", "of"}`
     /// or `{"expr"}`. Unknown names are reported and draw as `text`.
-    func color(_ value: AnyJSON, id: String, field: String, scope: Scope, value current: JQValue?) -> String? {
+    ///
+    /// An `{"expr"}` may give a color that holds code itself, as `$color` does
+    /// in a template used with `"color": {"expr": …}`. That code runs only when
+    /// it is written in the config, so fetched data can't add any, and `depth`
+    /// stops data that leads back to the same expression.
+    func color(_ value: AnyJSON, id: String, field: String, scope: Scope, value current: JQValue?, depth: Int = 0) -> String? {
         switch value {
         case .string(let text):
             if let resolved = model.palette.resolve(text) { return resolved }
@@ -1041,7 +1050,9 @@ final class RenderPass {
                 var s = scope
                 if let current { s.vars["value"] = current }
                 guard let result = eval(expression, id: id, field: field, scope: s), result != .null else { return nil }
-                return color(result.anyJSON, id: id, field: field, scope: scope, value: current)
+                var color = result.anyJSON
+                if case .object = color { color = ComputedValue.plain(color, keeping: depth < 8 ? model.writtenCode.union(popupCode) : []) }
+                return self.color(color, id: id, field: field, scope: scope, value: current, depth: depth + 1)
             }
             if case .array(let stops)? = members["steps"] {
                 var input: JQValue? = current
@@ -1055,7 +1066,7 @@ final class RenderPass {
                     if first == nil { first = pair[1] }
                     if x >= threshold { chosen = pair[1] }
                 }
-                return (chosen ?? first).flatMap { color($0, id: id, field: field, scope: scope, value: current) }
+                return (chosen ?? first).flatMap { color($0, id: id, field: field, scope: scope, value: current, depth: depth) }
             }
             report(id: id, field: field, severity: "warning", code: "unknown-color", message: "not a color")
             return nil

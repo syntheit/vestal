@@ -651,7 +651,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 | `copy` | text | Put on the clipboard (by the UI). | no |
 | `refresh` | a source name, a list, `"*"`, or `true` (the widget's source) | Fetch now. | no |
 | `view` | a view name | Switch views. | no |
-| `popup` | a widget, and `width` (520) | Open a popup over the dashboard. `{"expr": …}` values in its top-level fields are evaluated now, in the clicked widget's scope; the popup's own expressions stay live. | no |
+| `popup` | a widget, and `width` (520) | Open a popup over the dashboard. `{"expr": …}` values in its top-level fields are evaluated now, in the clicked widget's scope, and what they give is data: text drawn as it is, never a widget or an action. The popup's own expressions stay live. | no |
 | `close` | `true` | Close the popup. | no |
 | `media` | `playPause`, `next` or `previous`; `source` (default: the widget's) | Through the `media` source's player: AppleScript or MPRIS. | no |
 | `audio` | `toggleMute`, `volumeUp` or `volumeDown` | The default output, in steps of 5 points: CoreAudio or `wpctl`. | no |

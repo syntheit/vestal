@@ -71,6 +71,9 @@ public struct TemplateParam: Equatable, Sendable {
         if case .object(let o) = value, o.count == 1, o["expr"] != nil, !Self.codeTypes.contains(type) {
             return true  // computed at render
         }
+        if let computed = ComputedValue.value(of: value) {
+            return type == "expr" || type == "text" || accepts(computed)
+        }
         switch type {
         case "string", "text", "expr", "duration":
             return value.stringValue != nil

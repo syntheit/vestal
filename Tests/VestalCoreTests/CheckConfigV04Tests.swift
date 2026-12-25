@@ -28,6 +28,18 @@ final class CheckConfigV04Tests: XCTestCase {
         XCTAssertEqual(problems, [], problems.map { "\($0.path): \($0.message)" }.joined(separator: "\n"))
     }
 
+    func testComputedWidgetsInAPopupAreReported() {
+        let all = diagnose(#"""
+            { "templates": { "box": { "params": { "body": { "type": "widgets" }, "title": { "type": "string" } },
+                                      "widget": { "type": "stack", "children": { "param": "body" } } } },
+              "widgets": {
+                "a": { "type": "text", "text": "a", "action": { "popup": { "type": "stack", "children": { "expr": "[\"clock\"]" } } } },
+                "b": { "type": "text", "text": "b", "action": { "popup": { "type": "box", "title": { "expr": ".t" }, "body": { "expr": "[]" } } } } } }
+            """#)
+        XCTAssertEqual(all.map(\.pointer), ["/widgets/a/action/popup/children", "/widgets/b/action/popup/body"])
+        XCTAssertEqual(all.map(\.severity), [.warning, .warning])
+    }
+
     // MARK: Expressions (3g)
 
     /// The documented example.

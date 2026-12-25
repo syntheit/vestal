@@ -285,6 +285,8 @@ struct Expander {
     /// `widgets` as merged, before expansion.
     let raw: [String: AnyJSON]
     var warnings: [ConfigWarning] = []
+    /// The `{"expr"}` and `{"of"}` code in the parameters given to templates.
+    private(set) var code: Set<String> = []
     private var done: [String: AnyJSON] = [:]
     private var inProgress: Set<String> = []
 
@@ -368,7 +370,7 @@ struct Expander {
             if let child = members[key] { members[key] = widget(child, path: "\(path).\(key)", depth: depth, chain: chain) }
         }
         for key in ["empty", "loading"] {
-            if case .object? = members[key] {
+            if case .object? = members[key], ComputedValue.value(of: members[key]) == nil {
                 members[key] = widget(members[key]!, path: "\(path).\(key)", depth: depth, chain: chain)
             }
         }
@@ -417,7 +419,7 @@ struct Expander {
             var value = values[name]
             if value == .null { value = nil }
             if legacy, let given = value,
-               !param.accepts(given) || (param.enumValues.map { !$0.contains(given) } ?? false) {
+               !param.accepts(given) || (param.enumValues.map { !$0.contains(ComputedValue.raw(given)) } ?? false) {
                 value = nil
             }
             if value == nil { value = param.defaultValue }
@@ -432,20 +434,26 @@ struct Expander {
                 return error("\(path).\(name)", "\"\(name)\" must be \(param.typeDescription), found \(value.kindDescription)",
                              code: "type-mismatch", expected: param.type, found: value.jsonTypeName)
             }
-            if let allowed = param.enumValues, !allowed.contains(value), value.objectValue == nil {
+            let raw = ComputedValue.raw(value)
+            if let allowed = param.enumValues, !allowed.contains(raw), raw.objectValue == nil {
                 return error("\(path).\(name)", "\"\(name)\" must be one of \(allowed.map { $0.canonicalText() }.joined(separator: ", "))",
-                             code: "invalid-value", found: value.canonicalText())
+                             code: "invalid-value", found: raw.canonicalText())
             }
             resolved[name] = value
         }
         var chosen: AnyJSON = body
-        if let selector = template.variantParam, let name = resolved[selector]?.stringValue, let variant = template.variants[name] {
+        if let selector = template.variantParam, let value = resolved[selector],
+           let name = ComputedValue.raw(value).stringValue, let variant = template.variants[name] {
             chosen = variant
         }
         guard case .object(var root)? = substitute(chosen, resolved) else {
             return errorNode("template \"\(template.name)\" expands to nothing")
         }
-        let data = resolved.filter { template.params[$0.key]?.isData == true }
+        var data: [String: AnyJSON] = [:]
+        for (name, value) in resolved where template.params[name]?.isData == true {
+            ComputedValue.collectCode(value, into: &code)
+            data[name] = ComputedValue.raw(value)
+        }
         root = bindSourceParameters(root, data)
         for (key, value) in common {
             switch key {
@@ -569,7 +577,13 @@ struct Expander {
             for item in items {
                 if let reference = Self.parameterReference(item) {
                     guard let v = Self.lookup(reference, values) else { continue }
-                    if case .array(let spliced) = v { out.append(contentsOf: spliced) } else { out.append(v) }
+                    if case .array(let spliced) = v {
+                        out.append(contentsOf: spliced)
+                    } else if case .array(let spliced)? = ComputedValue.value(of: v) {
+                        out.append(contentsOf: spliced.map(ComputedValue.mark))
+                    } else {
+                        out.append(v)
+                    }
                 } else if let s = substitute(item, values) {
                     out.append(s)
                 }
@@ -591,14 +605,15 @@ struct Expander {
         let parts = reference.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         var current = values[parts[0]]
         for part in parts.dropFirst() {
-            current = current?.objectValue?[part]
+            current = current.map(ComputedValue.spread)?.objectValue?[part]
         }
         if current == .null { return nil }
         return current
     }
 
     private func merged(_ base: AnyJSON?, _ overlay: AnyJSON) -> AnyJSON {
-        guard case .object(var b)? = base, case .object(let o) = overlay else { return overlay }
+        guard case .object(var b)? = base.map(ComputedValue.spread),
+              case .object(let o) = ComputedValue.spread(overlay) else { return overlay }
         for (key, value) in o { b[key] = value }
         return .object(b)
     }
