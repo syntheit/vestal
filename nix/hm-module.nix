@@ -319,133 +319,70 @@ let
 
   # MARK: Claude Code's status line
   #
-  # The `claude` source runs `claude -p /usage` and needs no status line.
-  # `vestal claude-statusline` only shows the cached numbers, so it is opt-in
-  # (claudeStatusLine.enable); off, activation removes vestal's own status
-  # line from an earlier setup. Claude Code writes ~/.claude/settings.json
-  # itself, so it is edited in place (never linked).
-  #
-  # On: `statusLine` is added when there is none, and updated when it is
-  # vestal's own from another build (anything after `claude-statusline`,
-  # such as --then, is kept). Any other status line is left alone with a
-  # warning. Off: a statusLine that is exactly `<store>/bin/vestal
-  # claude-statusline` is deleted; one that chains another command with
-  # --then is left alone with a warning; anything else is not touched.
-  # Neither fails the activation.
+  # Versions up to 0.5.0 could put `<store>/bin/vestal claude-statusline
+  # [--then <command>]` in ~/.claude/settings.json. The command is retired and
+  # that store path goes away, so activation takes vestal out: a chained
+  # command becomes the statusLine itself, without one it is deleted. Claude
+  # Code writes the file too, so it is edited in place, and only if it hasn't
+  # changed meanwhile. No failure here fails the activation.
   claudeSettings = "${home}/.claude/settings.json";
-  claudeStatusCommand = "${lib.getExe cliPackage} claude-statusline";
-  # Ours: a vestal from the store, then exactly claude-statusline.
-  claudeOurs = "^/nix/store/[^/ ]+/bin/vestal claude-statusline( |$)";
-  # vestalClaudeSettingsWrite <file> <jq filter> [jq args...]: the file
-  # through the filter (a new one from {}), its mode kept (0600 when new).
-  # A snapshot is edited, and the file replaced only if Claude Code hasn't
-  # written it meanwhile, so none of its changes are lost.
-  claudeSettingsWrite = ''
-    vestalClaudeSettingsWrite() {
-      local settings=$1 filter=$2 tmp snapshot
-      local jq=${lib.escapeShellArg (lib.getExe pkgs.jq)}
-      shift 2
-      mkdir -p "''${settings%/*}" || return 1
-      tmp=$(mktemp "$settings.vestal.XXXXXX") || return 1
-      if [[ -e "$settings" ]]; then
-        snapshot="$tmp.orig"
-        cp -p "$settings" "$snapshot" \
-          && "$jq" "$@" "$filter" "$snapshot" > "$tmp" \
-          && ${pkgs.coreutils}/bin/chmod --reference="$snapshot" "$tmp" || { rm -f "$tmp" "$snapshot"; return 1; }
-        if ! cmp -s "$snapshot" "$settings"; then
-          rm -f "$tmp" "$snapshot"
-          echo "vestal: $settings changed while it was being edited; the statusLine is updated at the next activation" >&2
-          return 0
-        fi
-        mv "$tmp" "$settings" || { rm -f "$tmp" "$snapshot"; return 1; }
-        rm -f "$snapshot"
-      else
-        "$jq" -n "$@" "{} | $filter" > "$tmp" && chmod 600 "$tmp" \
-          && mv "$tmp" "$settings" || { rm -f "$tmp"; return 1; }
-      fi
-    }
-  '';
   claudeStatusLineRemoveScript = ''
-    ${claudeSettingsWrite}
     vestalClaudeStatusLineRemove() {
       local settings=${lib.escapeShellArg claudeSettings}
       local jq=${lib.escapeShellArg (lib.getExe pkgs.jq)}
-      local ours=${lib.escapeShellArg claudeOurs}
-      local exact='^/nix/store/[^/ ]+/bin/vestal claude-statusline *$'
-      local current target
+      local ours='^/nix/store/[^/ ]+/bin/vestal claude-statusline([[:space:]].*)?$'
+      local then='^[[:space:]]+--then[[:space:]]+[^[:space:]]'
+      local current filter tmp
       [[ -e "$settings" ]] || return 0
       if [[ -L "$settings" ]]; then
-        target=$(${pkgs.coreutils}/bin/realpath -e "$settings" 2>/dev/null) || return 0
-        [[ "$target" == /nix/store/* ]] && return 0
-        settings=$target
+        settings=$(${pkgs.coreutils}/bin/realpath -e "$settings" 2>/dev/null) || return 0
+        [[ "$settings" == /nix/store/* ]] && return 0
       fi
       current=$("$jq" -r 'if type == "object" and (.statusLine | type) == "object"
           and .statusLine.type == "command" and (.statusLine.command | type) == "string"
           then .statusLine.command else "" end' "$settings" 2>/dev/null) || return 0
       [[ "$current" =~ $ours ]] || return 0
-      if ! [[ "$current" =~ $exact ]]; then
-        echo "vestal: $settings has vestal's statusLine chaining another command; leaving it. The claude source doesn't need it: set the statusLine to that command (vestal docs ai-usage)" >&2
+      current=''${BASH_REMATCH[1]}
+      if [[ "$current" =~ ^[[:space:]]*$ ]]; then
+        filter='del(.statusLine)'
+      elif [[ "$current" =~ $then ]]; then
+        filter=${lib.escapeShellArg (builtins.readFile ./claude-unchain.jq)}
+      else
+        echo "vestal: the statusLine in $settings runs vestal claude-statusline, which is retired; take it out by hand (vestal docs ai-usage)" >&2
         return 0
       fi
       if [[ -v DRY_RUN ]]; then
-        echo "Would remove vestal's statusLine from $settings"
+        echo "Would remove vestal claude-statusline from $settings"
         return 0
       fi
-      vestalClaudeSettingsWrite "$settings" 'del(.statusLine)'
+      tmp=$(mktemp "$settings.vestal.XXXXXX") || return 1
+      if ! { cp -p "$settings" "$tmp.orig" \
+        && "$jq" "$filter" "$tmp.orig" > "$tmp" \
+        && ${pkgs.coreutils}/bin/chmod --reference="$tmp.orig" "$tmp"; }; then
+        rm -f "$tmp" "$tmp.orig"
+        return 1
+      fi
+      if ! cmp -s "$tmp.orig" "$settings"; then
+        rm -f "$tmp" "$tmp.orig"
+        echo "vestal: $settings changed while it was being edited; its statusLine is updated at the next activation" >&2
+        return 0
+      fi
+      rm -f "$tmp.orig"
+      mv "$tmp" "$settings" || { rm -f "$tmp"; return 1; }
+      echo "vestal: removed vestal claude-statusline, which is retired, from $settings"
     }
 
     vestalClaudeStatusLineRemove || echo "vestal: could not update" ${lib.escapeShellArg claudeSettings} >&2
   '';
-  claudeStatusLineScript = ''
-    ${claudeSettingsWrite}
-    vestalClaudeStatusLine() {
-      local settings=${lib.escapeShellArg claudeSettings}
-      local want=${lib.escapeShellArg claudeStatusCommand}
-      local jq=${lib.escapeShellArg (lib.getExe pkgs.jq)}
-      local ours=${lib.escapeShellArg claudeOurs}
-      local current="" state=none filter
-      if [[ -L "$settings" ]]; then
-        local target
-        target=$(${pkgs.coreutils}/bin/realpath -e "$settings" 2>/dev/null) || target=""
-        if [[ -z "$target" || "$target" == /nix/store/* ]]; then
-          echo "vestal: $settings is a link Home Manager or Nix owns; add the statusLine there: {\"type\": \"command\", \"command\": \"$want\"}" >&2
-          return 0
-        fi
-        settings=$target
-      fi
-      if [[ -e "$settings" ]]; then
-        if ! state=$("$jq" -r 'if type != "object" then error("not an object")
-            elif has("statusLine") | not then "none"
-            elif (.statusLine | type) == "object" and .statusLine.type == "command"
-                 and (.statusLine.command | type) == "string" then "command"
-            else "other" end' "$settings" 2>/dev/null); then
-          echo "vestal: $settings is not a JSON object; leaving it alone" >&2
-          return 0
-        fi
-        if [[ "$state" == command ]]; then current=$("$jq" -r '.statusLine.command' "$settings"); fi
-      fi
-
-      if [[ "$state" == none ]]; then
-        filter='. + {statusLine: {type: "command", command: $want}}'
-      elif [[ "$state" == command && "$current" =~ $ours ]]; then
-        [[ "''${current%% *} claude-statusline" == "$want" ]] && return 0
-        filter='.statusLine.command |= ($want + (ltrimstr(capture("^(?<p>[^ ]+ claude-statusline)").p)))'
-      else
-        echo "vestal: $settings already has a statusLine; leaving it alone. To show Claude usage in vestal, run \`$want --then <your command>\` as the status line (vestal docs ai-usage)" >&2
-        return 0
-      fi
-
-      if [[ -v DRY_RUN ]]; then
-        echo "Would set the statusLine in $settings to $want"
-        return 0
-      fi
-      vestalClaudeSettingsWrite "$settings" "$filter" --arg want "$want"
-    }
-
-    vestalClaudeStatusLine || echo "vestal: could not update" ${lib.escapeShellArg claudeSettings} >&2
-  '';
 in
 {
+  imports = [
+    (lib.mkRemovedOptionModule [ "programs" "vestal" "claudeStatusLine" ] ''
+      The `claude` source needs no status line. Delete this setting: activation takes
+      vestal out of the statusLine in ~/.claude/settings.json and keeps a chained command.
+    '')
+  ];
+
   options.programs.vestal = {
     enable = mkEnableOption "vestal, a keypress-toggled dashboard overlay";
 
@@ -595,18 +532,6 @@ in
       };
     };
 
-    claudeStatusLine.enable = mkEnableOption ''
-      Claude Code's status line as `vestal claude-statusline`, which shows
-      the `claude` source's cached usage (`5h 25% · wk 59%`). The source
-      itself runs `claude -p /usage` and doesn't need it (see `vestal docs
-      ai-usage`). Activation edits {file}`~/.claude/settings.json` in place
-      (Claude Code writes it too, so it is never a link). On: it adds
-      `statusLine` when there is none, and updates vestal's own after a
-      rebuild; another status line is left alone with a warning (chain it
-      with `vestal claude-statusline --then <command>` yourself). Off: it
-      removes a `statusLine` that is exactly vestal's own (a store path's
-      `vestal claude-statusline`) and leaves everything else'';
-
     signingIdentity = mkOption {
       type = types.nullOr types.str;
       default = null;
@@ -655,6 +580,9 @@ in
           if builtins.isAttrs effectiveSettings then { version = 1; } // effectiveSettings else effectiveSettings
         );
       };
+
+      home.activation.vestalClaudeStatusLineRemove =
+        lib.hm.dag.entryAfter [ "writeBoundary" ] claudeStatusLineRemoveScript;
 
       # Apply the new config now. `reload` only talks to a running instance
       # (it never starts one) and fails when there is none, or when that
@@ -751,15 +679,6 @@ in
           ++ lib.optional (cfg.hyprland.animation != null) (layerRule "animation ${cfg.hyprland.animation}")
           ++ lib.optional cfg.hyprland.noAnim (layerRule "no_anim on");
       };
-    })
-
-    (mkIf cfg.claudeStatusLine.enable {
-      home.activation.vestalClaudeStatusLine = lib.hm.dag.entryAfter [ "writeBoundary" ] claudeStatusLineScript;
-    })
-
-    (mkIf (!cfg.claudeStatusLine.enable) {
-      home.activation.vestalClaudeStatusLineRemove =
-        lib.hm.dag.entryAfter [ "writeBoundary" ] claudeStatusLineRemoveScript;
     })
 
     (mkIf signing {
