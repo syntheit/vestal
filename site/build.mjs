@@ -19,7 +19,6 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import { basename, dirname, extname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { esc as escHTML, render as renderMarkdown } from "./markdown.mjs";
-import { ICONS, ALIASES } from "../web/renderer/icons.js";
 import { subsetFont } from "./fontsubset.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -578,15 +577,7 @@ const sampleText = Object.fromEntries(Object.entries(samplesOut).map(([k, v]) =>
 const iconPoints = { regular: new Set(), fill: new Set() };
 function collectIcons(value) {
   if (!value || typeof value !== "object") return;
-  if (value.type === "icon") {
-    const weight = value.weight === "fill" ? "fill" : "regular";
-    const glyph = value.glyph || (() => {
-      const pair = ICONS[value.name] || ICONS[ALIASES[value.name]];
-      const hex = pair?.[weight === "fill" ? 1 : 0];
-      return hex ? String.fromCodePoint(parseInt(hex, 16)) : null;
-    })();
-    if (glyph) for (const char of glyph) iconPoints[weight].add(char.codePointAt(0));
-  }
+  if (value.type === "icon" && value.glyph) iconPoints[value.weight === "fill" ? "fill" : "regular"].add(value.glyph.codePointAt(0));
   for (const child of Object.values(value)) collectIcons(child);
 }
 for (const model of Object.values(samplesOut)) collectIcons(model);

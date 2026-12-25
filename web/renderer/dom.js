@@ -5,7 +5,6 @@
 import { padding, childrenOf } from "./layout.js";
 import { DRAWERS } from "./draw.js";
 import { fontShorthand } from "./text.js";
-import { glyphFor } from "./icons.js";
 import { buildFlip, flipSet, changedTiles } from "./clock.js";
 
 const px = (n) => `${Math.round(n * 1000) / 1000}px`;
@@ -148,9 +147,8 @@ function textLeaf(box, node, iw, rctx) {
 
 function iconLeaf(box, node, rctx) {
   const { theme, pal } = rctx;
+  if (!node.glyph) return; // an `sf:` name: nothing, as off macOS
   const weight = node.weight === "fill" ? "fill" : "regular";
-  const glyph = node.glyph || glyphFor(node.name, weight);
-  if (!glyph) return; // an `sf:` name: nothing, as off macOS
   const fonts = (theme.icons && theme.icons.fonts) || {};
   const family = fonts[weight] || (weight === "fill" ? "Phosphor-Fill" : "Phosphor");
   box.style.display = "flex";
@@ -158,7 +156,7 @@ function iconLeaf(box, node, rctx) {
   box.style.justifyContent = "center";
   const g = document.createElement("div");
   g.className = "vr-glyph";
-  g.textContent = glyph;
+  g.textContent = node.glyph;
   g.style.cssText = `font-family:"${family}";font-size:${px(node.size ?? 13)};color:${pal.css(node.color, "text")};`;
   box.appendChild(g);
 }

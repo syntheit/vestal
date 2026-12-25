@@ -23,7 +23,6 @@ import {
 
 export { applyPatch } from "./patch.js";
 export { Layout } from "./layout.js";
-export { glyphFor } from "./icons.js";
 
 const DEFAULT_ASSETS = {
   icons: new URL("../../Resources/icons/", import.meta.url).href,

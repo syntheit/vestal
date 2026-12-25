@@ -1,39 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { glyphFor, ICONS, ALIASES } from "./icons.js";
 import { makePalette, parseHex } from "./color.js";
 import { neighbor, transitionKind, PageSwipe, keyName, showsDots } from "./pages.js";
 import { fitLabel, visibleTicks, arcPath, sparkPoints, barSVG, barsSVG, heatmapSVG, moonOutline, moonSVG } from "./draw.js";
 import { cssWeight, fontFamily } from "./text.js";
 import { FONT_FILES, fontFaceCSS } from "./typefaces.js";
 import { fragmentSource, shaderUrl } from "./backgrounds.js";
-
-// MARK: icons
-
-test("icon glyphs match the CSS the native renderers read", () => {
-  const css = readFileSync(fileURLToPath(new URL("../../Resources/icons/regular.css", import.meta.url)), "utf8");
-  const fill = readFileSync(fileURLToPath(new URL("../../Resources/icons/fill.css", import.meta.url)), "utf8");
-  const rule = /\.ph(?:-fill)?\.ph-([a-z0-9-]+):before\s*\{\s*content:\s*"\\([0-9a-fA-F]+)";/g;
-  let n = 0;
-  for (const [text, weight] of [[css, "regular"], [fill, "fill"]]) {
-    for (const [, name, hex] of text.matchAll(rule)) {
-      assert.equal(glyphFor(name, weight), String.fromCodePoint(parseInt(hex, 16)), `${name} ${weight}`);
-      n++;
-    }
-  }
-  assert.ok(n > 2000);
-  assert.ok(Object.keys(ICONS).length > 1400);
-});
-
-test("icon aliases and missing weights", () => {
-  assert.equal(glyphFor("sunrise"), glyphFor(ALIASES.sunrise));
-  assert.equal(glyphFor("sunset", "fill"), glyphFor("sun-horizon", "fill"));
-  assert.equal(glyphFor("no-such-icon"), null);
-  assert.equal(glyphFor("sf:foo.bar"), null);
-  assert.equal(glyphFor("clock").length, 1);
-});
 
 // MARK: colors
 
