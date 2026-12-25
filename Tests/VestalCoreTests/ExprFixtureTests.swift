@@ -23,6 +23,37 @@ final class ExprFixtureTests: XCTestCase {
         }
     }
 
+    /// expr-cases.json was generated from expr-cases.txt as it is now: the
+    /// same cases on the same lines, with the same inputs and marks. Read the
+    /// way scripts/gen-expr-fixtures.py reads it.
+    func testCasesMatchTheirSource() throws {
+        guard case .array(let cases) = try JQValue.parse(try Fixture.data("expr-cases.json")) else {
+            return XCTFail("expr-cases.json is not an array")
+        }
+        var generated = cases.makeIterator()
+        var input: JQValue?
+        var loose = false
+        var jq18 = false
+        let lines = String(decoding: try Fixture.data("expr-cases.txt"), as: UTF8.self).components(separatedBy: "\n")
+        for (index, line) in lines.enumerated() {
+            if line.trimmingCharacters(in: .whitespaces).isEmpty || line.hasPrefix("#") { continue }
+            if line.hasPrefix("@input ") { input = try JQValue.parse(String(line.dropFirst(7))); continue }
+            if line == "@null" { input = nil; continue }
+            if line == "@loose" { loose = true; continue }
+            if line == "@jq18" { jq18 = true; continue }
+            let c = generated.next()?.objectValue
+            guard c?["line"]?.jsonText() == String(index + 1), c?["expr"]?.stringValue == line,
+                c?["input"]?.jsonText() == (input ?? .null).jsonText(), (c?["nullInput"] != nil) == (input == nil),
+                (c?["loose"] != nil) == loose, (c?["jq"] != nil) == jq18
+            else {
+                return XCTFail("expr-cases.json differs from expr-cases.txt at line \(index + 1): \(line)\nrun scripts/gen-expr-fixtures.py")
+            }
+            loose = false
+            jq18 = false
+        }
+        XCTAssertNil(generated.next(), "expr-cases.json has cases that expr-cases.txt lacks; run scripts/gen-expr-fixtures.py")
+    }
+
     /// nil when `c` behaves as jq did, else what differs.
     private func check(_ c: JQValue) -> String? {
         guard case .object(let o) = c, case .string(let expr)? = o["expr"] else { return "malformed case" }
