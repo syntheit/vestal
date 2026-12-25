@@ -622,76 +622,50 @@ final class IPCTests: XCTestCase {
         XCTAssertEqual(try IPCClient.send(.show, path: runtimePath), .ok)
     }
 
+    // MARK: Other users
+    //
+    // Everything here belongs to one user, so the side under test is told
+    // that it is somebody else (`ownUID`).
+
+    private static let stranger = geteuid() + 1
+
     func testAnotherUsersStaleSocketIsNotOursToDelete() throws {
         let path = try makeSocketPath()
-        try makeStaleSocket(at: path)
-        guard chown(path, Self.stranger, gid_t(Self.stranger)) == 0 else {
-            throw XCTSkip("chown needs root")
-        }
-        XCTAssertThrowsError(try IPCClient.send(.show, path: path)) {
-            XCTAssertEqual($0 as? IPCError, .notRunning(path: path))
-        }
-        XCTAssertFalse(IPCClient.isRunning(path: path))
         let server = makeServer(path) { _, reply in reply(.ok) }
-        XCTAssertThrowsError(try server.start()) {
-            XCTAssertEqual($0 as? IPCError,
-                           .pathUnusable(path: path, reason: "the socket there belongs to uid \(Self.stranger)"))
-        }
-        XCTAssertTrue(FileManager.default.fileExists(atPath: path), "left alone")
+        try server.start()
+        XCTAssertEqual(unlink(path), 0)
+        try makeStaleSocket(at: path)
+        let before = try fileNumber(path)
+
+        server.ownUID = Self.stranger
+        server.checkSocket()
+        XCTAssertEqual(try fileNumber(path), before, "left alone")
+        XCTAssertFalse(IPCClient.isRunning(path: path), "still the stale one")
+        server.ownUID = geteuid()
+        server.checkSocket()
+        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok, "our own is replaced")
     }
 
     func testAnotherUsersLockFileIsRefused() throws {
         let path = try makeSocketPath()
         let lockPath = path + ".lock"
         XCTAssertTrue(FileManager.default.createFile(atPath: lockPath, contents: nil))
-        guard chown(lockPath, Self.stranger, gid_t(Self.stranger)) == 0 else {
-            throw XCTSkip("chown needs root")
-        }
         let server = makeServer(path) { _, reply in reply(.ok) }
+        server.ownUID = Self.stranger
         XCTAssertThrowsError(try server.start()) {
             XCTAssertEqual($0 as? IPCError, .pathUnusable(path: lockPath, reason: "the lock file there is not ours"))
         }
-    }
-
-    func testASymlinkedLockFileIsRefused() throws {
-        let path = try makeSocketPath()
-        let target = path + ".target"
-        XCTAssertTrue(FileManager.default.createFile(atPath: target, contents: nil))
-        try FileManager.default.createSymbolicLink(atPath: path + ".lock", withDestinationPath: target)
-        let server = makeServer(path) { _, reply in reply(.ok) }
-        XCTAssertThrowsError(try server.start()) {
-            XCTAssertEqual($0 as? IPCError, .system(call: "open(\(path).lock)", errno: ELOOP))
-        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: path), "nothing bound")
     }
 
     func testAnotherUsersServerIsNotTrusted() throws {
-        // A server of another uid sits on the path (the shared-temporary-
-        // directory fallback): the client refuses to talk to it.
-        let directory = try makeSocketDirectory()
-        let path = directory + "/s.sock"
-        guard chmod(directory, 0o777) == 0 else { return XCTFail("chmod: \(errno)") }
-        // Bound under another name and renamed, so it appears listening.
-        let process = try runAsStranger(
-            """
-            import os, socket
-            s = socket.socket(socket.AF_UNIX)
-            s.bind(\(pythonString(path + ".tmp")))
-            s.listen(8)
-            os.rename(\(pythonString(path + ".tmp")), \(pythonString(path)))
-            s.settimeout(10)
-            for _ in range(10):
-                c, _ = s.accept()
-                c.sendall(b'{"ok":true}\\n')
-                c.close()
-            """)
-        defer { process.stop() }
-        try waitForFile(path)
-
-        XCTAssertThrowsError(try IPCClient.send(.show, path: path)) {
+        let path = try makeSocketPath()
+        let server = makeServer(path) { _, reply in reply(.ok) }
+        try server.start()
+        XCTAssertThrowsError(try IPCClient.openConnection(to: path, until: .now() + 5, timeout: 5, ownUID: Self.stranger)) {
             XCTAssertEqual($0 as? IPCError,
-                           .pathUnusable(path: path, reason: "the server there runs as uid \(Self.stranger)"))
+                           .pathUnusable(path: path, reason: "the server there runs as uid \(geteuid())"))
         }
-        XCTAssertFalse(IPCClient.isRunning(path: path))
     }
 
     func testAnotherUsersClientIsHungUpOn() throws {
@@ -702,27 +676,55 @@ final class IPCTests: XCTestCase {
             reply(.ok)
         }
         try server.start()
-        // Take away the file permission check, so only the peer check is left.
-        guard chmod(path, 0o777) == 0 else { return XCTFail("chmod: \(errno)") }
-        let process = try runAsStranger(
-            """
-            import socket, sys
-            s = socket.socket(socket.AF_UNIX)
-            s.settimeout(10)
-            s.connect(\(pythonString(path)))
-            sys.stdout.write('connected;')
-            sys.stdout.flush()
-            try:
-                s.sendall(b'quit\\n')
-                data = s.recv(100)
-            except (BrokenPipeError, ConnectionResetError):
-                data = b''  # hung up before or while we wrote
-            sys.stdout.write('reply:' + repr(data))
-            """)
-        process.waitUntilExit()
-        XCTAssertEqual(process.readOutput(), "connected;reply:b''", "hung up without a reply")
+        server.ownUID = Self.stranger
+        let client = try RawIPCSocket(connectingTo: path)
+        client.transmit("quit\n")
+        XCTAssertEqual(client.readToEOF(), [], "hung up without a reply")
         XCTAssertEqual(seen.value, [], "never reached the handler")
+        server.ownUID = geteuid()
         XCTAssertEqual(try IPCClient.send(.show, path: path), .ok, "the owner still gets in")
+    }
+
+    func testAProbeTellsAnotherUsersServer() throws {
+        let path = try makeSocketPath()
+        let address = try SocketAddress(path)
+        let listener = Posix.makeStreamSocket()
+        defer { _ = close(listener) }
+        XCTAssertEqual(address.withSockaddr { posixBind(listener, $0, $1) }, 0, "bind: \(errno)")
+        // Nothing accepts, so both probes stay queued: Darwin refuses past the backlog.
+        XCTAssertEqual(listen(listener, 4), 0)
+        XCTAssertEqual(Posix.probe(address), .alive)
+        XCTAssertEqual(Posix.probe(address, ownUID: Self.stranger), .foreign(geteuid()))
+
+        #if os(Linux)
+        // With a full accept queue there is no peer: the file's owner counts.
+        // (Darwin refuses the connection instead.)
+        var waiting: [Int32] = []
+        defer { waiting.forEach { _ = close($0) } }
+        repeat {
+            waiting.append(Posix.makeStreamSocket())
+        } while waiting.count < 16 && address.withSockaddr({ connect(waiting.last!, $0, $1) }) == 0
+        XCTAssertEqual(errno, EAGAIN)
+        XCTAssertEqual(Posix.probe(address), .alive)
+        XCTAssertEqual(Posix.probe(address, ownUID: Self.stranger), .foreign(geteuid()))
+        #endif
+    }
+
+    private func fileNumber(_ path: String) throws -> Int? {
+        try FileManager.default.attributesOfItem(atPath: path)[.systemFileNumber] as? Int
+    }
+
+    // MARK: The files
+
+    func testASymlinkedLockFileIsRefused() throws {
+        let path = try makeSocketPath()
+        let target = path + ".target"
+        XCTAssertTrue(FileManager.default.createFile(atPath: target, contents: nil))
+        try FileManager.default.createSymbolicLink(atPath: path + ".lock", withDestinationPath: target)
+        let server = makeServer(path) { _, reply in reply(.ok) }
+        XCTAssertThrowsError(try server.start()) {
+            XCTAssertEqual($0 as? IPCError, .system(call: "open(\(path).lock)", errno: ELOOP))
+        }
     }
 
     func testSocketFileIsOwnerOnly() throws {
@@ -1101,50 +1103,12 @@ final class IPCTests: XCTestCase {
         return server
     }
 
-    /// A uid nobody here runs as.
-    private static let stranger: uid_t = geteuid() == 54321 ? 54322 : 54321
-
     /// Whether someone holds the lock on <path>.lock (tried without waiting).
     private func lockIsHeld(_ path: String) -> Bool {
         let fd = open(path + ".lock", O_RDWR)
         guard fd >= 0 else { return false }
         defer { _ = close(fd) }  // also releases it if we got it
         return flock(fd, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK
-    }
-
-    private func waitForFile(_ path: String, timeout: TimeInterval = 5) throws {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !FileManager.default.fileExists(atPath: path) {
-            guard Date() < deadline else { throw IPCError.notRunning(path: path) }
-            Thread.sleep(forTimeInterval: 0.02)
-        }
-    }
-
-    /// Runs a Python script as `stranger`. Needs root, setpriv and python3
-    /// (Linux); the test is skipped otherwise. Killed at teardown.
-    private func runAsStranger(_ script: String) throws -> StrangerProcess {
-        #if os(Linux)
-        guard geteuid() == 0 else { throw XCTSkip("needs root to act as another user") }
-        let setpriv = "/usr/bin/setpriv"
-        guard FileManager.default.isExecutableFile(atPath: setpriv),
-              let python = CommandRunner.resolveExecutable("python3", environment: ProcessInfo.processInfo.environment)
-        else { throw XCTSkip("needs setpriv and python3") }
-        let stranger = StrangerProcess()
-        stranger.process.executableURL = URL(fileURLWithPath: setpriv)
-        stranger.process.arguments = ["--reuid=\(Self.stranger)", "--regid=\(Self.stranger)", "--clear-groups",
-                                      python, "-c", script]
-        stranger.process.standardInput = FileHandle.nullDevice
-        stranger.process.standardOutput = stranger.pipe
-        try stranger.process.run()
-        addTeardownBlock { stranger.stop() }
-        return stranger
-        #else
-        throw XCTSkip("needs setpriv (Linux)")
-        #endif
-    }
-
-    private func pythonString(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'") + "'"
     }
 
     /// Leaves a socket file nothing listens on, as a crashed instance does.
@@ -1212,25 +1176,6 @@ private struct OpenFile: Hashable {
 
 private final class IPCTestServerBox: @unchecked Sendable {
     var server: IPCServer?
-}
-
-/// A helper process running as another user.
-private final class StrangerProcess {
-    let process = Process()
-    let pipe = Pipe()
-
-    func waitUntilExit() {
-        process.waitUntilExit()
-    }
-
-    func readOutput() -> String {
-        String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-    }
-
-    func stop() {
-        if process.isRunning { _ = kill(process.processIdentifier, SIGKILL) }
-        process.waitUntilExit()
-    }
 }
 
 /// A blocking client socket for sending the server arbitrary bytes.

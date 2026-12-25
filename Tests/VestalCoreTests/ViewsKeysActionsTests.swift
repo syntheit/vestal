@@ -61,16 +61,19 @@ final class ViewsKeysActionsTests: XCTestCase {
             set { log.released = newValue }
         }
 
-        init(config: String = ViewsKeysActionsTests.config, observe: Bool = true) {
+        /// A reload reads what `load` returns; by default the same config,
+        /// never the user's own file.
+        init(config: String = ViewsKeysActionsTests.config, observe: Bool = true, cache: SnapshotCache? = nil,
+             load: (() -> LoadedConfig)? = nil) {
             fetcher.reply("media", .data(#"{"state": "playing", "title": "T", "player": "Spotify"}"#))
             fetcher.reply("https://sys.example", .data(#"{"audio": {"muted": false, "volume": 40}}"#))
             fetcher.reply("https://t.example", .data(#"{"on": false}"#))
             fetcher.reply("https://f.example", .data(#"{"v": "from f"}"#))
             let loaded = ConfigLoader.load(data: Data(config.utf8), path: "/test/config.json")
-            runtime = AppRuntime(config: loaded.config, fetcher: fetcher, cache: nil)
+            runtime = AppRuntime(config: loaded.config, fetcher: fetcher, cache: cache)
             runner = RenderActionRunner(media: media, audio: audio)
-            resident = Resident(loaded: loaded, runtime: runtime, surface: surface, watchedPath: { "/test/config.json" },
-                                actions: runner)
+            resident = Resident(loaded: loaded, runtime: runtime, surface: surface, load: load ?? { loaded },
+                                watchedPath: { "/test/config.json" }, actions: runner)
             surface.resident = resident
             let log = self.log
             runner.runCommand = { argv, _, _ in
@@ -488,6 +491,61 @@ final class ViewsKeysActionsTests: XCTestCase {
                                       path: "/test/config.json")
         h.engine.apply(fresh)
         await waitUntil("reloaded") { h.text("focus/big") == "reloaded" }
+    }
+
+    @MainActor
+    func testReloadWithAPopupOpenKeepsTheViewAndClosesThePopup() async {
+        func load(_ config: String) -> LoadedConfig { ConfigLoader.load(data: Data(config.utf8), path: "/test/config.json") }
+        var next = load(Self.config.replacingOccurrences(of: "focus view", with: "reloaded"))
+        let h = Harness(load: { next })
+        h.resident.start(hidden: true)
+        h.resident.show(view: "focus")
+        await waitUntil("focus") { h.engine.snapshot?.view == "focus" }
+        h.engine.key("alt+i")
+        await waitUntil("the popup") { h.engine.snapshot?.popup != nil }
+        XCTAssertEqual(h.resident.reload(), .ok)
+        await waitUntil("the new config") { h.text("focus/big") == "reloaded" }
+        XCTAssertNil(h.engine.snapshot?.popup)
+        XCTAssertEqual(h.resident.status().view, "focus")
+        XCTAssertTrue(h.resident.isVisible)
+
+        // The view on screen goes: the default one takes its place.
+        next = load(Self.config.replacingOccurrences(of: #""focus": { "key": "2","#, with: #""other": { "key": "2","#)
+            .replacingOccurrences(of: #"{ "view": "focus" }"#, with: #"{ "view": "other" }"#))
+        XCTAssertEqual(h.resident.reload(), .ok)
+        await waitUntil("the default view") { h.engine.snapshot?.view == "main" }
+        XCTAssertEqual(h.resident.status().view, "main")
+        XCTAssertTrue(h.resident.isVisible)
+    }
+
+    @MainActor
+    func testDamagedCacheFilesAreIgnoredAndReplaced() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let source = SourceConfig(type: "http", url: "https://f.example")
+        cache.save(SourceSnapshot(data: Data(#"{"v": 1}"#.utf8), fetchedAt: Date()), source: source, as: "f")
+        let file = URL(fileURLWithPath: cache.path(for: "f"))
+        let whole = try Data(contentsOf: file)
+        try whole.prefix(whole.count / 2).write(to: file)
+        let history = URL(fileURLWithPath: try XCTUnwrap(HistoryStore(cache: cache).path(for: "f")))
+        try FileManager.default.createDirectory(at: history.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"histories": [1, 2, 3]}"#.utf8).write(to: history)
+
+        let h = Harness(config: #"""
+            { "sources": { "f": { "type": "http", "url": "https://f.example", "refresh": "1h",
+                                  "history": { "v": { "value": ".v", "size": 5 } } } },
+              "widgets": { "note": { "type": "text", "source": "f", "text": "{{ .v }}" } },
+              "views": { "main": { "children": ["note"] } } }
+            """#, cache: cache)
+        XCTAssertNil(h.runtime.snapshot(.source("f"))?.data)
+        XCTAssertEqual(h.runtime.histories.values(source: "f", name: "v"), [])
+        h.fetcher.reply("https://f.example", .data(#"{"v": 2}"#))
+        h.resident.start(hidden: false)
+        await waitUntil("the fetched value") { h.text("main/note") == "2" }
+
+        XCTAssertEqual(cache.load("f")?.snapshot.data, Data(#"{"v": 2}"#.utf8))
+        let restarted = HistoryStore(cache: cache)
+        restarted.configure(source: "f", specs: ["v": HistorySpec(value: ".v", size: 5)], refresh: 3600)
+        XCTAssertEqual(restarted.values(source: "f", name: "v"), [2])
     }
 
     // MARK: Keys (7c) and the CLI
