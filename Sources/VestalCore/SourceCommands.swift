@@ -209,7 +209,7 @@ public enum SourceCommands {
             return print(json, options: options)
         }
         do {
-            return print(try SourceData.transformed(data, source: source, expressions: EngineSourceExpressions(config: config)),
+            return print(try SourceData.transformed(data, source: source, expressions: SourceExpressions(config: config)),
                          options: options)
         } catch {
             return failure("\(options.name): \(AppRuntime.describe(error))", code: 1, options: options)
@@ -426,7 +426,7 @@ public enum SourceListing {
 
     /// A `fetch` reply: the data, after `transform` unless `raw`.
     public static func reply(_ snapshot: SourceSnapshot, source: SourceConfig, raw: Bool,
-                             expressions: SourceExpressions = EngineSourceExpressions()) -> IPCResponse {
+                             expressions: SourceExpressions = SourceExpressions()) -> IPCResponse {
         guard let data = snapshot.data else { return .failure("no data yet") }
         let value: AnyJSON
         if raw {

@@ -81,6 +81,31 @@ final class SourceRuntimeTests: XCTestCase {
     }
 
     @MainActor
+    func testTheClaudeUsageWidgetFetchesTheDefaultSourceWhileShown() async throws {
+        let config = ConfigLoader.load(data: Data("""
+            { "version": 1, "widgets": { "usage": { "type": "aiUsage", "show": ["claude"] } },
+              "views": { "main": { "children": ["usage"] } } }
+            """.utf8)).config
+        let refresh = try XCTUnwrap(config.sources["claude"]).refreshSeconds
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
+        func fetches() -> Int { fetcher.sources.filter { $0.type == "claude" }.count }
+        runtime.start()
+        await settle()
+        XCTAssertEqual(fetches(), 0)
+
+        runtime.setVisible(true)
+        await waitUntil { runtime.snapshot(.source("claude"))?.data != nil }
+        clock.advance(refresh - 1)
+        runtime.startDueJobs()
+        await settle()
+        XCTAssertEqual(fetches(), 1)
+        clock.advance(1)
+        runtime.startDueJobs()
+        await waitUntil { fetches() == 2 }
+    }
+
+    @MainActor
     func testHidingAndReloadingCancelVisibleOnlyFetches() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
         fetcher.reply("system", .hold)

@@ -317,10 +317,10 @@ public final class Resident {
                 return reply(.failure("\(name): no data yet"))
             }
             return reply(SourceListing.reply(snapshot, source: source, raw: raw,
-                                              expressions: EngineSourceExpressions(config: loaded.config)))
+                                              expressions: SourceExpressions(config: loaded.config)))
         }
         let timeout = min(request.timeout ?? IPC.defaultFetchTimeout, IPC.maxFetchTimeout)
-        let expressions = EngineSourceExpressions(config: loaded.config)
+        let expressions = SourceExpressions(config: loaded.config)
         Task { [runtime] in
             switch await runtime.fetchNow(key, timeout: timeout) {
             case .success(let snapshot):
