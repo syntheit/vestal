@@ -1,4 +1,4 @@
-// swift-tools-version:5.9
+// swift-tools-version:6.0
 import PackageDescription
 
 // VestalCore is portable (Foundation only) and builds and tests on Linux.
@@ -51,10 +51,10 @@ let package = Package(
             name: "VestalCore",
             dependencies: ["CSQLite"],
             swiftSettings: [
-                // Swift 5.10's closure specializer runs away on the expression
-                // engine's continuation-passing evaluator (Expr/): a release
-                // build does not finish in 30 minutes with it, and takes
-                // seconds without.
+                // Swift's closure specializer runs away on the expression
+                // engine's continuation-passing evaluator (Expr/). With it a
+                // release build had not finished after 30 minutes (Swift 5.10)
+                // or 7 (Expr/ alone, 6.3.3); without it, that takes seconds.
                 .unsafeFlags(["-Xllvm", "-sil-disable-pass=closure-specialize"], .when(configuration: .release)),
             ]
         ),
@@ -82,5 +82,6 @@ let package = Package(
             dependencies: ["VestalCore", "CSQLite"],
             exclude: ["Fixtures"]
         ),
-    ] + [sqliteTarget] + linuxTargets
+    ] + [sqliteTarget] + linuxTargets,
+    swiftLanguageModes: [.v5]
 )

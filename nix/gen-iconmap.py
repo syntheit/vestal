@@ -9,7 +9,7 @@ Each CSS rule `.ph.ph-<name>:before { content: "\\eXXX"; }` (and
 weight. The Swift file holds one string literal, a line per icon
 (`name regular fill`, hex, `-` when a weight lacks the icon), which IconMap
 parses once on first use: a dictionary literal of ~1500 entries would slow
-down type checking with Swift 5.10.
+down type checking.
 """
 
 import json

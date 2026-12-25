@@ -25,7 +25,7 @@ public enum VestalApp {
             NSLog("%@", "[vestal] config warning: \(warning)")
         }
 
-        // Called from main.swift's top-level code, which Swift 5.10 treats as
+        // Called from main.swift's top-level code, which Swift 5 mode treats as
         // nonisolated; it does run on the main thread, so claim the main actor.
         MainActor.assumeIsolated {
             let app = NSApplication.shared

@@ -38,8 +38,7 @@ jobs:
         run: nix copy --to "file://$HOME/foundation?compression=none" ${{ steps.foundation.outputs.path }}
 
   # The app bundle as a release has it, built with an Apple toolchain: Xcode
-  # 16.4 has the Swift 6.1 compiler, and tools-version 5.9 keeps it in Swift 5
-  # language mode. The Linux job covers nixpkgs' Swift.
+  # 16.4 has Swift 6.1. The Linux job covers nixpkgs' Swift (6.3.3).
   macos:
     runs-on: macos-15
     timeout-minutes: 30
