@@ -168,7 +168,7 @@ extension DefaultPresets {
             "timeout": "30s",
             "when": "visible",
             "refresh": { "param": "refresh" },
-            "transform": "{days: (reduce (.[] | select(type == \"string\" and test(\"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\"))) as $d ({}; .[($d + \"T00:00:00Z\" | to_epoch / 86400 | floor | tostring)] += 1))}"
+            "transform": "{days: (group_by(.) | map(select(.[0] | type == \"string\" and test(\"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\")) | {key: (.[0] + \"T00:00:00Z\" | to_epoch / 86400 | floor | tostring), value: length}) | from_entries)}"
           },
           "vars": {
             "today": "now | fmt_time(\"yyyy-MM-dd\") | . + \"T00:00:00Z\" | to_epoch / 86400 | floor",

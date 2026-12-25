@@ -326,9 +326,10 @@ final class ExprTests: XCTestCase {
     // MARK: Limits
 
     func testStepLimitStopsRunawayRanges() {
-        let e = error("[range(1e9)] | length")
-        XCTAssertEqual(e?.kind, .limit)
-        XCTAssertTrue(e?.message.contains("steps") ?? false)
+        XCTAssertThrowsError(try JQExpression("[range(1e9)] | length", limits: JQLimits(maxDuration: nil)).first(.null)) { error in
+            XCTAssertEqual((error as? JQError)?.kind, .limit)
+            XCTAssertTrue((error as? JQError)?.message.contains("steps") ?? false)
+        }
     }
 
     func testLimitErrorsCannotBeCaught() {
@@ -367,7 +368,7 @@ final class ExprTests: XCTestCase {
         // Not catchable.
         XCTAssertEqual(kind(#"try ("ab" * 51) catch 0"#), .limit)
         // Defaults leave ordinary work alone.
-        XCTAssertEqual(try JQExpression(#"[range(100000)] | map(tostring) | join(",") | length"#).first(.null), .number(588_889))
+        XCTAssertEqual(try JQExpression(#"[range(100000)] | map(tostring) | join(",") | length"#, limits: JQLimits(maxDuration: nil)).first(.null), .number(588_889))
         XCTAssertEqual(try JQExpression(#""ab" * 1000000 | length"#).first(.null), .number(2_000_000))
         XCTAssertEqual(JQLimits.default.maxValueSize, 10_000_000)
     }
@@ -397,6 +398,60 @@ final class ExprTests: XCTestCase {
             XCTAssertTrue((error as? JQError)?.message.contains("seconds") ?? false)
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+    }
+
+    func testShortExpressionsAreCheapOnTheMainThread() throws {
+        XCTAssertTrue(Thread.isMainThread)
+        let e = try JQExpression(".a")
+        let start = Date()
+        for _ in 0..<10_000 { _ = try e.first(["a": 1]) }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+    }
+
+    func testDeadlineReachesInsideOneStep() {
+        // One step each, but quadratic in the data.
+        func ints(_ r: Range<Int>) -> JQValue { .array(r.map { .number(Double($0)) }) }
+        let strings = JQValue.array((0..<20_000).map { .string(String($0)) })
+        func zeros(_ n: Int) -> [JQValue] { [JQValue](repeating: 0, count: n) }
+        let letters: JQValue = [.string(String(repeating: "a", count: 60_000)), .string(String(repeating: "a", count: 30_000) + "b")]
+        let cases: [(String, JQValue)] = [
+            (".[0] - .[1]", [ints(0..<20_000), ints(20_000..<40_000)]),
+            ("contains(.)", strings),
+            (".[0][.[1]]", [.array(zeros(30_000)), .array(zeros(15_000) + [1])]),
+            ("path(.[0][.[1]])", [.array(zeros(30_000)), .array(zeros(15_000) + [1])]),
+            (".[1] as $k | .[0] | contains($k)", letters),
+            (".[1] as $k | .[0] | indices($k)", letters),
+        ]
+        let start = Date()
+        for (source, input) in cases {
+            XCTAssertThrowsError(try JQExpression(source, limits: JQLimits(maxDuration: 0.05)).first(input), source) { error in
+                XCTAssertEqual((error as? JQError)?.kind, .limit, source)
+            }
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
+    }
+
+    func testWorkInsideAStepSpendsNoSteps() throws {
+        let e = try JQExpression("[range(400)] - [range(400; 800)] | length", limits: JQLimits(maxSteps: 100_000, maxDuration: nil))
+        XCTAssertEqual(try e.first(.null), .number(400))
+    }
+
+    func testTimeSpentWaitingDoesNotCount() throws {
+        var functions = JQFunctions()
+        functions.registerValue("nap", arity: 0) { v, _ in
+            Thread.sleep(forTimeInterval: 0.1)
+            return v
+        }
+        let e = try JQExpression("[range(300)] | nap | nap | map(. + 1) | length", functions: functions,
+                                 limits: JQLimits(maxDuration: 0.05))
+        XCTAssertEqual(try e.first(.null), .number(300))
+    }
+
+    func testTrimOfALongString() throws {
+        let spaces = JQValue.string(String(repeating: " ", count: 400_000))
+        let start = Date()
+        XCTAssertEqual(try JQExpression("trim").first(spaces), .string(""))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
     }
 
     func testRunawayRecursionFailsCleanly() {
