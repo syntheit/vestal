@@ -150,4 +150,6 @@ test("every bundled font file exists and has a rule", () => {
   const css = fontFaceCSS("/assets/fonts/");
   assert.match(css, /font-family:"Inter Tight";src:url\("\/assets\/fonts\/inter-tight\/InterTight-Variable.ttf"\)/);
   assert.equal(css.split("@font-face").length - 1, FONT_FILES.length);
+  assert.match(fontFaceCSS("/f/", true), /src:url\("\/f\/geist\/Geist-Variable\.woff2"\) format\("woff2"\)/);
+  assert.doesNotMatch(fontFaceCSS("/f/", true, ["Geist"]), /family:"Geist";/);
 });

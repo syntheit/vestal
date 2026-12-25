@@ -51,9 +51,8 @@ export async function boot() {
   ctx.data = inline ? inline.index : await (await fetch(new URL(`data/index.json?v=${BUILD}`, base))).json();
   if (inline) for (const [k, v] of Object.entries(inline.samples || {})) samples.set(k, v);
   ctx.walls = ctx.data.walls || {};
-  ctx.assets = { icons: new URL("assets/icons/", base).href, fonts: new URL("assets/fonts/", base).href, shaders: new URL("assets/shaders/", base).href };
+  ctx.assets = { icons: new URL(`assets/icons/${BUILD}/`, base).href, fonts: new URL("assets/fonts/", base).href, shaders: new URL("assets/shaders/", base).href, woff2: true };
   ctx.resolveImage = (p) => (p.startsWith("Resources/samples/") ? new URL(`assets/samples/${p.slice(18)}`, base).href : null);
-  await fontsSettled();
   return ctx.data;
 }
 
@@ -73,14 +72,6 @@ export function sample(key) {
 /** A JSON file next to this module (docs data), versioned like the scripts. */
 export async function fetchJSON(path) {
   return (await fetch(new URL(`${path}?v=${BUILD}`, base))).json();
-}
-
-// Text is measured on a canvas: let the fallback fonts load first so the
-// layout is measured with the face that draws it.
-async function fontsSettled() {
-  if (!document.fonts || !document.fonts.load) return;
-  const loads = ["100 13px Geist", "400 13px Geist", "600 13px Geist", '400 13px "Geist Mono"'].map((f) => document.fonts.load(f).catch(() => null));
-  await Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 2000))]);
 }
 
 // MARK: Mounting

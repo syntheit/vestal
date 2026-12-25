@@ -19,6 +19,7 @@ import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { esc as escHTML, highlightJSON, render as renderMarkdown } from "./markdown.mjs";
 import { subsetFont } from "./fontsubset.mjs";
+import { toWOFF2 } from "./woff2.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
@@ -540,11 +541,22 @@ const version = vestal(["version"]).stdout.trim();
 
 console.log("site: writing site/dist");
 rmSync(dist, { recursive: true, force: true });
-mkdirSync(join(dist, "assets", "icons"), { recursive: true });
 mkdirSync(join(dist, "assets", "shaders"), { recursive: true });
 mkdirSync(join(dist, "renderer"), { recursive: true });
 
-cpSync(join(root, "Resources", "fonts"), join(dist, "assets", "fonts"), { recursive: true });
+// The typefaces with their licenses.
+const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
+const fontsDir = join(root, "Resources", "fonts");
+const fontBytes = await Promise.all(readdirSync(fontsDir, { withFileTypes: true }).filter((d) => d.isDirectory()).flatMap(({ name }) => {
+  mkdirSync(join(dist, "assets", "fonts", name), { recursive: true });
+  return readdirSync(join(fontsDir, name)).map(async (f) => {
+    const original = readFileSync(join(fontsDir, name, f)), font = f.endsWith(".ttf");
+    const output = font ? await toWOFF2(original) : original;
+    writeFileSync(join(dist, "assets", "fonts", name, f.replace(/\.ttf$/, ".woff2")), output);
+    return font ? [original.length, output.length] : [0, 0];
+  });
+}));
+console.log(`site: typefaces: ${kb(fontBytes.reduce((n, [a]) => n + a, 0))} -> ${kb(fontBytes.reduce((n, [, b]) => n + b, 0))}`);
 const shaderFiles = readdirSync(join(root, "Resources", "shaders")).filter((f) => f.endsWith(".glsl"));
 for (const f of shaderFiles) cpSync(join(root, "Resources", "shaders", f), join(dist, "assets", "shaders", f));
 
@@ -589,12 +601,13 @@ function checkPictures(key, value) {
   for (const child of Object.values(value)) checkPictures(key, child);
 }
 for (const [key, model] of Object.entries(samplesOut)) checkPictures(key, model);
+const iconFonts = {};
 for (const [file, weight] of [["Phosphor.ttf", "regular"], ["Phosphor-Fill.ttf", "fill"]]) {
   const original = readFileSync(join(root, "Resources", "icons", file));
   // subsetFont reparses the result and checks every used outline and advance.
-  const output = args.subset ? subsetFont(original, iconPoints[weight]) : original;
-  writeFileSync(join(dist, "assets", "icons", file), output);
-  console.log(`site: ${file}: ${iconPoints[weight].size} codepoints, ${(original.length / 1024).toFixed(0)} -> ${(output.length / 1024).toFixed(0)} KB${args.subset ? "" : " (--no-subset)"}`);
+  const output = await toWOFF2(args.subset ? subsetFont(original, iconPoints[weight]) : original);
+  iconFonts[file.replace(".ttf", ".woff2")] = output;
+  console.log(`site: ${file}: ${iconPoints[weight].size} codepoints, ${kb(original.length)} -> ${kb(output.length)}${args.subset ? "" : " (--no-subset)"}`);
 }
 const fileHash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 10);
 const heroFirst = `hero-${heroIds[0]}`;
@@ -613,8 +626,9 @@ const indexText = JSON.stringify(site);
 const inlineText = JSON.stringify({ index: site, samples: { [heroFirst]: samplesOut[heroFirst] } });
 const docs = buildDocs();
 
-// Every file a page loads carries a hash of the site in its URL (`?v=`), so a
-// browser never pairs a cached renderer or script with new data.
+// Every file a page loads carries a hash of the site in its URL (`?v=`; the
+// icon fonts in their folder's name), so a browser never pairs a cached
+// renderer or script with new data.
 const scripts = {
   ...Object.fromEntries(readdirSync(join(root, "web", "renderer")).filter((f) => f.endsWith(".js") && !f.endsWith(".test.mjs")).map((f) => [`renderer/${f}`, readFileSync(join(root, "web", "renderer", f), "utf8")])),
   "common.js": readFileSync(join(src, "common.js"), "utf8"),
@@ -626,17 +640,9 @@ const scripts = {
 const styles = { "site.css": readFileSync(join(src, "site.css"), "utf8"), "docs/docs.css": readFileSync(join(src, "docs.css"), "utf8") };
 const hash = createHash("sha256");
 for (const text of [...Object.values(scripts), ...Object.values(styles), indexText, ...Object.values(docs.files)]) hash.update(text);
-for (const file of ["Phosphor.ttf", "Phosphor-Fill.ttf"]) hash.update(readFileSync(join(dist, "assets", "icons", file)));
+for (const font of Object.values(iconFonts)) hash.update(font);
 const BUILD = hash.digest("hex").slice(0, 10);
-const versioned = (code, path) => {
-  let out = code.replace(/(\bfrom\s+")(\.{1,2}\/[^"?]+\.js)"/g, `$1$2?v=${BUILD}"`);
-  if (path === "renderer/index.js") {
-    const fontURL = 'url("${iconBase}${file}")';
-    if (!out.includes(fontURL)) fail("renderer icon font URL changed; update font cache-busting in site/build.mjs");
-    out = out.replace(fontURL, `url("\${iconBase}\${file}?v=${BUILD}")`);
-  }
-  return out;
-};
+const versioned = (code) => code.replace(/(\bfrom\s+")(\.{1,2}\/[^"?]+\.js)"/g, `$1$2?v=${BUILD}"`);
 if (!scripts["common.js"].includes('const BUILD = "dev";')) fail("common.js no longer declares BUILD; update the cache-busting in site/build.mjs");
 scripts["common.js"] = scripts["common.js"].replace('const BUILD = "dev";', `const BUILD = "${BUILD}";`);
 
@@ -647,13 +653,15 @@ const modulePreloads = (paths) => paths.map((p) => `<link rel="modulepreload" hr
 
 mkdirSync(join(dist, "docs"), { recursive: true });
 mkdirSync(join(dist, "data"), { recursive: true });
+mkdirSync(join(dist, "assets", "icons", BUILD), { recursive: true });
+for (const [file, font] of Object.entries(iconFonts)) writeFileSync(join(dist, "assets", "icons", BUILD, file), font);
 const write = (path, text) => {
   if (text.includes(root)) fail(`${path} names the folder it was built in, ${root}`);
   writeFileSync(join(dist, path), text);
 };
 write("data/index.json", indexText);
 for (const [key, text] of Object.entries(sampleText)) write(`data/${key}.json`, text);
-for (const [path, code] of Object.entries(scripts)) write(path, versioned(code, path));
+for (const [path, code] of Object.entries(scripts)) write(path, versioned(code));
 for (const [path, css] of Object.entries(styles)) write(path, css);
 for (const [path, text] of Object.entries(docs.files)) {
   const out = path.endsWith(".html") && text.includes('src="docs.js?v={{build}}"')
@@ -672,7 +680,6 @@ write("index.html", homePage()
   .replace("</head>", `${socialTags("", "vestal: a full-screen dashboard for macOS and Linux", indexDescription)}\n${modulePreloads(["site.js", ...shared])}\n</head>`)
   .replace('href="site.css"', `href="site.css?v=${BUILD}"`)
   .replace('<script type="module" src="site.js"></script>', `<script type="application/json" id="vestal-data">${safeJSON(inlineText)}</script>\n<script type="module" src="site.js?v=${BUILD}"></script>`));
-const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 console.log(`site: ${widgets.length} widgets, ${starters.length} starters (${starters.filter((s) => s.real).length} from starter samples), ${backgrounds.length} backgrounds; data: index ${kb(indexText.length)} (inline with the hero ${kb(inlineText.length)}), ${Object.keys(sampleText).length} files, ${kb(Object.values(sampleText).reduce((a, t) => a + t.length, 0))}`);
 console.log(`site: ${docs.pages} docs pages, llms.txt and llms-full.txt (${(docs.files["llms-full.txt"].length / 1024).toFixed(0)} KB)`);
 
@@ -790,10 +797,6 @@ function buildDocs() {
 <title>${escHTML(title)}</title>
 <meta name="description" content="${escHTML(description)}">
 <meta name="color-scheme" content="dark">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@100..800&family=Geist+Mono:wght@100..700&display=swap" media="print" onload="this.media='all'">
-<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@100..800&family=Geist+Mono:wght@100..700&display=swap"></noscript>
 <link rel="stylesheet" href="../site.css?v={{build}}">
 <link rel="stylesheet" href="docs.css?v={{build}}">
 ${socialTags(path, escHTML(title), escHTML(description))}

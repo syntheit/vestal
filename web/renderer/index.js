@@ -12,7 +12,7 @@
 import { Layout, popupFrame } from "./layout.js";
 import { makePalette } from "./color.js";
 import { createMeasurer } from "./text.js";
-import { fontFaceCSS } from "./typefaces.js";
+import { fontFaceCSS, fontSrc } from "./typefaces.js";
 import { syncNode } from "./dom.js";
 import { applyPatch } from "./patch.js";
 import { attachBackground, preloadBackground } from "./backgrounds.js";
@@ -57,7 +57,7 @@ function hasFillIcon(value) {
   return Object.values(value).some(hasFillIcon);
 }
 
-function injectCSS(iconBase, theme, fontBase, snapshot) {
+function injectCSS({ icons: iconBase, fonts: fontBase, woff2 }, theme, snapshot) {
   if (!cssInjected && typeof document !== "undefined") {
     const style = document.createElement("style");
     style.dataset.vestal = "renderer";
@@ -65,12 +65,13 @@ function injectCSS(iconBase, theme, fontBase, snapshot) {
     document.head.appendChild(style);
     cssInjected = true;
   }
-  // The typefaces: every bundled family; the browser fetches a file only when text uses it.
+  // The typefaces: every bundled family the page has no rule for (it would fetch
+  // the file twice); the browser fetches a file only when text uses it.
   if (fontBase && !fontFaces.has(`typefaces|${fontBase}`) && typeof document !== "undefined") {
     fontFaces.add(`typefaces|${fontBase}`);
     const style = document.createElement("style");
     style.dataset.vestal = "typefaces";
-    style.textContent = fontFaceCSS(fontBase);
+    style.textContent = fontFaceCSS(fontBase, woff2, [...(document.fonts || [])].map((f) => f.family.replace(/["']/g, "")));
     document.head.appendChild(style);
   }
   const fonts = (theme && theme.icons && theme.icons.fonts) || { regular: "Phosphor", fill: "Phosphor-Fill" };
@@ -85,7 +86,7 @@ function injectCSS(iconBase, theme, fontBase, snapshot) {
     fontFaces.add(key);
     const style = document.createElement("style");
     style.dataset.vestal = "font";
-    style.textContent = `@font-face{font-family:"${family}";src:url("${iconBase}${file}") format("truetype");font-display:block}`;
+    style.textContent = `@font-face{font-family:"${family}";src:${fontSrc(iconBase + file, woff2)};font-display:block}`;
     document.head.appendChild(style);
   }
 }
@@ -106,7 +107,7 @@ const clone = (x) => (typeof structuredClone === "function" ? structuredClone(x)
  *               { cmd: "snapshot" } as in docs/reference/protocol.md.
  *   views       { name: snapshot }: lets the mount page between views on its own (static sites).
  *   assets      { icons, fonts, shaders }: base URLs (with trailing slash) of the icon fonts, the typefaces
- *               (Resources/fonts) and the *.glsl files.
+ *               (Resources/fonts) and the *.glsl files; woff2: true when the fonts there are .woff2 files.
  *   resolveImage (path) => url | null: where an `image` node's picture is; none: the empty state.
  *   reducedMotion  override for prefers-reduced-motion.
  *   now         a Date (or ISO string) the analog clock faces show, frozen; default: the present, moving
@@ -200,7 +201,7 @@ class Mount {
   render() {
     const snap = this.snapshot;
     const theme = snap.theme || {};
-    injectCSS(this.assets.icons, theme, this.assets.fonts, snap);
+    injectCSS(this.assets, theme, snap);
     const key = JSON.stringify([theme.fonts, theme.colors]);
     if (key !== this.themeKey) {
       this.themeKey = key;

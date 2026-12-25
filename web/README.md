@@ -14,7 +14,7 @@ const view = mount(element, snapshot, {
                                        // { name, color, wallpaper }, or (snapshot) => one of these
   onInput: (msg) => {},                // { cmd: "invoke", id } | { cmd: "key", key } | { cmd: "page", step } | { cmd: "snapshot" }
   views: { main: snapA, focus: snapB },// optional: lets the mount page between views by itself (static sites)
-  assets: { icons: "/fonts/", fonts: "/typefaces/", shaders: "/shaders/" },
+  assets: { icons: "/fonts/", fonts: "/typefaces/", shaders: "/shaders/" }, // woff2: true if the fonts there are .woff2
   resolveImage: (path) => url,         // `image` nodes; without it they draw the empty state
   observe: true,                       // false: the host says when the mount is on screen (setMotion)
   motion: { visible: true, background: true, coarse: false },
