@@ -16,9 +16,10 @@ import Foundation
 // and a snapshot is sent; after that a source change re-evaluates only the
 // root widgets that read it, and a 1 s tick aligned to the second those
 // that call `now`; the difference goes out as a patch. Evaluation
-// runs on a serial queue, never on the main actor, so a slow or failing
-// expression can't stall the UI (each one is limited to 50 ms).
-// Updates are delivered on the main actor.
+// runs on a serial queue, never on the main actor, which never waits for
+// it, so a slow or failing expression can't stall the UI (each one is
+// limited to 50 ms). One evaluation runs at a time: what changes meanwhile
+// is taken together by the next. Updates are delivered on the main actor.
 //
 // Actions: `popup`, `close` and `view` change the model. `hide` and Escape
 // call `onHide` (the resident hides, which calls `setVisible(false)`).
@@ -82,7 +83,7 @@ public final class RenderEngine {
     private var currentView: String {
         didSet { if currentView != oldValue { runtime.setView(currentView) } }
     }
-    private let queue = DispatchQueue(label: "vestal.render", qos: .userInitiated)
+    let queue = DispatchQueue(label: "vestal.render", qos: .userInitiated)
     /// Lives on `queue`.
     private let worker: Worker
     private var observers: [(id: Int, handler: @MainActor (RenderUpdate) -> Void)] = []
@@ -93,12 +94,16 @@ public final class RenderEngine {
     private var tick: Task<Void, Never>?
     private var changed: Set<String> = []
     private var fullPending = false
+    private var tickPending = false
+    /// Another evaluation is wanted: on the next main-queue turn, or when
+    /// the one in flight ends.
     private var scheduled = false
+    private var evaluating = false
     /// Invalidates results and view requests queued before a config reload.
     private var generation = 0
+    /// Counts `show(view:)` calls, so that an older view from the queue
+    /// doesn't replace the one asked for since.
     private var showRevision = 0
-    /// Whether a `show(view:)` that checks an `enabled` expression is in flight.
-    private var showPending = false
     private var seq = 0
     /// Send `visibility` after the next snapshot (a show).
     private var announce = false
@@ -192,7 +197,6 @@ public final class RenderEngine {
         let target = view.flatMap { model.views[$0] != nil ? $0 : nil } ?? model.defaultView
         showRevision += 1
         if target != currentView, model.enabledExpressions[target] != nil {
-            showPending = true
             let generation = self.generation, revision = showRevision
             let inputs = collectInputs(), now = self.now()
             queue.async { [worker, weak self] in
@@ -202,14 +206,9 @@ public final class RenderEngine {
                 if enabled { worker.session.setView(target); worker.session.closePopup() }
                 Task { @MainActor [weak self] in
                     guard let self, self.generation == generation, self.showRevision == revision else { return }
-                    self.showPending = false
                     if enabled {
                         self.currentView = target
                         self.fullPending = true
-                    } else {
-                        // An earlier, superseded request may have moved the worker.
-                        let view = self.currentView
-                        self.queue.async { [worker = self.worker] in worker.session.setView(view) }
                     }
                     if self.isVisible { self.schedule() } else { self.setVisible(true) }
                 }
@@ -218,16 +217,14 @@ public final class RenderEngine {
         }
         if target != currentView {
             currentView = target
-            queue.async { [worker] in
-                worker.session.setView(target)
-                worker.session.closePopup()
-            }
             fullPending = true
-        } else if showPending {
-            // A queued expression check may still move the worker: move it back after.
-            showPending = false
-            queue.async { [worker] in worker.session.setView(target) }
-            fullPending = true
+        }
+        // Also when `target` is current: a key press or an expression check
+        // still on the queue may have moved the worker.
+        queue.async { [worker] in
+            guard worker.session.view != target else { return }
+            worker.session.setView(target)
+            worker.session.closePopup()
         }
         if isVisible { schedule() } else { setVisible(true) }
     }
@@ -236,7 +233,6 @@ public final class RenderEngine {
     public func apply(_ fresh: LoadedConfig) {
         generation += 1
         showRevision += 1
-        showPending = false
         loaded = fresh
         model = RenderConfigModel(loaded: fresh)
         if model.views[currentView] == nil { currentView = model.defaultView }
@@ -279,12 +275,14 @@ public final class RenderEngine {
         guard isVisible else { return }
         let inputs = collectInputs()
         let now = self.now()
-        let generation = self.generation
+        let generation = self.generation, revision = showRevision
         queue.async { [worker, weak self] in
             let data = worker.data(inputs)
             let effects = body(worker.session, data, now)
+            let view = worker.session.view
             Task { @MainActor [weak self] in
                 guard let self, self.generation == generation else { return }
+                if self.showRevision == revision { self.currentView = view }
                 self.perform(effects)
             }
         }
@@ -294,7 +292,6 @@ public final class RenderEngine {
         for effect in effects {
             switch effect {
             case .changed:
-                if let view = snapshotView(), view != currentView { currentView = view }
                 fullPending = true
                 schedule()
             case .hide:
@@ -406,12 +403,6 @@ public final class RenderEngine {
         return (runtime.source(key) ?? model.sources[source])?.player?.first
     }
 
-    private func snapshotView() -> String? {
-        var view: String?
-        queue.sync { view = worker.session.view }
-        return view
-    }
-
     /// For action handlers: the settings of the `timer` source named `source`
     /// (the defaults for a name that isn't one).
     public func timerSettings(source: String?) -> TimerSettings {
@@ -444,23 +435,27 @@ public final class RenderEngine {
         schedule()
     }
 
-    /// Coalesces changes into one evaluation on the next main-queue turn.
+    /// Coalesces changes into one evaluation, on the next main-queue turn
+    /// or after the one in flight.
     private func schedule() {
         guard isEvaluating, !scheduled else { return }
         scheduled = true
-        Task { @MainActor [weak self] in self?.evaluate(tick: false) }
+        if !evaluating { Task { @MainActor [weak self] in self?.evaluate() } }
     }
 
-    private func evaluate(tick isTick: Bool) {
+    private func evaluate() {
         scheduled = false
         guard isEvaluating else { return }
         let full = fullPending || snapshot == nil
         let changed = self.changed
+        let isTick = tickPending
         self.changed = []
         fullPending = false
+        tickPending = false
+        evaluating = true
         let inputs = collectInputs()
         let now = self.now()
-        let generation = self.generation
+        let generation = self.generation, revision = showRevision
         queue.async { [worker, weak self] in
             let data = worker.data(inputs)
             let next = worker.session.render(data: data, now: now, changed: full ? nil : changed, tick: isTick)
@@ -469,20 +464,24 @@ public final class RenderEngine {
             let moved = worker.session.viewsChanged
             worker.session.viewsChanged = false
             Task { @MainActor [weak self] in
-                guard let self, self.generation == generation else { return }
-                self.publish(next, full: full || moved, usesNow: usesNow, viewMoved: moved)
+                guard let self else { return }
+                if self.generation == generation {
+                    // The session leaves a view that is no longer enabled.
+                    if self.showRevision == revision { self.currentView = next.view }
+                    self.publish(next, full: full || moved, usesNow: usesNow)
+                }
+                self.evaluating = false
+                if self.scheduled { self.evaluate() }
             }
         }
     }
 
-    private func publish(_ fresh: RenderSnapshot, full: Bool, usesNow: Bool, viewMoved: Bool = false) {
+    private func publish(_ fresh: RenderSnapshot, full: Bool, usesNow: Bool) {
         guard isEvaluating else { return }
         var next = fresh
         next.visible = isVisible
-        // The session left a view that is no longer enabled.
-        if viewMoved, next.view != currentView { currentView = next.view }
         next.diagnostics += failures
-        if full || snapshot == nil {
+        if full || snapshot?.view != next.view {
             // A show, a resync or a view change: the whole model.
             seq += 1
             next.seq = seq
@@ -493,9 +492,6 @@ public final class RenderEngine {
                 send(.visibility(visible: true, view: next.view))
             }
         } else if let base = snapshot {
-            // From the model the UIs have now: an evaluation that began
-            // after this one did (the tick and a source in the same moment)
-            // may have published since, and renders publish in order.
             let (model, patch) = Self.patch(from: base, to: next)
             seq = model.seq
             snapshot = model
@@ -560,10 +556,9 @@ public final class RenderEngine {
         }
     }
 
-    private func tickNow() {
-        guard isEvaluating, !scheduled else { return }
-        scheduled = true
-        evaluate(tick: true)
+    func tickNow() {
+        tickPending = true
+        schedule()
     }
 
     // MARK: Data
