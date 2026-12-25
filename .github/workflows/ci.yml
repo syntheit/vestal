@@ -5,6 +5,13 @@ on:
     branches: [main, cleanup]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # The Linux build needs GTK 4 and Wayland, which the flake provides; its
   # checks build vestal, run the tests and smoke-test the CLI.
@@ -12,14 +19,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+      # Every system the flake lists still evaluates.
+      - run: nix flake check --no-build --all-systems
+      # The patched Foundations (package.nix) take minutes to build and rarely change.
+      - id: foundation
+        run: echo "path=$(nix eval --raw .#vestal.foundation)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/foundation
+          key: ${{ steps.foundation.outputs.path }}
+      - if: steps.cache.outputs.cache-hit == 'true'
+        run: nix copy --no-check-sigs --from "file://$HOME/foundation" ${{ steps.foundation.outputs.path }}
       - run: nix flake check -L
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: nix copy --to "file://$HOME/foundation?compression=none" ${{ steps.foundation.outputs.path }}
 
-  # Swift 5.10 itself, the toolchain the Nix build uses, is covered by the
-  # Linux job above (nixpkgs' pinned 5.10). This job checks that the sources
-  # also build with a current Apple toolchain: Xcode 16.4 has the Swift 6.1
-  # compiler, and tools-version 5.9 keeps it in Swift 5 language mode.
+  # The app bundle as a release has it, built with an Apple toolchain: Xcode
+  # 16.4 has the Swift 6.1 compiler, and tools-version 5.9 keeps it in Swift 5
+  # language mode. The Linux job covers nixpkgs' Swift.
   macos:
     runs-on: macos-15
     timeout-minutes: 30
@@ -27,9 +47,21 @@ jobs:
       # Set via DEVELOPER_DIR so a missing Xcode fails loudly instead of
       # silently building with another compiler.
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      ARCHS: arm64
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - run: swift --version | tee /dev/stderr | grep -q 'Swift version 6\.1'
-      - run: swift build -c release
-      - if: hashFiles('Tests/**/*.swift') != ''
-        run: swift test
+      - run: scripts/release-macos.sh build
+      # The frames after 20 patches are a fresh layout's, and a picture draws.
+      - name: Render two dashboards
+        run: |
+          vestal() { scripts/sandbox.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal" "$@"; }
+          for name in dashboard-default dashboard-full; do
+            sample="$PWD/Resources/samples/$name"
+            args=(--config "$sample/config.json" --data "$sample/data" --at "$(jq -r .at "$sample/sample.json")"
+              --size "$(jq -r '.size | join("x")' "$sample/sample.json")")
+            vestal bench-render "${args[@]}" --poll 5 --verify
+            vestal screenshot "$RUNNER_TEMP/$name.png" --frames "$RUNNER_TEMP/$name.json" "${args[@]}" --json \
+              | tee /dev/stderr | jq -e '.diagnostics == 0'
+          done
+      - run: swift test
