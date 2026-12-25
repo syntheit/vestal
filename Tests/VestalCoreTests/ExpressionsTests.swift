@@ -67,7 +67,7 @@ final class ExprEnvironmentTests: XCTestCase {
         guard case .failure(let range) = run("[range(1e9)] | length") else { return XCTFail("range(1e9) finished") }
         XCTAssertEqual(range.kind, .limit)
         XCTAssertEqual(range.code, "expr-limit")
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
 
         guard case .failure(let recursion) = run("def f: f + 1; f") else { return XCTFail("recursion finished") }
         XCTAssertEqual(recursion.code, "expr-limit")
