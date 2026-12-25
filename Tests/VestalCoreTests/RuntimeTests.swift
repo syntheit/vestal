@@ -173,8 +173,10 @@ final class RuntimeTests: XCTestCase {
         XCTAssertEqual(fetcher.count(host), 1)
 
         // Shown again: everything older than its interval runs at once.
+        // Hiding cancels a fetch that has not landed, so wait for its data.
         runtime.setVisible(true)
-        await waitUntil { fetcher.count(host) == 2 }
+        await waitUntil { runtime.snapshot(.host("box"))?.fetchedAt == clock.now }
+        XCTAssertEqual(fetcher.count(host), 2)
 
         // Hidden and shown within the interval: nothing to refresh.
         runtime.setVisible(false)
