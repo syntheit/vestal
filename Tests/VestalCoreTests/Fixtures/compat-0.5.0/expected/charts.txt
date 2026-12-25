@@ -1,0 +1,78 @@
+check-config --platform linux
+  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+check-config --platform macos
+  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+sources
+  {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda","main/now"],"when":"always"}
+  {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
+  {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
+  {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/media","main/systems","main/load","main/storage"],"when":"visible"}
+  {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":["main/weather","main/temperature"],"when":"always"}
+render --view main
+  {"diagnostics":[],"minor":3,"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"mono":null,"rounded":null,"sans":null},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"name":"main","title":"Main"}],"visible":true}
+  {"align":"center","gap":20,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
+    {"gap":8,"id":"main/now","type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/now/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/now/0/0","size":11,"text":"TODAY","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/now/0/1","type":"divider","width":"fill"}
+      {"alt":"timeline: Standup, Design review, 1:1 with Ana","height":44,"id":"main/now/1","items":[{"color":"accent","end":0.39583,"label":"Standup","lane":0,"start":0.375},{"color":"accent","end":0.875,"label":"Design review","lane":0,"start":0.83333},{"color":"accent","end":1,"label":"1:1 with Ana","lane":0,"start":0.95833}],"now":0.75417,"ticks":[{"at":0,"label":"08"},{"at":0.16667,"label":"10"},{"at":0.33333,"label":"12"},{"at":0.5,"label":"14"},{"at":0.66667,"label":"16"},{"at":0.83333,"label":"18"},{"at":1,"label":"20"}],"type":"timeline","width":"fill"}
+    {"gap":8,"id":"main/temperature","type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/temperature/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/temperature/0/0","size":11,"text":"TEMPERATURE, EVERY 3 HOURS","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/temperature/0/1","type":"divider","width":"fill"}
+      {"align":"stretch","alt":"bars: 0 14, 3 13, 6 12, 9 16, 12 21, 15 24, 18 22, 21 17","gap":2,"id":"main/temperature/1","type":"stack","width":320}
+        {"colors":["cyan","cyan","cyan","good","good","good","good","good"],"height":56,"id":"main/temperature/1/0","max":24,"type":"bars","values":[14,13,12,16,21,24,22,17],"width":"fill"}
+        {"axis":"h","gap":3,"id":"main/temperature/1/1","type":"stack"}
+          {"color":"dim","id":"main/temperature/1/1/0","lines":1,"size":9,"text":"0","textAlign":"center","type":"text","width":"fill"}
+          {"color":"dim","id":"main/temperature/1/1/1","lines":1,"size":9,"text":"3","textAlign":"center","type":"text","width":"fill"}
+          {"color":"dim","id":"main/temperature/1/1/2","lines":1,"size":9,"text":"6","textAlign":"center","type":"text","width":"fill"}
+          {"color":"dim","id":"main/temperature/1/1/3","lines":1,"size":9,"text":"9","textAlign":"center","type":"text","width":"fill"}
+          {"color":"dim","id":"main/temperature/1/1/4","lines":1,"size":9,"text":"12","textAlign":"center","type":"text","width":"fill"}
+          {"color":"dim","id":"main/temperature/1/1/5","lines":1,"size":9,"text":"15","textAlign":"center","type":"text","width":"fill"}
+          {"color":"dim","id":"main/temperature/1/1/6","lines":1,"size":9,"text":"18","textAlign":"center","type":"text","width":"fill"}
+          {"color":"dim","id":"main/temperature/1/1/7","lines":1,"size":9,"text":"21","textAlign":"center","type":"text","width":"fill"}
+    {"gap":8,"id":"main/load","type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/load/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/load/0/0","size":11,"text":"LOAD AVERAGE","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/load/0/1","type":"divider","width":"fill"}
+      {"alt":"bars: 1 min 1.2, 5 min 1.4, 15 min 1.5","columns":[{"width":"fit"},{"width":"fill"},{"align":"end","width":"fit"}],"gap":8,"id":"main/load/1","rowGap":6,"type":"grid","width":"fill"}
+        {"color":"subtle","id":"main/load/1/0","lines":1,"size":10,"text":"1 min","type":"text"}
+        {"color":"good","height":6,"id":"main/load/1/1","trackColor":"#73cf8f26","type":"bar","value":0.121,"width":"fill"}
+        {"color":"subtle","font":"mono","id":"main/load/1/2","lines":1,"size":10,"text":"1.21","textAlign":"end","type":"text"}
+        {"color":"subtle","id":"main/load/1/3","lines":1,"size":10,"text":"5 min","type":"text"}
+        {"color":"good","height":6,"id":"main/load/1/4","trackColor":"#73cf8f26","type":"bar","value":0.143,"width":"fill"}
+        {"color":"subtle","font":"mono","id":"main/load/1/5","lines":1,"size":10,"text":"1.43","textAlign":"end","type":"text"}
+        {"color":"subtle","id":"main/load/1/6","lines":1,"size":10,"text":"15 min","type":"text"}
+        {"color":"good","height":6,"id":"main/load/1/7","trackColor":"#73cf8f26","type":"bar","value":0.152,"width":"fill"}
+        {"color":"subtle","font":"mono","id":"main/load/1/8","lines":1,"size":10,"text":"1.52","textAlign":"end","type":"text"}
+    {"gap":8,"id":"main/storage","type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/storage/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/storage/0/0","size":11,"text":"DISK AND MEMORY","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/storage/0/1","type":"divider","width":"fill"}
+      {"align":"stretch","alt":"stacked bar: Used 514G 56%, Free 412G 44%","gap":6,"id":"main/storage/1","type":"stack","width":"fill"}
+        {"height":8,"id":"main/storage/1/0","segments":[{"color":"accent","value":0.5552423287758077},{"color":"#73cf8f80","value":0.4447576712241923}],"type":"stackedBar","width":"fill"}
+        {"align":"center","axis":"h","gap":12,"id":"main/storage/1/1","type":"stack"}
+          {"align":"center","axis":"h","gap":4,"id":"main/storage/1/1/0","type":"stack"}
+            {"color":"accent","height":8,"id":"main/storage/1/1/0/0","radius":4,"trackColor":"accent","type":"bar","value":1,"width":8}
+            {"color":"subtle","id":"main/storage/1/1/0/1","lines":1,"size":10,"text":"Used 514G","type":"text"}
+          {"align":"center","axis":"h","gap":4,"id":"main/storage/1/1/1","type":"stack"}
+            {"color":"#73cf8f80","height":8,"id":"main/storage/1/1/1/0","radius":4,"trackColor":"#73cf8f80","type":"bar","value":1,"width":8}
+            {"color":"subtle","id":"main/storage/1/1/1/1","lines":1,"size":10,"text":"Free 412G","type":"text"}
+      {"align":"stretch","alt":"stacked bar: App 49%, Compressed 12%","gap":6,"id":"main/storage/2","type":"stack","width":"fill"}
+        {"height":8,"id":"main/storage/2/0","segments":[{"color":"purple","value":0.4899390983581543},{"color":"orange","value":0.12}],"type":"stackedBar","width":"fill"}
+        {"align":"center","axis":"h","gap":12,"id":"main/storage/2/1","type":"stack"}
+          {"align":"center","axis":"h","gap":4,"id":"main/storage/2/1/0","type":"stack"}
+            {"color":"purple","height":8,"id":"main/storage/2/1/0/0","radius":4,"trackColor":"purple","type":"bar","value":1,"width":8}
+            {"color":"subtle","id":"main/storage/2/1/0/1","lines":1,"size":10,"text":"App","type":"text"}
+          {"align":"center","axis":"h","gap":4,"id":"main/storage/2/1/1","type":"stack"}
+            {"color":"orange","height":8,"id":"main/storage/2/1/1/0","radius":4,"trackColor":"orange","type":"bar","value":1,"width":8}
+            {"color":"subtle","id":"main/storage/2/1/1/1","lines":1,"size":10,"text":"Compressed","type":"text"}
+    {"gap":8,"id":"main/activity","type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/activity/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/activity/0/0","size":11,"text":"COMMITS, LAST 12 WEEKS","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/activity/0/1","type":"divider","width":"fill"}
+      {"align":"center","axis":"h","gap":16,"id":"main/activity/1","type":"stack"}
+        {"alt":"heatmap: 81 cells, 71 with data","cell":10,"cells":["#73cf8f33","#73cf8f50","#73cf8f7c","#73cf8f42","#73cf8f33","#73cf8f33","#73cf8f33","#73cf8f5f","#73cf8f6d","#73cf8fa8","#73cf8f8a","#73cf8f50","#73cf8f33","#73cf8f42","#73cf8f33","#73cf8f42","#73cf8f50","#73cf8f5f","#73cf8f42","#73cf8f33","#73cf8f33","#73cf8f33","#73cf8f7c","#73cf8fb6","#73cf8fe2","#73cf8f99","#73cf8f5f","#73cf8f33","#73cf8f33","#73cf8f33","#73cf8f42","#73cf8f33","#73cf8f50","#73cf8f6d","#73cf8f33","#73cf8f33","#73cf8f33","#73cf8f8a","#73cf8fd3","#73cf8fff","#73cf8fb6","#73cf8f6d","#73cf8f42","#73cf8f33","#73cf8f50","#73cf8f5f","#73cf8f6d","#73cf8f50","#73cf8f33","#73cf8f33","#73cf8f33","#73cf8f99","#73cf8fc5","#73cf8fa8","#73cf8f7c","#73cf8f33","#73cf8f33","#73cf8f42","#73cf8f50","#73cf8f33","#73cf8f33","#73cf8f5f","#73cf8f7c","#73cf8f8a","#73cf8f6d","#73cf8f42","#73cf8f33","#73cf8f33","#73cf8f42","#73cf8f50","#73cf8f33",null,null,null,null,null,null,null,null,null,null],"gap":3,"height":88,"id":"main/activity/1/0","type":"heatmap","width":153}
+        {"alt":"image","height":64,"id":"main/activity/1/1","radius":10,"type":"image","width":64}

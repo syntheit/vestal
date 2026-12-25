@@ -1,0 +1,26 @@
+check-config --platform linux
+  {"counts":{"error":0,"info":1,"warning":0},"status":"ok"}
+  {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer":"user","line":3,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
+check-config --platform macos
+  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+sources
+  {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda","main/next"],"when":"always"}
+  {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
+  {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
+  {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/media","main/systems"],"when":"visible"}
+  {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":["main/weather"],"when":"always"}
+render --view main
+  {"diagnostics":[],"minor":3,"popup":null,"protocol":1,"seq":1,"theme":{"background":"sky","backgroundParams":{},"colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"display":"Instrument Serif","mono":"JetBrains Mono","rounded":"Instrument Sans","sans":"Instrument Sans"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"key":"1","name":"main","title":"Main"}],"visible":true}
+  {"align":"center","gap":24,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
+    {"align":"center","gap":8,"id":"main/clock","spaceBefore":0,"type":"stack"}
+      {"align":"baseline","axis":"h","gap":10,"id":"main/clock/0","type":"stack"}
+        {"font":"display","id":"main/clock/0/0","size":150,"text":"17:03","tracking":-2.25,"type":"text"}
+      {"color":"subtle","font":"display","id":"main/clock/1/=words","size":24,"text":"It is Sunday, the twenty-seventh of September","type":"text"}
+      {"align":"center","axis":"h","gap":26,"id":"main/clock/2","spaceBefore":18,"type":"stack"}
+        {"height":0,"id":"main/clock/2/empty","type":"spacer"}
+    {"align":"center","alignSelf":"center","axis":"h","gap":10,"id":"main/next","spaceBefore":22,"type":"stack"}
+      {"color":"subtle","font":"mono","id":"main/next/0","size":15,"text":"18:00","type":"text"}
+      {"id":"main/next/1","size":15,"text":"Design review","type":"text","weight":500}
+      {"color":"accent","id":"main/next/2","size":15,"text":"in 56m","type":"text","weight":500}

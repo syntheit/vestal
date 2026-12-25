@@ -1,0 +1,7 @@
+{
+  "keys": {
+    "r": { "refresh": "*" },
+    "g": { "open": "https://github.com/pulls/review-requested" },
+    "m": { "media": "playPause", "source": "media" }
+  }
+}

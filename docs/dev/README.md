@@ -22,7 +22,9 @@ The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal 
 - macOS: `swift test` needs Xcode; the Command Line Tools have no XCTest.
 - Web renderer and website: `node --test web/renderer/*.test.mjs site/src/*.test.mjs`. Browser checks are in [web/README.md](../../web/README.md).
 
-Every sample has such a golden, the text tree. It leaves out paddings, backgrounds, click targets and popups, so a refactor of presets or the render engine also runs `scripts/render-snapshots.sh write DIR` before the change and `scripts/render-snapshots.sh compare DIR` after it. For every page of the samples, starters, recipes and examples that compares the whole render model, what each click and key does, and the popups they open (all but the built-in `alt+i` one).
+Every sample has such a golden, the text tree. It leaves out paddings, backgrounds, click targets and popups, so a refactor of presets or the render engine also runs `scripts/render-snapshots.sh write DIR` before the change and `scripts/render-snapshots.sh compare DIR` after it. For every page of the samples, starters, recipes, examples and frozen 0.5.0 configs that compares the whole render model, what each click and key does, and the popups they open (all but the built-in `alt+i` one).
+
+Configs written for 0.5.0 keep their meaning. `CompatibilityTests` compares what vestal makes of the configs of that version with what 0.5.0 made of them; [its README](../../Tests/VestalCoreTests/Fixtures/compat-0.5.0/README.md) says what may change there. `scripts/compat-0.5.0.sh VESTAL` (Linux) runs a new binary against the 0.5.0 one, headless: the commands of each with the daemon of the other, and each daemon taking over from the other. Run it at the end of each milestone, on a binary built by Nix.
 
 `nix flake check` runs all of these, builds the package and the website, and smoke-tests the CLI.
 

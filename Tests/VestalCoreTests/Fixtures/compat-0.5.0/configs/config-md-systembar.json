@@ -1,0 +1,18 @@
+{
+  "sources": {
+    "mic": { "type": "command", "argv": ["usb-toggle", "mic", "waybar"], "refresh": "2s", "when": "visible" }
+  },
+  "widgets": {
+    "systemBar": {
+      "type": "systemBar",
+      "trailing": [
+        { "type": "icon", "source": "mic", "when": ".class != null", "size": 11, "weight": "fill",
+          "name": { "expr": "if .class == \"on\" then \"microphone\" else \"microphone-slash\" end" },
+          "color": { "expr": "if .class == \"on\" then \"bad\" else \"good\" end" },
+          "action": { "run": ["sudo", "-n", "usb-toggle", "mic", "toggle"],
+                      "optimistic": ". + {class: (if .class == \"on\" then \"off\" else \"on\" end)}" },
+          "key": "ctrl+m" }
+      ]
+    }
+  }
+}

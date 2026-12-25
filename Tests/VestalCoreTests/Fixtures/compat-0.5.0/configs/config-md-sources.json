@@ -1,0 +1,12 @@
+{
+  "sources": {
+    "prices": {
+      "type": "http",
+      "url": "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true",
+      "refresh": "5m",
+      "history": { "price": { "value": ".bitcoin.usd", "size": 288 } }
+    },
+    "news": { "type": "http", "url": "https://hnrss.org/frontpage?points=100", "parse": "feed", "refresh": "15m" },
+    "stats": { "type": "system", "when": "always", "refresh": "30s", "history": { "cpu": { "value": ".cpu.percent" } } }
+  }
+}

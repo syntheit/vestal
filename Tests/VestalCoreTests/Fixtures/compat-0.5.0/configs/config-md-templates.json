@@ -1,0 +1,27 @@
+{
+  "templates": {
+    "metric": {
+      "description": "A labeled percentage bar with a threshold color",
+      "params": {
+        "label": { "type": "text", "required": true },
+        "value": { "type": "expr", "required": true, "description": "0-100" },
+        "warn": { "type": "number", "default": 70 },
+        "bad": { "type": "number", "default": 90 }
+      },
+      "widget": {
+        "type": "progress",
+        "label": { "param": "label" },
+        "labelWidth": 40,
+        "value": { "param": "value" },
+        "color": { "expr": "$value | step([[0, \"good\"], [$warn, \"warn\"], [$bad, \"bad\"]])" }
+      }
+    }
+  },
+  "widgets": {
+    "cpu": { "type": "metric", "source": "system", "label": "CPU", "value": ".cpu.percent" },
+    "disk": { "type": "metric", "source": "system", "label": "Disk", "value": ".disks[0].percent", "warn": 80, "bad": 95 }
+  },
+  "views": {
+    "main": { "children": ["clock", "systemBar", "cpu", "disk"] }
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "pages": { "order": ["main", "focus"], "transition": "fade", "wrap": true },
+  "views": { "focus": { "key": "2", "children": ["agenda"] }, "extra": { "enabled": false, "children": ["clock"] } }
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "secrets": { "aria2": { "file": "~/.config/vestal/secrets/aria2.token" } },
+  "sources": {
+    "status": { "type": "uptimeKuma", "url": "https://status.example.com", "slug": "main" },
+    "downloads": { "type": "aria2", "auth": "token:{{ $secrets.aria2 }}" }
+  },
+  "widgets": {
+    "containers": { "type": "containers", "title": "nas", "host": "ssh://nas" },
+    "tailnet": { "type": "tailnet" },
+    "monitors": { "type": "uptimeMonitors", "source": "status" },
+    "backups": { "type": "backups", "expectEvery": "26h" },
+    "transfers": { "type": "transfers", "source": "downloads" }
+  },
+  "views": { "main": { "children": ["containers", "tailnet", "monitors", "backups", "transfers"] } }
+}

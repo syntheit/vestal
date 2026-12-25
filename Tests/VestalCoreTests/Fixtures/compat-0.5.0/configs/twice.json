@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "widgets": {
+    "note": { "type": "text", "text": "first" },
+    "agenda": { "title": "First", "maxEvents": 1, "title": "Second", "maxEvents": 2 },
+    "note": { "type": "text", "text": "second" }
+  },
+  "views": { "main": { "children": ["clock", "note", "agenda"] } }
+}
