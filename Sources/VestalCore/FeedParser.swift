@@ -341,7 +341,8 @@ public enum FeedParser {
     }
 
     /// Builds the element tree. Rejects the document at its root element
-    /// unless that is `rss`, `feed` or `rdf:RDF`.
+    /// unless that is `rss`, `feed` or `rdf:RDF`, and when elements nest
+    /// deeper than 256: walking or freeing the tree recurses.
     final class TreeBuilder: NSObject, XMLParserDelegate {
         var root: Element?
         var rejected: String?
@@ -353,6 +354,11 @@ public enum FeedParser {
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                     qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
             flush()
+            guard stack.count < 256 else {
+                rejected = "elements nest too deeply"
+                parser.abortParsing()
+                return
+            }
             let element = Element(name: elementName, attributes: attributeDict)
             if let parent = stack.last {
                 parent.nodes.append(.element(element))
