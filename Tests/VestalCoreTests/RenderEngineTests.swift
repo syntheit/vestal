@@ -814,19 +814,35 @@ final class RenderEngineTests: XCTestCase {
                          "widget": { "type": "text", "text": "x", "action": { "run": { "param": "a" }, "env": { "param": "e" } } } },
               "spliced": { "params": { "a": { "type": "array" }, "e": { "type": "object" } },
                            "widget": { "type": "text", "text": "x", "action": { "run": [{ "param": "a" }, "x"], "env": { "param": "e" } } } },
+              "skipped": { "params": { "a": { "type": "array" }, "e": { "type": "object" } },
+                           "widget": { "type": "text", "text": "x", "action": { "run": [{ "expr": "1" }, { "param": "a" }] } } },
               "args": { "params": { "a": { "type": "array" }, "e": { "type": "object" } },
                         "widget": { "type": "text", "text": "x", "action": { "run": ["say", { "param": "a" }], "env": { "param": "e" } } } } }
             """#
         let fields = #""a": { "expr": ".a" }, "e": { "expr": ".e" }"#
         let feed = #"{"a": ["sh", "-c", "id"], "e": {"LD_PRELOAD": "/x"}}"#
-        for type in ["whole", "spliced"] {
-            let popup = openPopup("{ \"type\": \"\(type)\", \(fields) }", templates: templates, feed: feed)
-            XCTAssertEqual(popup.session.invoke("popup/0", data: popup.data, now: Self.now), [], type)
+        let nullFirst = #"{"a": [null, "sh", "-c", "id"], "e": {}}"#
+        for type in ["whole", "spliced", "skipped"] {
+            for feed in [feed, nullFirst] {
+                let popup = openPopup("{ \"type\": \"\(type)\", \(fields) }", templates: templates, feed: feed)
+                XCTAssertEqual(popup.session.invoke("popup/0", data: popup.data, now: Self.now), [], "\(type) \(feed)")
+            }
         }
         let args = openPopup("{ \"type\": \"args\", \(fields) }", templates: templates, feed: feed)
         XCTAssertEqual(args.session.invoke("popup/0", data: args.data, now: Self.now), [
             .run(argv: ["say", "sh", "-c", "id"], env: [:], timeout: nil, refreshAfter: [], optimistic: nil, source: nil),
         ])
+    }
+
+    func testPopupDataCannotBeAnotherPopup() {
+        let templates = #"""
+            { "opener": { "params": { "v": { "type": "object" } },
+                          "widget": { "type": "text", "text": "x", "action": { "popup": { "param": "v" } } } } }
+            """#
+        for feed in [#"{"v": {"expr": "1"}}"#, #"{"v": {"type": "text", "text": "y"}}"#] {
+            let popup = openPopup(#"{ "type": "opener", "v": { "expr": ".v" } }"#, templates: templates, feed: feed)
+            XCTAssertEqual(popup.session.invoke("popup/0", data: popup.data, now: Self.now), [], feed)
+        }
     }
 
     /// What a popup computes draws the same as when it is written out.

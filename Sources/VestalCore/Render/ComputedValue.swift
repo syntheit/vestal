@@ -165,12 +165,19 @@ enum ComputedValue {
         guard case .object(var members) = json, value(of: json) == nil else { return json }
         for (key, member) in members {
             switch key {
-            case "popup": break  // sealed when it opens
+            case "popup":
+                // A written one is sealed when it opens.
+                if value(of: member) != nil { members[key] = nil }
             case "optimistic": members[key] = seal(member, .string, .expr)
             case "run":
-                // Data may fill in an argument, not choose the program.
-                let computed = value(of: member) ?? value(of: member.arrayValue?.first)
-                members[key] = computed == nil ? seal(member, .list(.string), .text) : nil
+                // Data may fill in an argument, not choose the program. Items
+                // that aren't strings are skipped when it runs, so the first
+                // has to be one that was written.
+                if case .string? = member.arrayValue?.first {
+                    members[key] = seal(member, .list(.string), .text)
+                } else {
+                    members[key] = nil
+                }
             case "env":
                 members[key] = value(of: member) == nil ? seal(member, .map(.string), .text) : nil
             case "open", "copy", "view", "toggleTodo", "line", "match", "hash": members[key] = seal(member, .string, .text)
