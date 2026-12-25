@@ -66,9 +66,15 @@ let
   });
   # Built against the patched swift-foundation, so its own RUNPATH loads that one too.
   foundation =
-    (swiftPackages.swift-corelibs-foundation.override { swift-foundation = swiftFoundation; }).overrideAttrs
+    (swiftPackages.swift-corelibs-foundation.override { swift-foundation = swiftFoundation; })
+    .overrideAttrs
       (old: {
-        patches = (old.patches or [ ]) ++ [ ./nix/foundation-tzdir.patch ];
+        # nixpkgs since November 2026 carries a TZDIR patch for the same lines.
+        # This one replaces it: it also falls back to the tzdata it was built
+        # with, and names the zone from any /zoneinfo/ link.
+        patches =
+          lib.filter (p: !(lib.hasInfix "Read-TZDIR" (baseNameOf (toString p)))) (old.patches or [ ])
+          ++ [ ./nix/foundation-tzdir.patch ];
         postPatch = (old.postPatch or "") + ''
           substituteInPlace Sources/CoreFoundation/CFTimeZone.c \
             --replace-fail '@tzdir@' '${tzdata}/share/zoneinfo/'
