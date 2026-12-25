@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Builds the vestal website into site/dist/ (static files for any host) and
-// site/dist-preview.html (the same page in one self-contained file).
+// Builds the vestal website into site/dist/ (static files for any host).
 //
 // Nothing on the site is drawn by hand: every dashboard, widget and background
 // is a render model that the vestal binary produced (`vestal render --json`)
@@ -8,7 +7,7 @@
 // browser by web/renderer/.
 //
 //   swift build -c release
-//   node site/build.mjs [--vestal <path>] [--no-preview] [--no-subset]
+//   node site/build.mjs [--vestal <path>] [--no-subset]
 //
 // No dependencies. Serve site/dist/ with any static server:
 //   python3 -m http.server -d site/dist 8000
@@ -16,7 +15,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, extname, join, posix, relative, resolve } from "node:path";
+import { basename, dirname, join, posix, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { esc as escHTML, highlightJSON, render as renderMarkdown } from "./markdown.mjs";
 import { subsetFont } from "./fontsubset.mjs";
@@ -43,13 +42,12 @@ const samplesDir = join(root, "Resources", "samples");
 
 // MARK: Arguments
 
-const args = { vestal: null, preview: true, subset: true };
+const args = { vestal: null, subset: true };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
   if (a === "--vestal") args.vestal = resolve(process.argv[++i]);
-  else if (a === "--no-preview") args.preview = false;
   else if (a === "--no-subset") args.subset = false;
-  else if (a === "-h" || a === "--help") { console.log("usage: build.mjs [--vestal <path>] [--no-preview] [--no-subset]"); process.exit(0); }
+  else if (a === "-h" || a === "--help") { console.log("usage: build.mjs [--vestal <path>] [--no-subset]"); process.exit(0); }
   else fail(`unknown argument ${a}`);
 }
 if (!args.vestal) args.vestal = [".build/release/vestal", ".build/debug/vestal"].map((p) => join(root, p)).find(existsSync) || "vestal";
@@ -575,8 +573,8 @@ for (const s of starters) samplesOut[`starter-${s.id}`] = { snapshot: s.snapshot
 for (const w of widgets) samplesOut[`widget-${w.name}`] = { snapshot: w.snapshot, compact: w.compact ? w.compact.snapshot : null };
 for (const [name, r] of Object.entries(recipeRenders)) samplesOut[`recipe-${name}`] = { snapshot: r.snapshot, views: r.views };
 const sampleText = Object.fromEntries(Object.entries(samplesOut).map(([k, v]) => [k, JSON.stringify(v)]));
-// Every snapshot written to data/, the hero's inline JSON, the docs' live
-// examples and the single-file preview comes from samplesOut.
+// Every snapshot written to data/, the hero's inline JSON and the docs' live
+// examples comes from samplesOut.
 const iconPoints = { regular: new Set(), fill: new Set() };
 function collectIcons(value) {
   if (!value || typeof value !== "object") return;
@@ -678,70 +676,6 @@ const kb = (n) => `${(n / 1024).toFixed(0)} KB`;
 console.log(`site: ${widgets.length} widgets, ${starters.length} starters (${starters.filter((s) => s.real).length} from starter samples), ${backgrounds.length} backgrounds; data: index ${kb(indexText.length)} (inline with the hero ${kb(inlineText.length)}), ${Object.keys(sampleText).length} files, ${kb(Object.values(sampleText).reduce((a, t) => a + t.length, 0))}`);
 console.log(`site: ${docs.pages} docs pages, llms.txt and llms-full.txt (${(docs.files["llms-full.txt"].length / 1024).toFixed(0)} KB)`);
 
-// MARK: Preview
-
-if (args.preview) {
-  const out = join(here, "dist-preview.html");
-  writeFileSync(out, preview());
-  console.log(`site: ${relative(root, out)} ${(statSync(out).size / 1024 / 1024).toFixed(2)} MB`);
-}
-
-// One file that fetches nothing but Google Fonts: the renderer and the page's
-// script bundled into one module, the data, shaders, icon fonts and pictures inline.
-function preview() {
-  const html = homePage();
-  const body = html.match(/<body[^>]*>([\s\S]*)<\/body>/)[1].replace(/<script[\s\S]*?<\/script>\s*/g, "");
-  const title = html.match(/<title>[\s\S]*?<\/title>/)[0];
-  const fonts = html.match(/<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com[^"]+)"/);
-  const css = readFileSync(join(src, "site.css"), "utf8");
-  const shaders = Object.fromEntries(shaderFiles.map((f) => [f.replace(/\.glsl$/, ""), readFileSync(join(root, "Resources", "shaders", f), "utf8")]));
-  const iconFonts = Object.fromEntries(readdirSync(join(dist, "assets", "icons")).filter((f) => f.endsWith(".ttf")).map((f) => [f, readFileSync(join(dist, "assets", "icons", f)).toString("base64")]));
-  const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp" };
-  const pictures = Object.fromEntries(images.map((rel) => [rel, `data:${mime[extname(rel).toLowerCase()]};base64,${readFileSync(join(root, rel)).toString("base64")}`]));
-  const safe = (text) => text.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
-  const boot = `
-const __SHADERS = ${JSON.stringify(shaders)};
-const __FONTS = ${JSON.stringify(iconFonts)};
-const __IMAGES = ${JSON.stringify(pictures)};
-// Icon fonts from bytes: no font URL to fetch.
-globalThis.__vestalFontFace = (family, file) => {
-  const bin = atob(__FONTS[file] || "");
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const face = new FontFace(family, bytes.buffer, { display: "block" });
-  document.fonts.add(face);
-  face.load().catch(() => {});
-  return "";
-};
-// Shaders from the page: the renderer's fetch of "inline:shaders/<name>.glsl" is answered here.
-const __fetch = globalThis.fetch.bind(globalThis);
-globalThis.fetch = (url, init) => {
-  const u = String(url);
-  if (u.startsWith("inline:shaders/")) {
-    const name = decodeURIComponent(u.slice(15)).replace(/\\.glsl$/, "");
-    return Promise.resolve(name in __SHADERS ? new Response(__SHADERS[name]) : new Response("", { status: 404 }));
-  }
-  return __fetch(url, init);
-};
-globalThis.__VESTAL_SITE = {
-  assets: { icons: "inline:icons/", fonts: "inline:fonts/", shaders: "inline:shaders/" },
-  image: (path) => __IMAGES[path] || null,
-};
-`;
-  const code = bundle(join(src, "site.js"), (from, spec) => (spec.startsWith("./renderer/") ? join(root, "web", spec.slice(2)) : resolve(dirname(from), spec)));
-  return `${title}
-<style>
-${fonts ? `@import url("${fonts[1]}");\n` : ""}${css}
-</style>
-${body.trim()}
-<script type="application/json" id="vestal-data">${safeJSON(JSON.stringify({ index: site, samples: samplesOut }))}</script>
-<script type="module">
-${safe(boot)}
-${safe(code)}
-</script>
-`;
-}
-
 // The home page's markup with the version filled in, and the frames whose
 // renders come first sized before any script runs (no layout shift).
 function homePage() {
@@ -750,47 +684,6 @@ function homePage() {
   if (!html.includes('id="hero-frame"></div>')) fail("index.html has no empty #hero-frame; update homePage() in site/build.mjs");
   return html
     .replace('id="hero-frame"></div>', `id="hero-frame" ${ratio(content.screen)}></div>`);
-}
-
-// A small bundler for these ES modules: each module becomes a function scope,
-// its imports read from the modules it depends on. Handles the forms the
-// renderer uses (named imports and exports, `export { x } from`).
-function bundle(entry, resolver) {
-  const done = new Map();
-  const out = [];
-  const visit = (file) => {
-    if (done.has(file)) return done.get(file);
-    const id = `__m${done.size}`;
-    done.set(file, id);
-    let code = readFileSync(file, "utf8");
-    if (file.endsWith(join("renderer", "index.js"))) {
-      const from = 'style.textContent = `@font-face{font-family:"${family}";src:url("${iconBase}${file}") format("truetype");font-display:block}`;';
-      if (!code.includes(from)) fail("bundle: the renderer's @font-face line changed; update the preview's font hook in site/build.mjs");
-      code = code.replace(from, "style.textContent = globalThis.__vestalFontFace ? globalThis.__vestalFontFace(family, file) : `@font-face{font-family:\"${family}\";src:url(\"${iconBase}${file}\") format(\"truetype\");font-display:block}`;");
-    }
-    const exportsList = [];
-    code = code.replace(/^import\s*\{([^}]*)\}\s*from\s*"([^"]+)";?/gm, (_, names, spec) => {
-      const dep = visit(resolver(file, spec));
-      return `const { ${names.split(",").map((n) => n.trim()).filter(Boolean).map((n) => n.replace(/\s+as\s+/, ": ")).join(", ")} } = ${dep};`;
-    });
-    code = code.replace(/^export\s*\{([^}]*)\}\s*from\s*"([^"]+)";?/gm, (_, names, spec) => {
-      const dep = visit(resolver(file, spec));
-      for (const n of names.split(",").map((n) => n.trim()).filter(Boolean)) {
-        const [a, b] = n.split(/\s+as\s+/);
-        exportsList.push(`${b || a}: ${dep}.${a}`);
-      }
-      return "";
-    });
-    code = code.replace(/^export\s+(async\s+function|function|class|const|let)\s+([A-Za-z_$][\w$]*)/gm, (_, kind, name) => {
-      exportsList.push(name);
-      return `${kind} ${name}`;
-    });
-    if (/^\s*(import|export)\b/m.test(code)) fail(`bundle: ${relative(root, file)} has an import or export form the bundler does not handle`);
-    out.push(`const ${id} = (() => {\n${code}\nreturn { ${exportsList.join(", ")} };\n})();`);
-    return id;
-  };
-  visit(entry);
-  return out.join("\n");
 }
 
 // MARK: Docs

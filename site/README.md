@@ -6,11 +6,11 @@ A static site with no framework and no runtime dependencies. Every dashboard, wi
 
 ```sh
 swift build -c release                 # the binary the build renders with
-node site/build.mjs                    # writes site/dist/ and site/dist-preview.html
+node site/build.mjs                    # writes site/dist/
 python3 -m http.server -d site/dist 8000   # http://localhost:8000/
 ```
 
-`--vestal <path>` uses another binary; `--no-preview` skips the single-file preview; `--no-subset` copies the full Phosphor fonts. The build needs Node 18 or later and nothing from npm. It fails when a composed config, an agent request's result, a snippet in `site/snippets/` or a JSON example in `docs/guide/` does not pass `vestal check-config` (the guides' examples must also render from the test fixtures with no diagnostics), and warns when a render has diagnostics or (on macOS, where `vestal screenshot` draws offscreen) when a page clips at 1512x945.
+`--vestal <path>` uses another binary; `--no-subset` copies the full Phosphor fonts. The build needs Node 18 or later and nothing from npm. It fails when a composed config, an agent request's result, a snippet in `site/snippets/` or a JSON example in `docs/guide/` does not pass `vestal check-config` (the guides' examples must also render from the test fixtures with no diagnostics), and warns when a render has diagnostics or (on macOS, where `vestal screenshot` draws offscreen) when a page clips at 1512x945.
 
 What it does:
 
@@ -21,9 +21,8 @@ What it does:
 5. Reads text from the repository: each widget's JSON from the first example under its heading in `docs/reference/presets.md` (or the sample's widget, whichever `check-config` accepts first), the backgrounds table in `docs/reference/styling.md`, the aurora's comment in `Resources/shaders/aurora.glsl`, and `vestal docs` for the agents section.
 6. Writes `site/dist/`: `index.html`, `site.css`, `site.js`, `common.js`, `mounts.js`, `data/`, `renderer/` (a copy of `web/renderer/`), `assets/icons/` (Phosphor fonts subset to every generated render model), `assets/fonts/` (the typefaces), `assets/shaders/` and `assets/samples/` (pictures sample data points at). The subsetter checks each used glyph's outline and advance against the source font before the build succeeds. `data/index.json` is everything the pages say and size (names, captions, JSON, render sizes, page lists); `data/<key>.json` holds the render models of one preview (`hero-<starter>`, `ask-<id>`, `starter-<id>`, `widget-<sample>` with its compact form, `recipe-<name>`), fetched when that preview first comes near. The home page carries the index and the hero's first page inline (`#vestal-data`), so its first paint fetches no data, and preloads every module from its head. Every script, stylesheet, icon font and the index is loaded with `?v=<hash of the site>` (module imports included), and each `data/<key>.json` with `?v=<hash of that file>` (from the index), so a browser never pairs a cached renderer with new data and keeps the previews that did not change.
 7. Writes the docs (below), `llms.txt` and `llms-full.txt`.
-8. Writes `site/dist-preview.html`: the same page in one file, for places that allow no other fetches (the renderer and page script bundled into one module, the data, shaders, icon fonts and pictures inline; only Google Fonts is fetched). It has no `<html>`, `<head>` or `<body>`: it starts with `<title>` and `<style>`, for hosts that wrap a fragment.
 
-`site/.cache/`, `site/dist/` and `site/dist-preview.html` are git-ignored.
+`site/.cache/` and `site/dist/` are git-ignored.
 
 ## Docs
 
@@ -97,7 +96,6 @@ Point any static server at `result/` (nginx: `root = inputs.vestal.packages.${pk
 - **A background is added**: it appears when it has a row in the table under "Backgrounds" in `docs/reference/styling.md` and a `.glsl` file in `Resources/shaders/`.
 - **Commands or install steps change**: the install, hero and "For agents" text is in `src/index.html`.
 - **A doc is added**: a new `docs/reference/<topic>.md` shows up under Reference; a new `docs/guide/<name>.md` under Guides (run `python3 nix/gen-docs.py` so `vestal docs <name>` has it, and add its summary to `DocsCommand.summaries`).
-- **The renderer's font loading changes**: the preview replaces one line of `web/renderer/index.js` to load the icon fonts from bytes; the build stops with a message if that line is gone.
 
 ## Checking it
 

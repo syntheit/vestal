@@ -10,8 +10,7 @@ import { mount } from "./renderer/index.js";
 import { MountManager } from "./mounts.js";
 import { esc } from "./text.js";
 
-const S = globalThis.__VESTAL_SITE || {};
-const base = S.base || new URL("./", import.meta.url).href;
+const base = new URL("./", import.meta.url).href;
 // The build replaces this with a hash of the site's files, so a browser never
 // pairs a cached renderer with new data.
 const BUILD = "dev";
@@ -41,7 +40,6 @@ export const mounts = new MountManager({ eager: EAGER });
 // pages fetch data/index.json. Each preview's render models are
 // data/<key>.json, versioned by their own hash.
 const inline = (() => {
-  if (S.index) return { index: S.index, samples: S.samples || {} };
   const el = typeof document !== "undefined" && document.getElementById("vestal-data");
   return el ? JSON.parse(el.textContent) : null;
 })();
@@ -53,14 +51,11 @@ export async function boot() {
   ctx.data = inline ? inline.index : await (await fetch(new URL(`data/index.json?v=${BUILD}`, base))).json();
   if (inline) for (const [k, v] of Object.entries(inline.samples || {})) samples.set(k, v);
   ctx.walls = ctx.data.walls || {};
-  ctx.assets = S.assets || { icons: new URL("assets/icons/", base).href, fonts: new URL("assets/fonts/", base).href, shaders: new URL("assets/shaders/", base).href };
-  ctx.resolveImage = S.image || ((p) => (p.startsWith("Resources/samples/") ? new URL(`assets/samples/${p.slice(18)}`, base).href : null));
+  ctx.assets = { icons: new URL("assets/icons/", base).href, fonts: new URL("assets/fonts/", base).href, shaders: new URL("assets/shaders/", base).href };
+  ctx.resolveImage = (p) => (p.startsWith("Resources/samples/") ? new URL(`assets/samples/${p.slice(18)}`, base).href : null);
   await fontsSettled();
   return ctx.data;
 }
-
-/** The render models of a preview, if they are here already. */
-export const sampleNow = (key) => samples.get(key);
 
 /** The render models of a preview: data/<key>.json, fetched once. */
 export function sample(key) {
@@ -77,7 +72,6 @@ export function sample(key) {
 
 /** A JSON file next to this module (docs data), versioned like the scripts. */
 export async function fetchJSON(path) {
-  if (S.files && S.files[path]) return S.files[path];
   return (await fetch(new URL(`${path}?v=${BUILD}`, base))).json();
 }
 

@@ -66,9 +66,7 @@ function injectCSS(iconBase, theme, fontBase, snapshot) {
     cssInjected = true;
   }
   // The typefaces: every bundled family; the browser fetches a file only when text uses it.
-  // (A page that supplies its own font loader, as the single-file preview does, sets a base
-  // starting with "inline:" and goes without.)
-  if (fontBase && !fontBase.startsWith("inline:") && !fontFaces.has(`typefaces|${fontBase}`) && typeof document !== "undefined") {
+  if (fontBase && !fontFaces.has(`typefaces|${fontBase}`) && typeof document !== "undefined") {
     fontFaces.add(`typefaces|${fontBase}`);
     const style = document.createElement("style");
     style.dataset.vestal = "typefaces";

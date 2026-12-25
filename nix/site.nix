@@ -36,7 +36,7 @@ stdenvNoCC.mkDerivation {
   buildPhase = ''
     runHook preBuild
     export HOME="$TMPDIR"
-    node site/build.mjs --vestal ${lib.getExe vestal} --no-preview
+    node site/build.mjs --vestal ${lib.getExe vestal}
     runHook postBuild
   '';
 

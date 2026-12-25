@@ -3,10 +3,6 @@
 // data/), drawn by web/renderer. The mount manager (mounts.js) mounts each
 // preview as it scrolls near and drops it once it is far, and lets only what
 // is on screen move; the renderer shares one WebGL context.
-//
-// The single-file preview sets globalThis.__VESTAL_SITE with the asset bases
-// and an image resolver, and carries every render model inline, so nothing
-// here fetches.
 
 import { boot, sample, screen, pager, lightboxSet, expandable, wireHash, wireCopy, wireNavFade, reduced, saveData, hasIO, EAGER } from "./common.js";
 import { esc } from "./text.js";
