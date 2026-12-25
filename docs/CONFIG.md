@@ -913,9 +913,9 @@ Symbol, name, a day's line, price and 24-hour change per coin (CoinGecko, no key
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `source` | source | `coingecko` pack | A `coingecko` source: `[{id, symbol, name, price, change24h, history}]`. |
+| `source` | source | `coingecko` pack | A `coingecko` source: `[{id, symbol, name, price, currency, change24h, history}]`. |
 | `limit` | integer | `8` | Rows. |
-| `currency` | string | `"$"` | Written before each price. |
+| `currency` | string | `"auto"` | Written before each price. `auto`: the sign of the data's currency. |
 
 ### `watchlist`
 
@@ -936,7 +936,7 @@ Home Assistant entities as tiles (icon, label, state with unit, a second line), 
 | `entities` | list | required | `[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color}]`, or plain ids. |
 | `url` | string | `"http://homeassistant.local:8123"` | The base URL. |
 | `columns` | integer | `3` | Tiles per row. |
-| `stateColors` | object | `locked`, `closed` good; `on`, `open`, `unlocked` warn; `unavailable`, `unknown` dim | State word to color. |
+| `stateColors` | object | `locked`, `closed`, `connected` good; `on`, `open`, `unlocked` warn; `disconnected` bad; `unavailable`, `unknown` dim | Word shown, or state, to color. |
 
 ### `nowPlaying`
 

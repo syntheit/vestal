@@ -18705,10 +18705,10 @@
           "x-vestal-since": "0.4"
         },
         "currency": {
-          "default": "$",
-          "description": "Written before each price",
+          "default": "auto",
+          "description": "Written before each price. auto: the sign of the data's currency, or $ when it names none",
           "examples": [
-            "$"
+            "auto"
           ],
           "type": [
             "string",
@@ -18918,7 +18918,7 @@
           "default": {
             "type": "coingecko"
           },
-          "description": "A coingecko source, or any with [{id, symbol, name, price, change24h, history}]. Default: bitcoin, ethereum, solana",
+          "description": "A coingecko source, or any with [{id, symbol, name, price, currency, change24h, history}]. Default: bitcoin, ethereum, solana",
           "examples": [
             {
               "type": "coingecko"
@@ -25582,7 +25582,9 @@
         "stateColors": {
           "default": {
             "closed": "good",
+            "connected": "good",
             "cool": "cyan",
+            "disconnected": "bad",
             "heat": "orange",
             "home": "good",
             "locked": "good",
@@ -25593,11 +25595,13 @@
             "unknown": "dim",
             "unlocked": "warn"
           },
-          "description": "State word to color, for entities without numbers",
+          "description": "Word (as shown, in lower case) or state to color, for entities without numbers",
           "examples": [
             {
               "closed": "good",
+              "connected": "good",
               "cool": "cyan",
+              "disconnected": "bad",
               "heat": "orange",
               "home": "good",
               "locked": "good",
@@ -32442,9 +32446,9 @@
           "x-vestal-since": "0.4"
         },
         "currency": {
-          "description": "Written before each price",
+          "description": "Written before each price. auto: the sign of the data's currency, or $ when it names none",
           "examples": [
-            "$"
+            "auto"
           ],
           "type": [
             "string",
@@ -34316,11 +34320,13 @@
           "x-vestal-since": "0.4"
         },
         "stateColors": {
-          "description": "State word to color, for entities without numbers",
+          "description": "Word (as shown, in lower case) or state to color, for entities without numbers",
           "examples": [
             {
               "closed": "good",
+              "connected": "good",
               "cool": "cyan",
+              "disconnected": "bad",
               "heat": "orange",
               "home": "good",
               "locked": "good",

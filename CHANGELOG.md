@@ -28,3 +28,9 @@
 - `backups`: an ISO 8601 `next` shows as `next 02:00`, as the docs said, and an `expectEvery` that can't be read falls back to the widget's (or a day) instead of turning the late warning off.
 - `containers`: a container that ended on a stop signal (exit code 130 or 143) is no longer red, and Podman's `stopped` state counts as exited.
 - `transfers`: two downloads with the same file name are two rows of their own. The progress shape takes an optional `id`.
+- `watchlist`: the last quote's time is never in the future (a coin or a currency showed the end of its day), a list with both open and closed markets says `some markets open`, and a market counts as open for 30 minutes after its last quote (20 before), as quotes may be 15 minutes late.
+- `cryptoTicker`: a coin under $0.01 shows three significant digits instead of `$0.0000`, one without a price shows `–`, and the sign follows the `currency` of the `coingecko` source (`€`, `£`, `CHF`) unless the widget's own `currency` is set.
+- `yahooQuotes` and `coingecko` escape symbols in the URL, so `M&M.NS` works.
+- `headlines`: the `also` sources show when the first source fails, and a story that several sources have is listed once.
+- `homeAssistant`: an unavailable or unknown sensor reads `Unavailable`, not `Unavailable°C`.
+- `homeAssistant`: binary sensors read `Open` or `Closed`, `Connected` or `Disconnected` and so on by their device class instead of `On` or `Off`, and take the color of that word: a closed door is `good`, a connected router too. `colors` and `stateColors` written for `on` and `off` keep working. Timestamp sensors read `in 3h`, and `since` names the day, or after six days the date.

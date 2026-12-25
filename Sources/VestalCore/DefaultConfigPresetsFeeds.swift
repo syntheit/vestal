@@ -68,10 +68,10 @@ extension DefaultPresets {
         },
         "source": {
           "type": "http",
-          "url": "https://api.coingecko.com/api/v3/coins/markets?vs_currency={{ $currency }}&ids={{ $coins | join(\",\") }}&sparkline=true&price_change_percentage=24h&per_page=100",
+          "url": "https://api.coingecko.com/api/v3/coins/markets?vs_currency={{ $currency }}&ids={{ $coins | map(@uri) | join(\",\") }}&sparkline=true&price_change_percentage=24h&per_page=100",
           "refresh": "5m",
           "when": "visible",
-          "transform": "map({ id, symbol: (.symbol | ascii_upcase), name, price: .current_price, change24h: .price_change_percentage_24h, history: ((.sparkline_in_7d.price // []) | .[-24:]) }) | sort_by(.id as $i | ($coins | index($i)) // 1000)"
+          "transform": "map({ id, symbol: (.symbol | ascii_upcase), name, price: .current_price, currency: $currency, change24h: .price_change_percentage_24h, history: ((.sparkline_in_7d.price // []) | .[-24:]) }) | sort_by(.id as $i | ($coins | index($i)) // 1000)"
         }
       },
 
@@ -83,11 +83,11 @@ extension DefaultPresets {
         },
         "source": {
           "type": "http",
-          "url": "https://query1.finance.yahoo.com/v8/finance/spark?symbols={{ $symbols | join(\",\") }}&range=1d&interval={{ $interval }}",
+          "url": "https://query1.finance.yahoo.com/v8/finance/spark?symbols={{ $symbols | map(@uri) | join(\",\") }}&range=1d&interval={{ $interval }}",
           "headers": { "User-Agent": "Mozilla/5.0 (compatible; vestal)" },
           "refresh": "5m",
           "when": "visible",
-          "transform": ". as $d | $symbols | map(select($d[.] != null) | . as $s | $d[$s] | ((.close // []) | map(select(. != null))) as $c | (.chartPreviousClose // .previousClose) as $prev | select(($c | length) > 0) | { symbol: $s, last: ($c | last), previousClose: $prev, change: (if $prev then ((($c | last) - $prev) / $prev * 100) else null end), history: $c, time: .end })"
+          "transform": ". as $d | $symbols | map(select($d[.] != null) | . as $s | $d[$s] | ((.close // []) | map(select(. != null))) as $c | (.chartPreviousClose // .previousClose) as $prev | select(($c | length) > 0) | { symbol: $s, last: ($c | last), previousClose: $prev, change: (if $prev then ((($c | last) - $prev) / $prev * 100) else null end), history: $c, time: ((.timestamp // [] | last) // .end) })"
         }
       },
 
@@ -118,9 +118,10 @@ extension DefaultPresets {
         "widget": {
           "type": "stack", "gap": 8, "width": "fill",
           "source": { "param": "source" },
+          "loading": "show",
           "vars": {
             "all": "[., ($also[] | $sources[.])] | map((if type == \"object\" then (.items // []) else (. // []) end) | map({ title, link: (.link // .url), published: (.published // .date), source: (.source // \"Feed\"), points, comments }) | to_entries | map({ rank: .key, v: .value })) | add // [] | sort_by(.rank) | map(.v)",
-            "items": "$all | map(select(.title != null and .link != null)) | .[:$limit]",
+            "items": "$all | map(select(.title != null and .link != null)) | uniq_by(.link) | .[:$limit]",
             "tags": "$items | map(.source) | unique",
             "fetched": "[$meta.fetchedAt, ($also[] | meta(.).fetchedAt)] | map(select(. != null)) | max"
           },
@@ -162,9 +163,9 @@ extension DefaultPresets {
       "cryptoTicker": {
         "description": "Prices with 24-hour change and a day of history for a few coins (CoinGecko, no key)",
         "params": {
-          "source": { "type": "source", "default": { "type": "coingecko" }, "description": "A coingecko source, or any with [{id, symbol, name, price, change24h, history}]. Default: bitcoin, ethereum, solana" },
+          "source": { "type": "source", "default": { "type": "coingecko" }, "description": "A coingecko source, or any with [{id, symbol, name, price, currency, change24h, history}]. Default: bitcoin, ethereum, solana" },
           "limit": { "type": "integer", "default": 8 },
-          "currency": { "type": "string", "default": "$", "description": "Written before each price" }
+          "currency": { "type": "string", "default": "auto", "description": "Written before each price. auto: the sign of the data's currency, or $ when it names none" }
         },
         "widget": {
           "type": "list", "gap": 10, "width": "fill",
@@ -174,7 +175,11 @@ extension DefaultPresets {
           "rowId": ".id",
           "row": {
             "type": "row", "gap": 12, "width": "fill",
-            "vars": { "up": "(.change24h // 0) >= 0" },
+            "vars": {
+              "up": "(.change24h // 0) >= 0",
+              "sign": "if $currency != \"auto\" then $currency else .currency // \"usd\" | ascii_downcase | {usd: \"$\", eur: \"€\", gbp: \"£\"}[.] // (ascii_upcase + \" \") end",
+              "decimals": "if .price > 0 then [4, 2 - (.price | log10 | floor)] | max else 4 end"
+            },
             "action": { "open": "https://www.coingecko.com/en/coins/{{ .id }}" },
             "children": [
               { "type": "text", "text": "{{ .symbol }}", "width": 38, "lines": 1, "style": { "size": 13, "weight": "semibold", "font": "mono" } },
@@ -182,7 +187,7 @@ extension DefaultPresets {
               { "type": "sparkline", "values": ".history", "width": 150, "height": 22, "fill": { "expr": "(if $up then \"good\" else \"bad\" end) | alpha(0.15)" },
                 "color": { "expr": "if $up then \"good\" else \"bad\" end" } },
               { "type": "spacer" },
-              { "type": "text", "text": "{{ $currency }}{{ if .price >= 1000 then (.price | fmt_thousands) elif .price >= 1 then (.price | fmt_fixed(2)) else (.price | fmt_fixed(4)) end }}", "lines": 1, "style": { "size": 13, "font": "mono" } },
+              { "type": "text", "text": "{{ if .price == null then \"–\" else $sign + (.price | if . >= 1000 then fmt_thousands elif . >= 1 then fmt_fixed(2) else fmt_fixed($decimals) end) end }}", "lines": 1, "style": { "size": 13, "font": "mono" } },
               { "type": "text", "text": "{{ if $up then \"+\" else \"\" end }}{{ .change24h | fmt_fixed(1) }}%", "when": ".change24h != null", "width": 52, "align": "end", "lines": 1,
                 "style": { "size": 12, "font": "mono", "color": { "expr": "if $up then \"good\" else \"bad\" end" } } }
             ]
@@ -200,7 +205,7 @@ extension DefaultPresets {
         "widget": {
           "type": "stack", "gap": 8, "width": "fill",
           "source": { "param": "source" },
-          "vars": { "quotes": "(. // []) | .[:$limit]", "latest": "$quotes | map(.time // 0) | max" },
+          "vars": { "quotes": "(. // []) | .[:$limit]", "times": "$quotes | map(.time | select(. != null))", "latest": "[($times | max), now] | min", "fresh": "$times | map(select(now - . < 1800)) | length" },
           "when": "$quotes | length > 0",
           "children": [
             { "type": "row", "gap": 12, "width": "fill", "when": "$header", "children": [
@@ -228,7 +233,7 @@ extension DefaultPresets {
               }
             },
             { "type": "text", "when": "$latest > 0",
-              "text": "{{ if now - $latest < 1200 then \"market open\" else \"market closed\" end }} · last quote {{ $latest | fmt_time(\"HH:mm\") }} · may be delayed 15 min",
+              "text": "{{ if $fresh == 0 then \"market closed\" elif $fresh < ($times | length) then \"some markets open\" else \"market open\" end }} · last quote {{ $latest | fmt_time(\"HH:mm\") }} · may be delayed 15 min",
               "style": { "size": 10.5, "font": "mono", "color": "dim" } }
           ]
         }
@@ -240,7 +245,7 @@ extension DefaultPresets {
           "entities": { "type": "array", "required": true, "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color}]" },
           "url": { "type": "string", "default": "http://homeassistant.local:8123", "description": "Home Assistant's base URL" },
           "columns": { "type": "integer", "default": 3 },
-          "stateColors": { "type": "object", "default": { "on": "warn", "open": "warn", "unlocked": "warn", "locked": "good", "closed": "good", "home": "good", "playing": "accent", "heat": "orange", "cool": "cyan", "unavailable": "dim", "unknown": "dim" }, "description": "State word to color, for entities without numbers" }
+          "stateColors": { "type": "object", "default": { "on": "warn", "open": "warn", "unlocked": "warn", "locked": "good", "closed": "good", "connected": "good", "disconnected": "bad", "home": "good", "playing": "accent", "heat": "orange", "cool": "cyan", "unavailable": "dim", "unknown": "dim" }, "description": "Word (as shown, in lower case) or state to color, for entities without numbers" }
         },
         "widget": {
           "type": "list", "direction": "grid", "columns": { "param": "columns" }, "gap": 10, "width": "fill",
@@ -252,15 +257,15 @@ extension DefaultPresets {
             "vars": {
               "e": "$data[.id]",
               "thr": ".thresholds",
-              "colorsOf": "$stateColors + (.colors // {})",
               "num": "try ($data[.id].state | tonumber) catch null",
               "prec": ".precision // 1",
               "unit": "(.unit // $data[.id].attributes.unit_of_measurement // \"\") | if . == \"\" or test(\"^[°%]\") or test(\"^ \") then . else \" \" + . end",
-              "word": "($data[.id].state // \"–\") | gsub(\"_\"; \" \") | capitalize",
-              "shown": "if $e == null then \"–\" elif $num != null then ((($num * pow(10; $prec)) | round) / pow(10; $prec) | tostring) + $unit else $word + $unit end",
-              "tint": ".color // (if $e == null then \"dim\" elif $num != null then (if $thr then ($num | step($thr)) else \"text\" end) else ($colorsOf[$e.state] // \"text\") end)",
+              "state": "{door: {on: \"open\", off: \"closed\"}, garage_door: {on: \"open\", off: \"closed\"}, window: {on: \"open\", off: \"closed\"}, opening: {on: \"open\", off: \"closed\"}, connectivity: {on: \"connected\", off: \"disconnected\"}, lock: {on: \"unlocked\", off: \"locked\"}, motion: {on: \"detected\", off: \"clear\"}, battery: {on: \"low\", off: \"normal\"}, problem: {on: \"problem\", off: \"OK\"}}[$e.attributes.device_class // \"\"][$e.state // \"\"] // $e.state",
+              "word": "if $e.attributes.device_class == \"timestamp\" and ($state | to_epoch) != null then ($state | fmt_relative) else ($state // \"–\" | gsub(\"_\"; \" \") | capitalize) end",
+              "shown": "if $e == null then \"–\" elif $num != null then ((($num * pow(10; $prec)) | round) / pow(10; $prec) | tostring) + $unit elif .unit and $e.state != \"unavailable\" and $e.state != \"unknown\" then $word + $unit else $word end",
+              "tint": ".color // (if $e == null then \"dim\" elif $num != null then (if $thr then ($num | step($thr)) else \"text\" end) else (($state // \"\" | ascii_downcase) as $w | .colors[$e.state] // .colors[$w] // $stateColors[$w] // $stateColors[$e.state] // \"text\") end)",
               "icon": ".icon // ({temperature: \"thermometer\", humidity: \"drop\", power: \"lightning\", energy: \"lightning\", battery: \"battery-medium\", door: \"door\", garage_door: \"garage\", window: \"door\", motion: \"person-simple-walk\", lock: \"lock\", illuminance: \"sun\", wind_speed: \"wind\", water: \"drop\"}[$e.attributes.device_class // \"\"]) // ({sensor: \"gauge\", light: \"lightbulb\", lock: \"lock\", switch: \"plug\", fan: \"fan\", climate: \"thermometer\", cover: \"garage\", media_player: \"play\", sun: \"sun\", person: \"house\", weather: \"sun\", camera: \"video-camera\", binary_sensor: \"shield-check\", alarm_control_panel: \"shield-check\", automation: \"toggle-left\", input_boolean: \"toggle-left\"}[.id | split(\".\")[0]]) // \"house\"",
-              "second": "if .attribute != null then ($e.attributes[.attribute] as $v | if $v == null then null else ((if ($v | type) == \"number\" then (($v * 10 | round) / 10) else $v end | tostring) + (.attributeUnit // \"\") + (if .attributeLabel then \" \" + .attributeLabel else \"\" end)) end) elif .since and $e != null then \"since \" + ($e.lastChanged | fmt_time(\"HH:mm\")) else null end"
+              "second": "if .attribute != null then ($e.attributes[.attribute] as $v | if $v == null then null else ((if ($v | type) == \"number\" then (($v * 10 | round) / 10) else $v end | tostring) + (.attributeUnit // \"\") + (if .attributeLabel then \" \" + .attributeLabel else \"\" end)) end) elif .since and $e.lastChanged != null then ((now - $e.lastChanged) / 86400) as $days | \"since \" + ($e.lastChanged | fmt_time(if $days < 1 then \"HH:mm\" elif $days < 6 then \"EEE HH:mm\" else \"d MMM\" end)) else null end"
             },
             "children": [
               { "type": "row", "gap": 6, "children": [
