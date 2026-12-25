@@ -504,11 +504,12 @@ for (const file of guideFiles) {
   }
 }
 
-// Each recipe (examples/showcase/<name>.json) drawn from the fixtures its test uses.
+// Each recipe of AGENTS.md drawn from the fixtures its test uses.
 console.log("site: recipes");
 const recipeRenders = {};
-for (const file of readdirSync(join(root, "examples", "showcase")).filter((f) => f.endsWith(".json")).sort()) {
-  const name = file.replace(/\.json$/, "");
+const recipes = readFileSync(join(root, "AGENTS.md"), "utf8").split("\n### Recipe `").slice(1)
+  .map((text) => ({ name: text.slice(0, text.indexOf("`")), config: jsonBlocks(text)[0].text }));
+for (const { name, config } of recipes) {
   const data = join(cache, "recipes", name);
   rmSync(data, { recursive: true, force: true });
   mkdirSync(data, { recursive: true });
@@ -516,7 +517,9 @@ for (const file of readdirSync(join(root, "examples", "showcase")).filter((f) =>
     if (!existsSync(from)) continue;
     for (const f of readdirSync(from).filter((f) => f !== "README.md")) cpSync(join(from, f), join(data, f), { recursive: true });
   }
-  const argv = ["--config", join(root, "examples", "showcase", file), "--data", data, "--at", FIXTURE_AT];
+  const path = join(cache, "recipes", `${name}.json`);
+  writeFileSync(path, config);
+  const argv = ["--config", path, "--data", data, "--at", FIXTURE_AT];
   const first = renderJSON(argv);
   let views = null;
   if (first.pages && first.pages.items.length > 1) {

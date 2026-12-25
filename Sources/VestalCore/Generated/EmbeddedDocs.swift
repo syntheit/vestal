@@ -3127,7 +3127,7 @@ vestal's own UIs draw the same model in-process, from the resident's `RenderEngi
         "recipes": #"""
 # Recipes
 
-Complete configs for common requests, from section 5 of `vestal docs agents`. Each one merges over the built-in defaults, passes `vestal check-config` with no errors or warnings, and renders with `diagnostics: 0`: vestal's tests check every one against fixture data. The same files are in the vestal repository as `examples/showcase/<name>.json`.
+Complete configs for common requests, from section 5 of `vestal docs agents`. Each one merges over the built-in defaults, passes `vestal check-config` with no errors or warnings, and renders with `diagnostics: 0`: vestal's tests check every one against fixture data.
 
 Print one with `vestal docs recipe/<name>`. To use it, merge the parts you need into the user's config and keep their other widgets in `views.main.children`.
 
@@ -3334,6 +3334,8 @@ Resources/samples/clock/
   data/          source snapshots (optional when no source is read)
 ```
 
+The `config.json` of a `starter-<id>` sample is a relative link to its starter's, `../../starters/<id>/config.json`.
+
 ### `sample.json`
 
 ```text
@@ -3369,7 +3371,7 @@ Keep the data realistic and generic: no personal names, hosts or places beyond a
 
 ## Adding a sample
 
-1. Make `Resources/samples/<preset>/` with the three parts above. Name a widget sample after its preset, and a compact variant `<preset>-compact` (same `data/`).
+1. Make `Resources/samples/<preset>/` with the three parts above. Name a widget sample after its preset, and a compact variant `<preset>-compact`, whose `data` is a relative link to `../<preset>/data`.
 2. `vestal gallery --only <name> --out /tmp/gallery` and look at the PNG: nothing empty, clipped or showing placeholders.
 3. `swift test` (SampleTests): every user-facing preset has a sample, every config checks with no errors, and every render has no diagnostics and equals its text tree in `Tests/VestalCoreTests/Fixtures/samples`. `VESTAL_UPDATE_GOLDENS=1 swift test --filter SampleTests` writes that file: read its diff before committing it.
 

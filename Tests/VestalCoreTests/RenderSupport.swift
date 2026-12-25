@@ -44,6 +44,14 @@ struct FixtureRender {
 }
 
 extension XCTestCase {
+    /// The config of a recipe of AGENTS.md, as a file.
+    func recipeConfig(_ name: String) throws -> URL {
+        let recipe = try XCTUnwrap(DocsCommand.recipes.first { $0.name == name }, name)
+        let url = try makeTemporaryDirectory().appendingPathComponent("\(name).json")
+        try Data(XCTUnwrap(RecipeTests.jsonBlocks(recipe.text).first, name).text.utf8).write(to: url)
+        return url
+    }
+
     /// Fixtures/full with the files of a recipe's Fixtures/showcase/<recipe>
     /// over it, in a new directory.
     func recipeData(_ recipe: String?) throws -> URL {
