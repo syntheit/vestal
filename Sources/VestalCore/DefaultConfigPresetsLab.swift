@@ -89,7 +89,7 @@ extension DefaultPresets {
     /// `tailscale status --json` → `{state, tailnet, devices: [{name, ip, os, online, self, active, exitNode,
     /// usingExit, subnet, expired, tags, since, lastSeen}]}`, this device first, then online ones, by name.
     static let tailnetJQ = #"""
-    def epoch: (try to_epoch catch null) | if . != null and . > 0 then . else null end;
+    def epoch: to_epoch | if . != null and . > 0 then . else null end;
     def device($self): {
       name: ((.DNSName // "" | split(".")[0]) | if . == "" then (.HostName // "?") else . end),
       ip: ((.TailscaleIPs // []) | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$"))) | first // null),
@@ -120,7 +120,7 @@ extension DefaultPresets {
     /// monitors shape: `{notice, window, services: [{name, state, days, uptime, incident}]}`. `days` are 45
     /// bars of good, warn, bad or none (empty), oldest first: the page's last 45 heartbeats.
     static let uptimeKumaJQ = #"""
-    def epoch: sub("\\.[0-9]+$"; "") | sub(" "; "T") | . + "Z" | (try to_epoch catch null);
+    def epoch: sub("\\.[0-9]+$"; "") | sub(" "; "T") | . + "Z" | to_epoch;
     def bar: {"1": "good", "0": "bad", "2": "warn", "3": "warn"}[tostring] // "none";
     def spacing($b): if ($b | length) > 1 then ((($b[-1].time | epoch) - ($b[0].time | epoch)) / (($b | length) - 1)) else 60 end;
     def lastrun($b):
@@ -159,13 +159,12 @@ extension DefaultPresets {
     /// Healthchecks.io's `/api/v3/checks/` → the monitors shape. The list has no history: `days` and `uptime`
     /// are null, and each service carries `lastPing` and `nextPing` instead.
     static let healthchecksJQ = #"""
-    def epoch: if . == null then null else (try to_epoch catch null) end;
     {
       notice: null,
       window: null,
       services: ((.checks // []) | map(
-        (.last_ping | epoch) as $last
-        | (.next_ping | epoch) as $next
+        (.last_ping | to_epoch) as $last
+        | (.next_ping | to_epoch) as $next
         | ({"up": "up", "grace": "degraded", "down": "down", "paused": "paused"}[.status] // "unknown") as $state
         | {
             name: .name,
@@ -483,7 +482,7 @@ extension DefaultPresets {
               "type": "stack", "gap": 9, "width": "fill",
               "source": { "type": "file", "path": { "param": "dir" }, "refresh": "30s", "when": "visible" },
               "vars": {
-                "jobs": "\#(jq(secondsDef)) (if type == \"array\" then map(select(type == \"object\")) else [] end) | map(((.lastRun // ._modified) | try to_epoch catch null) as $last | ((.expectEvery // $expectEvery) | secs) as $every | (.ok != false) as $ok | . + {last: $last, good: $ok, late: ($last == null or ($every != null and (now - $last) > $every)), over: (if $last != null and $every != null then now - $last - $every else null end)}) | map(. + {rank: (if .good | not then 0 elif .late then 1 else 2 end), label: (.name // ._file // \"job\")}) | sort_by([.rank, (.label | ascii_downcase)]) | .[:$limit]"
+                "jobs": "\#(jq(secondsDef)) (if type == \"array\" then map(select(type == \"object\")) else [] end) | map(((.lastRun // ._modified) | to_epoch) as $last | ((.expectEvery // $expectEvery) | secs) as $every | (.ok != false) as $ok | . + {last: $last, good: $ok, late: ($last == null or ($every != null and (now - $last) > $every)), over: (if $last != null and $every != null then now - $last - $every else null end)}) | map(. + {rank: (if .good | not then 0 elif .late then 1 else 2 end), label: (.name // ._file // \"job\")}) | sort_by([.rank, (.label | ascii_downcase)]) | .[:$limit]"
               },
               "children": [
                 { "type": "list", "gap": 9, "width": "fill", "items": "$jobs", "rowId": ".label",
