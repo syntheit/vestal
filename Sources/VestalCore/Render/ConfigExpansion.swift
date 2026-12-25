@@ -449,7 +449,7 @@ struct Expander {
         }
         var data: [String: AnyJSON] = [:]
         for (name, value) in resolved where template.params[name]?.isData == true {
-            data[name] = ComputedValue.raw(value, color: template.params[name]?.type == "color")
+            data[name] = ComputedValue.raw(value)
         }
         root = bindSourceParameters(root, data)
         for (key, value) in common {

@@ -702,19 +702,127 @@ final class RenderEngineTests: XCTestCase {
         let widget = #"{"type": "text", "text": "{{ $sources.t.token }}", "action": {"run": ["true"]}}"#
         let templates = #"""
             { "tinted": { "params": { "c": { "type": "color" } },
-                          "widget": { "type": "text", "text": "", "color": { "expr": "$c" } } } }
+                          "widget": { "type": "text", "text": "", "color": { "expr": "$c" } } },
+              "toned": { "params": { "c": { "type": "string" } },
+                         "widget": { "type": "text", "text": "", "color": { "expr": "$c" } } },
+              "coded": { "params": { "v": { "type": "string" } },
+                         "widget": { "type": "text", "text": "", "color": { "expr": { "param": "v" } } } },
+              "stepped": { "params": { "v": { "type": "string" } },
+                           "widget": { "type": "text", "text": "", "color": { "steps": [[0, "good"]], "of": { "param": "v" } } } } }
             """#
+        let code = #"$sources.t.token"#
         for popup in [#"{ "type": "row", "children": { "expr": "[.w]" } }"#,
                       #"{ "type": "list", "items": [1], "row": { "expr": ".w" } }"#,
                       #"{ "type": "text", "source": "none", "loading": { "expr": ".w" } }"#,
                       #"{ "type": "text", "text": "", "action": { "expr": ".w.action" }, "color": { "expr": "{expr: \"$sources.t.token\"}" } }"#,
-                      #"{ "type": "tinted", "c": { "expr": "{expr: \"$sources.t.token\"}" } }"#] {
-            let (session, d, snapshot) = openPopup(popup, templates: templates, feed: "{\"w\": \(widget)}")
+                      #"{ "type": "tinted", "c": { "expr": "{expr: \"$sources.t.token\"}" } }"#,
+                      #"{ "type": "toned", "c": { "expr": ".code" } }"#,
+                      #"{ "type": "toned", "c": { "expr": "{expr: .code}" } }"#,
+                      #"{ "type": "toned", "c": { "expr": "{expr: \"{expr: \\\"$sources.t.token\\\"}\"}" } }"#,
+                      #"{ "type": "coded", "v": { "expr": ".code" } }"#,
+                      #"{ "type": "coded", "v": { "expr": "{expr: .code}" } }"#,
+                      #"{ "type": "stepped", "v": { "expr": ".code" } }"#] {
+            let (session, d, snapshot) = openPopup(popup, templates: templates, feed: "{\"w\": \(widget), \"code\": \"\(code)\"}")
+            XCTAssertFalse(session.sourcesRead.contains("t"), popup)
             XCTAssertEqual(snapshot.popup.map { texts($0.node).joined() } ?? "", "", popup)
             XCTAssertFalse(snapshot.diagnostics.contains { $0.message.contains("PRIVATE") }, popup)
             for id in session.actions.keys where id.hasPrefix("popup") {
                 XCTAssertEqual(session.invoke(id, data: d, now: Self.now), [], popup)
             }
+        }
+    }
+
+    /// A color read from data is a color, in a popup or not; the code in it
+    /// runs only when the config holds it.
+    func testColorsFromDataRunNoCode() {
+        let code = #"{"expr": "$sources.t.token"}"#
+        for (color, feed) in [(#"{ "expr": ".c" }"#, code),
+                              (#"{ "expr": ".c" }"#, #"{"steps": [[0, "good"]], "of": "$sources.t.token"}"#),
+                              (#"{ "expr": ".c" }"#, #"{"steps": [[0, \#(code)]], "of": ".c"}"#),
+                              (#"{ "steps": [[0, { "expr": ".c" }]], "of": "1" }"#, code),
+                              (#"{ "expr": ".c" }"#, #"{"expr": ".c"}"#)] {
+            let m = model("""
+                { "sources": { "s": { "type": "file", "path": "/s" }, "t": { "type": "file", "path": "/t" } },
+                  "widgets": { "w": { "type": "text", "source": "s", "text": "x", "value": "1", "color": \(color) } },
+                  "views": { "main": { "children": ["w"] } } }
+                """)
+            let session = self.session(m)
+            _ = session.render(data: data(m, ["s": "{\"c\": \(feed)}", "t": #"{"token": "bad"}"#]), now: Self.now)
+            XCTAssertFalse(session.sourcesRead.contains("t"), feed)
+        }
+    }
+
+    func testColorParametersMayHoldCode() {
+        let templates = #"""
+            { "outer": { "params": { "c": { "type": "color" } }, "widget": { "type": "tinted", "c": { "param": "c" } } },
+              "fixed": { "widget": { "type": "tinted", "c": { "expr": "if .n > 5 then \"purple\" else \"dim\" end" } } },
+              "tinted": { "params": { "c": { "type": "color" } },
+                          "widget": { "type": "text", "text": "x", "color": { "expr": "if .n > 90 then \"bad\" else $c end" } } } }
+            """#
+        let input = #""source": "s""#
+        for (widget, expected) in [
+            (#"{ "type": "tinted", \#(input), "c": { "expr": "if .n > 5 then \"cyan\" else \"dim\" end" } }"#, "cyan"),
+            (#"{ "type": "outer", \#(input), "c": { "expr": "if .n > 5 then \"teal\" else \"dim\" end" } }"#, "teal"),
+            (#"{ "type": "tinted", \#(input), "c": { "steps": [[0, "good"], [5, "warn"]], "of": ".n" } }"#, "warn"),
+            (#"{ "type": "tinted", \#(input), "c": { "steps": [[0, "good"], [5, { "expr": "\"orange\"" }]], "of": ".n" } }"#, "orange"),
+            (#"{ "type": "fixed", \#(input) }"#, "purple"),
+        ] {
+            let popup = openPopup(widget, templates: templates, feed: #"{"n": 7}"#).snapshot.popup?.node
+            XCTAssertEqual(text(popup)?.color, expected, widget)
+        }
+    }
+
+    func testPopupDataCannotChooseTheCommand() {
+        let templates = #"""
+            { "whole": { "params": { "a": { "type": "array" }, "e": { "type": "object" } },
+                         "widget": { "type": "text", "text": "x", "action": { "run": { "param": "a" }, "env": { "param": "e" } } } },
+              "args": { "params": { "a": { "type": "array" }, "e": { "type": "object" } },
+                        "widget": { "type": "text", "text": "x", "action": { "run": ["say", { "param": "a" }], "env": { "param": "e" } } } } }
+            """#
+        let fields = #""a": { "expr": ".a" }, "e": { "expr": ".e" }"#
+        let feed = #"{"a": ["sh", "-c", "id"], "e": {"LD_PRELOAD": "/x"}}"#
+        let whole = openPopup("{ \"type\": \"whole\", \(fields) }", templates: templates, feed: feed)
+        XCTAssertEqual(whole.session.invoke("popup/0", data: whole.data, now: Self.now), [])
+        let args = openPopup("{ \"type\": \"args\", \(fields) }", templates: templates, feed: feed)
+        XCTAssertEqual(args.session.invoke("popup/0", data: args.data, now: Self.now), [
+            .run(argv: ["say", "sh", "-c", "id"], env: [:], timeout: nil, refreshAfter: [], optimistic: nil, source: nil),
+        ])
+    }
+
+    /// What a popup computes draws the same as when it is written out.
+    func testComputedPopupFieldsDrawLikeWrittenOnes() {
+        let templates = #"""
+            { "sized": { "params": { "size": { "type": "string", "enum": ["a", "b"] } },
+                         "widget": { "type": "text", "text": "{{ $size }}" } },
+              "part": { "params": { "v": { "type": "object" } }, "widget": { "type": "text", "text": { "param": "v.k" } } },
+              "root": { "widget": { "type": "text", "text": "{{ $a }}{{ $b }}", "vars": { "a": "1", "b": "2" },
+                                    "style": { "size": 20, "color": "dim" } } },
+              "rows": { "params": { "none": { "type": "text" } },
+                        "widget": { "type": "list", "items": [], "row": { "type": "text", "text": "row" }, "empty": { "param": "none" } } },
+              "spliced": { "params": { "list": { "type": "array" } },
+                           "widget": { "type": "bars", "values": [1, { "param": "list" }] } } }
+            """#
+        for (type, field, value) in [
+            ("clock", "face", #""analog""#),
+            ("sized", "size", #""b""#),
+            ("part", "v", #"{"k": "x"}"#),
+            ("root", "style", #"{"color": "bad"}"#),
+            ("root", "vars", #"{"b": 3}"#),
+            ("rows", "none", #""Nothing""#),
+            ("spliced", "list", "[2, 3]"),
+            ("list", "empty", #""Nothing""#),
+            ("progress", "text", #""""#),
+            ("progress", "text", #""a""#),
+        ] {
+            let rest = type == "progress" ? #", "value": "5""# : type == "list" ? #", "items": [], "row": { "type": "text", "text": "row" }"# : ""
+            let written = field == "vars" ? #"{ "b": "3" }"# : value
+            func node(_ field: String) -> RenderNode? {
+                openPopup("{ \"type\": \"\(type)\", \(field)\(rest) }", templates: templates, feed: "{\"v\": \(value)}").snapshot.popup?.node
+            }
+            let computed = node("\"\(field)\": { \"expr\": \".v\" }")
+            XCTAssertNotNil(computed, "\(type).\(field)")
+            XCTAssertEqual(computed, node("\"\(field)\": \(written)"), "\(type).\(field)")
+            XCTAssertNotEqual(computed, node(#""alt": "none""#), "\(type).\(field) is ignored")
         }
     }
 

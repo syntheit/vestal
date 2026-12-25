@@ -7,7 +7,7 @@ import Foundation
 // title, say. They must stay data. So a result travels through the template
 // expansion as `{"$computed": value}`, and `seal` then writes it where it
 // landed: as a constant in an expression, as a hole holding that constant in
-// a text field, as it is where nothing is evaluated.
+// a text field, and in any other field as the value itself.
 //
 // The hole is also what tells an action that its text came from data
 // (`TextTemplate.hasHoles`): `open` and `image` hold it to their checks.
@@ -29,13 +29,12 @@ enum ComputedValue {
         return members[key]
     }
 
-    /// `json` without marks, for `$name`. A color's `{"expr"}` is run when
-    /// `$name` is used as one, so a computed color loses it.
-    static func raw(_ json: AnyJSON, color: Bool = false) -> AnyJSON {
-        if let computed = value(of: json) { return color ? plain(computed) : computed }
+    /// `json` without marks, for `$name`.
+    static func raw(_ json: AnyJSON) -> AnyJSON {
+        if let computed = value(of: json) { return computed }
         switch json {
-        case .array(let items): return .array(items.map { raw($0, color: color) })
-        case .object(let members): return .object(members.mapValues { raw($0, color: color) })
+        case .array(let items): return .array(items.map(raw))
+        case .object(let members): return .object(members.mapValues(raw))
         default: return json
         }
     }
@@ -65,6 +64,8 @@ enum ComputedValue {
                 break
             case ("source", let computed?), ("loading", let computed?):
                 if case .string = computed { members[key.name] = computed }
+            case (_, .string("")?) where key.kind == .text:
+                members[key.name] = .string("")  // a field may treat no text apart
             default:
                 members[key.name] = seal(member, key.type, key.kind)
             }
@@ -95,7 +96,8 @@ enum ComputedValue {
     }
 
     /// An expression that yields `json`. A list or an object goes through
-    /// `fromjson`, which limits its depth; the expression parser has no limit.
+    /// `fromjson`: the expression parser is many times slower on a long list,
+    /// and has no limit on depth.
     private static func constant(_ json: AnyJSON) -> String {
         switch json {
         case .array, .object: return AnyJSON.string(json.canonicalText()).canonicalText() + " | fromjson"
@@ -126,12 +128,33 @@ enum ComputedValue {
         }
     }
 
-    /// `json` without the members a literal field would evaluate.
-    private static func plain(_ json: AnyJSON) -> AnyJSON {
+    /// `json` without the members a literal field would evaluate, except
+    /// those whose expression is in `code`.
+    static func plain(_ json: AnyJSON, keeping code: Set<String> = []) -> AnyJSON {
         switch json {
-        case .array(let items): return .array(items.map(plain))
-        case .object(let members): return .object(members.filter { !expressionKeys.contains($0.key) }.mapValues(plain))
-        default: return json
+        case .array(let items):
+            return .array(items.map { plain($0, keeping: code) })
+        case .object(let members):
+            return .object(members.filter { key, member in
+                !expressionKeys.contains(key) || member.stringValue.map(code.contains) == true
+            }.mapValues { plain($0, keeping: code) })
+        default:
+            return json
+        }
+    }
+
+    /// The expressions `plain` looks for, wherever they are in `json`.
+    static func collectCode(_ json: AnyJSON, into code: inout Set<String>) {
+        switch json {
+        case .array(let items):
+            for item in items { collectCode(item, into: &code) }
+        case .object(let members):
+            for (key, member) in members {
+                if expressionKeys.contains(key), case .string(let text) = member { code.insert(text) }
+                collectCode(member, into: &code)
+            }
+        default:
+            break
         }
     }
 
@@ -142,8 +165,9 @@ enum ComputedValue {
             switch key {
             case "popup": break  // sealed when it opens
             case "optimistic": members[key] = seal(member, .string, .expr)
-            case "run": members[key] = seal(member, .list(.string), .text)
-            case "env": members[key] = seal(member, .map(.string), .text)
+            case "run", "env":
+                // Data may fill in an argument, not choose the command.
+                members[key] = value(of: member) == nil ? seal(member, key == "run" ? .list(.string) : .map(.string), .text) : nil
             case "open", "copy", "view", "toggleTodo", "line", "match", "hash": members[key] = seal(member, .string, .text)
             default: members[key] = seal(member, .any, .literal)
             }

@@ -1030,7 +1030,12 @@ final class RenderPass {
 
     /// A color field: a name, hex, `name@alpha`, `{"steps", "of"}`
     /// or `{"expr"}`. Unknown names are reported and draw as `text`.
-    func color(_ value: AnyJSON, id: String, field: String, scope: Scope, value current: JQValue?) -> String? {
+    ///
+    /// An `{"expr"}` may give a color that holds code itself, as `$color` does
+    /// in a template used with `"color": {"expr": …}`. That code runs only when
+    /// it is written in the config, so fetched data can't add any, and `depth`
+    /// stops data that leads back to the same expression.
+    func color(_ value: AnyJSON, id: String, field: String, scope: Scope, value current: JQValue?, depth: Int = 0) -> String? {
         switch value {
         case .string(let text):
             if let resolved = model.palette.resolve(text) { return resolved }
@@ -1041,7 +1046,9 @@ final class RenderPass {
                 var s = scope
                 if let current { s.vars["value"] = current }
                 guard let result = eval(expression, id: id, field: field, scope: s), result != .null else { return nil }
-                return color(result.anyJSON, id: id, field: field, scope: scope, value: current)
+                var color = result.anyJSON
+                if case .object = color { color = ComputedValue.plain(color, keeping: depth < 8 ? model.writtenCode : []) }
+                return self.color(color, id: id, field: field, scope: scope, value: current, depth: depth + 1)
             }
             if case .array(let stops)? = members["steps"] {
                 var input: JQValue? = current
@@ -1055,7 +1062,7 @@ final class RenderPass {
                     if first == nil { first = pair[1] }
                     if x >= threshold { chosen = pair[1] }
                 }
-                return (chosen ?? first).flatMap { color($0, id: id, field: field, scope: scope, value: current) }
+                return (chosen ?? first).flatMap { color($0, id: id, field: field, scope: scope, value: current, depth: depth) }
             }
             report(id: id, field: field, severity: "warning", code: "unknown-color", message: "not a color")
             return nil
