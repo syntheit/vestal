@@ -60,52 +60,6 @@ $bad"
 
 # MARK: build
 
-write_info_plist() {
-    # The same values as package.nix's infoPlist (nix/check-info-plist.py checks them).
-    cat > "$APP/Contents/Info.plist" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>ATSApplicationFontsPath</key>
-	<string>Fonts</string>
-	<key>CFBundleDevelopmentRegion</key>
-	<string>en</string>
-	<key>CFBundleDisplayName</key>
-	<string>Vestal</string>
-	<key>CFBundleExecutable</key>
-	<string>vestal</string>
-	<key>CFBundleIdentifier</key>
-	<string>io.matv.vestal</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>Vestal</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>$VERSION</string>
-	<key>CFBundleVersion</key>
-	<string>$VERSION</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>14.0</string>
-	<key>LSUIElement</key>
-	<true/>
-	<key>NSAppleEventsUsageDescription</key>
-	<string>Vestal shows what your media player is playing and can pause it.</string>
-	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Vestal shows your upcoming events on the dashboard.</string>
-	<key>NSCalendarsUsageDescription</key>
-	<string>Vestal shows your upcoming events on the dashboard.</string>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
-</dict>
-</plist>
-EOF
-}
-
 step_build() {
     say "build: Vestal $VERSION, archs: $ARCHS (system toolchain, not Nix)"
     local commit info backup arch_flags=()
@@ -130,7 +84,7 @@ step_build() {
     rm -rf "$APP"
     mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Fonts" "$APP/Contents/Library/LaunchAgents"
     install -m755 "$bin" "$APP/Contents/MacOS/vestal"
-    write_info_plist
+    sed "s/@VERSION@/$VERSION/" packaging/macos/Info.plist > "$APP/Contents/Info.plist"
     printf 'APPL????' > "$APP/Contents/PkgInfo"
     install -m644 Resources/icons/Phosphor.ttf "$APP/Contents/Resources/Fonts/Phosphor.ttf"
     install -m644 Resources/icons/Phosphor-Fill.ttf "$APP/Contents/Resources/Fonts/Phosphor-Fill.ttf"

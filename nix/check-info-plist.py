@@ -20,6 +20,7 @@ expected = {
     "CFBundleExecutable": "vestal",
     "CFBundlePackageType": "APPL",
     "CFBundleShortVersionString": version,
+    "CFBundleVersion": version,
     "LSMinimumSystemVersion": "14.0",
     "LSUIElement": True,
     "ATSApplicationFontsPath": "Fonts",
