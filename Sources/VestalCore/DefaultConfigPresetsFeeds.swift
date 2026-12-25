@@ -118,9 +118,10 @@ extension DefaultPresets {
         "widget": {
           "type": "stack", "gap": 8, "width": "fill",
           "source": { "param": "source" },
+          "loading": "show",
           "vars": {
             "all": "[., ($also[] | $sources[.])] | map((if type == \"object\" then (.items // []) else (. // []) end) | map({ title, link: (.link // .url), published: (.published // .date), source: (.source // \"Feed\"), points, comments }) | to_entries | map({ rank: .key, v: .value })) | add // [] | sort_by(.rank) | map(.v)",
-            "items": "$all | map(select(.title != null and .link != null)) | .[:$limit]",
+            "items": "$all | map(select(.title != null and .link != null)) | uniq_by(.link) | .[:$limit]",
             "tags": "$items | map(.source) | unique",
             "fetched": "[$meta.fetchedAt, ($also[] | meta(.).fetchedAt)] | map(select(. != null)) | max"
           },

@@ -31,3 +31,4 @@
 - `watchlist`: the last quote's time is never in the future (a coin or a currency showed the end of its day), a list with both open and closed markets says `some markets open`, and a market counts as open for 30 minutes after its last quote (20 before), as quotes may be 15 minutes late.
 - `cryptoTicker`: a coin under $0.01 shows three significant digits instead of `$0.0000`, one without a price shows `–`, and the sign follows the `currency` of the `coingecko` source (`€`, `£`, `CHF`) unless the widget's own `currency` is set.
 - `yahooQuotes` and `coingecko` escape symbols in the URL, so `M&M.NS` works.
+- `headlines`: the `also` sources show when the first source fails, and a story that several sources have is listed once.

@@ -614,7 +614,7 @@ These read free APIs through the data packs of `vestal docs sources` (`hackerNew
 
 ### `headlines`
 
-Numbered top stories: the title on one line, the points (in `orange`) and the comment count (`138c`) at the right, then a row of source badges and `updated 4m ago`. A story from a feed with no points shows its age (`3h ago`) instead. Each row opens its link on click, and on a key (the first free letter of its title). `source` is a headlines source (default Hacker News) and `also` names more, whose stories are interleaved with its own; a `parse: "feed"` source works as it is.
+Numbered top stories: the title on one line, the points (in `orange`) and the comment count (`138c`) at the right, then a row of source badges and `updated 4m ago`. A story from a feed with no points shows its age (`3h ago`) instead. Each row opens its link on click, and on a key (the first free letter of its title). `source` is a headlines source (default Hacker News) and `also` names more, whose stories are interleaved with its own; a link that several have is listed once, and the others still show when one fails; a `parse: "feed"` source works as it is.
 
 | Parameter | Default | |
 |---|---|---|

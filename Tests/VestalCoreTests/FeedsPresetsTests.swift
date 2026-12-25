@@ -160,6 +160,29 @@ final class FeedsPresetsTests: XCTestCase {
         XCTAssertFalse(out.contains("main/h/"), out)
     }
 
+    func testHeadlinesShowTheOtherSourcesWhenTheFirstFails() throws {
+        let story: [String: Any] = ["title": "Only here", "url": "https://a.example/x", "created_at": "2026-10-08T00:00:00Z", "score": 5, "comment_count": 1]
+        let data = try dataDir(["lobsters": [story]])
+        try "HTTP 429".write(to: data.appendingPathComponent("hn.error"), atomically: true, encoding: .utf8)
+        let sources = ["hn": ["type": "hackerNews"], "lobsters": ["type": "lobsters"]]
+        let out = try tree(config(sources: sources, widgets: ["h": ["type": "headlines", "source": "hn", "also": ["lobsters"]]]), data: data)
+        XCTAssertTrue(out.contains("text \"Only here\""), out)
+        let alone = try tree(config(sources: sources, widgets: ["h": ["type": "headlines", "source": "hn"]]), data: data)
+        XCTAssertFalse(alone.contains("main/h/"), alone)
+    }
+
+    /// A story on both sites is listed once, from the first, and the next one takes its place.
+    func testHeadlinesDropDuplicates() throws {
+        let data = try dataDir([
+            "hn": ["hits": [["title": "Shared on HN", "url": "https://a.example/x"], ["title": "Second", "url": "https://a.example/2"]]],
+            "lobsters": [["title": "Shared on Lobsters", "url": "https://a.example/x"]],
+        ])
+        let out = try tree(config(sources: ["hn": ["type": "hackerNews"], "lobsters": ["type": "lobsters"]],
+                                  widgets: ["h": ["type": "headlines", "source": "hn", "also": ["lobsters"], "limit": 2]]), data: data)
+        XCTAssertTrue(out.contains("text \"Shared on HN\"") && out.contains("text \"Second\""), out)
+        XCTAssertFalse(out.contains("Shared on Lobsters"), out)
+    }
+
     // MARK: cryptoTicker
 
     func testCoingeckoPackKeepsTheOrderAndADay() throws {
