@@ -37,6 +37,7 @@ Input: clicks on `action` nodes send `invoke`; keys (in the key grammar) go as `
 | File | |
 |---|---|
 | `renderer/layout.js` | The normative layout rules, pure (a port of the SwiftUI arithmetic). Text is measured through a callback. |
+| `renderer/nodes.js` | The node types and the defaults of their fields, which the core leaves out. |
 | `renderer/text.js` | Font stacks (the `display`, `sans`, `mono` and `rounded` roles, or a family name), canvas text measuring, word wrap. |
 | `renderer/typefaces.js` | `@font-face` rules for the families in `Resources/fonts/`, loaded from `assets.fonts` (default `Resources/fonts/`); the renderer lays out again once they load. |
 | `renderer/dom.js` | Node DOM, reconciled by node id. |

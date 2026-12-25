@@ -4,6 +4,7 @@ import {
   analogTime, handAngles, analogGeometry, analogTicks, polar, flipLayout, colonSquares, changedTiles, ringGeometry, analogSVG, analogDots, isDay, matrixLayout, nextBeat,
 } from "./clock.js";
 import { makePalette } from "./color.js";
+import { fillDefaults } from "./nodes.js";
 
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
 const NOW = new Date("2026-09-27T17:03:22Z");
@@ -63,10 +64,10 @@ test("only changed tiles fold", () => {
 });
 
 test("ring geometry", () => {
-  const plain = ringGeometry(64, { thickness: 6 });
+  const plain = ringGeometry(64, fillDefaults({ type: "ring", thickness: 6 }));
   assert.equal(plain.radius, 29);
   close(plain.start, Math.PI / 2 + (2 * Math.PI - (270 * Math.PI) / 180) / 2);
-  const full = ringGeometry(272, { sweep: 360, thickness: 5, ticks: 24 });
+  const full = ringGeometry(272, fillDefaults({ type: "ring", sweep: 360, thickness: 5, ticks: 24 }));
   close(full.start, -Math.PI / 2);
   assert.equal(full.radius, 121);
   close(full.angle(0.25), 0);
@@ -75,7 +76,7 @@ test("ring geometry", () => {
 
 test("analog markup carries the hands and the fixed time", () => {
   const env = { pal: makePalette({}), theme: {}, now: NOW, timeZone: "UTC" };
-  const svg = analogSVG({ size: 260, ticks: "minutes", seconds: "sweep", dateWindow: true }, 260, 260, env);
+  const svg = analogSVG(fillDefaults({ type: "analog", size: 260, ticks: "minutes", seconds: "sweep", dateWindow: true }), 260, 260, env);
   assert.match(svg, /data-hand="h"/);
   assert.match(svg, /data-hand="s"/);
   assert.match(svg, /data-mode="sweep"/);
@@ -91,7 +92,7 @@ test("small dials: dots, plain hands and a day or night fill", () => {
   assert.equal(analogDots(analogGeometry(64, "hours", "none", false, false)).length, 0);
   assert.deepEqual([6, 7, 18, 19].map(isDay), [false, true, true, false]);
   const env = { pal: makePalette({}), theme: {}, now: NOW, timeZone: "UTC" };
-  const node = { size: 64, ticks: "dots", faceColor: "#ffffff1f", nightFaceColor: "#00000052" };
+  const node = fillDefaults({ type: "analog", size: 64, ticks: "dots", faceColor: "#ffffff1f", nightFaceColor: "#00000052" });
   // 17:03 UTC is day in London and night in Tokyo (02:03).
   const london = analogSVG({ ...node, zone: "Europe/London" }, 64, 64, env);
   const tokyo = analogSVG({ ...node, zone: "Asia/Tokyo" }, 64, 64, env);

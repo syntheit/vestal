@@ -25,12 +25,12 @@ export function fontFamily(role, theme) {
 
 /** Weights are 100...900 in hundreds; other numbers round to the nearest hundred. */
 export function cssWeight(weight) {
-  return Math.floor((Math.min(900, Math.max(100, weight ?? 400)) + 50) / 100) * 100;
+  return Math.floor((Math.min(900, Math.max(100, weight)) + 50) / 100) * 100;
 }
 
 /** `weight size px family` for a text node. */
 export function fontShorthand(node, theme) {
-  return `${cssWeight(node.weight)} ${node.size ?? 13}px ${fontFamily(node.font || "sans", theme)}`;
+  return `${cssWeight(node.weight)} ${node.size}px ${fontFamily(node.font, theme)}`;
 }
 
 /**
@@ -102,12 +102,10 @@ export function createMeasurer(ctx, theme) {
   }
 
   function measureText(node, maxWidth) {
-    const size = node.size ?? 13;
+    const { tracking, text } = node;
     const font = fontShorthand(node, theme);
-    const tracking = node.tracking || 0;
-    const m = metrics(font, size);
+    const m = metrics(font, node.size);
     const w = (s) => widthOf(font, s, tracking);
-    const text = node.text ?? "";
     const lines = node.lines != null ? Math.max(1, node.lines) : null;
     if (maxWidth == null) {
       const parts = String(text).split("\n");
@@ -118,5 +116,5 @@ export function createMeasurer(ctx, theme) {
     return { width: Math.min(widest, maxWidth), height: m.lh * wrapped.lines.length, baseline: m.asc, lineHeight: m.lh };
   }
 
-  return { measureText, stringWidth, metrics: (node) => metrics(fontShorthand(node, theme), node.size ?? 13) };
+  return { measureText, stringWidth, metrics: (node) => metrics(fontShorthand(node, theme), node.size) };
 }

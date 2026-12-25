@@ -5,9 +5,12 @@ import { fileURLToPath } from "node:url";
 import { makePalette, parseHex } from "./color.js";
 import { neighbor, transitionKind, PageSwipe, keyName, showsDots } from "./pages.js";
 import { fitLabel, visibleTicks, arcPath, sparkPoints, barSVG, barsSVG, heatmapSVG, moonOutline, moonSVG } from "./draw.js";
+import { fillDefaults } from "./nodes.js";
 import { cssWeight, fontFamily } from "./text.js";
 import { FONT_FILES, fontFaceCSS } from "./typefaces.js";
 import { fragmentSource, shaderUrl } from "./backgrounds.js";
+
+const node = (type, fields) => fillDefaults({ type, ...fields });
 
 // MARK: colors
 
@@ -117,23 +120,23 @@ test("spark points scale to min..max with the stroke inset", () => {
 
 test("bars and heatmap markup", () => {
   const env = { pal: makePalette({ colors: {} }) };
-  const bars = barsSVG({ values: [0, 0.5, 2], max: 1, colors: ["#ff0000ff", "#00ff00ff"] }, 30, 20, env);
+  const bars = barsSVG(node("bars", { values: [0, 0.5, 2], max: 1, colors: ["#ff0000ff", "#00ff00ff"] }), 30, 20, env);
   assert.equal((bars.match(/<rect/g) || []).length, 2); // the zero column draws nothing
   assert.match(bars, /height="10"/); // 0.5 of 20
   assert.match(bars, /height="20"/); // clamped
-  const heat = heatmapSVG({ cells: ["#ff0000ff", null], rows: 7 }, 8, 60, env);
+  const heat = heatmapSVG(node("heatmap", { cells: ["#ff0000ff", null], rows: 7 }), 8, 60, env);
   assert.equal((heat.match(/<rect/g) || []).length, 2);
 });
 
 test("bar: range fill, tick overhang and gradient", () => {
   const env = { pal: makePalette({ colors: { cyan: "#00ffffff", orange: "#ff8800ff" } }), px: 1 };
-  const plain = barSVG({ value: 0.5, color: "cyan" }, 100, 8, env);
+  const plain = barSVG(node("bar", { value: 0.5, color: "cyan" }), 100, 8, env);
   assert.equal((plain.match(/<rect/g) || []).length, 2);
   assert.doesNotMatch(plain, /gradient/i);
-  const tick = barSVG({ value: 0.5, tick: 0.25, tickOverhang: 3 }, 100, 8, env);
+  const tick = barSVG(node("bar", { value: 0.5, tick: 0.25, tickOverhang: 3 }), 100, 8, env);
   assert.match(tick, /<rect x="24.25" y="-3" width="1.5" height="14"/);
-  assert.match(barSVG({ value: 0.5, tick: 0.25 }, 100, 8, env), /<rect x="24.25" y="0" width="1.5" height="8"/);
-  const range = barSVG({ start: 0.2, value: 0.6, gradient: ["cyan", "orange"] }, 100, 5, env);
+  assert.match(barSVG(node("bar", { value: 0.5, tick: 0.25 }), 100, 8, env), /<rect x="24.25" y="0" width="1.5" height="8"/);
+  const range = barSVG(node("bar", { start: 0.2, value: 0.6, gradient: ["cyan", "orange"] }), 100, 5, env);
   assert.match(range, /<linearGradient[^>]*x1="20"[^>]*x2="60"/);
   assert.match(range, /stop-color="rgba\(0,255,255,1\)"/);
   assert.match(range, /stop-color="rgba\(255,136,0,1\)"/);
@@ -159,13 +162,12 @@ test("moon: the lit side follows the phase and the terminator bulges the right w
   assert.ok(area(moonOutline(0, 28)) < 1e-6);
   assert.ok(Math.abs(area(full) - Math.PI * 13 * 13) < 6);
   const env = { pal: makePalette({ colors: {} }) };
-  assert.match(moonSVG({ phase: 0.38, size: 22 }, 22, 22, env), /<circle[^>]*r="10"[\s\S]*<path d="M/);
+  assert.match(moonSVG(node("moon", { phase: 0.38, size: 22 }), 22, 22, env), /<circle[^>]*r="10"[\s\S]*<path d="M/);
 });
 
 // MARK: text and shaders
 
 test("font weights round to hundreds and families keep the theme's first", () => {
-  assert.equal(cssWeight(undefined), 400);
   assert.equal(cssWeight(449), 400);
   assert.equal(cssWeight(450), 500);
   assert.equal(cssWeight(1000), 900);

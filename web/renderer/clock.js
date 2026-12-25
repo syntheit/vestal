@@ -102,10 +102,10 @@ const rotate = (deg, c) => `rotate(${f(deg)} ${f(c)} ${f(c)})`;
  */
 export function analogSVG(n, w, h, env) {
   const { pal, theme } = env;
-  const size = n.size ?? 236, ticks = n.ticks || "hours", seconds = n.seconds || "none";
-  const g = analogGeometry(size, ticks, seconds, !!n.dateWindow, !!n.numerals);
+  const { size, ticks, seconds } = n;
+  const g = analogGeometry(size, ticks, seconds, n.dateWindow, n.numerals);
   const c = g.center;
-  const ink = (extra) => pal.css(extra ? `${n.color || "text"}@${extra}` : n.color || "text");
+  const ink = (extra) => pal.css(extra ? `${n.color}@${extra}` : n.color);
   const quiet = ticks === "none";
   const now = env.now ? new Date(env.now) : new Date();
   const zone = n.zone || env.timeZone || null;
@@ -143,10 +143,10 @@ export function analogSVG(n, w, h, env) {
   out += hand("h", g.hour, angles.hour, ink()) + "</g>";
   out += hand("m", g.minute, angles.minute, ink()) + "</g>";
   if (g.second) {
-    const red = pal.css(n.secondsColor, "bad");
+    const red = pal.css(n.secondsColor);
     out += hand("s", g.second, angles.second, red) + `<circle cx="${f(c)}" cy="${f(c + g.secondDotOffset)}" r="${f(g.secondDotRadius)}" fill="${red}"/></g>`;
   }
-  out += `<circle cx="${f(c)}" cy="${f(c)}" r="${f(g.pivotRadius)}" fill="${pal.css(n.pivotColor, "accent")}"/>`;
+  out += `<circle cx="${f(c)}" cy="${f(c)}" r="${f(g.pivotRadius)}" fill="${pal.css(n.pivotColor)}"/>`;
   if (g.pivotHole > 0) out += `<circle cx="${f(c)}" cy="${f(c)}" r="${f(g.pivotHole)}" fill="${pal.css("bg")}"/>`;
   return out + "</g>";
 }
@@ -180,7 +180,7 @@ export function matrixLayout(text, segments, size) {
   const polygons = segmentPolygons(46, 86, 9);
   const cells = [];
   let x = 0;
-  const chars = [...(text || "")];
+  const chars = [...text];
   for (const ch of chars) {
     if (ch === ":") {
       if (segments) {
@@ -218,14 +218,13 @@ export function matrixLayout(text, segments, size) {
 
 /** The geometry of a ring's arc for a square of `side` (canvas radians, clockwise). */
 export function ringGeometry(side, n) {
-  const sweep = (clamp(n.sweep ?? 270, 0, 360) * Math.PI) / 180;
-  const ticks = n.ticks || 0;
-  const thickness = n.thickness ?? 6;
+  const { ticks, thickness } = n;
+  const sweep = (clamp(n.sweep, 0, 360) * Math.PI) / 180;
   const radius = ticks > 0 ? Math.max(0, side / 2 - 15) : Math.max(0, (side - thickness) / 2);
   const full = sweep >= 2 * Math.PI - 1e-9;
   return {
     radius, sweep, full, ticks,
-    start: (n.sweep ?? 270) >= 360 ? -Math.PI / 2 : Math.PI / 2 + (2 * Math.PI - sweep) / 2,
+    start: n.sweep >= 360 ? -Math.PI / 2 : Math.PI / 2 + (2 * Math.PI - sweep) / 2,
     labelRadius: Math.max(0, radius - 20),
     angle(fraction) { return this.start + this.sweep * fraction; },
     tickFraction(i) { return i / (full ? ticks : Math.max(1, ticks - 1)); },
@@ -245,15 +244,14 @@ export function ringMarksSVG(n, g, cx, cy, env) {
     const a = g.angle(g.tickFraction(i));
     out += `<line x1="${f(cx + r0 * Math.cos(a))}" y1="${f(cy + r0 * Math.sin(a))}" x2="${f(cx + r1 * Math.cos(a))}" y2="${f(cy + r1 * Math.sin(a))}" stroke="${pal.css(`text@${major ? 0.5 : 0.2}`)}" stroke-width="${major ? 1.5 : 1}"/>`;
   }
-  const labels = n.labels || [];
-  labels.forEach((label, i) => {
+  n.labels.forEach((label, i) => {
     if (!label) return;
-    const a = g.angle(g.labelFraction(i, labels.length));
+    const a = g.angle(g.labelFraction(i, n.labels.length));
     out += `<text x="${f(cx + g.labelRadius * Math.cos(a))}" y="${f(cy + g.labelRadius * Math.sin(a))}" text-anchor="middle" dominant-baseline="central" fill="${pal.css("dim")}" style="font:400 10px ${esc(fontFamily("mono", theme))}">${esc(label)}</text>`;
   });
   if (n.dot) {
-    const a = g.angle(clamp(n.value ?? 0, 0, 1));
-    out += `<circle cx="${f(cx + g.radius * Math.cos(a))}" cy="${f(cy + g.radius * Math.sin(a))}" r="${f(Math.max(n.thickness ?? 6, 2) * 1.1)}" fill="${pal.css(n.dotColor, "text")}"/>`;
+    const a = g.angle(clamp(n.value, 0, 1));
+    out += `<circle cx="${f(cx + g.radius * Math.cos(a))}" cy="${f(cy + g.radius * Math.sin(a))}" r="${f(Math.max(n.thickness, 2) * 1.1)}" fill="${pal.css(n.dotColor, "text")}"/>`;
   }
   return out;
 }
@@ -272,7 +270,7 @@ export const smallTile = (fontSize) => [(fontSize * 36) / 40, (fontSize * 52) / 
 export function flipLayout(text, small, size, smallSize) {
   const [bw, bh] = bigTile(size), [sw, sh] = smallTile(smallSize);
   const scale = size / 90;
-  const smallChars = [...(small || "")];
+  const smallChars = [...small];
   const height = Math.max(bh, smallChars.length ? sh : 0);
   const items = [];
   let x = 0, tiles = 0;
@@ -289,7 +287,7 @@ export function flipLayout(text, small, size, smallSize) {
       x += w;
     }
   };
-  [...(text || "")].forEach((ch, n) => { if (n > 0) x += 6 * scale; add(ch, true); });
+  [...text].forEach((ch, n) => { if (n > 0) x += 6 * scale; add(ch, true); });
   smallChars.forEach((ch, n) => { x += n === 0 ? (text ? 14 * scale : 0) : 3 * scale; add(ch, false); });
   return { items, width: x, height, tileCount: tiles };
 }
@@ -313,7 +311,7 @@ export const FLIP_HALF_MS = 170;
 /** Builds the tile row of a flip node into `box`; returns { tiles: Map(index -> tile element) }. */
 export function buildFlip(box, n, env) {
   const { pal, theme } = env;
-  const size = n.size ?? 90, smallSize = n.smallSize ?? 40;
+  const { size, smallSize } = n;
   const layout = flipLayout(n.text, n.small, size, smallSize);
   const scale = size / 90;
   const top = pal.css(n.tile, "bg"), bottom = pal.css(n.tileBottom, "bg"), ink = pal.css(n.color, "text");
