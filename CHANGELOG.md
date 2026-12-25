@@ -23,3 +23,4 @@
 - Linux: started hidden (`vestal daemon`), vestal loads the graphics driver at the start, so the first opening is faster. The hidden process uses the memory for it from the start, not from the first opening.
 - A source's `transform` may take 1,000,000 steps and 250 ms of CPU time instead of 100,000 and 50 ms. One that fails is reported in the diagnostics with its own code (`expr-limit`, for example).
 - `commitActivity` works for busy repositories: the command counts the commits per day, so the transform no longer reads a line per commit. It now also needs `sort` and `uniq` on the daemon's `PATH`.
+- macOS: `vestal screenshot` fails with a message when the background can't be drawn (no Metal, for example), instead of leaving it out of the picture. `--background transparent` leaves it out.
