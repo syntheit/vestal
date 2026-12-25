@@ -23,3 +23,8 @@
 - Linux: started hidden (`vestal daemon`), vestal loads the graphics driver at the start, so the first opening is faster. The hidden process uses the memory for it from the start, not from the first opening.
 - A source's `transform` may take 1,000,000 steps and 250 ms of CPU time instead of 100,000 and 50 ms. One that fails is reported in the diagnostics with its own code (`expr-limit`, for example).
 - `commitActivity` works for busy repositories: the command counts the commits per day, so the transform no longer reads a line per commit. It now also needs `sort` and `uniq` on the daemon's `PATH`.
+- `tailnet`: a device without a MagicDNS name no longer empties the widget, long addresses stay on one line, unused Mullvad exit nodes are left out, and a logged-out Tailscale reads `Tailscale is logged out`, not `needslogin`.
+- `uptimeMonitors`: the line under the rows shows an incident that is still going on before a later one that is over, and a down service before a late one. A down Healthchecks check gets that line, Uptime Kuma 2.1's pinned notices show again, and a monitor without heartbeats no longer reads 0.00%.
+- `backups`: an ISO 8601 `next` shows as `next 02:00`, as the docs said, and an `expectEvery` that can't be read falls back to the widget's (or a day) instead of turning the late warning off.
+- `containers`: a container that ended on a stop signal (exit code 130 or 143) is no longer red, and Podman's `stopped` state counts as exited.
+- `transfers`: two downloads with the same file name are two rows of their own. The progress shape takes an optional `id`.

@@ -1238,7 +1238,7 @@
     },
     "source.aria2": {
       "additionalProperties": false,
-      "description": "Active and queued downloads of aria2 (JSON-RPC), as the progress shape [{name, percent, detail, right, icon, color}]",
+      "description": "Active and queued downloads of aria2 (JSON-RPC), as the progress shape [{id, name, percent, detail, right, icon, color}]",
       "properties": {
         "auth": {
           "description": "With an rpc-secret: \"token:{{ $secrets.aria2 }}\"",
@@ -45415,7 +45415,7 @@
     },
     "widget.uptimeMonitors": {
       "additionalProperties": false,
-      "description": "Status dots, 45 bars of history, uptime and the latest incident for each monitored service (an uptimeKuma or healthchecks source)",
+      "description": "Status dots, 45 bars of history, uptime and the current or latest incident for each monitored service (an uptimeKuma or healthchecks source)",
       "properties": {
         "action": {
           "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
