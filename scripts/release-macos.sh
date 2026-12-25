@@ -123,6 +123,8 @@ step_build() {
     bin="$(swift build -c release --product vestal "${arch_flags[@]}" --show-bin-path)/vestal"
     [[ -x "$bin" ]] || die "no binary at $bin"
     cp "$backup" "$info"
+    rm -f "$backup"
+    trap - EXIT
 
     say "assemble $APP"
     rm -rf "$APP"
