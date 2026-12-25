@@ -17,11 +17,6 @@ enum Fixture {
         try Data(contentsOf: url(name))
     }
 
-    /// The fixture parsed the way the app parses fetched data.
-    static func json(_ name: String) throws -> Any {
-        try JSONSerialization.jsonObject(with: data(name))
-    }
-
     /// A file in the repository, by its path from the root.
     static func repository(_ path: String) -> URL {
         directory

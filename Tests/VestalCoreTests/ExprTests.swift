@@ -642,16 +642,6 @@ final class ExprTests: XCTestCase {
         XCTAssertEqual(v.anyJSON, config)
     }
 
-    func testConversionFromFoundation() throws {
-        let object = try JSONSerialization.jsonObject(with: Data(#"{"t": true, "f": false, "i": 1, "d": 2.5, "n": null, "a": ["x"]}"#.utf8))
-        let v = JQValue(foundation: object)
-        XCTAssertEqual(v, ["t": true, "f": false, "i": 1, "d": 2.5, "n": .null, "a": ["x"]])
-        let back = v.foundationObject as? [String: Any]
-        XCTAssertEqual(back?["i"] as? Int, 1)
-        XCTAssertEqual(back?["t"] as? Bool, true)
-        XCTAssertTrue(back?["n"] is NSNull)
-    }
-
     // MARK: Deliberate differences from jq 1.7.1
 
     func testNumberLiteralsAreCanonical() throws {

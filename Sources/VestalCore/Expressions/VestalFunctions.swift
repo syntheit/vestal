@@ -15,9 +15,8 @@ import Foundation
 // `null`, so a text hole over missing data stays quiet; a value that isn't a
 // number where one is needed is a jq runtime error.
 //
-// The legacy helpers call the legacy Swift code (JSONPath, AsyncData, Format)
-// on a JSONSerialization tree made from the value's JSON text, so the
-// presets see exactly what the legacy widgets saw.
+// The legacy helpers never fail on a value of the wrong type: a health number
+// counts as 0, a text as empty.
 
 /// One sample of a source's history.
 public struct HistorySample: Equatable, Sendable {
@@ -277,36 +276,23 @@ public enum VestalFunctions {
         // Legacy helpers
         f("path_get", 1) { input, args, _ in
             guard let path = args[0].stringValue else { throw JQError.runtime("path_get: the path must be a string") }
-            guard let root = foundation(input) else { return .null }
-            return JSONPath.resolve(path, in: root).map { JQValue(foundation: $0) } ?? .null
+            return JSONPath.resolve(path, in: input) ?? .null
         },
         f("kv_legacy", 2) { _, args, context in
             try kvLegacy(item: args[0], defaultSource: args[1].stringValue ?? "", data: data(context))
         },
         f("weather_legacy", 2) { input, args, _ in
             if input == .null { return .null }
-            guard case .object(let fieldValues) = args[0] else {
+            guard case .object(let fields) = args[0] else {
                 throw JQError.runtime("weather_legacy: fields must be an object")
             }
-            var fields: [String: String] = [:]
-            for (key, value) in fieldValues { if let s = value.stringValue { fields[key] = s } }
-            let units = args[1].stringValue ?? WidgetConfig.Defaults.units
-            guard let info = AsyncData.parseWeather(Data(input.jsonText().utf8), fields: fields, units: units) else {
-                return .null
-            }
-            return .object(JQObject([
-                ("location", .string(info.location)),
-                ("condition", .string(info.condition)),
-                ("temp", .string(info.temp)),
-                ("sunrise", info.sunrise.map(JQValue.string) ?? .null),
-                ("sunset", info.sunset.map(JQValue.string) ?? .null),
-            ]))
+            return weatherLegacy(input, fields: fields, units: args[1].stringValue)
         },
         f("foyer_health", 0) { input, _, _ in foyerHealth(input) },
         f("host_health", 2) { _, args, context in hostHealth(args[0], data: data(context)) },
         f("fmt_legacy", 1) { input, args, _ in
             if input == .null { return .null }
-            return .string(AsyncData.formatValue(foundation(input), format: args[0].stringValue))
+            return .string(formatLegacy(input, format: args[0].stringValue))
         },
     ]
 
@@ -390,12 +376,6 @@ public enum VestalFunctions {
             throw JQError.runtime("\(name): the source and history names must be strings")
         }
         return (source, history)
-    }
-
-    /// The value as a JSONSerialization tree, exactly as the original parsed
-    /// fetched data.
-    static func foundation(_ value: JQValue) -> Any? {
-        try? JSONSerialization.jsonObject(with: Data(value.jsonText().utf8), options: [.fragmentsAllowed])
     }
 
     // MARK: Formatting
@@ -645,61 +625,153 @@ public enum VestalFunctions {
 
     // MARK: Legacy helpers
 
-    static func kvLegacy(item: JQValue, defaultSource: String, data: ExprData?) throws -> JQValue {
-        guard case .object = item else { throw JQError.runtime("kv_legacy: the item must be an object") }
-        guard let picked = try? JSONDecoder().decode(PickItem.self, from: Data(item.jsonText().utf8)) else { return .null }
-        let source = picked.source ?? defaultSource
-        guard !source.isEmpty, let value = data?.data(source), let root = foundation(value),
-              let rate = AsyncData.resolveExchangeItem(picked, against: root)
-        else { return .null }
-        let text = rate.sell.isEmpty ? rate.buy : "\(rate.buy) / \(rate.sell)"
-        return .object(JQObject([("label", .string(rate.label)), ("text", .string(text))]))
+    /// A number for the legacy helpers, where a boolean counts as 1 or 0.
+    private static func legacyNumber(_ value: JQValue?) -> Double? {
+        switch value {
+        case .number(let d)?: return d
+        case .bool(let b)?: return b ? 1 : 0
+        default: return nil
+        }
     }
 
-    /// A foyer `/api/health` payload in the `system` shape,
-    /// through the original parser, so missing numbers are 0 as the original showed them.
+    /// `value` in one of the `keyValueList` formats; as is when it isn't a
+    /// number or the format is none of them.
+    static func formatLegacy(_ value: JQValue, format: String?) -> String {
+        let text = value.stringValue
+        guard let number = legacyNumber(value) ?? text.flatMap({ Double($0) }) else { return TextTemplate.stringify(value) }
+        switch format {
+        case "int", "integer": return fmtWhole(number)
+        case "decimal", "%.2f": return Format.printf("%.2f", number)
+        default: return text ?? (number == number.rounded() ? fmtWhole(number) : Format.printf("%.2f", number))
+        }
+    }
+
+    static func kvLegacy(item: JQValue, defaultSource: String, data: ExprData?) throws -> JQValue {
+        guard case .object(let item) = item else { throw JQError.runtime("kv_legacy: the item must be an object") }
+        let source = item["source"]?.stringValue ?? defaultSource
+        guard let label = item["label"]?.stringValue, !source.isEmpty, var element = data?.data(source) else { return .null }
+        if case .object(let match)? = item["match"], case .array(let items) = element {
+            guard let found = items.first(where: { item in
+                guard case .object(let fields) = item else { return false }
+                return match.allSatisfy { key, wanted in
+                    if let number = legacyNumber(wanted) { return legacyNumber(fields[key]) == number }
+                    return wanted == fields[key] ?? .null
+                }
+            }) else { return .null }
+            element = found
+        }
+        func text(_ path: JQValue?) -> String {
+            guard let path = path?.stringValue, let value = JSONPath.resolve(path, in: element) else { return "" }
+            return formatLegacy(value, format: item["format"]?.stringValue)
+        }
+        let result: String
+        if case .object(let picks)? = item["picks"], picks.allSatisfy({ $0.value.stringValue != nil }) {
+            let buy = text(picks["buy"]), sell = text(picks["sell"])
+            result = sell.isEmpty ? buy : "\(buy) / \(sell)"
+        } else if case .string? = item["pick"] {
+            result = text(item["pick"])
+        } else {
+            return .null
+        }
+        return .object(JQObject([("label", .string(label)), ("text", .string(result))]))
+    }
+
+    /// The weather card's texts, picked by the paths in `fields`. `units` only
+    /// picks the temperature's suffix.
+    static func weatherLegacy(_ input: JQValue, fields: JQObject, units: String?) -> JQValue {
+        guard input.objectValue != nil || input.arrayValue != nil else { return .null }
+        func text(_ key: String) -> String {
+            guard let path = fields[key]?.stringValue, let value = JSONPath.resolve(path, in: input) else { return "" }
+            return value.stringValue ?? legacyNumber(value).map { String($0) } ?? ""
+        }
+        func sunTime(_ key: String) -> JQValue {
+            let time = AsyncData.cleanTime(text(key))
+            return time.contains(":") ? .string(time) : .null
+        }
+        let location = [text("location"), text("region")].filter { !$0.isEmpty }.joined(separator: ", ")
+        var temp = text("temp")
+        if temp.hasPrefix("+") { temp.removeFirst() }
+        if !temp.isEmpty { temp += units == "imperial" ? "°F" : "°C" }
+        return .object(JQObject([
+            ("location", .string(location)),
+            ("condition", .string(text("condition"))),
+            ("temp", .string(temp)),
+            ("sunrise", sunTime("sunrise")),
+            ("sunset", sunTime("sunset")),
+        ]))
+    }
+
+    /// A foyer `/api/health` payload in the `system` shape. Percentages and
+    /// the uptime are cut to whole numbers; the other counts must be whole.
     static func foyerHealth(_ input: JQValue) -> JQValue {
-        guard let json = foundation(input) as? [String: Any] else { return .null }
-        let d = AsyncData.parseServerDetail(name: "", json: json)
-        let host = ((json["system"] as? [String: Any])?["hostname"] as? String) ?? (json["hostname"] as? String)
-        func int(_ i: Int?) -> JQValue { i.map { .number(Double($0)) } ?? .null }
-        func int64(_ i: Int64) -> JQValue { .number(Double(i)) }
-        let gpu: JQValue = d.gpu.map { g in
+        guard case .object(let root) = input else { return .null }
+        /// A list of objects; nil when it is anything else.
+        func objects(_ value: JQValue?) -> [JQObject]? {
+            guard case .array(let items)? = value else { return nil }
+            let objects = items.compactMap(\.objectValue)
+            return objects.count == items.count ? objects : nil
+        }
+        func cut(_ value: JQValue?) -> JQValue {
+            .number(Double(Int(clamping: legacyNumber(value) ?? 0, to: .min ... .max)))
+        }
+        func whole(_ value: JQValue?) -> Int? { legacyNumber(value).flatMap { Int(exactly: $0) } }
+        func int(_ value: JQValue?) -> JQValue { .number(Double(whole(value) ?? 0)) }
+        /// Bytes, at most `Int64.max`.
+        func bytes(_ value: JQValue?) -> Double {
+            Double(Int64(clamping: legacyNumber(value).flatMap { UInt64(exactly: $0) } ?? 0))
+        }
+        func disk(_ fields: JQObject, name: String) -> [(String, JQValue)]? {
+            guard let mount = fields[name]?.stringValue else { return nil }
+            return [("mount", .string(mount)), ("percent", cut(fields["usage_percent"])),
+                    ("used", .number(bytes(fields["used_bytes"]))), ("total", .number(bytes(fields["total_bytes"])))]
+        }
+
+        let system = root["system"]?.objectValue
+        let memory = root["memory"]?.objectValue
+        let gpu: JQValue = root["gpu"]?.objectValue.map { gpu in
             .object(JQObject([
-                ("name", .string(g.name)), ("percent", int(g.utilPercent)),
-                ("memUsed", .number(Double(g.memUsedMB) * 1_048_576)), ("memTotal", .number(Double(g.memTotalMB) * 1_048_576)),
-                ("temperature", int(g.temp)), ("power", .number(g.powerWatts)),
+                ("name", .string(gpu["name"]?.stringValue ?? "GPU")), ("percent", cut(gpu["utilization_percent"])),
+                ("memUsed", .number(bytes(gpu["memory_used_mb"]) * 1_048_576)),
+                ("memTotal", .number(bytes(gpu["memory_total_mb"]) * 1_048_576)),
+                ("temperature", int(gpu["temperature"])), ("power", .number(legacyNumber(gpu["power_watts"]) ?? 0)),
             ]))
         } ?? .null
-        let pools: [JQValue] = d.pools.map { p in
-            .object(JQObject([
-                ("mount", .string(p.name)), ("percent", int(p.usagePercent)), ("used", int64(p.usedBytes)),
-                ("total", int64(p.totalBytes)), ("health", .string(p.health)), ("pool", .bool(true)),
-            ]))
+        let disks = root["disk"]?.objectValue
+        let pools = (objects(disks?["pools"]) ?? []).compactMap { pool in
+            disk(pool, name: "name").map {
+                JQValue.object(JQObject($0 + [("health", .string(pool["health"]?.stringValue ?? "UNKNOWN")), ("pool", .bool(true))]))
+            }
         }
-        let mounts: [JQValue] = d.mounts.map { m in
-            .object(JQObject([
-                ("mount", .string(m.mountpoint)), ("percent", int(m.usagePercent)), ("used", int64(m.usedBytes)),
-                ("total", int64(m.totalBytes)),
-            ]))
+        let mounts = (objects(disks?["mounts"]) ?? []).compactMap { mount in
+            disk(mount, name: "mountpoint").map { JQValue.object(JQObject($0)) }
         }
-        let services = JQObject([
-            ("docker", d.dockerRunning.map { .object(JQObject([("running", int($0))])) } ?? .null),
-            ("jellyfin", d.jellyfinStreams.map { .object(JQObject([("streams", int($0))])) } ?? .null),
-            ("minecraft", d.minecraft.map { m in
-                .object(JQObject([("online", .bool(m.online)), ("players", int(m.players)), ("max", int(m.maxPlayers))]))
-            } ?? .null),
-        ])
+        // The busiest interface: a sum counts bridged traffic twice.
+        var busiest = (rx: 0.0, tx: 0.0)
+        for interface in objects(root["network"]?.objectValue?["interfaces"]) ?? [] {
+            let rx = bytes(interface["rx_bytes_per_sec"]), tx = bytes(interface["tx_bytes_per_sec"])
+            if rx + tx > busiest.rx + busiest.tx { busiest = (rx, tx) }
+        }
+        let running = objects(root["docker"]?.objectValue?["containers"])?.filter { $0["state"]?.stringValue == "running" }.count
+        let services = root["services"]?.objectValue
+        let streams = whole(services?["jellyfin"]?.objectValue?["active_streams"])
+        let minecraft: JQValue = services?["minecraft"]?.objectValue.map { server in
+            .object(JQObject([("online", .bool(legacyNumber(server["online"]) == 1)), ("players", int(server["players"])),
+                              ("max", int(server["max_players"]))]))
+        } ?? .null
         return .object(JQObject([
-            ("host", host.map(JQValue.string) ?? .null),
-            ("uptime", int(d.uptimeSecs)),
-            ("cpu", .object(JQObject([("percent", int(d.cpuPercent))]))),
-            ("memory", .object(JQObject([("percent", int(d.ramPercent)), ("pressure", int(d.memCompressed))]))),
-            ("temperature", .object(JQObject([("cpu", int(d.cpuTemp))]))),
+            ("host", (system?["hostname"]?.stringValue ?? root["hostname"]?.stringValue).map(JQValue.string) ?? .null),
+            ("uptime", cut(system?["uptime_seconds"])),
+            ("cpu", .object(JQObject([("percent", cut(root["cpu"]?.objectValue?["usage_percent"]))]))),
+            ("memory", .object(JQObject([("percent", cut(memory?["usage_percent"])), ("pressure", cut(memory?["compressed_percent"]))]))),
+            ("temperature", .object(JQObject([("cpu", int(root["temperatures"]?.objectValue?["cpu"]))]))),
             ("gpu", gpu),
             ("disks", .array(pools + mounts)),
-            ("network", .object(JQObject([("rx", int64(d.rxBytesPerSec)), ("tx", int64(d.txBytesPerSec))]))),
-            ("services", .object(services)),
+            ("network", .object(JQObject([("rx", .number(busiest.rx)), ("tx", .number(busiest.tx))]))),
+            ("services", .object(JQObject([
+                ("docker", running.map { .object(JQObject([("running", .number(Double($0)))])) } ?? .null),
+                ("jellyfin", streams.map { .object(JQObject([("streams", .number(Double($0)))])) } ?? .null),
+                ("minecraft", minecraft),
+            ]))),
         ]))
     }
 

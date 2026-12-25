@@ -323,12 +323,15 @@ final class VestalFunctionsTests: XCTestCase {
     func testKeyValueLegacyOnEveryKind() throws {
         let data = TestData()
         data.sources["s"] = try JQValue.parse(Self.mixed)
-        let picks = ["int", "whole", "frac", "half", "neg", "negfrac", "text", "spaced", "word", "empty", "yes", "no", "big", "missing"]
+        let picks = ["int", "whole", "frac", "half", "neg", "negfrac", "text", "spaced", "word", "empty", "yes", "no", "big", "missing",
+                     "nothing", "list", "map"]
         for (format, expected) in [
-            ("null", ["147", "1180", "5.43", "2.50", "-3", "-0.13", "12.7", " 7 ", "n/a", "", "1", "0", "1000000000000000000000", ""]),
-            ("\"int\"", ["147", "1180", "5", "2", "-3", "0", "12", " 7 ", "n/a", "", "1", "0", "1000000000000000000000", ""]),
+            ("null", ["147", "1180", "5.43", "2.50", "-3", "-0.13", "12.7", " 7 ", "n/a", "", "1", "0", "1000000000000000000000", "",
+                      "", "[1,\"a\"]", "{\"k\":1}"]),
+            ("\"int\"", ["147", "1180", "5", "2", "-3", "0", "12", " 7 ", "n/a", "", "1", "0", "1000000000000000000000", "",
+                           "", "[1,\"a\"]", "{\"k\":1}"]),
             ("\"decimal\"", ["147.00", "1180.00", "5.43", "2.50", "-3.00", "-0.13", "12.70", " 7 ", "n/a", "", "1.00", "0.00",
-                           "1000000000000000000000.00", ""]),
+                           "1000000000000000000000.00", "", "", "[1,\"a\"]", "{\"k\":1}"]),
         ] {
             XCTAssertEqual(try picks.map { try string("{label: \"x\", pick: \"\($0)\", format: \(format)} | kv_legacy(.; \"s\") | .text", data: data) },
                            expected, format)
