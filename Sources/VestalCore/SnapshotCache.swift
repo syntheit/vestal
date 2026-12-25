@@ -64,8 +64,15 @@ public struct SnapshotCache: Sendable {
         }
     }
 
+    /// Every write, in order.
+    private static let writes = DispatchQueue(label: "vestal.cache", qos: .utility)
+
+    /// Waits for the writes asked for so far.
+    public static func flush() { writes.sync {} }
+
     /// The cached result for `name`; nil if there is none or it can't be read.
     public func load(_ name: String) -> Entry? {
+        Self.flush()
         guard let raw = try? Data(contentsOf: URL(fileURLWithPath: path(for: name))),
               let file = try? JSONDecoder().decode(File.self, from: raw),
               let data = file.data
@@ -75,19 +82,23 @@ public struct SnapshotCache: Sendable {
     }
 
     /// Stores `snapshot`'s data and time (never its error) as the result of
-    /// `source`. Nothing is written for a source with `"cache": false`.
+    /// `source`, in the background. Nothing is written for a source with
+    /// `"cache": false`.
     public func save(_ snapshot: SourceSnapshot, source: SourceConfig, as name: String) {
         guard source.cache else { return }
-        makeDirectory()
         let file = File(data: snapshot.data, fetchedAt: snapshot.fetchedAt, lastFetch: nil,
                         source: nil, definition: Self.fingerprint(source))
-        guard let raw = try? JSONEncoder().encode(file) else { return }
-        Self.writePrivate(raw, to: path(for: name))
-        trimIfDue()
+        Self.writes.async {
+            makeDirectory()
+            guard let raw = try? JSONEncoder().encode(file) else { return }
+            Self.writePrivate(raw, to: path(for: name))
+            trimIfDue()
+        }
     }
 
     /// Removes `name`'s file (a source that must not be cached any more).
     public func remove(_ name: String) {
+        Self.flush()
         try? FileManager.default.removeItem(atPath: path(for: name))
     }
 

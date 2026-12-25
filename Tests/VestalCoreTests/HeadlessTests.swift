@@ -136,6 +136,7 @@ final class HeadlessTests: XCTestCase {
         let fresh = root.appendingPathComponent("fresh").path
         SnapshotCache(directory: fresh).save(SourceSnapshot(data: Data("{}".utf8), fetchedAt: Date()),
                                              source: SourceConfig(type: "command", argv: ["true"]), as: "s")
+        SnapshotCache.flush()
         XCTAssertEqual(try mode(fresh), 0o700)
         // Left world-readable by an older build: tightened on the next write.
         let old = root.appendingPathComponent("old").path
@@ -143,6 +144,7 @@ final class HeadlessTests: XCTestCase {
                                                 attributes: [.posixPermissions: 0o755])
         SnapshotCache(directory: old).save(SourceSnapshot(data: Data("{}".utf8), fetchedAt: Date()),
                                            source: SourceConfig(type: "command", argv: ["true"]), as: "s")
+        SnapshotCache.flush()
         XCTAssertEqual(try mode(old), 0o700)
     }
 

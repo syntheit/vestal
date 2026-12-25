@@ -384,6 +384,19 @@ final class ViewsKeysActionsTests: XCTestCase {
     }
 
     @MainActor
+    func testTheNextFetchReplacesAFlipAlsoAfterTheClockWentBack() async {
+        let h = Harness()
+        h.engine.now = { Date().addingTimeInterval(3600) }
+        h.resident.start(hidden: false)
+        await waitUntil("playing") { h.text("main/play") == "playing" }
+        h.engine.key("x")
+        await waitUntil("paused at once") { h.text("main/play") == "paused" }
+        h.engine.now = Date.init
+        _ = await h.runtime.fetchNow(.source("m"))
+        await waitUntil("the real state") { h.text("main/play") == "playing" }
+    }
+
+    @MainActor
     func testAudioMutesAtOnce() async {
         let h = Harness()
         h.resident.start(hidden: false)
@@ -522,6 +535,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
         let source = SourceConfig(type: "http", url: "https://f.example")
         cache.save(SourceSnapshot(data: Data(#"{"v": 1}"#.utf8), fetchedAt: Date()), source: source, as: "f")
+        SnapshotCache.flush()
         let file = URL(fileURLWithPath: cache.path(for: "f"))
         let whole = try Data(contentsOf: file)
         try whole.prefix(whole.count / 2).write(to: file)

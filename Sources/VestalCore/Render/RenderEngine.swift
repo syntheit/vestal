@@ -33,7 +33,7 @@ import Foundation
 // The replacement stays until a fetch that started after the action took
 // effect (the original rule: a poll that began before the click can't undo it):
 // the click for `media` and `audio`, the command's exit for `run` (the
-// handler reports it with `actionFinished`; its timeout at the latest).
+// handler reports it with `actionFinished`).
 
 public enum RenderUpdate: Sendable {
     case snapshot(RenderSnapshot)
@@ -109,8 +109,9 @@ public final class RenderEngine {
     /// Send `visibility` after the next snapshot (a show).
     private var announce = false
     /// Sources whose data an optimistic action replaced: name →
-    /// (raw data, the earliest start of a fetch that replaces it).
-    private var optimistic: [String: (data: Data, since: Date)] = [:]
+    /// (raw data, the last start (`AppRuntime.lastStart`) from before the
+    /// action took effect: data from a later one replaces it).
+    private var optimistic: [String: (data: Data, since: Int)] = [:]
     /// Actions that failed lately (`run`), shown in `diagnostics`.
     private var failures: [RenderDiagnostic] = []
     public var now: () -> Date = Date.init
@@ -312,19 +313,19 @@ public final class RenderEngine {
             case .copy(let text):
                 // The UI owns the clipboard; without one, the handler's fallback.
                 if observers.isEmpty { actions?.perform(effect, engine: self) } else { send(.effect(.copy(text))) }
-            case .run(_, _, let timeout, _, let optimistic, let source):
+            case .run(_, _, _, _, let optimistic, let source):
                 if let optimistic, let source, let data = try? JSONEncoder().encode(optimistic) {
-                    setOptimistic(source, data, since: now().addingTimeInterval((timeout ?? RenderActionRunner.defaultTimeout) + 1))
+                    setOptimistic(source, data, since: .max)
                 }
                 actions?.perform(effect, engine: self)
             case .media(let command, let source):
                 if command == "playPause", let source, let flipped = edit(source, { Self.optimisticPlayPause($0) }) {
-                    setOptimistic(source, flipped, since: now())
+                    setOptimistic(source, flipped, since: runtime.lastStart)
                 }
                 actions?.perform(effect, engine: self)
             case .audio(let command, let source):
                 if let source, let changed = edit(source, { Self.optimisticAudio($0, command) }) {
-                    setOptimistic(source, changed, since: now())
+                    setOptimistic(source, changed, since: runtime.lastStart)
                 }
                 actions?.perform(effect, engine: self)
             default:
@@ -335,7 +336,7 @@ public final class RenderEngine {
 
     // MARK: Optimistic updates
 
-    private func setOptimistic(_ source: String, _ data: Data, since: Date) {
+    private func setOptimistic(_ source: String, _ data: Data, since: Int) {
         optimistic[source] = (data, since)
         changed.insert(source)
         schedule()
@@ -390,7 +391,7 @@ public final class RenderEngine {
     public func actionFinished(_ effect: RenderActionEffect, error: String?) {
         if case .run(_, _, _, _, let optimistic, let source) = effect, optimistic != nil, let source,
            let pending = self.optimistic[source] {
-            self.optimistic[source] = (pending.data, min(pending.since, now()))
+            self.optimistic[source] = (pending.data, min(pending.since, runtime.lastStart))
         }
         guard let raw = error else { return }
         let error = runtime.scrub(raw)
@@ -440,7 +441,7 @@ public final class RenderEngine {
         case .source(let n): name = n
         case .host(let n): name = "host:\(n)"
         }
-        if let replaced = optimistic[name], let fetchedAt = runtime.snapshot(key)?.fetchedAt, fetchedAt >= replaced.since {
+        if let replaced = optimistic[name], runtime.dataNumber(key) > replaced.since {
             optimistic[name] = nil
         }
         changed.insert(name)

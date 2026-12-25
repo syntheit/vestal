@@ -61,3 +61,7 @@
 - When `$VESTAL_CONFIG` names another file than the running vestal loaded, `sources`, `fetch`, `render`, `eval` and `screenshot` read that file instead of asking the running vestal.
 - `vestal eval` says on stderr (`warnings` with `--json`) which sources it read had no data, and why. It printed only `null`.
 - `eval` and `explain` format in the same locale as `render`: `VESTAL_LOCALE`, else on Linux `LC_ALL`, `LC_TIME` and `LANG`. With `VESTAL_LOCALE` set, a running vestal is not asked, as it answers in its own locale. A vestal started with `VESTAL_LOCALE` uses it too.
+- When two fetches of a source overlap, the one that started later wins, in the data, its history and the cache. An older one that ended last used to put old data back and clear the history.
+- A clock that is set back no longer freezes the sources, their histories and `vestal subscribe`, or fetches `claude` and `codex` over and over, until the clock catches up. A history loses only the samples from after the new time.
+- A `refresh` action or `vestal fetch` that fails shows as the source's error (`$meta.error`, `vestal sources`) and in the log.
+- Reloading a config that sets `"cache": false` on a source removes its cached data at once, not at the next start.
