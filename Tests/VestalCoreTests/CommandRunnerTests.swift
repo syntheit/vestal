@@ -197,7 +197,7 @@ final class CommandRunnerTests: XCTestCase {
 
     // MARK: Resources
 
-    /// corelibs Foundation 5.10 leaked two fds per run until `waitUntilExit()`.
+    /// corelibs Foundation leaks two fds per run without `waitUntilExit()` (6.3.3 still does).
     func testFileDescriptorsStayFlatAcrossManyRuns() async throws {
         #if os(Linux)
         // Pipes and sockets are what a run opens. The run loops corelibs

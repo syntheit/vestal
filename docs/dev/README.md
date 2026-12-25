@@ -12,7 +12,7 @@ nix build 'path:.#site'        # the website, as static files
 nix develop                    # a shell with the toolchain the package uses
 ```
 
-The code targets Swift 5.10 (`swift-tools-version:5.9`), macOS 14 and up. There are no third-party SwiftPM dependencies, so the Nix build runs offline.
+The package needs Swift 6.0 or later (`swift-tools-version:6.0`) and is written in Swift 5 language mode. It is built with Swift 6.3.3 (nixpkgs) and 6.1 (Xcode 16.4, macOS CI). It runs on macOS 14 and up. There are no third-party SwiftPM dependencies, so the Nix build runs offline.
 
 ## Tests
 

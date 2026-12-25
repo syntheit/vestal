@@ -2,11 +2,9 @@
 # `swift build -c release`). flake.nix calls this with callPackage.
 #
 # darwin: $out/Applications/Vestal.app, plus $out/bin/vestal for the CLI.
-# Linux: $out/bin/vestal, the CLI and a headless `vestal daemon` (sources,
-# socket, reload, stats), and the GTK 4 UI (VestalLinux; for now reached
-# through `vestal render-file`). Its wrapper puts wpctl (WirePlumber) and
-# playerctl on PATH, after the caller's own, for the volume and media
-# providers. The UI's fonts (Geist, Geist Mono, Phosphor) are installed
+# Linux: $out/bin/vestal, the CLI and the GTK 4 UI. Its wrapper puts wpctl
+# (WirePlumber) and playerctl on PATH, after the caller's own, for the volume
+# and media providers. The UI's fonts (Geist, Geist Mono, Phosphor) are installed
 # in $out/share/vestal/{fonts,icons}, where the binary looks for them.
 {
   lib,
@@ -252,8 +250,7 @@ in
     foundation = if stdenv.hostPlatform.isLinux then foundation else null;
     foundationLibs = lib.optionals stdenv.hostPlatform.isLinux foundationLibs;
     # Whether `vestal daemon` runs on this platform; the Home Manager module
-    # only installs a login service when it does. On Linux it runs headless
-    # until the UI exists.
+    # only installs a login service when it does.
     supportsDaemon = true;
   };
 

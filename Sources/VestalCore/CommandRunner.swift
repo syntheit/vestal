@@ -425,7 +425,7 @@ private final class CommandExecution {
         RunningChildren.shared.remove(pid)
         process.terminationHandler = nil
         #if !canImport(Darwin)
-        // swift-corelibs-foundation 5.10 keeps the Process (and with it both
+        // swift-corelibs-foundation 6.3.3 keeps the Process (and with it both
         // pipes) alive until waitUntilExit() drops its run loop source, so
         // skipping this leaks two fds per run. The child is gone already, so
         // it returns at once.

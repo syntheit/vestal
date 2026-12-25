@@ -74,13 +74,6 @@ Every dashboard, starter, widget and background has an expand button (and a clic
 
 The site lives at https://vestal.matv.io. The build writes `robots.txt`, `sitemap.xml` and `og.png` (the social card, a 1200x630 render of `examples/full.json`; regenerate it with `vestal screenshot` at `--size 1200x630 --scale 1` and the fixture command in `AGENTS.md`-style flags when the look changes) into `site/dist/`, and every page carries a canonical URL and Open Graph tags. `llms.txt` links are absolute.
 
-### Go live
-
-1. DNS: add a `CNAME` record `vestal` -> `syntheit.github.io` for `matv.io`.
-2. In the `syntheit/vestal` repository, Settings > Pages: set Source to "GitHub Actions". Under Custom domain enter `vestal.matv.io` and save; once the DNS check passes, tick "Enforce HTTPS".
-3. Actions > Pages > Run workflow (on `main`). Check https://vestal.matv.io/, `/docs/`, `/llms.txt` and `/sitemap.xml`.
-4. Rerun the workflow whenever samples, presets, docs or the renderer change.
-
 `site/dist/` is the whole site: upload it to any static host. The page uses relative URLs only, so it works under a project path (`/vestal/`) as well as at a domain's root. Nothing on the page needs a server: no API, no cookies.
 
 The page checks nothing live. Rebuild and redeploy whenever samples, presets, docs or the renderer change.
