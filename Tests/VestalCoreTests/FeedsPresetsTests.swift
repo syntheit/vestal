@@ -398,7 +398,7 @@ final class FeedsPresetsTests: XCTestCase {
         let tile = try tiles([
             ("sensor.a", "unavailable", ["unit_of_measurement": "°C"]), ("sensor.b", "unknown", ["unit_of_measurement": "W"]),
             ("sensor.c", "unavailable", [:]), ("sensor.d", "rinse", [:]),
-        ], entities: ["sensor.c": ["unit": "min"], "sensor.d": ["unit": "cycle"]])
+        ], entities: ["sensor.b": ["unit": "kW"], "sensor.c": ["unit": "min"], "sensor.d": ["unit": "cycle"]])
         XCTAssertTrue(tile("sensor.a").contains("\"Unavailable\""), tile("sensor.a"))
         XCTAssertTrue(tile("sensor.b").contains("\"Unknown\""), tile("sensor.b"))
         XCTAssertTrue(tile("sensor.c").contains("\"Unavailable\""), tile("sensor.c"))
@@ -432,6 +432,12 @@ final class FeedsPresetsTests: XCTestCase {
         // A `stateColors` written before the words still applies by state.
         let old = try color(widget: ["stateColors": ["on": "accent"]])
         XCTAssertTrue(old.contains("text \"Open\" size=17 color=accent"), old)
+        // `OK` is the one word shown in capitals; its key is lower case like the others.
+        let problem: [(String, String, [String: Any])] = [("binary_sensor.leak", "off", ["device_class": "problem"])]
+        for tile in [try tiles(problem, entities: ["binary_sensor.leak": ["colors": ["ok": "good"]]]),
+                     try tiles(problem, widget: ["stateColors": ["ok": "good"]])] {
+            XCTAssertTrue(tile("binary_sensor.leak").contains("text \"OK\" size=17 color=good"), tile("binary_sensor.leak"))
+        }
     }
 
     func testHomeAssistantTimes() throws {
