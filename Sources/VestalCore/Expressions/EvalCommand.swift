@@ -122,14 +122,13 @@ public enum EvalCommand {
             }
             names.insert(source)
         }
-        let draft = options.configPath != nil
-            && !SourceCommands.isRunningConfig(options.configPath, environment: environment, home: home, client: client)
-        if !draft, options.mode == .auto, options.input == nil, options.variables.isEmpty,
+        let target = SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
+        if target.instance, options.mode == .auto, options.input == nil, options.variables.isEmpty,
            let result = remote(options, client: client) {
             return present(result, expression: expression, options: options)
         }
         let data = loadData(model: model, names: names, options: options, platform: platform, cache: cache,
-                            allowCommands: !draft || options.allowCommands, now: now,
+                            allowCommands: !target.draft || options.allowCommands, now: now,
                             secrets: loaded.config.secrets, environment: environment, home: home)
 
         var input: JQValue = .null

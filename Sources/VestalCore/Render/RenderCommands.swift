@@ -185,10 +185,10 @@ public enum RenderCommands {
         // Fixture data runs nothing and asks no instance.
         var fixtures = false
         if case .fixtures = options.mode { fixtures = true }
-        let draft = fixtures || options.configPath != nil
-            && !SourceCommands.isRunningConfig(options.configPath, environment: environment, home: home, client: client)
+        let target = fixtures ? (instance: false, draft: true)
+            : SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
         // The running instance's live data, when this is its config.
-        if !local, !draft, options.mode == .auto {
+        if !local, target.instance, options.mode == .auto {
             var request = IPCRequest(.render, view: options.view)
             request.press = options.press.isEmpty ? nil : options.press
             request.at = options.at?.timeIntervalSince1970
@@ -201,7 +201,7 @@ public enum RenderCommands {
         }
         let data = RenderSources.load(
             model: model, view: session.view, mode: options.mode, platform: platform, cache: cache,
-            allowCommands: !runsNothing && (!draft || options.allowCommands), allowNetwork: !options.noNetwork,
+            allowCommands: !runsNothing && (!target.draft || options.allowCommands), allowNetwork: !options.noNetwork,
             timeout: options.timeout, now: now, secrets: loaded.config.secrets, environment: environment, home: home,
             pressing: !options.press.isEmpty)
         var snapshot = session.render(data: data, now: now)

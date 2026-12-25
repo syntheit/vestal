@@ -48,7 +48,7 @@ public enum SourceCommands {
             }
         }
         var listing: [IPCSourceInfo]?
-        if configPath == nil || isRunningConfig(configPath, environment: environment, home: home, client: client) {
+        if target(configPath, environment: environment, home: home, client: client).instance {
             if let response = try? client(IPCRequest(.sources), 5), response.ok { listing = response.sources ?? [] }
         }
         if listing == nil {
@@ -129,11 +129,10 @@ public enum SourceCommands {
         case .failure(let error): return usage(error.description, fetchUsage)
         case .success(let parsed): options = parsed
         }
-        let draft = options.configPath != nil
-            && !isRunningConfig(options.configPath, environment: environment, home: home, client: client)
+        let target = Self.target(options.configPath, environment: environment, home: home, client: client)
 
         // The running instance, unless told otherwise.
-        if !options.local && !draft {
+        if !options.local && target.instance {
             let request = IPCRequest(.fetch, source: options.name, raw: options.raw ? true : nil,
                                      cached: options.cached ? true : nil, timeout: options.timeout)
             let wait = (options.timeout ?? IPC.defaultFetchTimeout) + 5
@@ -170,7 +169,7 @@ public enum SourceCommands {
             return printData(data, source: source, config: config, options: options)
         }
 
-        let allowCommands = !draft || options.allowCommands
+        let allowCommands = !target.draft || options.allowCommands
         let fetcher = LiveFetcher(platform: platform, allowCommands: allowCommands,
                                   allowNetwork: !options.noNetwork, home: home)
         let secrets = SecretStore(config.secrets, environment: environment, home: home, allowCommands: allowCommands)
@@ -303,10 +302,23 @@ public enum SourceCommands {
         return .failure(SourceError("\(loaded.path ?? "config"): \(problem)"))
     }
 
-    /// Whether `path` is the file the running instance loaded (then it isn't
-    /// a draft). False when nothing runs.
-    static func isRunningConfig(_ path: String?, environment: [String: String], home: String, client: Client) -> Bool {
-        guard let path, path != "-" else { return false }
+    /// Where a command with this `--config` gets its answer. `instance`: the
+    /// running instance may give it, as neither `--config` nor $VESTAL_CONFIG
+    /// names another file than the one it loaded. `draft`: `--config` names
+    /// another file, whose commands don't run unasked; one that
+    /// $VESTAL_CONFIG names is the user's own.
+    static func target(_ configPath: String?, environment: [String: String], home: String,
+                       client: Client) -> (instance: Bool, draft: Bool) {
+        let named = configPath ?? environment["VESTAL_CONFIG"] ?? ""
+        if configPath == nil, named.isEmpty { return (true, false) }
+        let running = isRunningConfig(named, home: home, client: client)
+        return (running, configPath != nil && !running)
+    }
+
+    /// Whether `path` is the file the running instance loaded. False when
+    /// nothing runs.
+    private static func isRunningConfig(_ path: String, home: String, client: Client) -> Bool {
+        guard path != "-" else { return false }
         guard let response = try? client(IPCRequest(.status), 5), let running = response.status?.configPath else {
             return false
         }
