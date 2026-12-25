@@ -124,6 +124,7 @@ public enum EvalCommand {
         }
         let target = SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
         if target.instance, options.mode == .auto, options.input == nil, options.variables.isEmpty,
+           environment["VESTAL_LOCALE", default: ""].isEmpty,
            let result = remote(options, client: client) {
             return present(result, expression: expression, options: options)
         }
@@ -141,7 +142,8 @@ public enum EvalCommand {
             input = value
         }
         let result = evaluate(expression, template: options.template, input: input, meta: options.source.flatMap { data.meta($0) },
-                              extra: options.variables, model: model, data: data, now: now)
+                              extra: options.variables, model: model, data: data, now: now,
+                              locale: SystemLocale.time(environment: environment))
         return present(result, expression: expression, options: options)
     }
 
@@ -167,11 +169,11 @@ public enum EvalCommand {
     public static func evaluate(_ expression: String, template: Bool, source: String?, model: RenderConfigModel,
                                 data: RenderData, now: Date) -> AnyJSON {
         evaluate(expression, template: template, input: source.flatMap { data.data($0) } ?? .null,
-                 meta: source.flatMap { data.meta($0) }, extra: [:], model: model, data: data, now: now)
+                 meta: source.flatMap { data.meta($0) }, extra: [:], model: model, data: data, now: now, locale: SystemLocale.time())
     }
 
     static func evaluate(_ expression: String, template: Bool, input: JQValue, meta: JQValue?, extra: [String: JQValue],
-                         model: RenderConfigModel, data: RenderData, now: Date) -> AnyJSON {
+                         model: RenderConfigModel, data: RenderData, now: Date, locale: Locale) -> AnyJSON {
         var variables: [String: JQValue] = [
             "sources": data.sourcesValue, "history": data.historyValue, "tz": .string(TimeZone.current.identifier),
             "os": .string(RenderPass.currentOS), "view": .string(model.defaultView), "widget": .string(""),
@@ -180,7 +182,7 @@ public enum EvalCommand {
         variables.merge(extra) { _, new in new }
         func context() -> JQEvalContext {
             JQEvalContext(now: now, userInfo: [
-                VestalFunctions.dataKey: data, VestalFunctions.localeKey: Locale.current,
+                VestalFunctions.dataKey: data, VestalFunctions.localeKey: locale,
                 VestalFunctions.paletteKey: model.palette.colors,
             ])
         }

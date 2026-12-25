@@ -91,7 +91,7 @@ extension RenderCommands {
         }
 
         var report: [String: AnyJSON] = ["id": .string(id), "view": .string(view), "shown": .bool(node != nil)]
-        let pass = RenderPass(model: model, data: data, now: now, view: view)
+        let pass = RenderPass(model: model, data: data, now: now, view: view, locale: session.locale)
         let widgetKey = model.widgets[target] != nil ? target : rootKey
         if let widgetKey, let widget = model.widgets[widgetKey]?.objectValue {
             report["widget"] = .string(widgetKey)

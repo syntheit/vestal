@@ -179,16 +179,16 @@ public enum RenderCommands {
         }
         let configErrors = loaded.warnings.filter { ConfigDiagnostics.severity(of: $0) == .error }
         let session = RenderSession(model: model, view: options.view)
-        // For reproducible output: TZ picks the zone, VESTAL_LOCALE the locale.
-        if let locale = environment["VESTAL_LOCALE"], !locale.isEmpty { session.locale = Locale(identifier: locale) }
+        session.locale = SystemLocale.time(environment: environment)
         let now = options.at ?? Date()
         // Fixture data runs nothing and asks no instance.
         var fixtures = false
         if case .fixtures = options.mode { fixtures = true }
         let target = fixtures ? (instance: false, draft: true)
             : SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
-        // The running instance's live data, when this is its config.
-        if !local, target.instance, options.mode == .auto {
+        // The running instance's live data, when this is its config. It
+        // formats in its own locale.
+        if !local, target.instance, options.mode == .auto, environment["VESTAL_LOCALE", default: ""].isEmpty {
             var request = IPCRequest(.render, view: options.view)
             request.press = options.press.isEmpty ? nil : options.press
             request.at = options.at?.timeIntervalSince1970
