@@ -53,7 +53,7 @@ extension DefaultPresets {
     rows | map(
       (if (.Names | type) == "array" then .Names[0] else .Names end) as $name
       | (.Status // "") as $status
-      | ((.State // "") | ascii_downcase) as $state
+      | ((.State // "") | ascii_downcase | if . == "stopped" then "exited" else . end) as $state
       | ((($status | capture("\\((?<c>[0-9]+)\\)")? | .c | tonumber) // .ExitCode) // null) as $code
       | {
           name: $name,
@@ -69,7 +69,7 @@ extension DefaultPresets {
                else "up" end)
             elif $state == "restarting" then "restarting"
             elif $state == "paused" then "paused"
-            elif $state == "exited" then (if $code == null or $code == 0 then "exited" else "failed" end)
+            elif $state == "exited" then (if $code == null or $code == 0 or $code == 130 or $code == 143 then "exited" else "failed" end)
             elif $state == "dead" then "failed"
             else "created" end)
         })
@@ -88,10 +88,13 @@ extension DefaultPresets {
 
     /// `tailscale status --json` → `{state, tailnet, devices: [{name, ip, os, online, self, active, exitNode,
     /// usingExit, subnet, expired, tags, since, lastSeen}]}`, this device first, then online ones, by name.
+    /// Like `tailscale status`, it leaves out Mullvad's exit nodes unless one is in use, and sharees.
     static let tailnetJQ = #"""
     def epoch: to_epoch | if . != null and . > 0 then . else null end;
+    def hidden: .ShareeNode == true
+      or (.ExitNodeOption == true and .ExitNode != true and (.DNSName // "" | endswith("mullvad.ts.net.")));
     def device($self): {
-      name: ((.DNSName // "" | split(".")[0]) | if . == "" then (.HostName // "?") else . end),
+      name: ((.DNSName // "" | split(".")[0]) // .HostName // "?"),
       ip: ((.TailscaleIPs // []) | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$"))) | first // null),
       os: .OS,
       online: (.Online == true),
@@ -110,7 +113,7 @@ extension DefaultPresets {
       tailnet: (.CurrentTailnet.Name // null),
       devices: (
         if .BackendState != "Running" then []
-        else ([.Self | device(true)] + [(.Peer // {}) | to_entries[] | .value | device(false)])
+        else ([.Self | device(true)] + [(.Peer // {}) | to_entries[] | .value | select(hidden | not) | device(false)])
           | sort_by([(if .self then 0 elif .online then 1 else 2 end), (.name | ascii_downcase)])
         end)
     }
@@ -134,6 +137,7 @@ extension DefaultPresets {
           | {status: (if .down then "down" else "degraded" end), at: $from, seconds: (($b[.end].time | epoch) - $from + spacing($b)), ongoing: .open} end;
     .[0] as $page
     | .[1] as $hb
+    | (($page.incidents // [])[0] // $page.incident) as $notice
     | ($page.publicGroupList // [] | map(.monitorList // []) | add // []) as $monitors
     | ($monitors | map(
         . as $m
@@ -144,20 +148,20 @@ extension DefaultPresets {
             state: (if ($b | length) == 0 then "unknown"
                     else ({"1": "up", "0": "down", "2": "degraded", "3": "maintenance"}[($b[-1].status | tostring)] // "unknown") end),
             days: (([range(0; 45 - ($last | length))] | map("none")) + ($last | map(.status | bar))),
-            uptime: (($hb.uptimeList[(($m.id | tostring) + "_24")] // null) | if . == null then null else ((. * 10000 | round) / 100) end),
-            incident: lastrun($b),
-            spacing: spacing($b)
+            uptime: ($hb.uptimeList[(($m.id | tostring) + "_24")] | if . == null or ($b | length) == 0 then null else ((. * 10000 | round) / 100) end),
+            incident: lastrun($b)
           })) as $services
     | {
-        notice: (if $page.incident == null then null
-                 else {text: ($page.incident.title // "Notice"), at: (($page.incident.createdDate // null) | if . == null then null else epoch end)} end),
-        window: (if ($services | length) > 0 and ($services[0].spacing >= 72000) then "45 days" else "last 45 checks" end),
-        services: ($services | map(del(.spacing)))
+        notice: (if $notice == null then null
+                 else {text: ($notice.title // "Notice"), at: (($notice.createdDate // null) | if . == null then null else epoch end)} end),
+        window: "last 45 checks",
+        services: $services
       }
     """#
 
     /// Healthchecks.io's `/api/v3/checks/` → the monitors shape. The list has no history: `days` and `uptime`
-    /// are null, and each service carries `lastPing` and `nextPing` instead.
+    /// are null, and each service carries `lastPing` and `nextPing` instead. A down check has no `next_ping` once
+    /// the server has marked it, so its incident counts from the last ping.
     static let healthchecksJQ = #"""
     {
       notice: null,
@@ -173,15 +177,15 @@ extension DefaultPresets {
             uptime: null,
             lastPing: $last,
             nextPing: $next,
-            incident: (if $state == "down" and $next != null then {status: "down", at: ($next + (.grace // 0)), seconds: null, ongoing: true}
+            incident: (if $state == "down" then {status: "down", at: (if $next != null then $next + (.grace // 0) else $last end), seconds: null, ongoing: true}
                        elif $state == "degraded" and $next != null then {status: "degraded", at: $next, seconds: null, ongoing: true}
                        else null end)
           }))
     }
     """#
 
-    /// aria2's batch answer (tellActive and tellWaiting) → the progress shape `[{name, percent, detail, right,
-    /// icon, color}]`; an RPC error fails the fetch.
+    /// aria2's batch answer (tellActive and tellWaiting) → the progress shape `[{id, name, percent, detail,
+    /// right, icon, color}]`; an RPC error fails the fetch.
     static let aria2JQ = #"""
     def part($answers; $id): (($answers | map(select(.id == $id)) | first | .result) // []);
     def num: tonumber? // 0;
@@ -197,6 +201,7 @@ extension DefaultPresets {
          // ((.files // [])[0].uris[0].uri // null | if . != null then basename else null end)
          // .gid) as $name
       | {
+          id: .gid,
           name: $name,
           percent: (if $total > 0 then ($done * 100 / $total) else null end),
           detail: (
@@ -306,7 +311,7 @@ extension DefaultPresets {
           },
 
           "aria2": {
-            "description": "Active and queued downloads of aria2 (JSON-RPC), as the progress shape [{name, percent, detail, right, icon, color}]",
+            "description": "Active and queued downloads of aria2 (JSON-RPC), as the progress shape [{id, name, percent, detail, right, icon, color}]",
             "params": {
               "url": { "type": "string", "default": "http://localhost:6800/jsonrpc", "description": "aria2's RPC endpoint" },
               "auth": { "type": "text", "description": "With an rpc-secret: \"token:{{ $secrets.aria2 }}\"" }
@@ -404,8 +409,10 @@ extension DefaultPresets {
                 "nameWidth": "[60, ((($devices | map(.name | length) | max) // 0) * 8.6 | ceil), 180] | sort | .[1]"
               },
               "children": [
-                { "type": "text", "when": ".state != null and .state != \"Running\"", "text": "Tailscale is {{ .state | ascii_downcase }}", "style": { "size": 12, "color": "subtle" } },
-                { "type": "list", "gap": 8, "width": "fill", "items": "$devices", "rowId": ".name",
+                { "type": "text", "when": ".state != null and .state != \"Running\"",
+                  "text": "{{ {Stopped: \"Tailscale is stopped\", Starting: \"Tailscale is starting\", NeedsLogin: \"Tailscale is logged out\", NeedsMachineAuth: \"This device is waiting for approval\"}[.state] // \"Tailscale is not running\" }}",
+                  "style": { "size": 12, "color": "subtle" } },
+                { "type": "list", "gap": 8, "width": "fill", "items": "$devices", "rowId": ".ip // .name",
                   "row": {
                     "type": "row", "gap": 10, "width": "fill",
                     "vars": {
@@ -415,7 +422,7 @@ extension DefaultPresets {
                       { "type": "icon", "name": "circle", "weight": "fill", "size": 7, "color": { "expr": "if .online then \"good\" else \"dim\" end" } },
                       { "type": "text", "text": "{{ .name }}", "lines": 1, "width": { "expr": "$nameWidth" },
                         "style": { "size": 13, "weight": "semibold", "font": "mono", "color": { "expr": "if .online then \"text\" else \"subtle\" end" } } },
-                      { "type": "text", "text": "{{ .ip }}", "width": 100,
+                      { "type": "text", "text": "{{ .ip }}", "minWidth": 112, "lines": 1,
                         "style": { "size": 12, "font": "mono", "color": { "expr": "if .online then \"subtle\" else \"dim\" end" } } },
                       { "type": "text", "text": "{{ $status }}", "lines": 1, "style": { "size": 11, "color": "dim" } },
                       { "type": "spacer" },
@@ -428,7 +435,7 @@ extension DefaultPresets {
           },
 
           "uptimeMonitors": {
-            "description": "Status dots, 45 bars of history, uptime and the latest incident for each monitored service (an uptimeKuma or healthchecks source)",
+            "description": "Status dots, 45 bars of history, uptime and the current or latest incident for each monitored service (an uptimeKuma or healthchecks source)",
             "params": {
               "limit": { "type": "integer", "default": 12, "description": "Services shown" },
               "warnBelow": { "type": "number", "default": 99.5, "description": "A service whose uptime is under this percent gets a yellow dot" }
@@ -439,10 +446,10 @@ extension DefaultPresets {
               "vars": {
                 "notice": ".notice",
                 "nameWidth": "[84, ((((.services // []) | map(.name | length) | max) // 0) * 7.2 | ceil), 170] | sort | .[1]",
-                "inc": "[(.services // [])[] | select(.incident != null) | .incident + {name: .name}] | sort_by(.at) | last",
+                "inc": "[(.services // [])[] | select(.incident != null) | .incident + {name: .name}] | sort_by([(.ongoing == true), (.ongoing == true and .status == \"down\"), .at]) | last",
                 "mins": "if $inc == null or $inc.seconds == null then null else ($inc.seconds / 60 | round) end",
                 "dur": "if $mins == null then \"\" elif $mins < 120 then \" \\($mins) min\" else \" \" + ($inc.seconds | fmt_duration(2)) end",
-                "line": "if $notice != null then $notice.text elif $inc == null then null else $inc.name + \": \" + $inc.status + (if $mins == null then \" since\" else $dur + \",\" end) + \" \" + ($inc.at | fmt_time(\"EEEE HH:mm\")) end"
+                "line": "if $notice != null then $notice.text elif $inc == null then null else $inc.name + \": \" + $inc.status + (if $inc.at == null then \"\" else (if $mins == null then \" since \" else $dur + \", \" end) + ($inc.at | fmt_time(\"EEEE HH:mm\")) end) end"
               },
               "children": [
                 { "type": "list", "gap": 9, "width": "fill", "items": ".services", "limit": { "param": "limit" }, "rowId": ".name",
@@ -482,7 +489,7 @@ extension DefaultPresets {
               "type": "stack", "gap": 9, "width": "fill",
               "source": { "type": "file", "path": { "param": "dir" }, "refresh": "30s", "when": "visible" },
               "vars": {
-                "jobs": "\#(jq(secondsDef)) (if type == \"array\" then map(select(type == \"object\")) else [] end) | map(((.lastRun // ._modified) | to_epoch) as $last | ((.expectEvery // $expectEvery) | secs) as $every | (.ok != false) as $ok | . + {last: $last, good: $ok, late: ($last == null or ($every != null and (now - $last) > $every)), over: (if $last != null and $every != null then now - $last - $every else null end)}) | map(. + {rank: (if .good | not then 0 elif .late then 1 else 2 end), label: (.name // ._file // \"job\")}) | sort_by([.rank, (.label | ascii_downcase)]) | .[:$limit]"
+                "jobs": "\#(jq(secondsDef)) (if type == \"array\" then map(select(type == \"object\")) else [] end) | map(((.lastRun // ._modified) | to_epoch) as $last | ((.expectEvery | secs) // ($expectEvery | secs) // 86400) as $every | (.ok != false) as $ok | . + {last: $last, good: $ok, late: ($last == null or (now - $last) > $every), over: (if $last != null then now - $last - $every else null end)}) | map(. + {rank: (if .good | not then 0 elif .late then 1 else 2 end), label: (.name // ._file // \"job\")}) | sort_by([.rank, (.label | ascii_downcase)]) | .[:$limit]"
               },
               "children": [
                 { "type": "list", "gap": 9, "width": "fill", "items": "$jobs", "rowId": ".label",
@@ -493,7 +500,7 @@ extension DefaultPresets {
                       "ago": "if .last == null then \"never run\" else (now - .last) as $s | if $s < 60 then \"just now\" elif $s < 3600 then \"\\($s / 60 | floor) min ago\" elif $s < 172800 then \"\\($s / 3600 | floor)h ago\" else \"\\($s / 86400 | floor)d ago\" end end",
                       "size": "if .size == null then null elif (.size | type) == \"number\" then (.size | fmt_bytes) else (.size | tostring) end",
                       "line": "[(if .rank == 0 then \"failed \" + $ago else $ago end), (if .rank == 1 and .over != null then \"late by \" + (.over | fmt_duration(1)) else null end), .message, (if .rank == 2 then $size else null end)] | map(select(. != null and . != \"\")) | join(\" · \")",
-                      "next": "(.next // null) | if . == null then null elif type == \"number\" then (if . > now then \"next \" + (if . - now < 86400 then (. | fmt_time(\"HH:mm\")) else (. | fmt_time(\"EEE HH:mm\")) end) else null end) else tostring end"
+                      "next": "(.next // null) as $n | ($n | to_epoch) as $t | if $n == null then null elif $t == null then ($n | tostring) elif $t > now then \"next \" + ($t | if . - now < 86400 then fmt_time(\"HH:mm\") else fmt_time(\"EEE HH:mm\") end) else null end"
                     },
                     "children": [
                       { "type": "icon", "size": 13, "width": 16, "color": { "expr": "$c" },
@@ -517,7 +524,7 @@ extension DefaultPresets {
               "limit": { "type": "integer", "default": 6, "description": "Transfers shown" }
             },
             "widget": {
-              "type": "list", "gap": 10, "width": "fill", "items": "if type == \"array\" then map(select(type == \"object\")) else [] end", "limit": { "param": "limit" }, "rowId": ".name",
+              "type": "list", "gap": 10, "width": "fill", "items": "if type == \"array\" then map(select(type == \"object\")) else [] end", "limit": { "param": "limit" }, "rowId": ".id // .name",
               "row": {
                 "type": "stack", "gap": 5, "width": "fill",
                 "vars": { "c": ".color // (if .percent != null and .percent >= 100 then \"good\" else \"accent\" end)" },

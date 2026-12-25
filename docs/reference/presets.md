@@ -442,7 +442,7 @@ programs.vestal.extraPackages = [ pkgs.docker-client ];
 
 ### `tailnet`
 
-Your Tailscale devices from `tailscale status --json`: a dot (green online, dim offline), the name, the Tailscale IPv4 address and a status (`this device`, `active`, `idle 14m` since the last traffic, `last seen 26d`), with badges for the roles: `exit node` (the device offers to be one; `exit node in use` when you route through it), `subnet` (it advertises subnet routes) and `key expired`. This device comes first, then the online ones, then the offline ones (dimmed), each group by name. When Tailscale is stopped or logged out the widget says so.
+Your Tailscale devices from `tailscale status --json`: a dot (green online, dim offline), the name, the Tailscale IPv4 address and a status (`this device`, `active`, `idle 14m` since the last traffic, `last seen 26d`), with badges for the roles: `exit node` (the device offers to be one; `exit node in use` when you route through it), `subnet` (it advertises subnet routes) and `key expired`. This device comes first, then the online ones, then the offline ones (dimmed), each group by name. As in `tailscale status`, Mullvad's exit nodes are left out unless one is in use. When Tailscale is stopped, logged out or waiting for approval the widget says so.
 
 | Key | Type | Default | |
 |---|---|---|---|
@@ -461,7 +461,7 @@ programs.vestal.extraPackages = [ pkgs.tailscale ];
 
 ### `uptimeMonitors`
 
-One row per monitored service: a status dot, the name, 45 small bars (green good, yellow degraded, red down, empty no data), the uptime and, under the rows, the latest incident (`Mail: down 41 min, Tuesday 03:12`) with what the bars cover on the right. The dot is red while the service is down, yellow when it is degraded or its uptime is under `warnBelow`, green otherwise and dim when the state is unknown or paused. The widget reads a source in the monitors shape, which two data packs produce: `uptimeKuma` and `healthchecks` (below, with what each API can tell).
+One row per monitored service: a status dot, the name, 45 small bars (green good, yellow degraded, red down, empty no data), the uptime and, under the rows, one incident (`Mail: down 41 min, Tuesday 03:12`): one that is still going on, a down service before a degraded one, else the latest. What the bars cover is on the right. The dot is red while the service is down, yellow when it is degraded or its uptime is under `warnBelow`, green otherwise and dim when the state is unknown or paused. The widget reads a source in the monitors shape, which two data packs produce: `uptimeKuma` and `healthchecks` (below, with what each API can tell).
 
 | Key | Type | Default | |
 |---|---|---|---|
@@ -496,7 +496,7 @@ The shape, for a source of your own (any `transform` that produces it works):
       "days": ["good", "good", "warn", "bad", "none"],   // 45 bars, oldest first; null for none (a pinged-at line replaces them)
       "uptime": 99.98,            // percent, or null
       "lastPing": 1790000000,     // epoch seconds, shown when days is null; optional
-      "incident": { "status": "down", "at": 1790000000, "seconds": 2460, "ongoing": false } }   // or null; seconds may be null
+      "incident": { "status": "down", "at": 1790000000, "seconds": 2460, "ongoing": false } }   // or null; at and seconds may be null
   ]
 }
 ```
@@ -508,7 +508,7 @@ One row per backup job: a tick, a warning or a cross; the name and the tool; a l
 | Key | Type | Default | |
 |---|---|---|---|
 | `dir` | string | `~/.local/state/vestal/backups` | The directory of status files. |
-| `expectEvery` | string | `1d` | How long a job may go without running: `26h`, `1d`, `7d`. A file's own `expectEvery` (a number of seconds or the same text) wins. |
+| `expectEvery` | string | `1d` | How long a job may go without running: `26h`, `1d`, `7d`. A file's own `expectEvery` (a number of seconds or the same text) wins; text it can't read counts as absent, and `1d` applies when neither can be read. |
 | `limit` | integer | `8` | Jobs shown. |
 
 A status file:
@@ -570,7 +570,8 @@ The progress shape, one object per transfer:
 
 | Key | |
 |---|---|
-| `name` | The transfer's name, shown in mono. Also its identity. |
+| `name` | The transfer's name, shown in mono. |
+| `id` | Its identity, when two may have the same name. Optional. |
 | `percent` | 0 to 100, or `null` when unknown (an empty bar). |
 | `detail`, `right` | Text on the left and the right of the line under the bar. Either may be empty. |
 | `icon` | A Phosphor icon name (`vestal icons`). Default `download`. |
@@ -947,10 +948,12 @@ Source templates that make the [homelab widgets](#homelab) work, usable on their
 
 ```jsonc
 [ { "name": "jellyfin", "image": "jellyfin/jellyfin:10.10", "state": "running",
-    "kind": "up",                // up, starting, unhealthy, restarting, paused, exited, failed (exited with an error), created
+    "kind": "up",                // up, starting, unhealthy, restarting, paused, exited, failed, created
     "code": null,                // the exit code of an exited container
     "text": "up 12d" } ]         // the status, shortened: "up ~1h", "up 45s (unhealthy)", "exited (1) 2h ago"
 ```
+
+`exited` is an exit code of 0, 130 (Ctrl-C) or 143 (a program that ended on the stop signal), `failed` any other. That includes 137, killed: `docker stop` ends a program that ignores the signal that way, but so does running out of memory, and `docker ps` doesn't say which. Podman's `stopped` state reads as `exited`.
 
 ### `dockerStats`
 
@@ -958,19 +961,19 @@ Source templates that make the [homelab widgets](#homelab) work, usable on their
 
 ### `tailscaleStatus`
 
-`tailscale status --json` every 10 seconds while shown; parameter `program` (default `tailscale`). Data: `{"state": "Running", "tailnet": "user@example.com", "devices": [...]}` with, per device, `name` (the first label of its MagicDNS name), `ip` (IPv4), `os`, `online`, `self`, `active`, `exitNode` (offers one), `usingExit`, `subnet` (advertises routes), `expired`, `tags`, `since` (the last traffic, epoch seconds) and `lastSeen`. This device is first, then the online ones, each group by name. `devices` is empty unless `state` is `Running`.
+`tailscale status --json` every 10 seconds while shown; parameter `program` (default `tailscale`). Data: `{"state": "Running", "tailnet": "user@example.com", "devices": [...]}` with, per device, `name` (the first label of its MagicDNS name, or its host name without one), `ip` (IPv4), `os`, `online`, `self`, `active`, `exitNode` (offers one), `usingExit`, `subnet` (advertises routes), `expired`, `tags`, `since` (the last traffic, epoch seconds) and `lastSeen`. This device is first, then the online ones, each group by name. Mullvad's exit nodes are left out unless one is in use, and so are the devices of people you shared one of yours with. `devices` is empty unless `state` is `Running`.
 
 ### `uptimeKuma`
 
-`{"type": "uptimeKuma", "url": "https://status.example.com", "slug": "main"}` reads a public status page of an Uptime Kuma server: `/api/status-page/<slug>` for the monitors' names and any pinned incident (`notice`), and `/api/status-page/heartbeat/<slug>` for their beats, fetched together (the `also` key of `http`, `vestal docs sources`) every minute while shown. No login is needed, and only the monitors on that page are visible. Limits of the API: it returns the last 100 heartbeats of each monitor and the uptime of the last 24 hours, nothing longer. So the 45 bars are the last 45 heartbeats (a check each, a few hours with a one-minute interval; `window` says `last 45 checks`), and `uptime` is the 24-hour figure. If the page shows a heartbeat bar in days (a newer Kuma option), each entry is a day and `window` says `45 days`. Pending and maintenance beats are yellow. The incident is the latest run of failed beats in what the API returns.
+`{"type": "uptimeKuma", "url": "https://status.example.com", "slug": "main"}` reads a public status page of an Uptime Kuma server: `/api/status-page/<slug>` for the monitors' names and the newest pinned incident (`notice`), and `/api/status-page/heartbeat/<slug>` for their beats, fetched together (the `also` key of `http`, `vestal docs sources`) every minute while shown. No login is needed, and only the monitors on that page are visible. Limits of the API: it returns the last 100 heartbeats of each monitor (50 in Uptime Kuma 1) and the uptime of the last 24 hours, nothing longer. So the 45 bars are the last 45 heartbeats (a check each, a few hours with a one-minute interval; `window` says `last 45 checks`), and `uptime` is the 24-hour figure. A monitor without heartbeats has no `uptime`. Pending and maintenance beats are yellow. The incident is the latest run of failed beats in what the API returns.
 
 ### `healthchecks`
 
-`{"type": "healthchecks", "key": "{{ $secrets.healthchecks }}"}` lists the checks of a Healthchecks.io project (`/api/v3/checks/`, with the project's API key in `X-Api-Key`; a read-only key is enough); `url` points at a self-hosted server. The list endpoint has no history: there are no bars and no uptime percentage, and a row shows when the check last pinged (`pinged 3h ago`) instead. A check that is late (`grace`) is yellow and one that is down is red, each with an incident line from when it was due. Per-day history needs one request per check (`/api/v3/checks/<uuid>/flips/`), which a single source cannot make.
+`{"type": "healthchecks", "key": "{{ $secrets.healthchecks }}"}` lists the checks of a Healthchecks.io project (`/api/v3/checks/`, with the project's API key in `X-Api-Key`; a read-only key is enough); `url` points at a self-hosted server. The list endpoint has no history: there are no bars and no uptime percentage, and a row shows when the check last pinged (`pinged 3h ago`) instead. A check that is late (`grace`) is yellow and one that is down is red, each with an incident line. A late check's counts from when it was due. The API gives no such time for a check that is down, so its line counts from the last ping, whether that reported success or failure. Per-day history needs one request per check (`/api/v3/checks/<uuid>/flips/`), which a single source cannot make.
 
 ### `aria2`
 
-`{"type": "aria2"}` asks aria2's JSON-RPC (`http://localhost:6800/jsonrpc`, set `url` for another) for `aria2.tellActive` and `aria2.tellWaiting` in one batch request every 3 seconds while shown. With an `rpc-secret`, `auth` is `"token:{{ $secrets.aria2 }}"`. The data is the progress shape of [`transfers`](#transfers): active downloads first (speed, time left; `seeding` once a torrent is complete), then queued and paused ones. The name is the torrent's name or the file name. An RPC error (a wrong secret) fails the fetch and `vestal sources` shows its message. Finished and failed downloads are not listed. Enable the RPC server with `aria2c --enable-rpc`.
+`{"type": "aria2"}` asks aria2's JSON-RPC (`http://localhost:6800/jsonrpc`, set `url` for another) for `aria2.tellActive` and `aria2.tellWaiting` in one batch request every 3 seconds while shown. With an `rpc-secret`, `auth` is `"token:{{ $secrets.aria2 }}"`. The data is the progress shape of [`transfers`](#transfers), with aria2's `gid` as `id`: active downloads first (speed, time left; `seeding` once a torrent is complete), then queued and paused ones. The name is the torrent's name or the file name. An RPC error (a wrong secret) fails the fetch and `vestal sources` shows its message. Finished and failed downloads are not listed. Enable the RPC server with `aria2c --enable-rpc`.
 
 ### Data packs
 

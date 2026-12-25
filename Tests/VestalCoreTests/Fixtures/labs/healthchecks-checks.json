@@ -87,7 +87,7 @@
       "n_pings": 412,
       "status": "down",
       "last_ping": "2026-09-24T07:00:00+00:00",
-      "next_ping": "2026-09-25T07:00:00+00:00",
+      "next_ping": null,
       "manual_resume": false,
       "methods": "",
       "subject": "",

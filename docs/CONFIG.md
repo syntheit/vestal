@@ -986,7 +986,7 @@ Five widgets for a home server or a few machines, each reading a data pack (a bu
 |---|---|---|
 | `containers` | Docker or Podman containers: badges for running and exited, then name, state (`up 12d`, `exited (1) 2h ago`), CPU and memory | `docker ps -a --format json` (`dockerPs`) and `docker stats --no-stream --format json` (`dockerStats`), every 15 s while shown |
 | `tailnet` | Tailscale devices: dot, name, IPv4, `this device` / `active` / `idle 14m` / `last seen 26d`, badges for `exit node`, `subnet` and `key expired`; offline ones dimmed, last | `tailscale status --json` (`tailscaleStatus`) |
-| `uptimeMonitors` | Per service: a dot, 45 bars, uptime and the latest incident | `uptimeKuma` (status page API) or `healthchecks` (Healthchecks.io API); the bars are the last 45 Kuma heartbeats, and Healthchecks has no history |
+| `uptimeMonitors` | Per service: a dot, 45 bars, uptime and the current or latest incident | `uptimeKuma` (status page API) or `healthchecks` (Healthchecks.io API); the bars are the last 45 Kuma heartbeats, and Healthchecks has no history |
 | `backups` | Per job: result, how long ago, why it failed, late or not, next run | A directory of small JSON status files, one per job |
 | `transfers` | Downloads and long jobs: a bar, the percentage, speed and time left | `aria2` (JSON-RPC), or any file of `{name, percent, detail, right}` |
 

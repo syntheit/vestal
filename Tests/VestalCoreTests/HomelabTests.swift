@@ -185,7 +185,7 @@ final class HomelabTests: XCTestCase {
         XCTAssertEqual(number(services[0]["lastPing"]), 1_790_478_012)
         XCTAssertEqual(number(services[1]["lastPing"]) ?? 0, 1_790_397_000.123456, accuracy: 0.001, "fractional seconds")
         XCTAssertEqual(text(services[2]["incident"]?.objectValue?["status"]), "degraded")
-        XCTAssertEqual(number(services[3]["incident"]?.objectValue?["at"]), 1_790_319_600 + 3_600, "due, plus its grace")
+        XCTAssertEqual(number(services[3]["incident"]?.objectValue?["at"]), 1_790_233_200, "a down check has no next ping: its last one")
         XCTAssertEqual(services[4]["incident"], .null)
         XCTAssertEqual(services[5]["lastPing"], .null)
     }
@@ -315,6 +315,133 @@ final class HomelabTests: XCTestCase {
         return output.stdout
     }
 
+    /// `widget` (and `sources`) drawn from `files` (an inline source's is named after its type), with no diagnostics.
+    private func draw(_ widget: String, sources: String = "{}", files: [String: String]) throws -> String {
+        let directory = try makeTemporaryDirectory()
+        let config = directory.appendingPathComponent("config.json")
+        try Data(#"{"version":1,"sources":\#(sources),"widgets":{"w":\#(widget)},"views":{"main":{"children":["w"]}}}"#.utf8).write(to: config)
+        for (name, content) in files { try Data(content.utf8).write(to: directory.appendingPathComponent(name)) }
+        let output = RenderCommands.render(
+            ["--config", config.path, "--data", directory.path, "--at", "2026-09-27T17:03:22Z", "--format", "tree", "--strict"],
+            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
+        XCTAssertEqual(output.status, 0, output.stdout + output.stderr)
+        return output.stdout
+    }
+
+    private func assertDrawn(_ picture: String, _ expected: [String], not unexpected: [String] = [], line: UInt = #line) {
+        for text in expected { XCTAssertTrue(picture.contains(text), "\(text)\n\(picture)", line: line) }
+        for text in unexpected { XCTAssertFalse(picture.contains(text), "\(text)\n\(picture)", line: line) }
+    }
+
+    // Podman 5.3: `stopped` is an exited container it has not cleaned up yet. 130 and 143 are SIGINT and SIGTERM.
+    func testAContainerEndedByAStopSignalHasNotFailed() throws {
+        func podman(_ state: String, _ code: Int) -> String {
+            #"[{"Names":["job"],"Image":"a","State":"\#(state)","Status":"Exited (\#(code)) 3 minutes ago","ExitCode":\#(code)}]"#
+        }
+        for (state, code, color) in [("stopped", 1, "bad"), ("stopped", 0, "subtle"), ("exited", 143, "subtle"),
+                                     ("exited", 130, "subtle"), ("exited", 137, "bad")] {
+            let picture = try draw(#"{"type":"containers","program":"podman","stats":false}"#, files: ["command.txt": podman(state, code)])
+            let badge = picture.components(separatedBy: "\n").first { $0.contains("1 exited") } ?? ""
+            let row = picture.components(separatedBy: "\n").first { $0.contains("exited (\(code)) 3m ago") } ?? ""
+            XCTAssertTrue(badge.contains("color=\(color)") && row.contains("color=\(color)"), "\(state) \(code)\n\(picture)")
+        }
+    }
+
+    // Tailscale 1.80: a device without MagicDNS has an empty DNSName, an iPhone's HostName is "localhost",
+    // and the Mullvad add-on's servers are peers.
+    func testTailnetDevicesWithoutADNSNameAndHiddenPeers() throws {
+        func peer(_ host: String, _ ip: String, dns: String = "", _ more: String = "") -> String {
+            #"{"HostName":"\#(host)","DNSName":"\#(dns)","TailscaleIPs":["\#(ip)"],"Online":true\#(more)}"#
+        }
+        let status = #"""
+        {"BackendState":"Running","Self":\#(peer("me", "100.64.0.1")),"Peer":{
+          "a":\#(peer("localhost", "100.64.0.2")),"b":\#(peer("localhost", "100.64.0.3")),
+          "c":\#(peer("al-tia", "100.64.0.4", dns: "al-tia-wg-001.mullvad.ts.net.", #","ExitNodeOption":true"#)),
+          "d":\#(peer("se-sto", "100.64.0.5", dns: "se-sto-wg-001.mullvad.ts.net.", #","ExitNodeOption":true,"ExitNode":true"#)),
+          "e":\#(peer("guest", "100.64.0.6", dns: "guest.other.ts.net.", #","ShareeNode":true"#))}}
+        """#
+        let picture = try draw(#"{"type":"tailnet"}"#, files: ["command.json": status])
+        assertDrawn(picture, [#""me""#, #""localhost""#, "100.64.0.2", "100.64.0.3", "se-sto-wg-001", "exit node in use"],
+                    not: ["al-tia", "guest"])
+    }
+
+    func testTailnetSaysWhyItIsNotRunning() throws {
+        for (state, text) in ["Stopped": "Tailscale is stopped", "Starting": "Tailscale is starting", "NeedsLogin": "Tailscale is logged out",
+                              "NeedsMachineAuth": "This device is waiting for approval", "NoState": "Tailscale is not running"] {
+            let picture = try draw(#"{"type":"tailnet"}"#, files: ["command.json": #"{"BackendState":"\#(state)","Self":{}}"#])
+            assertDrawn(picture, ["\"\(text)\""])
+        }
+    }
+
+    private let kuma = #"{"status":{"type":"uptimeKuma","url":"https://s.example","slug":"x"}}"#
+
+    // Uptime Kuma 2.1 sends the pinned notices as `incidents`, the newest first; a monitor without beats has uptime 0.
+    func testKuma21NoticeAndAMonitorWithoutBeats() throws {
+        let both = #"""
+        [{"publicGroupList":[{"monitorList":[{"id":7,"name":"New"}]}],
+          "incidents":[{"title":"Maintenance tonight","createdDate":"2026-09-27 10:00:00"},{"title":"Older","createdDate":"2026-09-20 10:00:00"}]},
+         {"heartbeatList":{"7":[]},"uptimeList":{"7_24":0}}]
+        """#
+        let picture = try draw(#"{"type":"uptimeMonitors","source":"status"}"#, sources: kuma, files: ["status.json": both])
+        assertDrawn(picture, ["Maintenance tonight", "size=7 color=dim", "last 45 checks"], not: ["Older", "0.00%"])
+    }
+
+    func testAnOngoingOutageHidesALaterBlip() throws {
+        let both = #"""
+        [{"publicGroupList":[{"monitorList":[{"id":1,"name":"Mail"},{"id":2,"name":"Website"}]}],"incident":null},
+         {"heartbeatList":{
+           "1":[{"status":1,"time":"2026-09-27 16:00:00"},{"status":0,"time":"2026-09-27 16:10:00"},{"status":0,"time":"2026-09-27 16:20:00"}],
+           "2":[{"status":1,"time":"2026-09-27 16:00:00"},{"status":0,"time":"2026-09-27 16:15:00"},{"status":1,"time":"2026-09-27 16:20:00"}]},
+          "uptimeList":{}}]
+        """#
+        let picture = try draw(#"{"type":"uptimeMonitors","source":"status"}"#, sources: kuma, files: ["status.json": both])
+        assertDrawn(picture, ["Mail: down 20 min, "], not: ["Website: down"])
+    }
+
+    // Healthchecks API v3: `next_ping` is null once a check is marked down, and `last_ping` too if it only ever sent /start.
+    func testADownHealthcheckGetsTheIncidentLine() throws {
+        let source = #"{"hc":{"type":"healthchecks","key":"k"}}"#
+        let late = #"{"name":"late","status":"grace","grace":3600,"last_ping":"2026-09-26T16:00:00+00:00","next_ping":"2026-09-27T16:00:00+00:00"}"#
+        for (last, line) in [(#""2026-09-26T03:00:00+00:00""#, "\"nightly: down since "), ("null", #""nightly: down""#)] {
+            let checks = #"{"checks":[{"name":"nightly","status":"down","grace":3600,"last_ping":\#(last),"next_ping":null},\#(late)]}"#
+            let picture = try draw(#"{"type":"uptimeMonitors","source":"hc"}"#, sources: source, files: ["hc.json": checks])
+            assertDrawn(picture, [line], not: ["late: degraded"])
+        }
+        let justDown = #"{"checks":[{"name":"n","status":"down","grace":3600,"last_ping":null,"next_ping":"2026-09-25T07:00:00+00:00"}]}"#
+        let page = try SourceData.transformed(Data(justDown.utf8), source: try self.source(#"{"type":"healthchecks","key":"k"}"#))
+        XCTAssertEqual(number(list(page.objectValue?["services"])[0]["incident"]?.objectValue?["at"]), 1_790_319_600 + 3_600,
+                       "due, plus its grace, until the server clears it")
+    }
+
+    func testBackupsReadISOTimesAndNeverIgnoreTheLateLimit() throws {
+        func backup(_ job: String, _ limit: String = "1d") throws -> String {
+            try draw(#"{"type":"backups","expectEvery":"\#(limit)"}"#, files: ["file.json": "[\(job)]"])
+        }
+        func next(_ value: String) throws -> String {
+            try backup(#"{"name":"j","lastRun":"2026-09-27T12:00:00Z","next":"\#(value)"}"#)
+        }
+        assertDrawn(try next("2026-09-28T02:00:00Z"), ["\"next "], not: ["2026-09-28T"])
+        assertDrawn(try next("2026-09-27T02:00:00Z"), ["5h ago"], not: ["2026-09-27T", "\"next "])
+        assertDrawn(try next("hourly"), [#""hourly""#])
+
+        let old = #"{"name":"j","lastRun":"2026-09-24T17:03:22Z","expectEvery":"36 hours"}"#
+        assertDrawn(try backup(old), ["late by 2d"])
+        assertDrawn(try backup(old, "2d"), ["late by 1d"])
+        assertDrawn(try backup(old, "1d12h"), ["late by 2d"])
+        assertDrawn(try backup(old, "7d"), ["3d ago"], not: ["late by"])
+    }
+
+    // aria2 1.37
+    func testTwoTransfersWithTheSameFileName() throws {
+        func item(_ gid: String, _ path: String) -> String {
+            #"{"gid":"\#(gid)","status":"active","totalLength":"100","completedLength":"50","downloadSpeed":"10","uploadSpeed":"0","files":[{"path":"\#(path)","uris":[]}]}"#
+        }
+        let batch = #"[{"id":"active","result":[\#(item("g1", "/d/e01.mkv")),\#(item("g2", "/x/e01.mkv"))]},{"id":"waiting","result":[]}]"#
+        let picture = try draw(#"{"type":"transfers","source":"d"}"#, sources: #"{"d":{"type":"aria2"}}"#, files: ["d.json": batch])
+        assertDrawn(picture, ["@g1", "@g2"])
+    }
+
     func testContainersWidget() throws {
         let picture = try render("containers")
         for expected in ["nas", "9 running", "1 exited", "CONTAINER", "jellyfin", "up 12d", "calibre-web", "exited (1) 2h ago",
@@ -326,7 +453,7 @@ final class HomelabTests: XCTestCase {
 
     func testTailnetWidget() throws {
         let picture = try render("tailnet")
-        for expected in ["atlas", "this device", "100.99.2.17", "exit node", "subnet", "key expired", "last seen", "idle"] {
+        for expected in ["atlas", "this device", "100.99.2.17", "100.101.102.103", "exit node", "subnet", "key expired", "last seen", "idle"] {
             XCTAssertTrue(picture.contains(expected), "\(expected)\n\(picture)")
         }
     }
