@@ -465,7 +465,7 @@ enum JQOps {
         while i < paths.endIndex {
             let key = paths[i][start]
             let deleteWhole = paths[i].count == start + 1
-            var j = i
+            var j = i + 1  // nan doesn't equal itself
             while j < paths.endIndex && paths[j][start] == key { j += 1 }
             if deleteWhole {
                 delkeys.append(key)
@@ -495,9 +495,8 @@ enum JQOps {
             for k in keys {
                 switch k {
                 case .number(let d):
-                    var i = Int(max(min(d, Double(Int32.max)), Double(Int32.min)))
-                    if d < 0 { i += a.count }
-                    remove.insert(i)
+                    // Between -1 and 0 is no element, as in jq.
+                    if let i = arrayIndex(d, count: a.count), d <= -1 || d >= 0 { remove.insert(i) }
                 case .object(let o):
                     guard case let (s, e)? = sliceBounds(o["start"] ?? .null, o["end"] ?? .null, length: a.count) else {
                         throw JQError.runtime("Array/string slice indices must be integers")

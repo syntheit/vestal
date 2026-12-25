@@ -764,11 +764,12 @@ enum JQBuiltins {
         math2("drem") { Foundation.remainder($0, $1) }
         math2("nextafter") { Foundation.nextafter($0, $1) }
         math2("nexttoward") { Foundation.nextafter($0, $1) }
-        math2("ldexp") { Foundation.scalbn($0, Int(max(min($1, 1e6), -1e6))) }
+        let exponents = -1_000_000...1_000_000
+        math2("ldexp") { $1.isNaN ? .nan : Foundation.scalbn($0, Int(clamping: $1, to: exponents)) }
         math2("scalb") { $0 * Foundation.pow(2, $1) }
-        math2("scalbln") { Foundation.scalbn($0, Int(max(min($1, 1e6), -1e6))) }
-        math2("jn") { Foundation.jn(Int32(max(min($0, 1e6), -1e6)), $1) }
-        math2("yn") { Foundation.yn(Int32(max(min($0, 1e6), -1e6)), $1) }
+        math2("scalbln") { $1.isNaN ? .nan : Foundation.scalbn($0, Int(clamping: $1, to: exponents)) }
+        math2("jn") { $0.isNaN ? .nan : Foundation.jn(Int32(Int(clamping: $0, to: exponents)), $1) }
+        math2("yn") { $0.isNaN ? .nan : Foundation.yn(Int32(Int(clamping: $0, to: exponents)), $1) }
         value("fma", 3) { _, _, args in
             var d: [Double] = []
             for a in args {

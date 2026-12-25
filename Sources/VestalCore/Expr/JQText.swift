@@ -556,7 +556,7 @@ enum JQTime {
             case "P": out += b.hour < 12 ? "am" : "pm"
             case "r": out += strftime("%I:%M:%S %p", b)
             case "R": out += strftime("%H:%M", b)
-            case "s": out += String(Int(timegm(b)) - b.offset)
+            case "s": out += Format.printf("%.0f", timegm(b) - Double(b.offset))
             case "S": out += pad(sec, 2)
             case "t": out += "\t"
             case "T": out += strftime("%H:%M:%S", b)
@@ -673,7 +673,7 @@ enum JQTime {
                 offset = (hh * 3600 + mm * 60) * (neg ? -1 : 1)
             case "Z":
                 while i < s.count, s[i].properties.isAlphabetic { i += 1 }
-            case "s": guard let v = number(20, allowSign: true) else { return nil }; epoch = v
+            case "s": guard let v = number(18, allowSign: true) else { return nil }; epoch = v
             case "n", "t": skipSpace()
             case "%": guard i < s.count, s[i] == "%" else { return nil }; i += 1
             default:
