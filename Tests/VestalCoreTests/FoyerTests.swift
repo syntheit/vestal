@@ -2,7 +2,7 @@ import Foundation
 import VestalCore
 import XCTest
 
-/// Foyer `/api/health` payloads: the systems row and the host popup.
+/// Foyer `/api/health` payloads.
 final class FoyerTests: XCTestCase {
     private func payload() throws -> [String: Any] {
         try XCTUnwrap(Fixture.json("foyer-health.json") as? [String: Any])
@@ -11,20 +11,6 @@ final class FoyerTests: XCTestCase {
     func testHealthArgvKeepsTheURLAsOneArgument() {
         XCTAssertEqual(AsyncData.foyerHealthArgv(url: "https://box.example; rm -rf ~"),
                        ["foyer-api", "--host", "https://box.example; rm -rf ~", "/api/health"])
-    }
-
-    func testHealthSummary() throws {
-        let health = AsyncData.parseFoyerHealth(name: "box", json: try payload())
-        XCTAssertEqual(health, AsyncData.ServerHealth(
-            name: "box", ok: true, cpuPercent: 23, ramPercent: 61, memPressure: 4,
-            cpuTemp: 54, uptimeSecs: 1_234_567))
-        XCTAssertEqual(health.id, "box")
-    }
-
-    func testHealthSummaryWithMissingSections() {
-        XCTAssertEqual(AsyncData.parseFoyerHealth(name: "bare", json: [:]), AsyncData.ServerHealth(
-            name: "bare", ok: true, cpuPercent: 0, ramPercent: 0, memPressure: 0,
-            cpuTemp: 0, uptimeSecs: 0))
     }
 
     func testDetail() throws {
@@ -56,31 +42,6 @@ final class FoyerTests: XCTestCase {
         XCTAssertEqual(detail.dockerRunning, 2)
         XCTAssertEqual(detail.jellyfinStreams, 2)
         XCTAssertEqual(detail.minecraft, AsyncData.MinecraftDetail(online: true, players: 3, maxPlayers: 20))
-    }
-
-    func testHealthAndDetailFromASnapshot() throws {
-        let data = try Fixture.data("foyer-health.json")
-        let ok = SourceSnapshot(data: data, fetchedAt: Date())
-        XCTAssertEqual(AsyncData.health(name: "box", snapshot: ok),
-                       AsyncData.parseFoyerHealth(name: "box", json: try payload()))
-        XCTAssertEqual(AsyncData.detail(name: "box", snapshot: ok),
-                       AsyncData.parseServerDetail(name: "box", json: try payload()))
-
-        // Before the first result: nothing yet ("loading…" in the popup).
-        XCTAssertNil(AsyncData.health(name: "box", snapshot: nil))
-        XCTAssertNil(AsyncData.health(name: "box", snapshot: SourceSnapshot()))
-        XCTAssertNil(AsyncData.detail(name: "box", snapshot: SourceSnapshot()))
-
-        // The latest fetch failed: offline, even with older data around.
-        let failed = SourceSnapshot(data: data, fetchedAt: Date(), lastError: "foyer-api: timed out after 10s")
-        XCTAssertEqual(AsyncData.health(name: "box", snapshot: failed), AsyncData.ServerHealth(name: "box", ok: false))
-        XCTAssertEqual(AsyncData.detail(name: "box", snapshot: failed), .offline(name: "box"))
-        XCTAssertFalse(AsyncData.ServerDetail.offline(name: "box").ok)
-
-        // Data that isn't a health object (a source with the wrong shape).
-        let list = SourceSnapshot(data: Data("[1]".utf8))
-        XCTAssertEqual(AsyncData.health(name: "box", snapshot: list), AsyncData.ServerHealth(name: "box", ok: false))
-        XCTAssertEqual(AsyncData.detail(name: "box", snapshot: list), .offline(name: "box"))
     }
 
     func testDetailWithMissingSections() {

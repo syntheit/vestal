@@ -7,18 +7,11 @@ import VestalCore
 //
 // VestalCore's platform protocols, implemented with the existing macOS code in
 // SystemBridge (Mach, SMC/IOKit, CoreAudio, AppleScript) and EventKit below.
-// One shared instance each, and one media and privacy provider per widget
-// that configures them; the dashboard model goes through these.
+// The app and the runtime go through these.
 
 enum MacPlatform {
-    static let stats: SystemStatsProvider = MacSystemStats()
     static let calendar: CalendarProvider = EventKitCalendar()
     static let audio: AudioProvider = CoreAudioOutput()
-
-    /// A media widget's player.
-    static func media(player: String) -> MediaProvider { AppleScriptMedia(player: player) }
-    /// A system bar's privacy toggle (VestalCore's, shared with Linux).
-    static func privacy(_ config: PrivacyConfig?) -> PrivacyProvider { PrivacyScript(config) }
 
     /// What the runtime's built-in sources read: EventKit, the `system`
     /// source's own stats provider (its rates are per instance, apart from
@@ -195,20 +188,10 @@ final class MacSystemStats: SystemStatsProvider {
 /// `MediaScript`: the name only ever appears inside a quoted literal.
 final class AppleScriptMedia: MediaProvider {
     private let player: String
-    private let nowPlayingScript: String
-    private let playPauseScript: String
 
-    init(player: String) {
-        self.player = player
-        nowPlayingScript = MediaScript.nowPlaying(player: player)
-        playPauseScript = MediaScript.playPause(player: player)
-    }
+    init(player: String) { self.player = player }
 
-    func nowPlaying() async -> NowPlaying {
-        await SystemBridge.nowPlaying(player: player, script: nowPlayingScript)
-    }
-
-    func playPause() { SystemBridge.playPause(player: player, script: playPauseScript) }
+    func playPause() { SystemBridge.run(player: player, script: MediaScript.playPause(player: player)) }
     func next() { SystemBridge.run(player: player, script: MediaScript.nextTrack(player: player)) }
     func previous() { SystemBridge.run(player: player, script: MediaScript.previousTrack(player: player)) }
 }

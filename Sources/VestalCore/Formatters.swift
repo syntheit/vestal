@@ -63,11 +63,6 @@ public enum Format {
         return printf("%.1fG", gb)
     }
 
-    public static func megabytes(_ mb: Int) -> String {
-        if mb >= 1024 { return printf("%.1fG", Double(mb) / 1024) }
-        return "\(mb)M"
-    }
-
     // MARK: System bar
 
     /// Local uptime in the system bar: "3d 4h", or "4h 12m" under a day.
@@ -75,15 +70,6 @@ public enum Format {
         let d = secs / 86400, h = (secs % 86400) / 3600, m = (secs % 3600) / 60
         if d > 0 { return "\(d)d \(h)h" }
         return "\(h)h \(m)m"
-    }
-
-    /// Free and total space of the root volume in GB: "245/494GB". Empty
-    /// when the volume can't be read.
-    public static func diskFree(_ usage: DiskUsage?) -> String {
-        guard let usage else { return "" }
-        let freeGB = Double(usage.freeBytes) / 1_073_741_824
-        let totalGB = Double(usage.totalBytes) / 1_073_741_824
-        return printf("%.0f/%.0fGB", freeGB, totalGB)
     }
 
     /// Battery time left: "2h 5m", or "45m" under an hour.

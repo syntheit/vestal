@@ -562,11 +562,6 @@ public struct LiveFetcher: SourceFetcher {
             return data
         }
     }
-
-    /// The original name for `parsed`, for the JSON and raw modes.
-    static func checked(_ data: Data, parse: String) throws -> Data {
-        try parsed(data, parse: parse)
-    }
 }
 
 // MARK: - ICS URLs

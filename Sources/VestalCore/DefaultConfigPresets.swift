@@ -544,7 +544,7 @@ public enum DefaultPresets {
         var text = json
         // legacy Format.bytes for pools and mounts ("1.2T", "12G", "0.5G").
         let gb = #"(. / 1073741824) as $g | if $g >= 1024 then \"\\($g / 1024 | fmt_fixed(1))T\" elif $g >= 10 then \"\\($g | fmt_fixed(0))G\" else \"\\($g | fmt_fixed(1))G\" end"#
-        // legacy Format.megabytes for GPU memory ("512M", "7.8G").
+        // GPU memory ("512M", "7.8G").
         let mb = #"(. / 1048576 | floor) as $m | if $m >= 1024 then \"\\($m / 1024 | fmt_fixed(1))G\" else \"\\($m)M\" end"#
         text = text.replacingOccurrences(of: "@GB@", with: "(\(gb))")
         text = text.replacingOccurrences(of: "@MB@", with: "(\(mb))")

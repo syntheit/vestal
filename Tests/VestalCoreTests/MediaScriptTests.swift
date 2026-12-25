@@ -29,37 +29,13 @@ final class MediaScriptTests: XCTestCase {
         XCTAssertFalse(escaped, "a trailing backslash would escape the closing quote")
     }
 
-    /// The scripts 9c17bfc ran, byte for byte, for the default player.
-    func testSpotifyScriptsAreTheOldOnes() {
-        XCTAssertEqual(MediaScript.nowPlaying(player: WidgetConfig.Defaults.player), """
-            if application "Spotify" is not running then return "off||"
-            tell application "Spotify"
-                set s to player state as string
-                if s is "playing" or s is "paused" then
-                    return s & "|" & name of current track & "|" & artist of current track
-                end if
-            end tell
-            return "off||"
-            """)
+    func testScriptsNameThePlayer() {
         XCTAssertEqual(MediaScript.playPause(player: "Spotify"), "tell application \"Spotify\" to playpause")
-    }
-
-    func testOtherPlayers() {
-        XCTAssertEqual(MediaScript.playPause(player: "Music"), #"tell application "Music" to playpause"#)
         XCTAssertEqual(MediaScript.playPause(player: #"My "Player""#),
                        #"tell application "My \"Player\"" to playpause"#)
-        let script = MediaScript.nowPlaying(player: "Music")
-        XCTAssertTrue(script.hasPrefix(#"if application "Music" is not running then return "off||""#))
+        let script = MediaScript.track(player: "Music")
+        XCTAssertTrue(script.hasPrefix(#"if application "Music" is not running then return "off""#))
         XCTAssertTrue(script.contains("\ntell application \"Music\"\n"))
         XCTAssertFalse(script.contains("Spotify"))
-    }
-
-    func testParse() {
-        XCTAssertEqual(MediaScript.parse("playing|Song|Artist\n"),
-                       NowPlaying(title: "Song", artist: "Artist", state: "playing"))
-        XCTAssertEqual(MediaScript.parse("paused||"), NowPlaying(title: "", artist: "", state: "paused"))
-        XCTAssertEqual(MediaScript.parse("off||"), .off)
-        XCTAssertEqual(MediaScript.parse("playing|Song"), .off)
-        XCTAssertEqual(MediaScript.parse(""), .off)
     }
 }

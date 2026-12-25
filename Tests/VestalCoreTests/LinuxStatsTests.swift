@@ -268,27 +268,20 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(stats.networkRate(), NetworkRate(bytesIn: 1498841, bytesOut: 95322))
     }
 
-    func testSampleAndLocalHostDetail() throws {
+    func testSample() throws {
         let stats = LinuxSystemStats(files: try dump("mantle-1.txt"), fileSystemUsage: { path in
             path == "/" ? DiskUsage(totalBytes: 2000, freeBytes: 500) : DiskUsage(totalBytes: 1000, freeBytes: 900)
         })
         let sample = SystemStatsSample.read(stats, volume: VolumeInfo(level: 40, muted: true))
+        XCTAssertEqual(sample.memory, MemoryInfo(ramPercent: 71, pressurePercent: 7))
         XCTAssertEqual(sample.temperature, 52)
+        XCTAssertEqual(sample.uptime, 545431, accuracy: 1)
         XCTAssertNil(sample.battery)
-        XCTAssertEqual(sample.mounts.map(\.mountpoint), ["/", "/boot"])
-        XCTAssertEqual(sample.volume, VolumeInfo(level: 40, muted: true))
-
-        let detail = AsyncData.ServerDetail.local(name: "mantle", sample: sample)
-        XCTAssertEqual(detail.name, "mantle")
-        XCTAssertTrue(detail.ok)
-        XCTAssertEqual(detail.ramPercent, 71)
-        XCTAssertEqual(detail.memCompressed, 7)
-        XCTAssertEqual(detail.cpuTemp, 52)
-        XCTAssertEqual(detail.uptimeSecs, 545431)
-        XCTAssertEqual(detail.mounts, [
-            AsyncData.MountDetail(mountpoint: "/", usagePercent: 75, totalBytes: 2000, usedBytes: 1500),
-            AsyncData.MountDetail(mountpoint: "/boot", usagePercent: 10, totalBytes: 1000, usedBytes: 100),
+        XCTAssertEqual(sample.mounts, [
+            MountUsage(mountpoint: "/", totalBytes: 2000, freeBytes: 500),
+            MountUsage(mountpoint: "/boot", totalBytes: 1000, freeBytes: 900),
         ])
+        XCTAssertEqual(sample.volume, VolumeInfo(level: 40, muted: true))
 
         // The status payload round-trips.
         let encoded = try JSONEncoder().encode(sample)

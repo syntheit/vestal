@@ -2,9 +2,8 @@ import Foundation
 import VestalCore
 import XCTest
 
-/// The vestal function library: the examples of the
-/// spec, and the legacy and Format-based functions against the v0.3 Swift
-/// code over the same inputs.
+/// The vestal function library: the examples of the spec, the Format-based
+/// functions against Format, and the legacy ones over recorded payloads.
 final class VestalFunctionsTests: XCTestCase {
     /// Data for `meta`, `history`, `kv_legacy` and `host_health`.
     final class TestData: ExprData {
@@ -259,28 +258,45 @@ final class VestalFunctionsTests: XCTestCase {
         XCTAssertEqual(try one("{\"length\": 3} | path_get(\"length\")"), .number(3), "a field, never a builtin")
     }
 
-    func testKeyValueLegacyMatchesV03() throws {
+    func testKeyValueLegacy() throws {
         let data = TestData()
         data.sources["rates"] = try json("full/rates.json")
         let full = try JQValue.parse(Data(try Data(contentsOf: Fixture.repository("examples/full.json"))))
         guard case .array(let items)? = full.objectValue?["widgets"]?.objectValue?["exchange"]?.objectValue?["items"] else {
             return XCTFail("examples/full.json has no exchange items")
         }
-        let pickItems = try JSONDecoder().decode([PickItem].self, from: Data(JQValue.array(items).jsonText().utf8))
-        let v03 = AsyncData.exchangeRates(pickItems, defaultSource: "rates", parsedBySource: [
-            "rates": try Fixture.json("full/rates.json"),
-        ])
-        let rows = try one("$items | map(kv_legacy(.; \"rates\")) | map(select(. != null))",
-                           data: data, items: .array(items))
-        let expected: [JQValue] = v03.map { rate in
-            .object(JQObject([("label", .string(rate.label)),
-                              ("text", .string(rate.sell.isEmpty ? rate.buy : "\(rate.buy) / \(rate.sell)"))]))
-        }
-        XCTAssertEqual(rows, .array(expected))
-        XCTAssertEqual(rows.arrayValue?.first?.objectValue?["text"], .string("0.85"))
-        XCTAssertEqual(rows.arrayValue?.last?.objectValue?["text"], .string("147.62"))
+        XCTAssertEqual(try one("$items | map(kv_legacy(.; \"rates\"))", data: data, items: .array(items)), try JQValue.parse(
+            #"[{"label": "EUR", "text": "0.85"}, {"label": "GBP", "text": "0.74"}, {"label": "JPY", "text": "147.62"}]"#))
         XCTAssertEqual(try one("{label: \"X\", pick: \"a\"} | kv_legacy(.; \"missing\")", data: data), .null,
                        "no data: skipped")
+    }
+
+    func testKeyValueLegacyMatchesAndPicks() throws {
+        let data = TestData()
+        data.sources["dolares"] = try json("dolarapi-dolares.json")
+        data.sources["rates"] = try json("exchange-rates.json")
+        func row(_ item: String) throws -> JQValue { try one("kv_legacy(.; \"dolares\")", JQValue.parse(item), data: data) }
+        XCTAssertEqual(try row(#"{"label": "Card", "match": {"casa": "tarjeta", "moneda": "USD"}, "picks": {"buy": "compra", "sell": "venta"}}"#),
+                       try JQValue.parse(#"{"label": "Card", "text": "1359.15 / 1411.15"}"#))
+        XCTAssertEqual(try row(#"{"label": "Blue", "match": {"casa": "blue"}, "picks": {"sell": "venta"}, "format": "int"}"#),
+                       try JQValue.parse(#"{"label": "Blue", "text": " / 1200"}"#), "a missing pick is empty")
+        XCTAssertEqual(try row(#"{"label": "BRL", "source": "rates", "pick": "rates.BRL", "format": "decimal"}"#),
+                       try JQValue.parse(#"{"label": "BRL", "text": "5.43"}"#), "the item's own source")
+        XCTAssertEqual(try row(#"{"label": "None", "match": {"casa": "nope"}, "picks": {"buy": "compra"}}"#), .null)
+        XCTAssertEqual(try row(#"{"label": "NoPick", "match": {"casa": "blue"}}"#), .null)
+    }
+
+    func testKeyValueLegacyFormats() throws {
+        let data = TestData()
+        data.sources["s"] = try JQValue.parse(#"{"whole": 1180.0, "frac": 5.4321, "int": 147, "text": "12.7", "word": "n/a"}"#)
+        for (pick, format, expected) in [
+            ("whole", "null", "1180"), ("frac", "null", "5.43"), ("int", "null", "147"), ("text", "null", "12.7"),
+            ("text", "\"int\"", "12"), ("text", "\"decimal\"", "12.70"), ("frac", "\"%.2f\"", "5.43"),
+            ("frac", "\"integer\"", "5"), ("word", "\"int\"", "n/a"), ("missing", "\"int\"", ""),
+        ] {
+            XCTAssertEqual(try string("{label: \"x\", pick: \"\(pick)\", format: \(format)} | kv_legacy(.; \"s\") | .text", data: data),
+                           expected, "\(pick) \(format)")
+        }
     }
 
     /// `one` with a `$items` variable.
@@ -313,30 +329,25 @@ final class VestalFunctionsTests: XCTestCase {
         XCTAssertEqual(imperial, .string("64°F"))
     }
 
-    func testFoyerHealthMatchesV03() throws {
+    func testFoyerHealth() throws {
         let payload = try json("foyer-health.json")
-        let v03 = AsyncData.parseServerDetail(name: "box", json: try XCTUnwrap(Fixture.json("foyer-health.json") as? [String: Any]))
-        let summary = AsyncData.parseFoyerHealth(name: "box", json: try XCTUnwrap(Fixture.json("foyer-health.json") as? [String: Any]))
         let system = try one("foyer_health", payload)
-        func n(_ i: Int?) -> JQValue { i.map { .number(Double($0)) } ?? .null }
-        XCTAssertEqual(try one(".cpu.percent", system), n(summary.cpuPercent))
-        XCTAssertEqual(try one(".memory.percent", system), n(summary.ramPercent))
-        XCTAssertEqual(try one(".memory.pressure", system), n(summary.memPressure))
-        XCTAssertEqual(try one(".temperature.cpu", system), n(summary.cpuTemp))
-        XCTAssertEqual(try one(".uptime", system), n(summary.uptimeSecs))
+        XCTAssertEqual(try one("[.cpu.percent, .memory.percent, .memory.pressure, .temperature.cpu, .uptime]", system),
+                       try JQValue.parse("[23, 61, 4, 54, 1234567]"))
         XCTAssertEqual(try one(".host", system), .string("server1"))
         XCTAssertEqual(try one(".network", system), try JQValue.parse(#"{"rx": 9000, "tx": 7000}"#))
         XCTAssertEqual(try one(".disks | map(.mount)", system), try JQValue.parse(#"["tank", "scratch", "/"]"#))
         XCTAssertEqual(try one(".disks[0]", system), try JQValue.parse(
             #"{"mount": "tank", "percent": 71, "used": 11408000000000, "total": 16000000000000, "health": "ONLINE", "pool": true}"#))
-        XCTAssertEqual(try one(".gpu.memTotal", system), .number(Double(v03.gpu!.memTotalMB) * 1_048_576))
+        XCTAssertEqual(try one(".gpu.memTotal", system), .number(12_288 * 1_048_576))
         XCTAssertEqual(try one(".services", system), try JQValue.parse(
             #"{"docker": {"running": 2}, "jellyfin": {"streams": 2}, "minecraft": {"online": true, "players": 3, "max": 20}}"#))
         // Missing numbers are 0, as v0.3 showed them.
         let bare = try one("{} | foyer_health")
-        XCTAssertEqual(try one("[.cpu.percent, .memory.percent, .temperature.cpu, .uptime]", bare),
-                       try JQValue.parse("[0, 0, 0, 0]"))
+        XCTAssertEqual(try one("[.cpu.percent, .memory.percent, .memory.pressure, .temperature.cpu, .uptime]", bare),
+                       try JQValue.parse("[0, 0, 0, 0, 0]"))
         XCTAssertEqual(try one(".gpu", bare), .null)
+        XCTAssertEqual(try one("[1] | foyer_health"), .null, "not a health object")
     }
 
     func testHostHealth() throws {
@@ -365,14 +376,13 @@ final class VestalFunctionsTests: XCTestCase {
                        "a source host goes through foyer_health")
     }
 
-    func testFormatLegacyMatchesV03() throws {
-        for (value, format) in [("1045.5", "int"), ("1045.5", "integer"), ("5.4321", "decimal"), ("5.4321", "%.2f"),
-                                ("42", "null"), ("2.5", "null"), ("\"n/a\"", "\"int\""), ("\"7.25\"", "\"decimal\"")] {
-            let formatArg = format.hasPrefix("\"") || format == "null" ? format : "\"\(format)\""
-            let foundation = try JSONSerialization.jsonObject(with: Data(value.utf8), options: .fragmentsAllowed)
-            let formatString = try JSONSerialization.jsonObject(with: Data(formatArg.utf8), options: .fragmentsAllowed) as? String
-            XCTAssertEqual(try string("\(value) | fmt_legacy(\(formatArg))"),
-                           legacyFormat(foundation, formatString), "\(value) \(formatArg)")
+    func testFormatLegacy() throws {
+        for (value, format, expected) in [
+            ("1045.5", "\"int\"", "1045"), ("1045.5", "\"integer\"", "1045"), ("5.4321", "\"decimal\"", "5.43"),
+            ("5.4321", "\"%.2f\"", "5.43"), ("42", "null", "42"), ("2.5", "null", "2.50"),
+            ("\"n/a\"", "\"int\"", "n/a"), ("\"7.25\"", "\"decimal\"", "7.25"),
+        ] {
+            XCTAssertEqual(try string("\(value) | fmt_legacy(\(format))"), expected, "\(value) \(format)")
         }
     }
 
@@ -386,8 +396,7 @@ final class VestalFunctionsTests: XCTestCase {
         #if os(Linux)
         XCTAssertEqual(String(format: "%.2f", 5.19), "5,19", "the comma locale is in effect")
         #endif
-        XCTAssertEqual(legacyFormat(5.19, "decimal"), "5.19")
-        XCTAssertEqual(legacyFormat(1540, "int"), "1540")
+        XCTAssertEqual(try string("1540 | fmt_legacy(\"int\")"), "1540")
         XCTAssertEqual(try string("5.19 | fmt_legacy(\"decimal\")"), "5.19")
         XCTAssertEqual(try string("5.194 | fmt_fixed(2)"), "5.19")
         XCTAssertEqual(try string("2.5 | fmt_number"), "2.50")
@@ -399,12 +408,6 @@ final class VestalFunctionsTests: XCTestCase {
         XCTAssertEqual(Format.bytes(1_073_741_824 / 2), "0.5G")
         XCTAssertEqual(Format.rate(5_452_595), "5.2M")
         XCTAssertEqual(Format.printf("%.3f", 0.62), "0.620")
-    }
-
-    /// v0.3's `formatValue`, through a keyValueList item's `pick`.
-    private func legacyFormat(_ value: Any, _ format: String?) -> String {
-        let item = PickItem(label: "x", pick: "v", format: format)
-        return AsyncData.exchangeRates([item], defaultSource: "s", parsedBySource: ["s": ["v": value]]).first?.buy ?? ""
     }
 
     func testHugeCountsAndNaNTimesDoNotTrap() throws {
