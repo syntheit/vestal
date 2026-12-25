@@ -11,6 +11,8 @@ import { buildFlip, flipSet, changedTiles } from "./clock.js";
 const px = (n) => `${Math.round(n * 1000) / 1000}px`;
 const SKIP = new Set(["children", "center"]);
 const CONTAINERS = new Set(["stack", "grid"]);
+// Their `radius` is the drawing's own corner, not the box's.
+const OWN_RADIUS = new Set(["bar", "stackedBar", "heatmap", "image"]);
 
 function signature(node, frame) {
   return JSON.stringify(node, (k, v) => (SKIP.has(k) ? undefined : v)) + `|${frame.w}|${frame.h}`;
@@ -30,7 +32,7 @@ export function syncNode(node, rctx, el) {
   el.dataset.type = node.type;
   let css = `left:${px(frame.x)};top:${px(frame.y)};width:${px(frame.w)};height:${px(frame.h)};`;
   if (node.background) css += `background:${pal.css(node.background)};`;
-  if (node.radius) css += `border-radius:${px(node.radius)};`;
+  if (node.radius && !OWN_RADIUS.has(node.type)) css += `border-radius:${px(node.radius)};`;
   if (node.border && node.border.width > 0) css += `box-shadow:inset 0 0 0 ${px(node.border.width)} ${pal.css(node.border.color)};`;
   if (node.opacity < 1) css += `opacity:${Math.max(0, node.opacity)};`;
   if (node.clip) css += "overflow:hidden;";
@@ -109,7 +111,8 @@ function flipLeaf(node, frame, rctx, el) {
   }
   if (el.__leaf) el.__leaf.remove();
   const box = leafBox(el, node, frame);
-  const built = buildFlip(box, node, rctx.drawEnv);
+  const p = padding(node);
+  const built = buildFlip(box, node, Math.max(0, frame.w - p.h), Math.max(0, frame.h - p.v), rctx.drawEnv);
   el.insertBefore(box, el.firstChild);
   el.__leaf = box;
   el.__flip = built;

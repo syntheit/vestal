@@ -6,6 +6,7 @@
 //
 // The pure parts (everything but `ClockDriver` and `flipTile*`) need no DOM.
 
+import { cssColor, withAlpha } from "./color.js";
 import { fontFamily } from "./text.js";
 
 const f = (n) => Math.round(n * 1000) / 1000;
@@ -13,20 +14,30 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
 // MARK: - Analog math
 
+// A formatter takes far longer to make than to use, so each zone's is kept
+// (null: an unknown zone, which reads as the system's).
+const zoneFormats = new Map();
+
+function zoneFormat(zone) {
+  if (!zoneFormats.has(zone)) {
+    let format = null;
+    try {
+      format = new Intl.DateTimeFormat("en-GB", {
+        timeZone: zone, hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric", day: "numeric",
+      });
+    } catch { /* unknown */ }
+    zoneFormats.set(zone, format);
+  }
+  return zoneFormats.get(zone);
+}
+
 /** The wall clock of `date` in an IANA `zone` (null: the system's): { hour, minute, second (fractional), day }. */
 export function analogTime(date, zone) {
-  let parts;
-  try {
-    const fmt = new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone || undefined, hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric", day: "numeric",
-    });
-    parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
-  } catch {
-    parts = null; // an unknown zone: the system's
-  }
-  if (!parts) {
+  const format = zone ? zoneFormat(zone) : null;
+  if (!format) {
     return { hour: date.getHours(), minute: date.getMinutes(), second: date.getSeconds() + date.getMilliseconds() / 1000, day: date.getDate() };
   }
+  const parts = Object.fromEntries(format.formatToParts(date).map((p) => [p.type, p.value]));
   return {
     hour: Number(parts.hour) % 24, minute: Number(parts.minute),
     second: Number(parts.second) + date.getMilliseconds() / 1000, day: Number(parts.day),
@@ -113,7 +124,7 @@ export function analogSVG(n, w, h, env) {
   const angles = handAngles(time, seconds);
   const sans = fontFamily("sans", theme), mono = fontFamily("mono", theme);
   let out = `<g class="vr-analog" transform="translate(${f((w - size) / 2)} ${f((h - size) / 2)})" data-zone="${zone || ""}" data-mode="${seconds}" data-window="${g.window ? 1 : 0}" data-size="${f(size)}">`;
-  const dayFace = pal.css(n.faceColor, quiet ? "text@0.035" : "bg@0.32");
+  const dayFace = pal.css(n.faceColor, "text@0.035");
   const face = n.nightFaceColor && !isDay(time.hour) ? pal.css(n.nightFaceColor) : dayFace;
   // The fill the driver swaps at 07:00 and 19:00 in the zone.
   out += `<circle data-face="1" data-dayfill="${esc(dayFace)}" data-nightfill="${n.nightFaceColor ? esc(pal.css(n.nightFaceColor)) : ""}" cx="${f(c)}" cy="${f(c)}" r="${f(g.faceRadius)}" fill="${face}" stroke="${ink(quiet ? 0.18 : 0.2)}" stroke-width="1"/>`;
@@ -308,13 +319,14 @@ export const FLIP_HALF_MS = 170;
 
 // MARK: - Flip drawing (DOM)
 
-/** Builds the tile row of a flip node into `box`; returns { tiles: Map(index -> tile element) }. */
-export function buildFlip(box, n, env) {
+/** Builds the tile row of a flip node into the middle of `box`, `w` by `h`; returns { tiles: Map(index -> tile element) }. */
+export function buildFlip(box, n, w, h, env) {
   const { pal, theme } = env;
   const { size, smallSize } = n;
   const layout = flipLayout(n.text, n.small, size, smallSize);
   const scale = size / 90;
-  const top = pal.css(n.tile, "bg"), bottom = pal.css(n.tileBottom, "bg"), ink = pal.css(n.color, "text");
+  const dx = (w - layout.width) / 2, dy = (h - layout.height) / 2;
+  const top = pal.css(n.tile), bottom = pal.css(n.tileBottom), ink = pal.rgba(n.color);
   const family = fontFamily("sans", theme);
   box.style.cssText += `position:absolute;`;
   const tiles = new Map();
@@ -324,7 +336,7 @@ export function buildFlip(box, n, env) {
     if (item.kind === "colon") {
       for (const y of squares.y) {
         const sq = document.createElement("i");
-        sq.style.cssText = `position:absolute;left:${f(item.x + (item.width - squares.side) / 2)}px;top:${f(y)}px;width:${f(squares.side)}px;height:${f(squares.side)}px;border-radius:${f(2 * scale)}px;background:${pal.css("text@0.75")};`;
+        sq.style.cssText = `position:absolute;left:${f(dx + item.x + (item.width - squares.side) / 2)}px;top:${f(dy + y)}px;width:${f(squares.side)}px;height:${f(squares.side)}px;border-radius:${f(2 * scale)}px;background:${cssColor(withAlpha(ink, 0.75))};`;
         box.appendChild(sq);
       }
       continue;
@@ -333,7 +345,7 @@ export function buildFlip(box, n, env) {
     const radius = (item.big ? 8 : 5) * scale;
     const tile = document.createElement("div");
     tile.className = "vr-fl";
-    tile.style.cssText = `left:${f(item.x)}px;top:${f(item.y)}px;width:${f(item.width)}px;height:${f(item.height)}px;border-radius:${f(radius)}px;font:600 ${f(fontSize)}px/${f(item.height)}px ${family};color:${ink};`;
+    tile.style.cssText = `left:${f(dx + item.x)}px;top:${f(dy + item.y)}px;width:${f(item.width)}px;height:${f(item.height)}px;border-radius:${f(radius)}px;font:600 ${f(fontSize)}px/${f(item.height)}px ${family};color:${cssColor(ink)};`;
     const half = (cls, bg, corners) => {
       const h = document.createElement("span");
       h.className = `vr-fh ${cls}`;

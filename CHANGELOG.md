@@ -41,3 +41,5 @@
 - `accent@nan` and `accent@inf` are reported as unknown colors. A `timeout`, `refresh`, timer length or calendar `days` over a century counts as a century.
 - `del(.[nan])` deletes nothing, as in jq 1.8, instead of filling the memory.
 - macOS: a `moon` in a box larger than its `size` (`"width": "fill"`, for example) sits in the middle of it, as on Linux, not at the left.
+- Website: the flip clock has its two tones, a colon in the color of its digits and its place in the middle of a wide box; `sunMoon` shows the sun; library backgrounds use the config's colors, load and weather; and a background behind a bar or an image has square corners, as in the app.
+- `vestal docs render-model` lists `theme.background`, `backgroundParams`, `backgroundFPS` and `backgroundResolution`, and every default a node leaves out.

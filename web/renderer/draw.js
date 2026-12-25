@@ -84,7 +84,7 @@ export function moonSVG(n, w, h, env) {
   const c = side / 2, r = side / 2 - 1;
   const track = n.trackColor ? pal.css(n.trackColor) : "rgba(255,255,255,0.08)";
   const d = moonOutline(n.phase, side).map(([x, y], i) => `${i ? "L" : "M"}${f(x)} ${f(y)}`).join("") + "Z";
-  return `<circle cx="${f(c)}" cy="${f(c)}" r="${f(r)}" fill="${track}"/><path d="${d}" fill="${pal.css(n.color)}"/>`;
+  return `<g transform="translate(${f((w - side) / 2)} ${f((h - side) / 2)})"><circle cx="${f(c)}" cy="${f(c)}" r="${f(r)}" fill="${track}"/><path d="${d}" fill="${pal.css(n.color)}"/></g>`;
 }
 
 // MARK: - matrix
@@ -143,33 +143,44 @@ export function ringSVG(n, w, h, env) {
 
 // MARK: - spark
 
-export function sparkPoints(values, min, max, w, h, strokeWidth, dot) {
-  const inset = strokeWidth / 2 + (dot ? strokeWidth : 0);
+/** The line's points and the dot ({ x, y, radius } or null) of a spark in a w by h box, as SparkGeometry; null: nothing to draw. */
+export function sparkGeometry(n, w, h) {
+  const { values, strokeWidth: sw, dotAt } = n;
+  const last = values.length - 1;
+  if (last < 1 || w <= 0 || h <= 0) return null;
+  const inset = sw / 2 + (dotAt != null ? sw * 2.5 : n.dot ? sw : 0);
   const pw = Math.max(0, w - 2 * inset), ph = Math.max(0, h - 2 * inset);
-  const lo = min ?? Math.min(...values), hi = max ?? Math.max(...values);
-  return values.map((v, i) => {
+  const lo = n.min ?? Math.min(...values), hi = n.max ?? Math.max(...values);
+  const points = values.map((v, i) => {
     const t = hi > lo ? (clamp(v, lo, hi) - lo) / (hi - lo) : 0.5;
-    return [inset + (pw * i) / (values.length - 1), inset + ph * (1 - t)];
+    return { x: inset + (pw * i) / last, y: inset + ph * (1 - t) };
   });
+  let dot = null;
+  if (dotAt != null) {
+    // Between two points, at a fraction of the width.
+    const position = clamp(dotAt, 0, 1) * last;
+    const i = Math.min(Math.floor(position), last - 1);
+    const a = points[i], b = points[i + 1], t = position - i;
+    dot = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, radius: sw * 2.5 };
+  } else if (n.dot) dot = { ...points[last], radius: sw * 1.5 };
+  return { points, dot };
 }
 
 export function sparkSVG(n, w, h, env) {
-  const values = n.values || [];
-  if (values.length < 2 || w <= 0 || h <= 0) return "";
+  const geometry = sparkGeometry(n, w, h);
+  if (!geometry) return "";
+  const { points, dot } = geometry;
   const { pal } = env;
-  const sw = n.strokeWidth ?? 1.5;
   const color = pal.css(n.color, "accent");
-  const pts = sparkPoints(values, n.min, n.max, w, h, sw, !!n.dot);
-  const line = pts.map(([x, y]) => `${f(x)},${f(y)}`).join(" ");
+  const line = points.map(({ x, y }) => `${f(x)},${f(y)}`).join(" ");
   let out = "";
   if (n.fill) {
-    const area = `${f(pts[0][0])},${f(h)} ${line} ${f(pts[pts.length - 1][0])},${f(h)}`;
+    const area = `${f(points[0].x)},${f(h)} ${line} ${f(points[points.length - 1].x)},${f(h)}`;
     out += `<polygon points="${area}" fill="${pal.css(n.fill)}"/>`;
   }
-  out += `<polyline points="${line}" fill="none" stroke="${color}" stroke-width="${f(sw)}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  if (n.dot) {
-    const [x, y] = pts[pts.length - 1];
-    out += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(sw * 1.5)}" fill="${color}"/>`;
+  out += `<polyline points="${line}" fill="none" stroke="${color}" stroke-width="${f(n.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (dot) {
+    out += `<circle cx="${f(dot.x)}" cy="${f(dot.y)}" r="${f(dot.radius)}" fill="${n.dotAt == null ? color : pal.css(n.dotColor ?? n.color, "accent")}"/>`;
   }
   return out;
 }

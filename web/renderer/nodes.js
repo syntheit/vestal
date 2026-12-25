@@ -1,5 +1,6 @@
 // What the core leaves out of a node: the defaults of its fields, as
 // `RenderNode` decodes them (Sources/VestalCore/RenderModel/Nodes.swift).
+// conformance.test.mjs compares this table with what the core wrote.
 
 const COMMON = { padding: [0, 0, 0, 0], radius: 0, opacity: 1, clip: false, span: 1, action: false };
 
