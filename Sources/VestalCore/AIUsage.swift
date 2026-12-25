@@ -14,15 +14,16 @@ import Foundation
 // `percent` is a whole number 0-100, `resetsAt` and `updatedAt` are epoch
 // seconds, `resetsText` the reset time as the service wrote it (claude;
 // null for codex), `extra` further windows (claude's per-model weekly
-// limits; empty for codex), `source` is "cli" (claude: `claude -p /usage`)
-// or "codex", `plan` the plan's name when the service says it (else null).
+// limits; empty for codex), `source` is "api" (claude: the usage endpoint), "cli" (claude:
+// `claude -p /usage`) or "codex", `plan` the plan's name when the service says it (else null).
 // A window whose reset time has passed reads as percent 0 with resetsAt
 // null: a new window started and nothing says what it holds yet.
 //
-// Neither reads a credential. Claude's numbers come from Claude Code
-// itself: `claude -p /usage` prints the account's usage without a model
-// call (ClaudeUsage). Codex's come from `codex app-server`, which uses its
-// own login; vestal only talks JSON-RPC to it over stdio.
+// Claude's numbers come from Anthropic's usage endpoint, asked with the
+// access token of Claude Code's login, which vestal reads and never writes
+// (ClaudeOAuthUsage), or else from `claude -p /usage`, which prints them
+// without a model call (ClaudeUsage). Codex's come from `codex app-server`,
+// which uses its own login; vestal only talks JSON-RPC to it over stdio.
 
 public enum AIUsage {
     /// One rate-limit window.
@@ -89,7 +90,7 @@ public enum AIUsage {
         /// Further windows, in the order the service lists them.
         public var extra: [Extra]
         public var updatedAt: Int
-        /// "cli" (claude) or "codex".
+        /// "api" or "cli" (claude), or "codex".
         public var source: String
         public var plan: String?
 
