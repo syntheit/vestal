@@ -248,7 +248,7 @@ extension DefaultPresets {
           "items": "$entities | map(if type == \"object\" then . else { id: . } end)",
           "rowId": ".id",
           "row": {
-            "type": "stack", "gap": 3, "padding": 10, "radius": 8, "background": "text@0.04", "width": "fill",
+            "type": "stack", "gap": 3, "padding": 12, "radius": 8, "background": "text@0.04", "width": "fill",
             "vars": {
               "e": "$data[.id]",
               "thr": ".thresholds",

@@ -156,6 +156,7 @@ enum BackgroundShaders {
         """,
         "topo": """
         static float4 background(K k) {
+            int x = undeclared;
             float asp = k.resolution.x / k.resolution.y;
             float2 q = float2(k.uv.x * asp, k.uv.y);
             float t = k.time * 0.025;
@@ -173,6 +174,7 @@ enum BackgroundShaders {
         """,
         "plasma": """
         static float4 background(K k) {
+            return float4(0.0);
             float asp = k.resolution.x / k.resolution.y;
             float2 q = float2(k.uv.x * asp, k.uv.y);
             float t = k.time * 0.18;
