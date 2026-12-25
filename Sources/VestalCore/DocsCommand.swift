@@ -372,15 +372,16 @@ public enum DocsCommand {
             text = String(text[..<range.lowerBound]) + "\n"
             text += "(The legacy helpers are left out: `vestal docs functions --legacy`.)\n"
         }
-        let legacyNames: Set<String> = ["kv_legacy", "weather_legacy", "foyer_health", "host_health", "fmt_legacy"]
-        let vestal = (VestalFunctions.table.map { "\($0.name)/\($0.arity)" } + ["uniq_by/1"])
-            .filter { legacy || !legacyNames.contains(String($0.prefix { $0 != "/" })) }
+        func name(_ signature: String) -> String { String(signature.prefix { $0 != "/" }) }
+        let signatures = VestalFunctions.signatures
         text += "\n## Every vestal function\n\n`name/arity`, as registered:\n\n"
-            + Set(vestal).sorted().map { "`\($0)`" }.joined(separator: ", ") + "\n"
-        let vestalNames = Set(VestalFunctions.table.map(\.name) + ["uniq_by"])
-        let builtins = JQBuiltins.publicNames.filter { !vestalNames.contains(String($0.prefix { $0 != "/" })) }
-        text += "\n## jq builtins\n\nThe jq subset vestal runs, `name/arity`. Anything not listed (such as `input`, "
-            + "`$__loc__`, `@base32d`, SQL-style and stream builtins) is not there; `vestal eval` tells you at once.\n\n"
+            + signatures.filter { legacy || !VestalFunctions.legacy.contains(name($0)) }
+                .map { "`\($0)`" }.joined(separator: ", ") + "\n"
+        let vestalNames = Set(signatures.map(name))
+        let builtins = JQBuiltins.publicNames.filter { !vestalNames.contains(name($0)) }
+        text += "\n## jq builtins\n\nThe jq subset vestal runs, `name/arity`. The `@` formats (`@base64`, `@uri`, ...) and "
+            + "`$__loc__` work too. `input` and `inputs`, `env` and `$ENV` (source definitions have `$env`), `halt`, "
+            + "`input_line_number` and modules (`import`, `include`) are not there; `vestal eval` tells you at once.\n\n"
             + builtins.map { "`\($0)`" }.joined(separator: ", ") + "\n"
         return text
     }
@@ -412,18 +413,11 @@ public enum DocsCommand {
         ## Keys
 
         Generated from the schema registry, like `vestal schema`. Kind: `literal` is a JSON value; \
-        `text` is text that will take `{{ expr }}` holes; `expr` is a jq expression.
+        `text` is text with `{{ expr }}` holes; `expr` is a jq expression.
 
         """
         func section(_ title: String, _ description: String, _ keys: [SchemaKey]) {
-            out += "\n### \(title)\n\n\(description)\n\n| Key | Type | Default | Kind | |\n|---|---|---|---|---|\n"
-            for key in keys {
-                let fallback = key.defaultValue.map { value -> String in
-                    let text = value.compactPrinted()
-                    return text.count > 40 ? "see `vestal print-config`" : "`\(text)`"
-                } ?? (key.required ? "required" : "none")
-                out += "| `\(key.name)` | \(describe(key.type)) | \(fallback) | \(key.kind.rawValue) | \(key.description) |\n"
-            }
+            out += "\n### \(title)\n\n\(description)\n\n" + keyTable(keys)
         }
         section("Top level", SchemaRegistry.topLevel.description, SchemaRegistry.topLevel.keys)
         for shape in SchemaRegistry.shapes where !["config", "platform"].contains(shape.name) {
