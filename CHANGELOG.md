@@ -40,3 +40,4 @@
 - A number that is too large, or `nan`, no longer ends vestal, whether it comes from the config, a source's data, a cached result or an expression. A price of 1e21 prints in full; a layout field takes its nearest limit: 100 grid `columns` or `span`, 10,000 `lines`, 100,000 for `limit`. A negative `limit` still means no limit.
 - `accent@nan` and `accent@inf` are reported as unknown colors. A `timeout`, `refresh`, timer length or calendar `days` over a century counts as a century.
 - `del(.[nan])` deletes nothing, as in jq 1.8, instead of filling the memory.
+- macOS: a `moon` in a box larger than its `size` (`"width": "fill"`, for example) sits in the middle of it, as on Linux, not at the left.
