@@ -22748,7 +22748,7 @@
             "array",
             "null"
           ],
-          "x-vestal-kind": "literal",
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "loading": {

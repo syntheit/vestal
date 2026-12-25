@@ -293,23 +293,24 @@ extension RenderSession {
 
     /// A popup's widget at click time: its `{"expr"}` values evaluated in the
     /// clicked widget's scope, its text-valued parameters too, then
-    /// templates expanded.
+    /// templates expanded. What was evaluated stays data (`ComputedValue`).
     private func expandPopup(_ widget: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope) -> [String: AnyJSON] {
         var resolved: [String: AnyJSON] = [:]
         let template = widget["type"]?.stringValue.flatMap { model.expanded.registry.lookup($0) }
         for (key, value) in widget {
             if case .object(let members) = value, members.count == 1, case .string(let expression)? = members["expr"] {
-                resolved[key] = pass.eval(expression, id: "popup", field: key, scope: scope)?.anyJSON ?? .null
+                resolved[key] = ComputedValue.mark(pass.eval(expression, id: "popup", field: key, scope: scope)?.anyJSON ?? .null)
             } else if case .string(let text) = value, let param = template?.params[key], param.isData,
                       TextTemplate.hasHoles(text) {
-                resolved[key] = .string(pass.renderText(text, id: "popup", field: key, scope: scope))
+                resolved[key] = ComputedValue.mark(.string(pass.renderText(text, id: "popup", field: key, scope: scope)))
             } else {
                 resolved[key] = value
             }
         }
         var expander = Expander(registry: model.expanded.registry, raw: model.widgets)
         let expanded = expander.widget(.object(resolved), path: "popup", depth: 0, chain: [])
-        return ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": expanded])]))
+        let sealed = AnyJSON.object(ComputedValue.seal(expanded.objectValue ?? [:]))
+        return ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": sealed])]))
             .objectValue?["widgets"]?.objectValue?["popup"]?.objectValue ?? [:]
     }
 }
