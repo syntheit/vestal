@@ -231,6 +231,11 @@ static struct wl_buffer *create_buffer(struct state *s, vestal_capture *out) {
     close(fd);
     out->data = data;
     out->size = size;
+    // Recorded with the mapping: the compositor can announce another size before the frame is ready.
+    out->width = s->width;
+    out->height = s->height;
+    out->stride = s->stride;
+    out->format = s->format;
     return buffer;
 }
 
@@ -489,10 +494,6 @@ int vestal_capture_output(const char *output_name, int timeout_ms, vestal_captur
         else if (status == VESTAL_CAPTURE_FAILED && out->error[0] == 0) set_error(out, "the Wayland connection failed");
     }
     if (status == 0) {
-        out->width = s.width;
-        out->height = s.height;
-        out->stride = s.stride;
-        out->format = s.format;
         out->y_invert = s.y_invert;
         out->transform = s.transform;
     }
