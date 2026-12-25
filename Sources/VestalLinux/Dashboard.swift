@@ -56,6 +56,18 @@ public final class LinuxDashboard {
         MainLoop.bridgeDispatch()
     }
 
+    /// Loads the graphics driver when the main loop is first idle, which the
+    /// first show would otherwise wait for. It takes 0.1 to 0.4 s of the main
+    /// thread and the memory the first show would take.
+    static func prepareGL() {
+        // A renderer the user chose may not need it.
+        guard ProcessInfo.processInfo.environment["GSK_RENDERER"] == "gl" else { return }
+        g_idle_add({ _ in
+            if let display = gdk_display_get_default() { gdk_display_prepare_gl(display, nil) }
+            return gboolean(0) // G_SOURCE_REMOVE
+        }, nil)
+    }
+
     /// The last model applied, with patches.
     public private(set) var snapshot: RenderSnapshot?
     public private(set) var isVisible = false
