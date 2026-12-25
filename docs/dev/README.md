@@ -88,26 +88,25 @@ Hidden subcommands (not in `vestal --help`) measure CPU use without opening a wi
 
 ### Baselines (Linux)
 
-`scripts/baseline.sh VESTAL...` measures release builds of vestal side by side: headless and in the GTK UI, shown and hidden, the first show, and the commands. It prints a table with a column per binary: the median of five runs, and the lowest and highest. It needs a graphics card, not a display, and refuses to time the GTK UI when it draws on the CPU, where the aurora hides everything else. Run it on an otherwise idle machine, always on the same render node. A gain counts only when it is larger than the spread. When the machine is busy its clock jumps, and every time with it: compare the cycles and the counts, and the lowest times.
+`scripts/baseline.sh VESTAL...` measures release builds of vestal side by side: headless and in the GTK UI, shown and hidden, the first show, and the commands. It prints a table with a column per binary: the median of five runs, and the lowest and highest. It needs a graphics card, not a display, and refuses to time the GTK UI when it draws on the CPU, where the aurora hides everything else. Run it on an otherwise idle machine, always on the same render node. A gain counts only when it is larger than the spread. When the machine is busy its clock jumps, and every time with it: compare the counts, the memory and the cycles, which `perf` counts in user space for the daemon and the programs it starts.
 
-Add a column at the end of each milestone. These two were taken at the same time on a busy machine, whose clock moved between 0.8 and 4 GHz (renderD128, amdgpu), so the times are rough; replace them when it is idle. Before M1-17 is `cleanup` at 43b35be, without M1-01. `bench-tick` for 0.5.0 is 0.5.0 with the command added.
+On NixOS, measure packages built by Nix, or run `nix develop -c scripts/baseline.sh .build/release/vestal`: outside that shell a `swift build` binary crashes when it formats a time. Keep `TMPDIR` short, because sway's socket is in it and its path has a length limit.
+
+Add a column at the end of each milestone. These two were taken at the same time on a busy machine, whose clock moved between 0.8 and 4 GHz (renderD128, amdgpu), before the script counted cycles. Their times are too rough to judge a gain: take both again with one call on an idle machine before judging M1-17 or M2-06, and until then run the old and the new binary side by side. Before M1-17 is `cleanup` at 43b35be, without M1-01. `bench-tick` for 0.5.0 is 0.5.0 with the command added; its rows were measured separately, the two binaries in turns. For `bench-tick` and the commands (`toggle`, `check-config`, `render`), the value of a run is its lowest.
 
 | | 0.5.0 (70cc196) | Before M1-17 |
 | --- | ---: | ---: |
 | Headless, shown: CPU, ms per s | 16.6 (8 to 21.2) | 17.3 (8.6 to 22.5) |
-| Headless, shown: CPU, million cycles per s | 32 (23 to 36) | 32 (24 to 34) |
 | Headless, shown: playerctl started | 20 (20 to 21) | 20 (20 to 21) |
 | Headless, shown: wpctl started | 20 (19 to 20) | 19 (19 to 20) |
 | Headless, shown: other programs started | 2 (2 to 2) | 2 (2 to 2) |
 | `toggle`: CPU, ms | 61 (39 to 264) | 62 (38 to 190) |
 | GTK, hidden before the first show: memory, MB | 72 (72 to 72) | 72 (72 to 72) |
 | GTK, shown: CPU, ms per s | 76.2 (43.1 to 100.5) | 76.6 (49.1 to 104.4) |
-| GTK, shown: CPU, million cycles per s | 114 (110 to 125) | 115 (101 to 128) |
 | GTK, shown: playerctl started | 20 (20 to 21) | 20 (20 to 21) |
 | GTK, shown: wpctl started | 20 (19 to 20) | 20 (19 to 20) |
 | GTK, shown: other programs started | 2 (2 to 2) | 2 (2 to 2) |
 | GTK, shown: memory, MB | 180 (180 to 196) | 181 (179 to 196) |
-| GTK, hidden again: CPU, ms per min | 0 (0 to 5) | 0 (0 to 5) |
 | GTK, hidden again: wakeups per s | 1.06 (1.06 to 1.12) | 1.06 (1.05 to 1.19) |
 | First show, empty cache: all data, ms | 1127 (170 to 3061) | 676 (186 to 2423) |
 | First show, empty cache: first frame, ms | 1868 (271 to 3013) | 1071 (219 to 2399) |

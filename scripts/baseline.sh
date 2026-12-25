@@ -6,7 +6,9 @@
 # alternate, so a change in the machine's load falls on all of them. One run of
 # one binary takes about 5 minutes. Use release builds, an otherwise idle
 # machine, and the same render node every time ($VESTAL_RENDER_NODE, see
-# sandbox.sh). It stops when the GTK UI draws on the CPU.
+# sandbox.sh). On NixOS, give it packages built by Nix, or run it in `nix
+# develop`: other builds crash when they format a time. It stops when the GTK UI
+# draws on the CPU, and needs perf (the flake's, unless there is one on PATH).
 #
 # Each run uses its own sandbox.sh: the default dashboard, with weather and
 # calendar read from files, and wpctl and playerctl replaced by stubs that log
@@ -40,21 +42,25 @@ rss() { awk '/^VmRSS/ { printf "%.0f", $2 / 1024 }' "/proc/$pid/status"; }
 # CPU time of the daemon so far, in ms, without its children.
 cpu() { awk -v hz="$(getconf CLK_TCK)" '{ sub(/.*\) /, ""); print ($12 + $13) * 1000 / hz }' "/proc/$pid/stat"; }
 
-# Its threads' voluntary context switches: "tid count" lines.
-switches() { awk '/^Pid:/ { tid = $2 } /^voluntary/ { print tid, $2 }' "/proc/$pid"/task/*/status 2>/dev/null; }
+# Its threads' voluntary context switches: "tid count" lines. A thread may end
+# while awk reads.
+switches() { awk '/^Pid:/ { tid = $2 } /^voluntary/ { print tid, $2 }' "/proc/$pid"/task/*/status 2>/dev/null || true; }
 
-# shown LABEL: CPU and programs started over $shown seconds. A busy machine changes
-# its clock all the time, and CPU time with it; the cycles, that time multiplied
-# by the average clock, stay comparable.
+# cycles SECONDS [PID]: million user-space cycles per second, counted by the
+# processor, of the daemon and the programs it starts. Unlike CPU time they
+# don't depend on the clock, which jumps on a busy machine.
+cycles() {
+  perf stat -x, -e cycles:u ${2:+-p "$2"} sleep "$1" 2>&1 \
+    | awk -F, -v s="$1" '/cycles/ && $1 + 0 { n += $1 } END { if (!n) exit 1; printf "%.3f", n / s / 1e6 }'
+}
+
+# shown LABEL: CPU and programs started over $shown seconds.
 shown() {
-  local before since lines name used clock
+  local before since lines name count
   before=$(cpu) since=$EPOCHREALTIME lines=$(wc -l < "$dir/calls.log")
-  for _ in $(seq "$shown"); do sleep 1; cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_cur_freq; done \
-    > "$dir/clock" 2>/dev/null || true
-  used=$(calc "($(cpu) - $before) / ($EPOCHREALTIME - $since)")
-  clock=$(awk '{ n += $1 } END { print NR ? n / NR / 1e6 : 0 }' "$dir/clock")
-  record "$1: CPU, ms per s" "$used"
-  record "$1: CPU, million cycles per s" "$(calc "$used * $clock" 0)"
+  count=$(cycles "$shown" "$pid") || fail "perf counted no cycles"
+  record "$1: CPU, ms per s" "$(calc "($(cpu) - $before) / ($EPOCHREALTIME - $since)")"
+  record "$1: CPU, million user cycles per s" "$(calc "$count" 1)"
   tail -n "+$((lines + 1))" "$dir/calls.log" | cut -d' ' -f1 > "$dir/started"
   for name in playerctl wpctl; do record "$1: $name started" "$(grep -cx "$name" "$dir/started" || true)"; done
   record "$1: other programs started" "$(grep -cvxE 'playerctl|wpctl' "$dir/started" || true)"
@@ -64,8 +70,8 @@ shown() {
 cli() {
   local label=$1 times TIMEFORMAT='%U %S'
   shift
-  times=$({ for _ in 1 2 3 4 5 6 7 8 9 10; do time "$vestal" "$@" > /dev/null 2>&1 || exit 1; done; } 2>&1) \
-    || fail "vestal $* failed"
+  times=$({ for _ in 1 2 3 4 5 6 7 8 9 10; do time "$vestal" "$@" > /dev/null 2> "$dir/error" || exit; done; } 2>&1) \
+    || fail "vestal $* failed (exit $?): $(head -n 5 "$dir/error")"
   record "$label" "$(awk '{ print ($1 + $2) * 1000 }' <<< "$times" | sort -g | head -n 1)"
 }
 
@@ -105,7 +111,7 @@ picture() {
 
 measure() {
   vestal=$1 shown=$2 hidden=$3 dir=${HOME%/home}
-  local before fixtures=$root/Tests/VestalCoreTests/Fixtures/full
+  local count bench fixtures=$root/Tests/VestalCoreTests/Fixtures/full
   local example=("--config" "$root/examples/full.json" "--data" "$fixtures" "--at" "2026-09-27T17:03:22Z")
   touch "$dir/calls.log"
 
@@ -125,10 +131,9 @@ measure() {
   record "GTK, shown: memory, MB" "$(rss)"
   tell hide
   sleep 5
-  before=$(cpu)
   switches > "$dir/switches"
-  sleep "$hidden"
-  record "GTK, hidden again: CPU, ms per min" "$(calc "($(cpu) - $before) * 60 / $hidden" 0)"
+  count=$(cycles "$hidden" "$pid") || fail "perf counted no cycles"
+  record "GTK, hidden again: CPU, million user cycles per min" "$(calc "$count * 60" 1)"
   # Threads that ended meanwhile are not counted.
   record "GTK, hidden again: wakeups per s" "$(switches | awk -v s="$hidden" '
     NR == FNR { old[$1] = $2; next } { n += $2 - old[$1] } END { printf "%.2f", n / s }' "$dir/switches" -)"
@@ -141,8 +146,11 @@ measure() {
   cli "\`check-config\`: CPU, ms" check-config "$root/examples/full.json"
   cli "\`render\`: CPU, ms" render "${example[@]}"
   # Binaries older than the command have no such rows.
-  "$vestal" bench-tick "${example[@]}" 2>/dev/null \
-    | awk '/lowest/ { printf "`bench-tick`: %s, ms\t%s\n", $1, $NF }' || true
+  if bench=$("$vestal" bench-tick "${example[@]}" 2>&1); then
+    awk '/lowest/ { printf "`bench-tick`: %s, ms\t%s\n", $1, $NF }' <<< "$bench"
+  elif [[ $bench != *"unknown command 'bench-tick'"* ]]; then
+    fail "vestal bench-tick failed: $(head -n 5 <<< "$bench")"
+  fi
 }
 
 if [ "${1:-}" = --measure ]; then
@@ -165,9 +173,21 @@ while [ $# -gt 0 ]; do
 done
 [ $# -gt 0 ] || fail "no binary; see the top of $0"
 [ "$(uname)" = Linux ] || fail "Linux only"
+if ! command -v perf > /dev/null; then
+  rev=$(sed -n 's/.*"rev": "\(.*\)".*/\1/p' "$root/flake.lock")
+  PATH=$(nix build --no-link --print-out-paths "github:nixos/nixpkgs/$rev#perf")/bin:$PATH
+fi
+cycles 0.1 > /dev/null || fail "perf can't count cycles here (is kernel.perf_event_paranoid above 2?)"
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/vestal-baseline.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+finish() {
+  if [ $? != 0 ] && [ -s "$work/results" ]; then
+    echo "baseline.sh: stopped; the finished runs are in $work/results" >&2
+  else
+    rm -rf "$work"
+  fi
+}
+trap finish EXIT
 binaries=()
 for vestal in "$@"; do
   [ -x "$vestal" ] || fail "no binary $vestal"
