@@ -467,17 +467,12 @@ public enum ConfigCommands {
         }
         var templates: TemplateRegistry?
         if let config = options.values["config"] {
-            let path = config == "-" ? nil : CommandRunner.expandTilde(config, home: home)
-            if let path, !FileManager.default.isReadableFile(atPath: path) {
-                return Output(status: 1, stderr: "vestal: \(path): can't read the file\n")
+            switch SourceCommands.load(config, environment: [:], home: home) {
+            case .failure(let error): return Output(status: 1, stderr: "vestal: \(error)\n")
+            case .success(let loaded):
+                // The config's own templates become types.
+                if !loaded.expanded.registry.user.isEmpty { templates = loaded.expanded.registry }
             }
-            let loaded = path.map { ConfigLoader.load(path: $0) }
-                ?? ConfigLoader.load(data: FileHandle.standardInput.readDataToEndOfFile(), path: "-")
-            if loaded.hasErrors {
-                return Output(status: 1, stderr: loaded.warnings.filter(\.isError).map { "vestal: \($0)\n" }.joined())
-            }
-            // The config's own templates become types.
-            if !loaded.expanded.registry.user.isEmpty { templates = loaded.expanded.registry }
         }
         let text = ConfigSchema.text(templates: templates)
         guard let out = options.values["out"] else { return Output(status: 0, stdout: text) }

@@ -166,11 +166,10 @@ public enum RenderCommands {
         client: Client,
         cache: SnapshotCache = SnapshotCache()
     ) -> Result<Prepared, Failure> {
-        guard let loaded = SourceCommands.load(options.configPath, environment: environment, home: home) else {
-            return .failure(Failure(output: Output(status: 1, stderr: "vestal: can't read \(options.configPath ?? "-")\n")))
-        }
-        if loaded.hasErrors {
-            return .failure(Failure(output: Output(status: 1, stderr: loaded.warnings.filter(\.isError).map { "vestal: \($0)\n" }.joined())))
+        let loaded: LoadedConfig
+        switch SourceCommands.load(options.configPath, environment: environment, home: home) {
+        case .failure(let error): return .failure(Failure(output: Output(status: 1, stderr: "vestal: \(error)\n")))
+        case .success(let config): loaded = config
         }
         let model = RenderConfigModel(loaded: loaded)
         if let view = options.view, model.views[view] == nil {

@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - vestal explain
 //
-//   vestal explain <node id or widget key> [--view <name>] [--json] [--config <path>]
+//   vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>]
 //                  [--cached|--fetch|--data <dir>] [--at <time>]
 //
 // Everything about one widget, for "why is my widget missing or wrong": its
@@ -25,7 +25,7 @@ extension RenderCommands {
         var rest: [String] = []
         var iterator = arguments.makeIterator()
         while let argument = iterator.next() {
-            if ["--view", "--config", "--data", "--at", "--timeout"].contains(argument) {
+            if ["--view", "--config", "--data", "--at", "--press", "--timeout"].contains(argument) {
                 rest.append(argument)
                 if let value = iterator.next() { rest.append(value) }
             } else if argument.hasPrefix("-") && argument != "-" {
@@ -36,30 +36,28 @@ extension RenderCommands {
                 rest.append(argument)
             }
         }
-        guard let target else {
-            return Output(status: 2, stderr: "vestal: give a widget key or a node id\n"
-                + "usage: vestal explain <node id or widget key> [--view <name>] [--json] [--config <path>] "
-                + "[--cached|--fetch|--data <dir>] [--at <time>]\n")
+        func usage(_ message: String) -> Output {
+            Output(status: 2, stderr: "vestal: \(message)\n"
+                + "usage: vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] "
+                + "[--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]\n")
+        }
+        guard let target else { return usage("give a widget key or a node id") }
+        if let option = rest.first(where: { ["--strict", "--format"].contains($0) }) {
+            return usage("unknown argument '\(option)'")
         }
         let options: Options
         switch parse(rest) {
-        case .failure(let error): return Output(status: 2, stderr: "vestal: \(error.description)\n")
+        case .failure(let error): return usage(error.description)
         case .success(let parsed): options = parsed
         }
-        guard let loaded = SourceCommands.load(options.configPath, environment: environment, home: home) else {
-            return Output(status: 1, stderr: "vestal: can't read \(options.configPath ?? "-")\n")
+        let prepared: Prepared
+        switch prepare(options, local: true, environment: environment, home: home, platform: platform, client: client,
+                       cache: cache) {
+        case .failure(let failure): return failure.output
+        case .success(let result): prepared = result
         }
-        let model = RenderConfigModel(loaded: loaded)
-        let session = RenderSession(model: model, view: options.view)
-        let view = session.view
-        let now = options.at ?? Date()
-        let draft = options.configPath != nil
-            && !SourceCommands.isRunningConfig(options.configPath, environment: environment, home: home, client: client)
-        let data = RenderSources.load(
-            model: model, view: view, mode: options.mode, platform: platform, cache: cache,
-            allowCommands: !draft || options.allowCommands, allowNetwork: !options.noNetwork,
-            timeout: options.timeout, now: now, secrets: loaded.config.secrets, environment: environment, home: home)
-        let snapshot = session.render(data: data, now: now)
+        guard let session = prepared.session, let data = prepared.data else { return Output(status: 1) }
+        let (model, view, now, snapshot) = (session.model, session.view, prepared.now, prepared.snapshot)
 
         // The root widget the target belongs to.
         let spec = model.views[view] ?? ViewSpec(name: view, json: [:], density: model.density)

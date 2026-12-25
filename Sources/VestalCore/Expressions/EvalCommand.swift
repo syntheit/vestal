@@ -105,8 +105,10 @@ public enum EvalCommand {
             options = parsed
         }
         let expression = options.expression!
-        guard let loaded = SourceCommands.load(options.configPath, environment: environment, home: home) else {
-            return Output(status: 1, stderr: "vestal: can't read \(options.configPath ?? "-")\n")
+        let loaded: LoadedConfig
+        switch SourceCommands.load(options.configPath, environment: environment, home: home) {
+        case .failure(let error): return failure(error.description, kind: "config", status: 1, options: options)
+        case .success(let config): loaded = config
         }
         let model = RenderConfigModel(loaded: loaded)
         let now = options.at ?? Date()

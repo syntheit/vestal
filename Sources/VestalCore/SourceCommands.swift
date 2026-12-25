@@ -52,11 +52,10 @@ public enum SourceCommands {
             if let response = try? client(IPCRequest(.sources), 5), response.ok { listing = response.sources ?? [] }
         }
         if listing == nil {
-            guard let loaded = load(configPath, environment: environment, home: home) else {
-                return Output(status: 1, stderr: "vestal: can't read \(configPath ?? "-")\n")
+            switch load(configPath, environment: environment, home: home) {
+            case .failure(let error): return Output(status: 1, stderr: "vestal: \(error)\n")
+            case .success(let loaded): listing = SourceListing.cached(config: loaded.config, cache: cache)
             }
-            if loaded.hasErrors { return configErrors(loaded) }
-            listing = SourceListing.cached(config: loaded.config, cache: cache)
         }
         let sources = listing ?? []
         if json {
@@ -154,11 +153,11 @@ public enum SourceCommands {
             }
         }
 
-        guard let loaded = load(options.configPath, environment: environment, home: home) else {
-            return failure("can't read \(options.configPath ?? "-")", code: 1, options: options)
+        let config: Config
+        switch load(options.configPath, environment: environment, home: home) {
+        case .failure(let error): return failure(error.description, code: 1, options: options)
+        case .success(let loaded): config = loaded.config
         }
-        if loaded.hasErrors { return configErrors(loaded) }
-        let config = loaded.config
         let definitions = SourceListing.definitions(of: config)
         guard let source = definitions[options.name] else {
             return failure(unknownSourceMessage(options.name, among: Array(definitions.keys)), code: 4, options: options)
@@ -239,11 +238,6 @@ public enum SourceCommands {
         return Output(status: code, stderr: "vestal: \(message)\n")
     }
 
-    private static func configErrors(_ loaded: LoadedConfig) -> Output {
-        let label = loaded.path ?? "config"
-        return Output(status: 1, stderr: loaded.warnings.filter(\.isError).map { "vestal: \(label): \($0)\n" }.joined())
-    }
-
     private static func usage(_ message: String, _ text: String) -> Output {
         Output(status: 2, stderr: "vestal: \(message)\n\(text)\n")
     }
@@ -295,14 +289,18 @@ public enum SourceCommands {
         return d[a.count][b.count]
     }
 
-    /// The config at `path` (`-`: stdin), or the one vestal loads.
-    static func load(_ path: String?, environment: [String: String], home: String) -> LoadedConfig? {
-        guard let path else { return ConfigLoader.load(environment: environment, home: home) }
-        if path == "-" {
-            let data = FileHandle.standardInput.readDataToEndOfFile()
-            return ConfigLoader.load(data: data, path: "-")
+    /// The config at `path` (`-`: stdin), or the one vestal loads. Fails, with
+    /// the file and the problem, when it can't be read or parsed: a command
+    /// must not answer from the defaults that then run in its place.
+    static func load(_ path: String?, environment: [String: String], home: String) -> Result<LoadedConfig, SourceError> {
+        let loaded: LoadedConfig
+        switch path {
+        case nil: loaded = ConfigLoader.load(environment: environment, home: home)
+        case "-"?: loaded = ConfigLoader.load(data: FileHandle.standardInput.readDataToEndOfFile(), path: "-")
+        case let path?: loaded = ConfigLoader.load(path: CommandRunner.expandTilde(path, home: home))
         }
-        return ConfigLoader.load(path: CommandRunner.expandTilde(path, home: home))
+        guard let problem = loaded.warnings.first(where: \.isError) else { return .success(loaded) }
+        return .failure(SourceError("\(loaded.path ?? "config"): \(problem)"))
     }
 
     /// Whether `path` is the file the running instance loaded (then it isn't

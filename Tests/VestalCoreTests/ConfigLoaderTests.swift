@@ -200,7 +200,7 @@ final class ConfigLoaderTests: XCTestCase {
         let loaded = ConfigLoader.load(data: Data("{\"hotkey\": null,}".utf8))
         XCTAssertEqual(loaded.warnings.map(\.kind), [.invalidJSON])
         XCTAssertEqual(loaded.warnings.first?.description,
-                       "line 1, column 16: invalid JSON: trailing comma; using the built-in defaults")
+                       "line 1, column 16: invalid JSON: trailing comma")
     }
 
     func testByteOrderMarkIsSkipped() {

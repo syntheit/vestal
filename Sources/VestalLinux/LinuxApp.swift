@@ -55,7 +55,7 @@ public enum LinuxApp {
         let loaded = ConfigLoader.load()
         let config = loaded.config
         uiLog("config \(loaded.path ?? "(built-in defaults)"): \(config.sources.count) sources, \(config.widgets.count) widgets, \(config.views.count) views, \(loaded.warnings.count) warnings")
-        for warning in loaded.warnings { uiLog("config warning: \(warning)") }
+        for warning in loaded.runtimeWarnings { uiLog("config warning: \(warning)") }
         let platform = LinuxPlatform.headless()
 
         // Called from main.swift's top-level code, on the main thread.

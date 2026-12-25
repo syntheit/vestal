@@ -21,7 +21,7 @@ public enum VestalApp {
         let loaded = ConfigLoader.load()
         let config = loaded.config
         NSLog("%@", "[vestal] config \(loaded.path ?? "(built-in defaults)"): \(config.sources.count) sources, \(config.widgets.count) widgets, \(config.views.count) views, \(loaded.warnings.count) warnings")
-        for warning in loaded.warnings {
+        for warning in loaded.runtimeWarnings {
             NSLog("%@", "[vestal] config warning: \(warning)")
         }
 
