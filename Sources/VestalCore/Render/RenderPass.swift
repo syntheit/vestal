@@ -88,6 +88,8 @@ final class RenderPass {
     /// An evaluation read the time or `$meta`: from here on, nothing is
     /// replayed or recorded.
     private var moved = false
+    /// The code given to the templates of the popup being rendered.
+    private var popupCode: Set<String> = []
 
     init(model: RenderConfigModel, data: RenderData, now: Date, view: String,
          timeZone: TimeZone = .current, locale: Locale = .current, os: String = RenderPass.currentOS) {
@@ -191,9 +193,11 @@ final class RenderPass {
     }
 
     /// A popup: its widget is already expanded and its `{"expr"}`
-    /// values filled in.
-    func renderPopup(_ widget: [String: AnyJSON], replay: [MemoEntry] = []) -> RenderedChild {
+    /// values filled in. `code` is what its templates were given.
+    func renderPopup(_ widget: [String: AnyJSON], code: Set<String>, replay: [MemoEntry] = []) -> RenderedChild {
         begin(replay: replay)
+        popupCode = code
+        defer { popupCode = [] }
         let node = build(widget, id: "popup/0", scope: baseScope(), axis: .v)
         return finish(node)
     }
@@ -1047,7 +1051,7 @@ final class RenderPass {
                 if let current { s.vars["value"] = current }
                 guard let result = eval(expression, id: id, field: field, scope: s), result != .null else { return nil }
                 var color = result.anyJSON
-                if case .object = color { color = ComputedValue.plain(color, keeping: depth < 8 ? model.writtenCode : []) }
+                if case .object = color { color = ComputedValue.plain(color, keeping: depth < 8 ? model.writtenCode.union(popupCode) : []) }
                 return self.color(color, id: id, field: field, scope: scope, value: current, depth: depth + 1)
             }
             if case .array(let stops)? = members["steps"] {

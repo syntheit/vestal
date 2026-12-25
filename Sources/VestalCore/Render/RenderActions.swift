@@ -225,8 +225,9 @@ extension RenderSession {
         var effects: [RenderActionEffect] = []
         var hides = false
         if case .object(let widget)? = members["popup"] {
-            openPopup(expandPopup(widget, pass: pass, scope: scope),
-                      width: TextStyle.size(members["width"]) ?? 520)
+            let (expanded, code) = expandPopup(widget, pass: pass, scope: scope)
+            // A popup that opens another may pass it a color with code.
+            openPopup(expanded, width: TextStyle.size(members["width"]) ?? 520, code: code.union(popupCode))
             effects.append(.changed)
         } else if members["close"] != nil {
             closePopup()
@@ -294,7 +295,9 @@ extension RenderSession {
     /// A popup's widget at click time: its `{"expr"}` values evaluated in the
     /// clicked widget's scope, its text-valued parameters too, then
     /// templates expanded. What was evaluated stays data (`ComputedValue`).
-    private func expandPopup(_ widget: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope) -> [String: AnyJSON] {
+    /// Also the code its templates were given.
+    private func expandPopup(_ widget: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope)
+        -> (widget: [String: AnyJSON], code: Set<String>) {
         var resolved: [String: AnyJSON] = [:]
         let template = widget["type"]?.stringValue.flatMap { model.expanded.registry.lookup($0) }
         for (key, value) in widget {
@@ -310,7 +313,8 @@ extension RenderSession {
         var expander = Expander(registry: model.expanded.registry, raw: model.widgets)
         let expanded = expander.widget(.object(resolved), path: "popup", depth: 0, chain: [])
         let sealed = AnyJSON.object(ComputedValue.seal(expanded.objectValue ?? [:]))
-        return ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": sealed])]))
+        let popup = ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": sealed])]))
             .objectValue?["widgets"]?.objectValue?["popup"]?.objectValue ?? [:]
+        return (popup, expander.code)
     }
 }

@@ -143,8 +143,10 @@ enum ComputedValue {
         }
     }
 
-    /// The expressions `plain` looks for, wherever they are in `json`.
+    /// The expressions `plain` looks for, wherever they are in `json` except
+    /// in a marked value.
     static func collectCode(_ json: AnyJSON, into code: inout Set<String>) {
+        guard value(of: json) == nil else { return }
         switch json {
         case .array(let items):
             for item in items { collectCode(item, into: &code) }

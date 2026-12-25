@@ -285,6 +285,8 @@ struct Expander {
     /// `widgets` as merged, before expansion.
     let raw: [String: AnyJSON]
     var warnings: [ConfigWarning] = []
+    /// The `{"expr"}` and `{"of"}` code in the parameters given to templates.
+    private(set) var code: Set<String> = []
     private var done: [String: AnyJSON] = [:]
     private var inProgress: Set<String> = []
 
@@ -449,6 +451,7 @@ struct Expander {
         }
         var data: [String: AnyJSON] = [:]
         for (name, value) in resolved where template.params[name]?.isData == true {
+            ComputedValue.collectCode(value, into: &code)
             data[name] = ComputedValue.raw(value)
         }
         root = bindSourceParameters(root, data)

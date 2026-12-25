@@ -772,6 +772,42 @@ final class RenderEngineTests: XCTestCase {
         }
     }
 
+    /// A parameter under `expr` or `of` is filled in only when the popup
+    /// opens; the widget stands in no view.
+    func testPopupColorCodeMayComeFromAParameter() {
+        let templates = #"""
+            { "tinted": { "params": { "c": { "type": "color" } },
+                          "widget": { "type": "text", "text": "x", "color": { "expr": "if .n > 99 then \"bad\" else $c end" } } },
+              "stepped": { "params": { "value": { "type": "expr" } },
+                           "widget": { "type": "tinted", "c": { "steps": [[0, "good"], [75, "warn"]], "of": { "param": "value" } } } },
+              "toned": { "params": { "tone": { "type": "expr" } },
+                         "widget": { "type": "tinted", "c": { "expr": { "param": "tone" } } } },
+              "window": { "params": { "tone": { "type": "expr" } },
+                          "widget": { "type": "aiWindow", "label": "5h", "window": ".w", "color": { "expr": { "param": "tone" } } } },
+              "opener": { "params": { "c": { "type": "color" } },
+                          "widget": { "type": "text", "text": "x",
+                                      "action": { "popup": { "type": "tinted", "source": "s", "c": { "expr": "$c" } } } } },
+              "nested": { "params": { "value": { "type": "expr" } },
+                          "widget": { "type": "opener", "c": { "steps": [[0, "good"], [75, "warn"]], "of": { "param": "value" } } } } }
+            """#
+        let feed = #"{"n": 80, "w": {"percent": 80, "resetsAt": null}}"#
+        func drawsWarn(_ node: RenderNode) -> Bool {
+            if case .bar(let bar) = node.content, bar.color == "warn" { return true }
+            return text(node)?.color == "warn" || node.children.contains(where: drawsWarn)
+        }
+        for widget in [#"{ "type": "stepped", "value": ".n" }"#,
+                       #"{ "type": "toned", "tone": "if .n > 75 then \"warn\" else \"good\" end" }"#,
+                       #"{ "type": "window", "tone": "if .n > 75 then \"warn\" else \"good\" end" }"#] {
+            let snapshot = openPopup(#"{ "type": "stack", "source": "s", "children": [\#(widget)] }"#,
+                                     templates: templates, feed: feed).snapshot
+            XCTAssertEqual(snapshot.popup.map { drawsWarn($0.node) }, true, widget)
+            XCTAssertEqual(snapshot.diagnostics, [], widget)
+        }
+        let (session, d, _) = openPopup(#"{ "type": "nested", "value": ".n" }"#, templates: templates, feed: feed)
+        XCTAssertEqual(session.invoke("popup/0", data: d, now: Self.now), [.changed])
+        XCTAssertEqual(session.render(data: d, now: Self.now).popup.map { drawsWarn($0.node) }, true, "a popup opened from a popup")
+    }
+
     func testPopupDataCannotChooseTheCommand() {
         let templates = #"""
             { "whole": { "params": { "a": { "type": "array" }, "e": { "type": "object" } },
