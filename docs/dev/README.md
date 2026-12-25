@@ -26,7 +26,7 @@ Every sample has such a golden, the text tree. It leaves out paddings, backgroun
 
 `nix flake check` runs all of these, builds the package and the website, and smoke-tests the CLI.
 
-CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` and `screenshot` on two samples, starts, reloads and quits the app with `scripts/smoke-macos.sh` (which also checks the `system` source against `sysctl`), then runs `swift test`.
+CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` on two samples, compares pictures with the base of the pull request (below), starts, reloads and quits the app with `scripts/smoke-macos.sh` (which also checks the `system` source against `sysctl`), then runs `swift test`.
 
 ## Checks that draw
 
@@ -42,6 +42,8 @@ The two tools behind `clicks` are in `scripts/gtk-tools`; `nix build .#checks.x8
 pointer 1280x720 wait 500 move 640 300 wait 100 down wait 50 up
 LD_PRELOAD=$tools/lib/count-measure.so vestal render-file model.json --patch patch.json --interval 3 --exit-after 6
 ```
+
+On macOS every pull request is compared with its base. `scripts/compare-macos.sh BEFORE AFTER DIR` draws all samples and backgrounds with both builds on one Mac, at a fixed time, size and scale, and reports nodes that moved by more than 0.01 points and pixels whose channels are off by more than 2 of 255. The job's summary lists what differs; the `macos-pictures` artifact has `before/`, `after/` and `changes/` (before, after and the changed pixels in red, plus the moved nodes as text). Differences don't fail the job, so say in the pull request which ones you meant. It does fail when the branch can't draw a sample without diagnostics, or when a background is flat or the same as another. A changed sample is drawn by both builds, so it shows no difference.
 
 ## Run it without touching your account
 
