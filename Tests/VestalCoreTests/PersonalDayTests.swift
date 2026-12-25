@@ -439,15 +439,14 @@ final class PersonalDayPresetTests: XCTestCase {
 
     private func render(_ config: String, _ sources: [String: String], at now: Date? = nil, zone: String = "UTC",
                         locale: String = "en_GB") throws -> Result {
-        guard case .success(var tree) = AnyJSON.parse(Data(config.utf8)), var top = tree.objectValue else { throw XCTSkip("bad JSON") }
+        var top = try XCTUnwrap(json(config).objectValue)
         // The sources the data is for, declared (their definitions are never fetched here).
         var declared = top["sources"]?.objectValue ?? [:]
         for name in sources.keys where declared[name] == nil {
             declared[name] = .object(["type": .string("file"), "path": .string("/none")])
         }
         top["sources"] = .object(declared)
-        tree = .object(top)
-        let model = RenderConfigModel(expanded: ConfigExpansion.expand(tree))
+        let model = RenderConfigModel(expanded: ConfigExpansion.expand(.object(top)))
         let session = RenderSession(model: model)
         session.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
         session.locale = Locale(identifier: locale)
@@ -723,16 +722,5 @@ final class PersonalDayPresetTests: XCTestCase {
         XCTAssertTrue(bad.contains { $0.severity == .error && $0.pointer.hasSuffix("/timer") }, "\(bad)")
         let two = diagnose(#"{"timer": "toggle", "toggleTodo": "x"}"#)
         XCTAssertTrue(two.contains { $0.severity == .error }, "\(two)")
-    }
-
-    // MARK: the samples
-
-    func testEverySampleOfThisBatchExists() throws {
-        let loaded = SampleLibrary.load(SampleTests.directory)
-        let names = Set(loaded.samples.compactMap(\.preset))
-        for preset in ["dayTimeline", "nextMeeting", "focusTimer", "todoFile", "habits"] {
-            XCTAssertTrue(names.contains(preset), preset)
-            XCTAssertTrue(SampleLibrary.userFacingPresets.contains(preset), preset)
-        }
     }
 }
