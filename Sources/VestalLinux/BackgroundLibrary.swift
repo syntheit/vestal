@@ -145,8 +145,10 @@ final class LibraryPass {
 
     /// Draws a frame into the area's framebuffer (bound on entry): the
     /// background at reduced size, then scaled up over `backdrop` (0: none).
-    /// Returns false when GL refuses the target.
-    func draw(_ settings: LibrarySettings, vao: GLuint, width: Int, height: Int, backdrop: GLuint, tint: RGBA) -> Bool {
+    /// `frozenTime`: a screenshot's moment, in seconds. Returns false when GL
+    /// refuses the target.
+    func draw(_ settings: LibrarySettings, vao: GLuint, width: Int, height: Int, backdrop: GLuint, tint: RGBA,
+              frozenTime: Double?) -> Bool {
         guard program != 0, composite != 0, width > 0, height > 0 else { return false }
         let w = max(16, Int((Double(width) * settings.resolution).rounded()))
         let h = max(10, Int((Double(height) * settings.resolution).rounded()))
@@ -162,9 +164,10 @@ final class LibraryPass {
             artworkColors = artworkPath.flatMap(ArtworkPixels.colors)
         }
         let now = g_get_monotonic_time()
-        if now - hourMicros > 10_000_000 {
-            hourMicros = now
-            hour = Backgrounds.hour(of: Date())
+        if frozenTime != nil || now - hourMicros > 10_000_000 {
+            // A screenshot's hour (`--at`) is for its frame only.
+            hourMicros = frozenTime == nil ? now : -60_000_000
+            hour = Backgrounds.hour(of: RenderClock.now())
         }
         let values: Backgrounds.Uniforms
         if let cached = self.values, let key = valuesKey, key.name == settings.name, key.params == settings.params,
@@ -193,7 +196,7 @@ final class LibraryPass {
         epoxy_glDisable!(GLenum(GL_BLEND))
         epoxy_glUseProgram!(program)
         epoxy_glUniform2f!(locations.resolution, GLfloat(w), GLfloat(h))
-        epoxy_glUniform1f!(locations.time, GLfloat(time))
+        epoxy_glUniform1f!(locations.time, GLfloat(frozenTime ?? time))
         epoxy_glUniform4f!(locations.p, values.p[0], values.p[1], values.p[2], values.p[3])
         for (index, colour) in values.colors.enumerated() where index < locations.colours.count {
             epoxy_glUniform3f!(locations.colours[index], colour[0], colour[1], colour[2])

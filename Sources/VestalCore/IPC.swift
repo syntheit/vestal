@@ -123,7 +123,8 @@ public struct IPCRequest: Equatable, Sendable {
     public var expression: String?
     /// `eval`: read `expression` as a text field.
     public var template: Bool?
-    /// `render`, `eval`: the time `now` gives, in epoch seconds.
+    /// `render`, `eval`: the time `now` gives, in epoch seconds;
+    /// `screenshot`: the time clock faces and the `sky` show.
     public var at: Double?
     /// `subscribe`: `ui`, `observer` or `control` (an observer with control).
     public var role: String?
@@ -148,6 +149,8 @@ public struct IPCRequest: Equatable, Sendable {
     public var path: String?
     /// `screenshot`: the frames file to write, an absolute path.
     public var frames: String?
+    /// `screenshot`: the moving background's moment, in seconds.
+    public var backgroundTime: Double?
 
     public init(_ command: IPCCommand, view: String? = nil, source: String? = nil, raw: Bool? = nil,
                 cached: Bool? = nil, timeout: Double? = nil) {
@@ -184,6 +187,7 @@ public struct IPCRequest: Equatable, Sendable {
         if let key { object["key"] = .string(key) }
         if let path { object["path"] = .string(path) }
         if let frames { object["frames"] = .string(frames) }
+        if let backgroundTime { object["backgroundTime"] = .double(backgroundTime) }
         if let model { object["model"] = .string(model) }
         guard object.count > 1 else { return command.rawValue }
         return AnyJSON.object(object).canonicalText()
@@ -258,6 +262,7 @@ public struct IPCRequest: Equatable, Sendable {
         // `screenshot`'s arguments.
         if case .string(let path)? = object["path"] { request.path = path }
         if case .string(let frames)? = object["frames"] { request.frames = frames }
+        request.backgroundTime = object["backgroundTime"]?.numberValue
         if case .string(let model)? = object["model"] { request.model = model }
         // `subscribe`'s arguments.
         guard command == .subscribe else { return .success(request) }

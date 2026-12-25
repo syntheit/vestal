@@ -66,6 +66,10 @@ final class AuroraArea {
         didSet { if tint != oldValue { gtk_gl_area_queue_render(area) } }
     }
 
+    /// A screenshot's moment, in seconds (`freeze`); nil: the clock's.
+    private var frozenTime: Double?
+    private var drewFrozen = false
+
     // The backdrop: a capture waiting for the next frame to blur it, then
     // the blurred texture.
     private let blur = BackdropBlur()
@@ -132,6 +136,19 @@ final class AuroraArea {
         }
     }
 
+    /// Runs `snapshot`, which draws the area into a picture, with the
+    /// background as it is at `seconds`. False: the area is shown but has
+    /// no GL yet, so the picture is without it.
+    func freeze(at seconds: Double, during snapshot: () -> Void) -> Bool {
+        frozenTime = seconds
+        drewFrozen = false
+        gtk_gl_area_queue_render(area)
+        snapshot()
+        frozenTime = nil
+        gtk_gl_area_queue_render(area)
+        return drewFrozen || gtk_widget_get_visible(widget) == 0
+    }
+
     // MARK: Backdrop
 
     /// Draws `capture` blurred by `radius` (in the capture's pixels) under
@@ -191,6 +208,7 @@ final class AuroraArea {
 
     private func render() {
         guard program != 0 else { return }
+        if frozenTime != nil { drewFrozen = true }
         if let capture = pendingCapture {
             pendingCapture = nil
             blurBackdrop(capture)
@@ -200,18 +218,18 @@ final class AuroraArea {
         epoxy_glClear!(GLbitfield(GL_COLOR_BUFFER_BIT))
         epoxy_glDisable!(GLenum(GL_BLEND))
         epoxy_glUseProgram!(program)
-        let seconds = Double(g_get_monotonic_time() - startTime) / 1_000_000
+        let seconds = frozenTime ?? Double(g_get_monotonic_time() - startTime) / 1_000_000
         epoxy_glUniform1f!(location("time"), GLfloat(seconds))
         let scale = Double(gtk_widget_get_scale_factor(widget))
         epoxy_glUniform2f!(location("resolution"),
                            GLfloat(Double(gtk_widget_get_width(widget)) * scale),
                            GLfloat(Double(gtk_widget_get_height(widget)) * scale))
         epoxy_glUniform1f!(location("ribbons"), ribbons ? 1 : 0)
-        let backdrop = hasBackdrop && blur.texture != 0
-        epoxy_glUniform1f!(location("hasBackdrop"), backdrop ? 1 : 0)
+        let backdrop = backdropTexture
+        epoxy_glUniform1f!(location("hasBackdrop"), backdrop != 0 ? 1 : 0)
         epoxy_glUniform4f!(location("tint"), GLfloat(tint.r), GLfloat(tint.g), GLfloat(tint.b), GLfloat(tint.a))
         epoxy_glActiveTexture!(GLenum(GL_TEXTURE0))
-        epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), backdrop ? blur.texture : 0)
+        epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), backdrop)
         epoxy_glUniform1i!(location("backdrop"), 0)
         epoxy_glBindVertexArray!(vao)
         epoxy_glDrawArrays!(GLenum(GL_TRIANGLES), 0, 3)
@@ -219,6 +237,10 @@ final class AuroraArea {
         epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), 0)
         epoxy_glUseProgram!(0)
     }
+
+    /// The blurred desktop to draw under the rest; 0: none, or a screenshot,
+    /// which never shows the desktop.
+    private var backdropTexture: GLuint { hasBackdrop && frozenTime == nil ? blur.texture : 0 }
 
     /// A frame of the library background; false when it can't be drawn (the
     /// shader failed: the ribbons' pass draws instead, with `ribbons` off).
@@ -229,11 +251,10 @@ final class AuroraArea {
             return false
         }
         let scale = Double(gtk_widget_get_scale_factor(widget))
-        let backdrop = hasBackdrop && blur.texture != 0
         epoxy_glBindVertexArray!(vao)
         let drawn = libraryPass.draw(settings, vao: vao, width: Int(Double(gtk_widget_get_width(widget)) * scale),
                                      height: Int(Double(gtk_widget_get_height(widget)) * scale),
-                                     backdrop: backdrop ? blur.texture : 0, tint: tint)
+                                     backdrop: backdropTexture, tint: tint, frozenTime: frozenTime)
         if !drawn {
             uiLog("linux ui: can't draw the \(settings.name) background (no render target); drawing the plain background")
             library = nil

@@ -82,7 +82,7 @@ final class AgentCommandsTests: XCTestCase {
 
     func testScreenshotOptions() throws {
         let options = try ScreenshotCommand.parse(["out.png", "--view", "main", "--size", "800x600", "--scale", "1",
-                                                   "--background", "transparent", "--frames", "f.json", "--data", "/d",
+                                                   "--background", "transparent", "--background-time", "3.5", "--frames", "f.json", "--data", "/d",
                                                    "--at", "0", "--press", "h", "--json"]).get()
         XCTAssertEqual(options.output, "out.png")
         XCTAssertEqual(options.render.view, "main")
@@ -90,6 +90,10 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertEqual(options.render.press, ["h"])
         XCTAssertEqual(options.size?.0, 800)
         XCTAssertTrue(options.transparent)
+        XCTAssertEqual(options.backgroundTime, 3.5)
+        for bad in ["soon", "-1", "nan", "inf"] {
+            XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--background-time", bad]).get(), bad)
+        }
         XCTAssertNil(try? ScreenshotCommand.parse([]).get())
         XCTAssertNil(try? ScreenshotCommand.parse(["-"]).get(), "- needs --frames")
         XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--size", "big"]).get())
@@ -120,7 +124,7 @@ final class AgentCommandsTests: XCTestCase {
         var model: RenderSnapshot?
         let output = ScreenshotCommand.run(
             [directory + "/a.png", "--config", config, "--data", Self.fixtures, "--at", "2026-09-27T14:03:22Z",
-             "--size", "100x50", "--scale", "2", "--json"],
+             "--size", "100x50", "--scale", "2", "--background-time", "3.5", "--json"],
             environment: ["TZ": "UTC"], platform: SourcePlatform(),
             client: { _, _ in throw IPCError.notRunning(path: "/x") },
             renderer: { arguments in
@@ -137,6 +141,7 @@ final class AgentCommandsTests: XCTestCase {
             })
         XCTAssertEqual(output.status, 0, output.stderr)
         XCTAssertTrue(seen.contains("--size") && seen.contains("100x50") && seen.contains("--scale"), "\(seen)")
+        XCTAssertEqual(Array(seen.suffix(4)), ["--at", "1790517802.0", "--background-time", "3.5"])
         XCTAssertEqual(model?.root.id, "main")
         guard case .success(let report) = AnyJSON.parse(Data(output.stdout.utf8)), let top = report.objectValue else {
             return XCTFail(output.stdout)
