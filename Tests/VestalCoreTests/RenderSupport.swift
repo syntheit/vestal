@@ -16,9 +16,9 @@ struct FixtureRender {
     let now: Date
 
     init(_ loaded: LoadedConfig, data directory: URL, view: String? = nil, at now: Date = Self.at,
-         zone: String = "America/Argentina/Buenos_Aires", locale: String = "en_US",
+         zone: String = "America/Argentina/Buenos_Aires", locale: String = "en_US", allowErrors: Bool = false,
          file: StaticString = #filePath, line: UInt = #line) throws {
-        XCTAssertFalse(loaded.hasErrors, "\(loaded.warnings)", file: file, line: line)
+        XCTAssertFalse(loaded.hasErrors && !allowErrors, "\(loaded.warnings)", file: file, line: line)
         let model = RenderConfigModel(loaded: loaded)
         session = RenderSession(model: model, view: view)
         session.timeZone = try XCTUnwrap(TimeZone(identifier: zone))

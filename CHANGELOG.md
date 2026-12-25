@@ -37,3 +37,6 @@
 - `homeAssistant`: an unavailable or unknown sensor reads `Unavailable`, not `Unavailable°C`.
 - `homeAssistant`: binary sensors read `Open` or `Closed`, `Connected` or `Disconnected` and so on by their device class instead of `On` or `Off`, and take the color of that word: a closed door is `good`, a connected router too. `colors` and `stateColors` written for `on` and `off` keep working. Timestamp sensors read `in 3h`, and `since` names the day, or after six days the date.
 - macOS: `vestal screenshot` fails with a message when the background can't be drawn (no Metal, for example), instead of leaving it out of the picture. `--background transparent` leaves it out.
+- A number that is too large, or `nan`, no longer ends vestal, whether it comes from the config, a source's data, a cached result or an expression. A price of 1e21 prints in full; a layout field takes its nearest limit: 100 grid `columns` or `span`, 10,000 `lines`, 100,000 for `limit`. A negative `limit` still means no limit.
+- `accent@nan` and `accent@inf` are reported as unknown colors. A `timeout`, `refresh`, timer length or calendar `days` over a century counts as a century.
+- `del(.[nan])` deletes nothing, as in jq 1.8, instead of filling the memory.

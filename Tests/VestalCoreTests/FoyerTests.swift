@@ -44,6 +44,28 @@ final class FoyerTests: XCTestCase {
         XCTAssertEqual(detail.minecraft, AsyncData.MinecraftDetail(online: true, players: 3, maxPlayers: 20))
     }
 
+    /// Traffic adds up past an Int64, and nothing here fits an Int.
+    func testHugeNumbers() throws {
+        let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(#"""
+            {"cpu": {"usage_percent": 1e300}, "memory": {"usage_percent": -1e300, "compressed_percent": 1e19},
+             "system": {"uptime_seconds": 1e19},
+             "gpu": {"utilization_percent": 1e19, "memory_used_mb": 10000000000000000000, "memory_total_mb": 1e30},
+             "disk": {"pools": [{"name": "tank", "usage_percent": 1e19, "total_bytes": 10000000000000000000, "used_bytes": 1e30}],
+                      "mounts": [{"mountpoint": "/", "usage_percent": 1e19, "total_bytes": 10000000000000000000}]},
+             "network": {"interfaces": [{"rx_bytes_per_sec": 10000000000000000000, "tx_bytes_per_sec": 10000000000000000000},
+                                        {"rx_bytes_per_sec": 9000000000000000000, "tx_bytes_per_sec": 9000000000000000000}]}}
+            """#.utf8)) as? [String: Any])
+        let detail = AsyncData.parseServerDetail(name: "box", json: json)
+        XCTAssertEqual(detail.cpuPercent, .max)
+        XCTAssertEqual(detail.ramPercent, .min)
+        XCTAssertEqual(detail.uptimeSecs, .max)
+        XCTAssertEqual(detail.gpu?.memUsedMB, .max)
+        XCTAssertEqual(detail.pools.first?.totalBytes, .max)
+        XCTAssertEqual(detail.mounts.first?.totalBytes, .max)
+        XCTAssertEqual(detail.rxBytesPerSec, .max)
+        XCTAssertEqual(detail.txBytesPerSec, .max)
+    }
+
     func testDetailWithMissingSections() {
         let detail = AsyncData.parseServerDetail(name: "bare", json: ["cpu": ["usage_percent": 5.0]])
         XCTAssertEqual(detail, AsyncData.ServerDetail(

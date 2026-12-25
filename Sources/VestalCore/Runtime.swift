@@ -112,8 +112,8 @@ public struct SourceMeta: Codable, Equatable, Sendable {
     public var json: AnyJSON {
         .object([
             "name": .string(name),
-            "fetchedAt": fetchedAt.map { .int(Int($0.timeIntervalSince1970)) } ?? .null,
-            "age": age.map { .int(Int($0)) } ?? .null,
+            "fetchedAt": fetchedAt.flatMap { Int(fitting: $0.timeIntervalSince1970) }.map(AnyJSON.int) ?? .null,
+            "age": age.flatMap(Int.init(fitting:)).map(AnyJSON.int) ?? .null,
             "ok": .bool(ok),
             "error": error.map { .string($0) } ?? .null,
             "stale": .bool(stale),

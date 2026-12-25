@@ -81,11 +81,12 @@ public enum AsyncData {
         let tokens = trimmed.components(separatedBy: " ")
         guard let timePart = tokens.first else { return trimmed }
         let components = timePart.split(separator: ":")
-        guard components.count >= 2, var hour = Int(components[0]), let min = Int(components[1])
+        guard components.count >= 2, var hour = Int(components[0]), let min = Int(components[1]),
+              (0...23).contains(hour), (0...59).contains(min)
         else { return trimmed }
         if tokens.count > 1 {
             let ampm = tokens[1].uppercased()
-            if ampm == "PM" && hour != 12 { hour += 12 }
+            if ampm == "PM" && hour < 12 { hour += 12 }
             if ampm == "AM" && hour == 12 { hour = 0 }
         }
         return String(format: "%d:%02d", hour, min)
@@ -152,13 +153,13 @@ public enum AsyncData {
 
         switch format {
         case "int", "integer":
-            if let d = asDouble { return String(Int(d)) }
+            if let d = asDouble { return VestalFunctions.fmtWhole(d) }
         case "decimal", "%.2f":
             if let d = asDouble { return Format.printf("%.2f", d) }
         default:
             if let s = value as? String { return s }
             if let d = asDouble {
-                return d == d.rounded() ? String(Int(d)) : Format.printf("%.2f", d)
+                return d == d.rounded() ? VestalFunctions.fmtWhole(d) : Format.printf("%.2f", d)
             }
         }
         return "\(value)"
@@ -268,21 +269,17 @@ public enum AsyncData {
 
     /// The host popup's view of a foyer `/api/health` payload.
     public static func parseServerDetail(name: String, json: [String: Any]) -> ServerDetail {
-        let cpu = (json["cpu"] as? [String: Any])?["usage_percent"] as? Double ?? 0
+        func whole(_ value: Any?) -> Int { Int(clamping: value as? Double ?? 0, to: .min ... .max) }
         let memObj = json["memory"] as? [String: Any]
-        let mem = memObj?["usage_percent"] as? Double ?? 0
-        let cmpr = memObj?["compressed_percent"] as? Double ?? 0
-        let sys = json["system"] as? [String: Any]
-        let uptime = sys?["uptime_seconds"] as? Double ?? 0
         let cpuTemp = (json["temperatures"] as? [String: Any])?["cpu"] as? Int ?? 0
 
         var gpu: GPUDetail?
         if let g = json["gpu"] as? [String: Any] {
             gpu = GPUDetail(
                 name: g["name"] as? String ?? "GPU",
-                utilPercent: Int(g["utilization_percent"] as? Double ?? 0),
-                memUsedMB: Int(g["memory_used_mb"] as? UInt64 ?? 0),
-                memTotalMB: Int(g["memory_total_mb"] as? UInt64 ?? 0),
+                utilPercent: whole(g["utilization_percent"]),
+                memUsedMB: Int(clamping: g["memory_used_mb"] as? UInt64 ?? 0),
+                memTotalMB: Int(clamping: g["memory_total_mb"] as? UInt64 ?? 0),
                 temp: g["temperature"] as? Int ?? 0,
                 powerWatts: g["power_watts"] as? Double ?? 0
             )
@@ -293,9 +290,9 @@ public enum AsyncData {
             guard let name = p["name"] as? String else { return nil }
             return PoolDetail(
                 name: name,
-                usagePercent: Int(p["usage_percent"] as? Double ?? 0),
-                totalBytes: Int64(p["total_bytes"] as? UInt64 ?? 0),
-                usedBytes: Int64(p["used_bytes"] as? UInt64 ?? 0),
+                usagePercent: whole(p["usage_percent"]),
+                totalBytes: Int64(clamping: p["total_bytes"] as? UInt64 ?? 0),
+                usedBytes: Int64(clamping: p["used_bytes"] as? UInt64 ?? 0),
                 health: p["health"] as? String ?? "UNKNOWN"
             )
         }
@@ -303,9 +300,9 @@ public enum AsyncData {
             guard let mp = m["mountpoint"] as? String else { return nil }
             return MountDetail(
                 mountpoint: mp,
-                usagePercent: Int(m["usage_percent"] as? Double ?? 0),
-                totalBytes: Int64(m["total_bytes"] as? UInt64 ?? 0),
-                usedBytes: Int64(m["used_bytes"] as? UInt64 ?? 0)
+                usagePercent: whole(m["usage_percent"]),
+                totalBytes: Int64(clamping: m["total_bytes"] as? UInt64 ?? 0),
+                usedBytes: Int64(clamping: m["used_bytes"] as? UInt64 ?? 0)
             )
         }
 
@@ -314,9 +311,9 @@ public enum AsyncData {
         let ifaces = ((json["network"] as? [String: Any])?["interfaces"] as? [[String: Any]]) ?? []
         var bestRx: Int64 = 0, bestTx: Int64 = 0
         for iface in ifaces {
-            let rx = Int64(iface["rx_bytes_per_sec"] as? UInt64 ?? 0)
-            let tx = Int64(iface["tx_bytes_per_sec"] as? UInt64 ?? 0)
-            if rx + tx > bestRx + bestTx { bestRx = rx; bestTx = tx }
+            let rx = Int64(clamping: iface["rx_bytes_per_sec"] as? UInt64 ?? 0)
+            let tx = Int64(clamping: iface["tx_bytes_per_sec"] as? UInt64 ?? 0)
+            if Double(rx) + Double(tx) > Double(bestRx) + Double(bestTx) { bestRx = rx; bestTx = tx }
         }
 
         let dockerCount = ((json["docker"] as? [String: Any])?["containers"] as? [[String: Any]])?
@@ -339,8 +336,9 @@ public enum AsyncData {
 
         return ServerDetail(
             name: name, ok: true,
-            cpuPercent: Int(cpu), ramPercent: Int(mem), memCompressed: Int(cmpr),
-            cpuTemp: cpuTemp, uptimeSecs: Int(uptime),
+            cpuPercent: whole((json["cpu"] as? [String: Any])?["usage_percent"]),
+            ramPercent: whole(memObj?["usage_percent"]), memCompressed: whole(memObj?["compressed_percent"]),
+            cpuTemp: cpuTemp, uptimeSecs: whole((json["system"] as? [String: Any])?["uptime_seconds"]),
             gpu: gpu, pools: pools, mounts: mounts,
             rxBytesPerSec: bestRx, txBytesPerSec: bestTx,
             dockerRunning: dockerCount,

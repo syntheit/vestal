@@ -328,7 +328,7 @@ public enum VestalFunctions {
     /// A count or number of decimals: a whole number, at least 0.
     private static func decimals(_ value: JQValue, _ name: String) throws -> Int {
         guard let d = try number(value, name), d.isFinite else { throw JQError.runtime("\(name): the count is null") }
-        return Int(max(0, min(d, 20)))
+        return Int(clamping: d, to: 0...20)
     }
 
     private static func whole(_ d: Double, _ name: String) throws -> Int {
@@ -402,8 +402,7 @@ public enum VestalFunctions {
 
     /// The original default for a number: whole numbers as is, otherwise 2 decimals.
     static func fmtNumber(_ d: Double) -> String {
-        if d == d.rounded(), d.isFinite, abs(d) < 9.0e18 { return String(Int(d)) }
-        return Format.printf("%.2f", d)
+        Int(exactly: d).map(String.init) ?? Format.printf("%.2f", d)
     }
 
     static func thousands(_ d: Double, decimals: Int) -> String {
@@ -446,8 +445,8 @@ public enum VestalFunctions {
         return Format.printf("%.\(decimals)f", d) + "%"
     }
 
-    private static func fmtWhole(_ d: Double) -> String {
-        d.isFinite && abs(d) < 9.0e18 ? String(Int(d)) : Format.printf("%.0f", d)
+    static func fmtWhole(_ d: Double) -> String {
+        Int(fitting: d).map(String.init) ?? Format.printf("%.0f", d)
     }
 
     static func bytes(_ b: Int64) -> String {
@@ -755,7 +754,7 @@ struct RGBA: Equatable {
         var spec = text.trimmingCharacters(in: .whitespaces)
         var alpha = 1.0
         if let at = spec.lastIndex(of: "@") {
-            guard let a = Double(spec[spec.index(after: at)...]) else { return nil }
+            guard let a = Double(spec[spec.index(after: at)...]), a.isFinite else { return nil }
             alpha = min(max(a, 0), 1)
             spec = String(spec[..<at])
         }
@@ -796,7 +795,7 @@ struct RGBA: Equatable {
     /// `#rrggbbaa`, lower case.
     var hex: String {
         func byte(_ v: Double) -> String {
-            let n = Int((min(max(v, 0), 1) * 255).rounded())
+            let n = Int(clamping: (v * 255).rounded(), to: 0...255)
             let s = String(n, radix: 16)
             return s.count == 1 ? "0" + s : s
         }

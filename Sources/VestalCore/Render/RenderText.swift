@@ -167,7 +167,7 @@ public enum RenderText {
         case .bars(let b):
             let top = b.max > 0 ? b.max : 1
             let levels = Array("▁▂▃▄▅▆▇█")
-            return String(b.values.map { levels[min(max(Int(($0 / top * 7).rounded()), 0), 7)] })
+            return String(b.values.map { levels[Int(clamping: ($0 / top * 7).rounded(), to: 0...7)] })
         case .stackedBar(let b):
             var cells = ""
             for segment in b.segments { cells += String(repeating: "▮", count: Int((segment.value * 10).rounded())) }
