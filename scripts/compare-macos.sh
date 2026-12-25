@@ -8,8 +8,10 @@
 #
 # DIR gets before/ and after/, changes/ with the differences, and summary.md.
 # Exits 0 when nothing differs, 1 when something does, and 2 when AFTER can't
-# draw a sample cleanly or draws a background flat or like another.
+# draw a sample cleanly or draws a background flat or like another, or when
+# the script itself fails.
 set -euo pipefail
+trap 'exit 2' ERR
 
 [ $# = 3 ] || { sed -n '2s/^# //p' "$0" >&2; exit 2; }
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -25,7 +27,8 @@ swiftc -O -o "$work/compare" "$root/scripts/compare-pictures.swift"
 # without a widget. `none` is the palette's flat color, and so is `blur` here.
 full="$root/Resources/samples/dashboard-full"
 mkdir -p "$work/samples" "$work/no-data"
-for name in $("$root/scripts/sandbox.sh" "$after" schema | jq -r '."$defs".background.properties.type.enum[] | strings'); do
+names=$("$root/scripts/sandbox.sh" "$after" schema | jq -r '."$defs".background.properties.type.enum[] | strings')
+for name in $names; do
   [ "$name" != blur ] || continue
   sample="$work/samples/background-$name"
   mkdir "$sample"

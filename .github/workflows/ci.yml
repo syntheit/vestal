@@ -42,7 +42,7 @@ jobs:
   # 16.4 has Swift 6.1. The Linux job covers nixpkgs' Swift (6.3.3).
   macos:
     runs-on: macos-15
-    # About 9 minutes when the base's app has to be built too.
+    # About 11 minutes when the base's app has to be built too.
     timeout-minutes: 20
     env:
       # Set via DEVELOPER_DIR so a missing Xcode fails loudly instead of
@@ -64,8 +64,11 @@ jobs:
         with:
           path: dist/Vestal.app
           key: macos-app-${{ steps.base.outputs.sha }}
+      # A base that does not build must not stop the pull request that fixes it.
       - name: The base's app
+        id: base-app
         if: github.event_name == 'pull_request'
+        continue-on-error: true
         run: |
           git worktree add --detach "$RUNNER_TEMP/base" HEAD^1
           if [ -d dist/Vestal.app ]; then
@@ -84,6 +87,10 @@ jobs:
       - name: Compare every sample and background with the base
         if: github.event_name == 'pull_request'
         run: |
+          if [ "${{ steps.base-app.outcome }}" != success ]; then
+            echo "The base does not build, so there is nothing to compare with." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           app=dist/Vestal.app/Contents/MacOS/vestal
           status=0
           scripts/compare-macos.sh "$RUNNER_TEMP/base/$app" "$PWD/$app" "$RUNNER_TEMP/pictures" || status=$?
