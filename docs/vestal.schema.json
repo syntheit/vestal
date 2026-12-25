@@ -296,16 +296,10 @@
       "description": "A labeled value of a keyValueList. It needs pick or picks.",
       "properties": {
         "format": {
-          "description": "int (alias integer): a whole number. decimal (alias %.2f): two decimals. Absent: as is.",
-          "enum": [
-            "int",
-            "integer",
-            "decimal",
-            "%.2f"
-          ],
+          "description": "decimal (alias %.2f): two decimals. integer: the same as int. Or a format name of text, such as int, fixed:N, thousands or percent. Absent, or a value it can't format: as is.",
           "examples": [
-            "int",
-            "decimal"
+            "decimal",
+            "thousands"
           ],
           "type": "string",
           "x-vestal-kind": "literal",

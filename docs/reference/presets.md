@@ -311,7 +311,7 @@ Hosts under `title` (`Systems`), each a row with CPU and RAM bars, temperature a
 
 ### `keyValueList`
 
-Labeled values picked out of JSON sources with dot paths: `items` of `{label, source, match, pick | picks, format}`. New configs: use `keyValue`, whose values are jq.
+Labeled values picked out of JSON sources with dot paths: `items` of `{label, source, match, pick | picks, format}`, where `format` takes the same names as on `text` (`vestal docs functions`). New configs: use `keyValue`, whose values are jq.
 
 ### `weatherCard`
 

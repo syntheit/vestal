@@ -805,7 +805,7 @@ An item:
 | `match` | object | none | When the source's JSON is a list, use the first element whose fields equal all of these values. Numbers compare across integer and decimal forms (`1` matches `1.0`). |
 | `pick` | string | none | Path of the one value to show. |
 | `picks` | `{ "buy": string, "sell": string }` | none | Paths of two values, shown as `buy / sell`. A missing one shows as empty. |
-| `format` | string | as is | `"int"` (alias `"integer"`): a whole number. `"decimal"` (alias `"%.2f"`): two decimals. Absent: strings as they are; numbers whole when they are whole, else with two decimals. |
+| `format` | string | as is | `"int"` (alias `"integer"`): a whole number. `"decimal"` (alias `"%.2f"`): two decimals. Or a [format name](reference/functions.md#formatting) of `text`: `"fixed:1"`, `"thousands"`, `"percent"`, `"bytes"` and so on. A value it can't format shows as is. Absent: strings as they are; numbers whole when they are whole, else with two decimals. |
 
 An item needs `pick` or `picks`. Paths are dot paths, not jq: `.nearest_area[0].areaName[0].value` or `rates.EUR`, field names separated by dots (the leading dot is optional) and `[N]` list indexes.
 

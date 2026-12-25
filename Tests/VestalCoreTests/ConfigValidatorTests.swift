@@ -159,7 +159,7 @@ final class ConfigValidatorTests: XCTestCase {
          "sources": {"weather": {"parse": "xml"}},
          "widgets": {"weather": {"units": "kelvin"}, "systems": {"provider": "netdata"},
                      "systemBar": {"show": ["uptime", "cpu"]},
-                     "fx": {"type": "keyValueList", "source": "weather", "items": [{"label": "A", "pick": "a", "format": "hex"}]}},
+                     "fx": {"type": "keyValueList", "source": "weather", "items": [{"label": "A", "pick": "a", "format": "hex"}, {"label": "B", "pick": "b", "format": "fixed:2"}]}},
          "views": {"main": {"layout": "masonry"}}}
         """)
         XCTAssertEqual(found.map(\.path), [

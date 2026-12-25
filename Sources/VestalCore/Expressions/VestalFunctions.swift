@@ -279,7 +279,7 @@ public enum VestalFunctions {
             return JSONPath.resolve(path, in: input) ?? .null
         },
         f("kv_legacy", 2) { _, args, context in
-            try kvLegacy(item: args[0], defaultSource: args[1].stringValue ?? "", data: data(context))
+            try kvLegacy(item: args[0], defaultSource: args[1].stringValue ?? "", context)
         },
         f("weather_legacy", 2) { input, args, _ in
             if input == .null { return .null }
@@ -290,9 +290,9 @@ public enum VestalFunctions {
         },
         f("foyer_health", 0) { input, _, _ in foyerHealth(input) },
         f("host_health", 2) { _, args, context in hostHealth(args[0], data: data(context)) },
-        f("fmt_legacy", 1) { input, args, _ in
+        f("fmt_legacy", 1) { input, args, context in
             if input == .null { return .null }
-            return .string(formatLegacy(input, format: args[0].stringValue))
+            return .string(formatLegacy(input, format: args[0].stringValue, context))
         },
     ]
 
@@ -379,6 +379,25 @@ public enum VestalFunctions {
     }
 
     // MARK: Formatting
+
+    /// The function that a `format` name stands for, and its argument.
+    static func format(_ name: String) -> (function: String, argument: JQValue?)? {
+        let simple = [
+            "int": "fmt_int", "number": "fmt_number", "percent": "fmt_percent", "thousands": "fmt_thousands",
+            "compact": "fmt_compact", "bytes": "fmt_bytes", "rate": "fmt_rate", "duration": "fmt_duration",
+            "uptime": "fmt_uptime", "relative": "fmt_relative", "startsIn": "starts_in",
+        ]
+        if let function = simple[name] { return (function, nil) }
+        if name == "integer" || name == "decimal" { return ("fmt_legacy", .string(name)) }
+        let parts = name.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        switch parts[0] {
+        case "fixed", "percent", "thousands", "duration":
+            return Int(parts[1]).map { ("fmt_\(parts[0])", .number(Double($0))) }
+        case "time", "localized": return ("fmt_\(parts[0])", .string(parts[1]))
+        default: return nil
+        }
+    }
 
     /// The original default for a number: whole numbers as is, otherwise 2 decimals.
     static func fmtNumber(_ d: Double) -> String {
@@ -634,22 +653,31 @@ public enum VestalFunctions {
         }
     }
 
-    /// `value` in one of the `keyValueList` formats; as is when it isn't a
-    /// number or the format is none of them.
-    static func formatLegacy(_ value: JQValue, format: String?) -> String {
+    /// `value` in one of the `keyValueList` formats or the shared ones; as is
+    /// when the format is none of them or can't format it.
+    static func formatLegacy(_ value: JQValue, format name: String?, _ context: JQEvalContext) -> String {
         let text = value.stringValue
-        guard let number = legacyNumber(value) ?? text.flatMap({ Double($0) }) else { return TextTemplate.stringify(value) }
-        switch format {
-        case "int", "integer": return fmtWhole(number)
-        case "decimal", "%.2f": return Format.printf("%.2f", number)
-        default: return text ?? (number == number.rounded() ? fmtWhole(number) : Format.printf("%.2f", number))
+        let number = legacyNumber(value) ?? text.flatMap { Double($0) }
+        switch name {
+        case "int", "integer":
+            if let number { return fmtWhole(number) }
+        case "decimal", "%.2f":
+            if let number { return Format.printf("%.2f", number) }
+        default:
+            if let (function, argument) = name.flatMap(format),
+               let entry = table.first(where: { $0.name == function && $0.arity == (argument == nil ? 0 : 1) }),
+               let formatted = try? entry.body(value, argument.map { [$0] } ?? [], context) {
+                return TextTemplate.stringify(formatted)
+            }
         }
+        guard text == nil, let number else { return TextTemplate.stringify(value) }
+        return number == number.rounded() ? fmtWhole(number) : Format.printf("%.2f", number)
     }
 
-    static func kvLegacy(item: JQValue, defaultSource: String, data: ExprData?) throws -> JQValue {
+    static func kvLegacy(item: JQValue, defaultSource: String, _ context: JQEvalContext) throws -> JQValue {
         guard case .object(let item) = item else { throw JQError.runtime("kv_legacy: the item must be an object") }
         let source = item["source"]?.stringValue ?? defaultSource
-        guard let label = item["label"]?.stringValue, !source.isEmpty, var element = data?.data(source) else { return .null }
+        guard let label = item["label"]?.stringValue, !source.isEmpty, var element = data(context)?.data(source) else { return .null }
         if case .object(let match)? = item["match"], case .array(let items) = element {
             guard let found = items.first(where: { item in
                 guard case .object(let fields) = item else { return false }
@@ -662,7 +690,7 @@ public enum VestalFunctions {
         }
         func text(_ path: JQValue?) -> String {
             guard let path = path?.stringValue, let value = JSONPath.resolve(path, in: element) else { return "" }
-            return formatLegacy(value, format: item["format"]?.stringValue)
+            return formatLegacy(value, format: item["format"]?.stringValue, context)
         }
         let result: String
         if case .object(let picks)? = item["picks"], picks.allSatisfy({ $0.value.stringValue != nil }) {

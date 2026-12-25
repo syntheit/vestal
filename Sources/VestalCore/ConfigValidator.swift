@@ -736,7 +736,9 @@ private struct Walker {
             if pick == nil && picks == nil && isAbsent(item["pick"]) && isAbsent(item["picks"]) {
                 add(.missingKey, itemPath, "needs \"pick\" or \"picks\"; item ignored")
             }
-            oneOf(item["format"], "\(itemPath).format", PickItem.formats, shown: ["int", "decimal"])
+            if VestalFunctions.format(item["format"]?.stringValue ?? "") == nil {
+                oneOf(item["format"], "\(itemPath).format", PickItem.formats, shown: ["int", "decimal", "fixed:2", "thousands", "percent", "bytes"])
+            }
         }
     }
 

@@ -338,6 +338,25 @@ final class VestalFunctionsTests: XCTestCase {
         }
     }
 
+    func testKeyValueLegacyTakesTheSharedFormats() throws {
+        let data = TestData()
+        data.sources["s"] = try JQValue.parse("""
+            {"n": 1234.5, "text": "1234.5", "word": "n/a", "yes": true, "nothing": null, "at": "2026-09-27T14:00:00Z"}
+            """)
+        for (pick, format, expected) in [
+            ("n", "fixed:1", "1234.5"), ("n", "fixed:3", "1234.500"), ("n", "thousands", "1,235"), ("n", "thousands:1", "1,234.5"),
+            ("n", "number", "1234.50"), ("n", "compact", "1.2k"), ("n", "percent:1", "1234.5%"), ("n", "bytes", "1K"),
+            ("text", "thousands", "1,235"), ("at", "time:HH:mm", "14:00"), ("at", "relative", "3m ago"),
+            ("word", "thousands", "n/a"), ("yes", "fixed:2", "1"), ("nothing", "fixed:2", ""), ("missing", "fixed:2", ""),
+            ("n", "fixed:x", "1234.50"), ("n", "nope", "1234.50"), ("text", "", "1234.5"),
+        ] {
+            XCTAssertEqual(try string("{label: \"x\", pick: \"\(pick)\", format: \"\(format)\"} | kv_legacy(.; \"s\") | .text", data: data),
+                           expected, "\(pick) \(format)")
+        }
+        XCTAssertEqual(try string("{label: \"x\", picks: {buy: \"n\", sell: \"n\"}, format: \"fixed:0\"} | kv_legacy(.; \"s\") | .text", data: data),
+                       "1234 / 1234")
+    }
+
     func testKeyValueLegacyMatch() throws {
         let data = TestData()
         data.sources["rows"] = try JQValue.parse("""

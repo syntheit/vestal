@@ -1156,25 +1156,8 @@ final class RenderPass {
     }
 
     static func formatExpression(_ name: String) -> String? {
-        let simple = [
-            "int": "fmt_int", "number": "fmt_number", "percent": "fmt_percent", "thousands": "fmt_thousands",
-            "compact": "fmt_compact", "bytes": "fmt_bytes", "rate": "fmt_rate", "duration": "fmt_duration",
-            "uptime": "fmt_uptime", "relative": "fmt_relative", "startsIn": "starts_in",
-            "integer": "fmt_legacy(\"int\")", "decimal": "fmt_legacy(\"decimal\")",
-        ]
-        if let fn = simple[name] { return fn }
-        let parts = name.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return nil }
-        let argument = parts[1]
-        func quoted(_ s: String) -> String { AnyJSON.string(s).canonicalText() }
-        switch parts[0] {
-        case "fixed": return Int(argument).map { "fmt_fixed(\($0))" }
-        case "percent": return Int(argument).map { "fmt_percent(\($0))" }
-        case "thousands": return Int(argument).map { "fmt_thousands(\($0))" }
-        case "duration": return Int(argument).map { "fmt_duration(\($0))" }
-        case "time": return "fmt_time(\(quoted(argument)))"
-        case "localized": return "fmt_localized(\(quoted(argument)))"
-        default: return nil
+        VestalFunctions.format(name).map { function, argument in
+            argument.map { "\(function)(\($0.jsonText()))" } ?? function
         }
     }
 

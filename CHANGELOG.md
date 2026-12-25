@@ -46,3 +46,4 @@
 - `weatherCard`: a temperature the source sends as a number reads `14°C`, not `14.0°C`, and a boolean is left out instead of reading `1.0`.
 - `keyValueList`: a value that is `null` is empty instead of `<null>`, and a list or an object prints as JSON.
 - `path_get` keeps an object's keys in the order the source sent them. It used to sort them.
+- `keyValueList`: an item's `format` also takes the names that `text` does, such as `fixed:1`, `thousands`, `percent` and `bytes`.

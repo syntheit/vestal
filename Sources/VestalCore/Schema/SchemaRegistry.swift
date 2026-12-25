@@ -342,8 +342,9 @@ public enum SchemaRegistry {
                       + "A legacy path, never jq."),
             SchemaKey("picks", .shape("picks"), examples: [.object(["buy": .string("compra"), "sell": .string("venta")])],
                       "Paths of two values, shown as buy / sell."),
-            SchemaKey("format", .oneOf(PickItem.formats), examples: [.string("int"), .string("decimal")],
-                      "int (alias integer): a whole number. decimal (alias %.2f): two decimals. Absent: as is."),
+            SchemaKey("format", .string, examples: [.string("decimal"), .string("thousands")],
+                      "decimal (alias %.2f): two decimals. integer: the same as int. Or a format name of text, such as int, fixed:N, thousands or percent. "
+                      + "Absent, or a value it can't format: as is."),
         ]),
         SchemaShape("history", "A number history of a source: one sample per successful fetch, at most every `every`.", keys: [
             SchemaKey("value", .string, kind: .expr, required: true, since: "0.4", examples: [.string(".bitcoin.usd")],
