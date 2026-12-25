@@ -148,7 +148,7 @@ Runs a program without a shell and reads its standard output. `argv[0]` is looke
 | `timeout` | `10s` | The command is killed after this long. |
 | `parse` | `json` | As for `http`. |
 
-A draft config (`--config` naming another file than the running instance's) never runs `command` sources by itself: `vestal fetch`, `render` and `eval` need `--allow-commands`. `vestal check-config --commands` lists every command source of a config, with where it is defined and whether its program is on `PATH`.
+A draft config (`--config` naming another file than the running instance's) never runs `command` sources by itself: `vestal fetch`, `render` and `eval` need `--allow-commands`. `vestal check-config --commands` lists the command sources it finds, with where each is defined and whether its program is on `PATH` (`vestal docs cli` says what it misses).
 
 ### `file`
 

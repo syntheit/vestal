@@ -659,7 +659,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 | `toggleTodo` | text: the markdown file; `line`, `match`, `hash` | Ticks one open task of a [`checklist` file source](#file) off, `[ ]` to `[x]`: one byte of the file changes, and only if the file is still what was read (size and SHA-256 compared) and the line is still that task. Written through a temporary file and a rename. See `vestal docs actions`. | no |
 | `hide` | `true` | Hide the dashboard. | |
 
-Every action also takes `hide: true` or `false` to override the last column. `vestal check-config --commands` lists every `run` argv, so a person can review what a config executes.
+Every action also takes `hide: true` or `false` to override the last column. `vestal check-config --commands` lists the `run` argv it finds; `vestal docs cli` says what it misses.
 
 ```json
 {
