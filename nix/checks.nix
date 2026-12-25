@@ -6,6 +6,7 @@
 #   site        the website, and the JavaScript tests
 #   tests       (Linux) the VestalCoreTests suite under nixpkgs' Swift
 #   wayland-glue (Linux) Sources/CWaylandCapture matches wayland-scanner's output
+#   backgrounds (Linux) the GTK UI in a headless sway, see tests/drawing.nix
 {
   pkgs,
   self,
@@ -157,6 +158,7 @@ in
 
   hm-module = import ./tests/hm-module.nix { inherit pkgs self nixpkgs; };
 }
+// lib.optionalAttrs isLinux (import ./tests/drawing.nix { inherit pkgs vestal; })
 // lib.optionalAttrs isLinux {
   # The protocol glue vendored in Sources/CWaylandCapture is wayland-scanner's
   # output for the XML next to it (protocols/README).

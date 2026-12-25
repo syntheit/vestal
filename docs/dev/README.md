@@ -26,6 +26,11 @@ The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal 
 
 CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` and `screenshot` on two samples, starts, reloads and quits the app with `scripts/smoke-macos.sh` (which also checks the `system` source against `sysctl`), then runs `swift test`.
 
+## Checks that draw
+
+On Linux `nix flake check` also draws, in a headless sway with Mesa's software renderer ([nix/tests/drawing.nix](../../nix/tests/drawing.nix)). Run one with `nix build -L .#checks.x86_64-linux.<name>`.
+
+- `backgrounds`: every `theme.background` draws, none is blank and no two are the same. The pictures are in the result.
 ## Run it without touching your account
 
 `scripts/sandbox.sh COMMAND` runs a vestal binary of any version, or a script that calls one, with its own home, config, cache and runtime folders, without a display or D-Bus, and with stubs for `claude`, `codex`, `gh` and `playerctl`. The top of the script lists its options.
