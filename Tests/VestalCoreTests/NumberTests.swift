@@ -195,17 +195,14 @@ final class NumberTests: XCTestCase {
     }
 
     /// A number that doesn't fit an Int prints in full, never clamped.
-    func testLegacyFormats() {
-        for format in [nil, "int", "integer"] {
-            XCTAssertEqual(AsyncData.formatValue(1e21, format: format), "1000000000000000000000")
-            XCTAssertEqual(AsyncData.formatValue(-1e21, format: format), "-1000000000000000000000")
+    func testLegacyFormats() throws {
+        for (value, format, expected) in [
+            ("1e21", "null", "1000000000000000000000"), ("-1e21", "\"int\"", "-1000000000000000000000"),
+            ("1e21", "\"integer\"", "1000000000000000000000"), ("1e21", "\"decimal\"", "1000000000000000000000.00"),
+            ("\"nan\"", "\"int\"", "nan"), ("\"inf\"", "\"integer\"", "inf"), ("\"nan\"", "\"decimal\"", "nan"),
+            ("\"inf\"", "\"%.2f\"", "inf"), ("12.7", "\"int\"", "12"), ("12.0", "null", "12"),
+        ] {
+            XCTAssertEqual(try run("\(value) | fmt_legacy(\(format))"), [.string(expected)], "\(value) \(format)")
         }
-        for format in ["int", "integer", "decimal", "%.2f"] {
-            XCTAssertEqual(AsyncData.formatValue("nan", format: format), "nan")
-            XCTAssertEqual(AsyncData.formatValue("inf", format: format), "inf")
-        }
-        XCTAssertEqual(AsyncData.formatValue(1e21, format: "decimal"), "1000000000000000000000.00")
-        XCTAssertEqual(AsyncData.formatValue(12.7, format: "int"), "12")
-        XCTAssertEqual(AsyncData.formatValue(12.0, format: nil), "12")
     }
 }
