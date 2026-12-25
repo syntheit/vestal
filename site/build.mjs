@@ -46,7 +46,7 @@ const samplesDir = join(root, "Resources", "samples");
 const args = { vestal: null, preview: true, subset: true };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
-  if (a === "--vestal") args.vestal = process.argv[++i];
+  if (a === "--vestal") args.vestal = resolve(process.argv[++i]);
   else if (a === "--no-preview") args.preview = false;
   else if (a === "--no-subset") args.subset = false;
   else if (a === "-h" || a === "--help") { console.log("usage: build.mjs [--vestal <path>] [--no-preview] [--no-subset]"); process.exit(0); }
@@ -61,13 +61,16 @@ const readJSON = (p) => JSON.parse(readFileSync(p, "utf8"));
 // The environment `vestal gallery` draws in, so every render matches its PNGs.
 const env = { ...process.env, TZ: "UTC", VESTAL_LOCALE: process.env.VESTAL_LOCALE || "en_US@hours=h23" };
 
-function vestal(argv, { allowFail = false } = {}) {
-  const r = spawnSync(args.vestal, argv, { env, encoding: "utf8", maxBuffer: 256 << 20 });
+function vestal(argv, { allowFail = false, more = {} } = {}) {
+  const r = spawnSync(args.vestal, argv, { cwd: root, env: { ...env, ...more }, encoding: "utf8", maxBuffer: 256 << 20 });
   if (r.error) fail(`could not run ${args.vestal}: ${r.error.message}`);
   if (r.status !== 0 && !allowFail) fail(`vestal ${argv.join(" ")} exited ${r.status}\n${r.stderr}`);
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
-const renderJSON = (argv) => JSON.parse(vestal(["render", "--json", ...argv]).stdout);
+// The samples' data names pictures by their path in the repository. vestal draws
+// a local picture only from a cache folder, so the samples pose as one, and the
+// absolute path it prints is cut back.
+const renderJSON = (argv) => JSON.parse(vestal(["render", "--json", ...argv], { more: { XDG_CACHE_HOME: samplesDir } }).stdout.replaceAll(`${root}/`, ""));
 
 const content = readJSON(join(here, "content.json"));
 const [SCREEN_W, SCREEN_H] = content.screen;
@@ -581,6 +584,13 @@ function collectIcons(value) {
   for (const child of Object.values(value)) collectIcons(child);
 }
 for (const model of Object.values(samplesOut)) collectIcons(model);
+// Every picture a render model names is on the site.
+function checkPictures(key, value) {
+  if (!value || typeof value !== "object") return;
+  if (value.type === "image" && !images.includes(value.path)) fail(`${key}: no picture for ${value.id}: ${value.path || "the render names none"}`);
+  for (const child of Object.values(value)) checkPictures(key, child);
+}
+for (const [key, model] of Object.entries(samplesOut)) checkPictures(key, model);
 for (const [file, weight] of [["Phosphor.ttf", "regular"], ["Phosphor-Fill.ttf", "fill"]]) {
   const original = readFileSync(join(root, "Resources", "icons", file));
   // subsetFont reparses the result and checks every used outline and advance.
@@ -638,24 +648,28 @@ const modulePreloads = (paths) => paths.map((p) => `<link rel="modulepreload" hr
 
 mkdirSync(join(dist, "docs"), { recursive: true });
 mkdirSync(join(dist, "data"), { recursive: true });
-writeFileSync(join(dist, "data", "index.json"), indexText);
-for (const [key, text] of Object.entries(sampleText)) writeFileSync(join(dist, "data", `${key}.json`), text);
-for (const [path, code] of Object.entries(scripts)) writeFileSync(join(dist, path), versioned(code, path));
-for (const [path, css] of Object.entries(styles)) writeFileSync(join(dist, path), css);
+const write = (path, text) => {
+  if (text.includes(root)) fail(`${path} names the folder it was built in, ${root}`);
+  writeFileSync(join(dist, path), text);
+};
+write("data/index.json", indexText);
+for (const [key, text] of Object.entries(sampleText)) write(`data/${key}.json`, text);
+for (const [path, code] of Object.entries(scripts)) write(path, versioned(code, path));
+for (const [path, css] of Object.entries(styles)) write(path, css);
 for (const [path, text] of Object.entries(docs.files)) {
   const out = path.endsWith(".html") && text.includes('src="docs.js?v={{build}}"')
     ? text.replace("</head>", `${modulePreloads(["docs.js", ...shared.map((p) => `../${p}`)])}\n</head>`)
     : text;
-  writeFileSync(join(dist, path), out.replace(/\{\{build\}\}/g, BUILD));
+  write(path, out.replace(/\{\{build\}\}/g, BUILD));
 }
 cpSync(join(src, "og.png"), join(dist, "og.png"));
 const indexDescription = "vestal: a full-screen dashboard on one key, for macOS and Linux, from one JSON config your agent writes.";
 const urls = ["", ...Object.keys(docs.files).filter((f) => f.endsWith(".html")).map((f) => f.replace(/index\.html$/, ""))];
-writeFileSync(join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
-writeFileSync(join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc></url>`).join("\n")}\n</urlset>\n`);
+write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
+write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc></url>`).join("\n")}\n</urlset>\n`);
 // JSON inside a <script> element: no "</script" or "<!--" (as JSON escapes).
 const safeJSON = (text) => text.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "\\u003c!--");
-writeFileSync(join(dist, "index.html"), homePage()
+write("index.html", homePage()
   .replace("</head>", `${socialTags("", "vestal: a full-screen dashboard for macOS and Linux", indexDescription)}\n${modulePreloads(["site.js", ...shared])}\n</head>`)
   .replace('href="site.css"', `href="site.css?v=${BUILD}"`)
   .replace('<script type="module" src="site.js"></script>', `<script type="application/json" id="vestal-data">${safeJSON(inlineText)}</script>\n<script type="module" src="site.js?v=${BUILD}"></script>`));

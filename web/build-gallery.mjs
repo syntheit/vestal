@@ -21,7 +21,7 @@ function parseArgs(argv) {
   const args = { vestal: null, out: join(here, "gallery"), only: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--vestal") args.vestal = argv[++i];
+    if (a === "--vestal") args.vestal = resolve(argv[++i]);
     else if (a === "--out") args.out = resolve(argv[++i]);
     else if (a === "--only") { while (argv[i + 1] && !argv[i + 1].startsWith("--")) args.only.push(argv[++i]); }
     else if (a === "-h" || a === "--help") { console.log("usage: build-gallery.mjs [--vestal <path>] [--out <dir>] [--only <name>...]"); process.exit(0); }
@@ -35,15 +35,18 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
+const samplesDir = join(root, "Resources", "samples");
 // The same environment `vestal gallery` draws in, so the text matches its PNGs.
-const env = { ...process.env, TZ: "UTC", VESTAL_LOCALE: process.env.VESTAL_LOCALE || "en_US@hours=h23" };
+// The samples' data names pictures by their path in the repository. vestal draws
+// a local picture only from a cache folder, so the samples pose as one, and the
+// absolute path it prints is cut back.
+const env = { ...process.env, TZ: "UTC", VESTAL_LOCALE: process.env.VESTAL_LOCALE || "en_US@hours=h23", XDG_CACHE_HOME: samplesDir };
 
 function render(extra) {
-  const out = execFileSync(args.vestal, ["render", "--json", ...extra], { env, encoding: "utf8", maxBuffer: 256 << 20, stdio: ["ignore", "pipe", "pipe"] });
-  return JSON.parse(out);
+  const out = execFileSync(args.vestal, ["render", "--json", ...extra], { cwd: root, env, encoding: "utf8", maxBuffer: 256 << 20, stdio: ["ignore", "pipe", "pipe"] });
+  return JSON.parse(out.replaceAll(`${root}/`, ""));
 }
 
-const samplesDir = join(root, "Resources", "samples");
 const names = readdirSync(samplesDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 for (const n of args.only) if (!names.includes(n)) { console.error(`build-gallery: no sample ${n}`); process.exit(4); }
 
