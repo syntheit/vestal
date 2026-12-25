@@ -803,51 +803,31 @@ class NodeView {
     // MARK: Spark
 
     private func drawSpark(_ snapshot: OpaquePointer, _ spark: RenderNode.Spark, _ box: Rect) {
-        let values = spark.values
-        guard values.count >= 2, box.width > 0, box.height > 0 else { return }
+        guard let g = SparkGeometry(spark, width: box.width, height: box.height) else { return }
         let theme = context.theme
         let color = theme.color(spark.color, default: "accent")
-        let lo = spark.min ?? values.min()!, hi = spark.max ?? values.max()!
-        let inset = spark.strokeWidth / 2 + (spark.dotAt != nil ? spark.strokeWidth * 2.5 : spark.dot ? spark.strokeWidth : 0)
-        let plot = Rect(x: box.x + inset, y: box.y + inset, width: max(0, box.width - 2 * inset), height: max(0, box.height - 2 * inset))
-        func point(_ i: Int) -> (Double, Double) {
-            let x = plot.x + plot.width * Double(i) / Double(values.count - 1)
-            let t = hi > lo ? (min(max(values[i], lo), hi) - lo) / (hi - lo) : 0.5
-            return (x, plot.y + plot.height * (1 - t))
-        }
         var rect = box.graphene
         let cr = gtk_snapshot_append_cairo(snapshot, &rect)
         defer { cairo_destroy(cr) }
-        if let fill = spark.fill {
-            let (x0, y0) = point(0)
-            cairo_move_to(cr, x0, box.y + box.height)
-            cairo_line_to(cr, x0, y0)
-            for i in 1..<values.count { let (x, y) = point(i); cairo_line_to(cr, x, y) }
-            cairo_line_to(cr, point(values.count - 1).0, box.y + box.height)
+        cairo_translate(cr, box.x, box.y)
+        func trace() { for p in g.points { cairo_line_to(cr, p.x, p.y) } }
+        if let fill = spark.fill, let first = g.points.first, let last = g.points.last {
+            trace()
+            cairo_line_to(cr, last.x, box.height)
+            cairo_line_to(cr, first.x, box.height)
             cairo_close_path(cr)
             setSource(cr, theme.color(fill))
             cairo_fill(cr)
         }
-        let (x0, y0) = point(0)
-        cairo_move_to(cr, x0, y0)
-        for i in 1..<values.count { let (x, y) = point(i); cairo_line_to(cr, x, y) }
+        trace()
         cairo_set_line_width(cr, spark.strokeWidth)
         cairo_set_line_join(cr, CAIRO_LINE_JOIN_ROUND)
         cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND)
         setSource(cr, color)
         cairo_stroke(cr)
-        if let at = spark.dotAt {
-            // Between two points, at a fraction of the width.
-            let position = min(max(at, 0), 1) * Double(values.count - 1)
-            let i = min(Int(position), values.count - 2)
-            let (xa, ya) = point(i), (xb, yb) = point(i + 1)
-            let t = position - Double(i)
-            setSource(cr, spark.dotColor.map { theme.color($0) } ?? color)
-            cairo_arc(cr, xa + (xb - xa) * t, ya + (yb - ya) * t, spark.strokeWidth * 2.5, 0, 2 * .pi)
-            cairo_fill(cr)
-        } else if spark.dot {
-            let (x, y) = point(values.count - 1)
-            cairo_arc(cr, x, y, spark.strokeWidth * 1.5, 0, 2 * .pi)
+        if let dot = g.dot {
+            setSource(cr, spark.dotAt == nil ? color : spark.dotColor.map { theme.color($0) } ?? color)
+            cairo_arc(cr, dot.x, dot.y, dot.radius, 0, 2 * .pi)
             cairo_fill(cr)
         }
     }

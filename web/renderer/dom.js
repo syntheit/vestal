@@ -3,14 +3,16 @@
 // so a patch touches only what changed.
 
 import { padding, childrenOf } from "./layout.js";
+import { isKnown } from "./nodes.js";
 import { DRAWERS } from "./draw.js";
 import { fontShorthand } from "./text.js";
-import { glyphFor } from "./icons.js";
 import { buildFlip, flipSet, changedTiles } from "./clock.js";
 
 const px = (n) => `${Math.round(n * 1000) / 1000}px`;
 const SKIP = new Set(["children", "center"]);
 const CONTAINERS = new Set(["stack", "grid"]);
+// Their `radius` is the drawing's own corner, not the box's.
+const OWN_RADIUS = new Set(["bar", "stackedBar", "heatmap", "image"]);
 
 function signature(node, frame) {
   return JSON.stringify(node, (k, v) => (SKIP.has(k) ? undefined : v)) + `|${frame.w}|${frame.h}`;
@@ -19,7 +21,7 @@ function signature(node, frame) {
 /** The element for `node` inside its parent element, created or updated in place. */
 export function syncNode(node, rctx, el) {
   const frame = rctx.frames.get(node);
-  const type = rctx.layout.isKnown(node) ? node.type : "text";
+  const type = isKnown(node.type) ? node.type : "text";
   if (!el || el.__type !== type) {
     el = document.createElement("div");
     el.className = "vr-n";
@@ -30,9 +32,9 @@ export function syncNode(node, rctx, el) {
   el.dataset.type = node.type;
   let css = `left:${px(frame.x)};top:${px(frame.y)};width:${px(frame.w)};height:${px(frame.h)};`;
   if (node.background) css += `background:${pal.css(node.background)};`;
-  if (node.radius) css += `border-radius:${px(node.radius)};`;
+  if (node.radius && !OWN_RADIUS.has(node.type)) css += `border-radius:${px(node.radius)};`;
   if (node.border && node.border.width > 0) css += `box-shadow:inset 0 0 0 ${px(node.border.width)} ${pal.css(node.border.color)};`;
-  if (node.opacity != null && node.opacity < 1) css += `opacity:${Math.max(0, node.opacity)};`;
+  if (node.opacity < 1) css += `opacity:${Math.max(0, node.opacity)};`;
   if (node.clip) css += "overflow:hidden;";
   el.style.cssText = css;
   if (node.action) { el.dataset.invoke = node.id; el.classList.add("vr-action"); }
@@ -98,19 +100,19 @@ function syncLeaf(node, frame, rctx, el, type) {
  * at the same size); a different shape rebuilds them.
  */
 function flipLeaf(node, frame, rctx, el) {
-  const shape = JSON.stringify([node.size, node.smallSize, node.color, node.tile, node.tileBottom, [...(node.text || "")].map((c) => (c === ":" || c === " " ? c : "d")), [...(node.small || "")].length, frame.w, frame.h]);
-  const chars = (n) => [...(n.text || "")].filter((c) => c !== ":" && c !== " ").concat([...(n.small || "")].filter((c) => c !== ":" && c !== " "));
-  const now = chars(node);
+  const shape = JSON.stringify([node.size, node.smallSize, node.color, node.tile, node.tileBottom, [...node.text].map((c) => (c === ":" || c === " " ? c : "d")), [...node.small].length, frame.w, frame.h]);
+  const now = [...node.text, ...node.small].filter((c) => c !== ":" && c !== " ");
   if (el.__flip && el.__flipShape === shape) {
     const old = el.__flip.tiles;
-    const animate = node.animate !== false && !rctx.reduced;
+    const animate = node.animate && !rctx.reduced;
     const before = [...old.values()].map((t) => t.value);
     for (const index of changedTiles(before, now)) flipSet(old.get(index), now[index], animate);
     return;
   }
   if (el.__leaf) el.__leaf.remove();
   const box = leafBox(el, node, frame);
-  const built = buildFlip(box, node, rctx.drawEnv);
+  const p = padding(node);
+  const built = buildFlip(box, node, Math.max(0, frame.w - p.h), Math.max(0, frame.h - p.v), rctx.drawEnv);
   el.insertBefore(box, el.firstChild);
   el.__leaf = box;
   el.__flip = built;
@@ -122,14 +124,14 @@ function textLeaf(box, node, iw, rctx) {
   const { measurer, theme, pal } = rctx;
   const m = measurer.measureText(node, iw);
   const natural = measurer.measureText(node, null);
-  const align = node.textAlign || "start";
+  const align = node.textAlign;
   box.style.display = "flex";
   box.style.alignItems = "center";
   box.style.justifyContent = align === "center" ? "center" : align === "end" ? "flex-end" : "flex-start";
   const t = document.createElement("div");
   t.className = "vr-text";
-  t.textContent = node.text ?? "";
-  let css = `font:${fontShorthand(node, theme)};color:${pal.css(node.color, "text")};line-height:${px(m.lineHeight)};text-align:${align === "start" ? "left" : align === "end" ? "right" : "center"};`;
+  t.textContent = node.text;
+  let css = `font:${fontShorthand(node, theme)};color:${pal.css(node.color)};line-height:${px(m.lineHeight)};text-align:${align === "start" ? "left" : align === "end" ? "right" : "center"};`;
   if (node.tracking) css += `letter-spacing:${px(node.tracking)};`;
   const oneLine = m.height <= m.lineHeight + 0.01;
   if (oneLine) {
@@ -148,9 +150,8 @@ function textLeaf(box, node, iw, rctx) {
 
 function iconLeaf(box, node, rctx) {
   const { theme, pal } = rctx;
+  if (!node.glyph) return; // an `sf:` name: nothing, as off macOS
   const weight = node.weight === "fill" ? "fill" : "regular";
-  const glyph = node.glyph || glyphFor(node.name, weight);
-  if (!glyph) return; // an `sf:` name: nothing, as off macOS
   const fonts = (theme.icons && theme.icons.fonts) || {};
   const family = fonts[weight] || (weight === "fill" ? "Phosphor-Fill" : "Phosphor");
   box.style.display = "flex";
@@ -158,13 +159,13 @@ function iconLeaf(box, node, rctx) {
   box.style.justifyContent = "center";
   const g = document.createElement("div");
   g.className = "vr-glyph";
-  g.textContent = glyph;
-  g.style.cssText = `font-family:"${family}";font-size:${px(node.size ?? 13)};color:${pal.css(node.color, "text")};`;
+  g.textContent = node.glyph;
+  g.style.cssText = `font-family:"${family}";font-size:${px(node.size)};color:${pal.css(node.color)};`;
   box.appendChild(g);
 }
 
 function imageLeaf(box, node, rctx) {
-  const radius = px(node.radius ?? 6);
+  const radius = px(node.radius);
   const url = rctx.resolveImage ? rctx.resolveImage(node.path) : null;
   if (url) {
     const img = document.createElement("img");

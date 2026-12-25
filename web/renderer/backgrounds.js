@@ -23,8 +23,8 @@
 //
 // The library backgrounds (Resources/shaders/, not aurora) instead share
 // `common.glsl` and define `vec4 background()` with the uniforms `resolution`,
-// `time`, `p` and `c0`...`c3`; the web gives them demo values (`sky` follows
-// the viewer's clock).
+// `time`, `p` and `c0`...`c3`; the web gives them the model's
+// `theme.backgroundParams`, or demo values (`sky` follows the viewer's clock).
 //   float hash(vec2), vnoise(vec2), fbm(vec2), vec3 hsv2rgb(h, s, v)
 //
 // A file that starts with `#version 300 es` is used as is; it must declare
@@ -128,24 +128,36 @@ export function localHour(date = new Date()) {
   return date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
 }
 
-/** The uniforms the web gives a library background: `sky` follows the
- *  viewer's clock; `load`, `weather` and `artmesh` get static demo values
- *  (no live data here). */
-export function libraryUniforms(name, hour = localHour()) {
-  const mesh = ["#1e2a62", "#4a2a72", "#164f5c", "#5a2448"].map(hexRGB);
-  const art = ["#2a1e4f", "#6a2f63", "#a0504a", "#b07a4a"].map(hexRGB);
-  const none = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
+const MESH_COLORS = ["#1e2a62", "#4a2a72", "#164f5c", "#5a2448"];
+const ART_MESH_COLORS = ["#2a1e4f", "#6a2f63", "#a0504a", "#b07a4a"];
+const CONDITIONS = ["clear", "rain", "snow", "storm"];
+
+/** Four colors from `colors` (repeated to fill), else from `fallback`. */
+function fourColors(colors, fallback) {
+  const source = colors && colors.length ? colors : fallback;
+  return [0, 1, 2, 3].map((i) => hexRGB(source[i % source.length]));
+}
+
+/** The uniforms of a library background and how fast its time runs; port of
+ *  `Backgrounds.uniforms`. `params` is `theme.backgroundParams`; without its
+ *  `load` or `condition` the web shows a demo value. */
+export function libraryUniforms(name, params = null, hour = localHour()) {
+  const u = { p: [0, 0, 0, 0], c: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]], timeScale: 1 };
   switch (name) {
-    case "mesh": return { p: [0.74, 0, 0, 0], c: mesh };
-    case "artmesh": return { p: [0.78, 0, 0, 0], c: art };
-    case "load": return { p: [0.55, 0, 0, 0], c: none };
-    case "weather": return { p: [1, 0, 0, 0], c: none }; // rain
+    case "mesh": u.p[0] = 0.74; u.c = fourColors(params?.colors, MESH_COLORS); break;
+    case "artmesh": u.p[0] = 0.78; u.c = fourColors(params?.colors, ART_MESH_COLORS); break;
+    case "load":
+      u.p[0] = Math.min(Math.max(params?.load ?? 0.55, 0), 1);
+      u.timeScale = 0.5 + 3.2 * u.p[0];
+      break;
+    case "weather": u.p[0] = Math.max(CONDITIONS.indexOf(params?.condition ?? "rain"), 0); break;
     case "sky": {
       const k = skyAt(hour);
-      return { p: [k.x, k.y, k.stars, 0.78], c: [k.top, k.horizon, k.sun, [0, 0, 0]] };
+      u.p = [k.x, k.y, k.stars, 0.78];
+      u.c = [k.top, k.horizon, k.sun, [0, 0, 0]];
     }
-    default: return { p: [0, 0, 0, 0], c: none };
   }
+  return u;
 }
 
 /** The fragment source of a library background. */
@@ -252,7 +264,7 @@ function draw(s) {
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   gl.uniform2f(prog.u.uRes, w, h);
   gl.uniform1f(prog.u.uTime, s.t);
-  const lib = libraryUniforms(s.name);
+  const lib = libraryUniforms(s.name, s.params);
   gl.uniform4f(prog.u.uP, ...lib.p);
   prog.u.c.forEach((loc, i) => { if (loc) gl.uniform3f(loc, ...lib.c[i]); });
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -285,7 +297,7 @@ function tick(now) {
   last = now;
   for (const s of surfaces) {
     if (!moving(s)) continue;
-    s.t += dt;
+    s.t += dt * libraryUniforms(s.name, s.params).timeScale;
     draw(s);
   }
 }
@@ -325,18 +337,21 @@ export function preloadBackground(name, shaderBase = "../../Resources/shaders/")
  * `aurora`, `blur`, `none` or a shader name. By default the surface watches
  * `observe` and moves while it is on screen; with `observe: null` the host
  * says so with `setVisible`. With `animate: false` it draws one still frame.
- * Returns { set(name), redraw(), setVisible(on), setAnimate(on), destroy() }.
+ * `params` is the model's `theme.backgroundParams`.
+ * Returns { set(name, params), redraw(), setVisible(on), setAnimate(on), destroy() }.
  */
-export function attachBackground(canvas, name, { shaderBase = "../../Resources/shaders/", observe = canvas, visible = true, animate = true } = {}) {
+export function attachBackground(canvas, name, { params = null, shaderBase = "../../Resources/shaders/", observe = canvas, visible = true, animate = true } = {}) {
   const watch = observe && io ? observe : null;
   const s = {
     canvas, ctx: canvas.getContext("2d"), t: T0, visible: watch ? false : (observe ? true : !!visible), animate: !!animate, res: 0.35,
-    name: null, source: null, aurora: PRELUDE + AURORA, token: 0, host: observe,
+    name: null, params, source: null, aurora: PRELUDE + AURORA, token: 0, host: observe,
   };
   if (watch) { watch.__vestalBg = s; io.observe(watch); }
   surfaces.add(s);
 
-  function set(next) {
+  function set(next, nextParams) {
+    s.params = nextParams;
+    if (next === s.name) { draw(s); return; }
     const token = ++s.token;
     s.source = null;
     s.name = next;
@@ -350,7 +365,7 @@ export function attachBackground(canvas, name, { shaderBase = "../../Resources/s
       ensureLoop();
     });
   }
-  set(name);
+  set(name, params);
   return {
     set,
     redraw: () => draw(s),

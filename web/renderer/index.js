@@ -23,7 +23,6 @@ import {
 
 export { applyPatch } from "./patch.js";
 export { Layout } from "./layout.js";
-export { glyphFor } from "./icons.js";
 
 const DEFAULT_ASSETS = {
   icons: new URL("../../Resources/icons/", import.meta.url).href,
@@ -141,7 +140,7 @@ class Mount {
     this.outgoing = null;
     this.destroyed = false;
     this.listeners = [];
-    this.bgName = null;
+    this.bgState = null;
     this.bg = null;
     this.observe = options.observe !== false;
     this.motionState = { visible: true, background: true, coarse: false, ...(options.motion || {}) };
@@ -176,7 +175,7 @@ class Mount {
     this.canvas = document.createElement("canvas"); this.canvas.className = "vr-bg";
     for (const x of [this.wall, this.base, this.canvas]) this.el.insertBefore(x, this.stage);
     this.bg = null;
-    this.bgName = null;
+    this.bgState = null;
     this.bgKey = null;
   }
 
@@ -329,14 +328,17 @@ class Mount {
     } else {
       this.base.style.background = bg;
     }
-    if (this.bgName !== name) {
-      this.bgName = name;
+    // The model's values belong to its own background, not to one the host chose.
+    const params = name === this.theme.background ? this.theme.backgroundParams : null;
+    const bgState = JSON.stringify([name, params]);
+    if (this.bgState !== bgState) {
+      this.bgState = bgState;
       const m = this.motionState;
       if (!this.bg) {
         this.bg = attachBackground(this.canvas, name, {
-          shaderBase: this.assets.shaders, observe: this.observe ? this.el : null, visible: m.visible, animate: m.background,
+          params, shaderBase: this.assets.shaders, observe: this.observe ? this.el : null, visible: m.visible, animate: m.background,
         });
-      } else this.bg.set(name);
+      } else this.bg.set(name, params);
     }
   }
 

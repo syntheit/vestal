@@ -1,0 +1,3 @@
+stack v gap=24 align=center w=fill maxWidth=680 [main]
+  moon phase=0.3 size=64 w=fill h=64 [main/moon]
+diagnostics: 0

@@ -6,6 +6,7 @@
 //
 // The pure parts (everything but `ClockDriver` and `flipTile*`) need no DOM.
 
+import { cssColor, withAlpha } from "./color.js";
 import { fontFamily } from "./text.js";
 
 const f = (n) => Math.round(n * 1000) / 1000;
@@ -13,20 +14,30 @@ const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 
 // MARK: - Analog math
 
+// A formatter takes far longer to make than to use, so each zone's is kept
+// (null: an unknown zone, which reads as the system's).
+const zoneFormats = new Map();
+
+function zoneFormat(zone) {
+  if (!zoneFormats.has(zone)) {
+    let format = null;
+    try {
+      format = new Intl.DateTimeFormat("en-GB", {
+        timeZone: zone, hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric", day: "numeric",
+      });
+    } catch { /* unknown */ }
+    zoneFormats.set(zone, format);
+  }
+  return zoneFormats.get(zone);
+}
+
 /** The wall clock of `date` in an IANA `zone` (null: the system's): { hour, minute, second (fractional), day }. */
 export function analogTime(date, zone) {
-  let parts;
-  try {
-    const fmt = new Intl.DateTimeFormat("en-GB", {
-      timeZone: zone || undefined, hourCycle: "h23", hour: "numeric", minute: "numeric", second: "numeric", day: "numeric",
-    });
-    parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
-  } catch {
-    parts = null; // an unknown zone: the system's
-  }
-  if (!parts) {
+  const format = zone ? zoneFormat(zone) : null;
+  if (!format) {
     return { hour: date.getHours(), minute: date.getMinutes(), second: date.getSeconds() + date.getMilliseconds() / 1000, day: date.getDate() };
   }
+  const parts = Object.fromEntries(format.formatToParts(date).map((p) => [p.type, p.value]));
   return {
     hour: Number(parts.hour) % 24, minute: Number(parts.minute),
     second: Number(parts.second) + date.getMilliseconds() / 1000, day: Number(parts.day),
@@ -102,10 +113,10 @@ const rotate = (deg, c) => `rotate(${f(deg)} ${f(c)} ${f(c)})`;
  */
 export function analogSVG(n, w, h, env) {
   const { pal, theme } = env;
-  const size = n.size ?? 236, ticks = n.ticks || "hours", seconds = n.seconds || "none";
-  const g = analogGeometry(size, ticks, seconds, !!n.dateWindow, !!n.numerals);
+  const { size, ticks, seconds } = n;
+  const g = analogGeometry(size, ticks, seconds, n.dateWindow, n.numerals);
   const c = g.center;
-  const ink = (extra) => pal.css(extra ? `${n.color || "text"}@${extra}` : n.color || "text");
+  const ink = (extra) => pal.css(extra ? `${n.color}@${extra}` : n.color);
   const quiet = ticks === "none";
   const now = env.now ? new Date(env.now) : new Date();
   const zone = n.zone || env.timeZone || null;
@@ -113,7 +124,7 @@ export function analogSVG(n, w, h, env) {
   const angles = handAngles(time, seconds);
   const sans = fontFamily("sans", theme), mono = fontFamily("mono", theme);
   let out = `<g class="vr-analog" transform="translate(${f((w - size) / 2)} ${f((h - size) / 2)})" data-zone="${zone || ""}" data-mode="${seconds}" data-window="${g.window ? 1 : 0}" data-size="${f(size)}">`;
-  const dayFace = pal.css(n.faceColor, quiet ? "text@0.035" : "bg@0.32");
+  const dayFace = pal.css(n.faceColor, "text@0.035");
   const face = n.nightFaceColor && !isDay(time.hour) ? pal.css(n.nightFaceColor) : dayFace;
   // The fill the driver swaps at 07:00 and 19:00 in the zone.
   out += `<circle data-face="1" data-dayfill="${esc(dayFace)}" data-nightfill="${n.nightFaceColor ? esc(pal.css(n.nightFaceColor)) : ""}" cx="${f(c)}" cy="${f(c)}" r="${f(g.faceRadius)}" fill="${face}" stroke="${ink(quiet ? 0.18 : 0.2)}" stroke-width="1"/>`;
@@ -143,10 +154,10 @@ export function analogSVG(n, w, h, env) {
   out += hand("h", g.hour, angles.hour, ink()) + "</g>";
   out += hand("m", g.minute, angles.minute, ink()) + "</g>";
   if (g.second) {
-    const red = pal.css(n.secondsColor, "bad");
+    const red = pal.css(n.secondsColor);
     out += hand("s", g.second, angles.second, red) + `<circle cx="${f(c)}" cy="${f(c + g.secondDotOffset)}" r="${f(g.secondDotRadius)}" fill="${red}"/></g>`;
   }
-  out += `<circle cx="${f(c)}" cy="${f(c)}" r="${f(g.pivotRadius)}" fill="${pal.css(n.pivotColor, "accent")}"/>`;
+  out += `<circle cx="${f(c)}" cy="${f(c)}" r="${f(g.pivotRadius)}" fill="${pal.css(n.pivotColor)}"/>`;
   if (g.pivotHole > 0) out += `<circle cx="${f(c)}" cy="${f(c)}" r="${f(g.pivotHole)}" fill="${pal.css("bg")}"/>`;
   return out + "</g>";
 }
@@ -180,7 +191,7 @@ export function matrixLayout(text, segments, size) {
   const polygons = segmentPolygons(46, 86, 9);
   const cells = [];
   let x = 0;
-  const chars = [...(text || "")];
+  const chars = [...text];
   for (const ch of chars) {
     if (ch === ":") {
       if (segments) {
@@ -218,14 +229,13 @@ export function matrixLayout(text, segments, size) {
 
 /** The geometry of a ring's arc for a square of `side` (canvas radians, clockwise). */
 export function ringGeometry(side, n) {
-  const sweep = (clamp(n.sweep ?? 270, 0, 360) * Math.PI) / 180;
-  const ticks = n.ticks || 0;
-  const thickness = n.thickness ?? 6;
+  const { ticks, thickness } = n;
+  const sweep = (clamp(n.sweep, 0, 360) * Math.PI) / 180;
   const radius = ticks > 0 ? Math.max(0, side / 2 - 15) : Math.max(0, (side - thickness) / 2);
   const full = sweep >= 2 * Math.PI - 1e-9;
   return {
     radius, sweep, full, ticks,
-    start: (n.sweep ?? 270) >= 360 ? -Math.PI / 2 : Math.PI / 2 + (2 * Math.PI - sweep) / 2,
+    start: n.sweep >= 360 ? -Math.PI / 2 : Math.PI / 2 + (2 * Math.PI - sweep) / 2,
     labelRadius: Math.max(0, radius - 20),
     angle(fraction) { return this.start + this.sweep * fraction; },
     tickFraction(i) { return i / (full ? ticks : Math.max(1, ticks - 1)); },
@@ -245,15 +255,14 @@ export function ringMarksSVG(n, g, cx, cy, env) {
     const a = g.angle(g.tickFraction(i));
     out += `<line x1="${f(cx + r0 * Math.cos(a))}" y1="${f(cy + r0 * Math.sin(a))}" x2="${f(cx + r1 * Math.cos(a))}" y2="${f(cy + r1 * Math.sin(a))}" stroke="${pal.css(`text@${major ? 0.5 : 0.2}`)}" stroke-width="${major ? 1.5 : 1}"/>`;
   }
-  const labels = n.labels || [];
-  labels.forEach((label, i) => {
+  n.labels.forEach((label, i) => {
     if (!label) return;
-    const a = g.angle(g.labelFraction(i, labels.length));
+    const a = g.angle(g.labelFraction(i, n.labels.length));
     out += `<text x="${f(cx + g.labelRadius * Math.cos(a))}" y="${f(cy + g.labelRadius * Math.sin(a))}" text-anchor="middle" dominant-baseline="central" fill="${pal.css("dim")}" style="font:400 10px ${esc(fontFamily("mono", theme))}">${esc(label)}</text>`;
   });
   if (n.dot) {
-    const a = g.angle(clamp(n.value ?? 0, 0, 1));
-    out += `<circle cx="${f(cx + g.radius * Math.cos(a))}" cy="${f(cy + g.radius * Math.sin(a))}" r="${f(Math.max(n.thickness ?? 6, 2) * 1.1)}" fill="${pal.css(n.dotColor, "text")}"/>`;
+    const a = g.angle(clamp(n.value, 0, 1));
+    out += `<circle cx="${f(cx + g.radius * Math.cos(a))}" cy="${f(cy + g.radius * Math.sin(a))}" r="${f(Math.max(n.thickness, 2) * 1.1)}" fill="${pal.css(n.dotColor, "text")}"/>`;
   }
   return out;
 }
@@ -272,7 +281,7 @@ export const smallTile = (fontSize) => [(fontSize * 36) / 40, (fontSize * 52) / 
 export function flipLayout(text, small, size, smallSize) {
   const [bw, bh] = bigTile(size), [sw, sh] = smallTile(smallSize);
   const scale = size / 90;
-  const smallChars = [...(small || "")];
+  const smallChars = [...small];
   const height = Math.max(bh, smallChars.length ? sh : 0);
   const items = [];
   let x = 0, tiles = 0;
@@ -289,7 +298,7 @@ export function flipLayout(text, small, size, smallSize) {
       x += w;
     }
   };
-  [...(text || "")].forEach((ch, n) => { if (n > 0) x += 6 * scale; add(ch, true); });
+  [...text].forEach((ch, n) => { if (n > 0) x += 6 * scale; add(ch, true); });
   smallChars.forEach((ch, n) => { x += n === 0 ? (text ? 14 * scale : 0) : 3 * scale; add(ch, false); });
   return { items, width: x, height, tileCount: tiles };
 }
@@ -310,13 +319,14 @@ export const FLIP_HALF_MS = 170;
 
 // MARK: - Flip drawing (DOM)
 
-/** Builds the tile row of a flip node into `box`; returns { tiles: Map(index -> tile element) }. */
-export function buildFlip(box, n, env) {
+/** Builds the tile row of a flip node into the middle of `box`, `w` by `h`; returns { tiles: Map(index -> tile element) }. */
+export function buildFlip(box, n, w, h, env) {
   const { pal, theme } = env;
-  const size = n.size ?? 90, smallSize = n.smallSize ?? 40;
+  const { size, smallSize } = n;
   const layout = flipLayout(n.text, n.small, size, smallSize);
   const scale = size / 90;
-  const top = pal.css(n.tile, "bg"), bottom = pal.css(n.tileBottom, "bg"), ink = pal.css(n.color, "text");
+  const dx = (w - layout.width) / 2, dy = (h - layout.height) / 2;
+  const top = pal.css(n.tile), bottom = pal.css(n.tileBottom), ink = pal.rgba(n.color);
   const family = fontFamily("sans", theme);
   box.style.cssText += `position:absolute;`;
   const tiles = new Map();
@@ -326,7 +336,7 @@ export function buildFlip(box, n, env) {
     if (item.kind === "colon") {
       for (const y of squares.y) {
         const sq = document.createElement("i");
-        sq.style.cssText = `position:absolute;left:${f(item.x + (item.width - squares.side) / 2)}px;top:${f(y)}px;width:${f(squares.side)}px;height:${f(squares.side)}px;border-radius:${f(2 * scale)}px;background:${pal.css("text@0.75")};`;
+        sq.style.cssText = `position:absolute;left:${f(dx + item.x + (item.width - squares.side) / 2)}px;top:${f(dy + y)}px;width:${f(squares.side)}px;height:${f(squares.side)}px;border-radius:${f(2 * scale)}px;background:${cssColor(withAlpha(ink, 0.75))};`;
         box.appendChild(sq);
       }
       continue;
@@ -335,7 +345,7 @@ export function buildFlip(box, n, env) {
     const radius = (item.big ? 8 : 5) * scale;
     const tile = document.createElement("div");
     tile.className = "vr-fl";
-    tile.style.cssText = `left:${f(item.x)}px;top:${f(item.y)}px;width:${f(item.width)}px;height:${f(item.height)}px;border-radius:${f(radius)}px;font:600 ${f(fontSize)}px/${f(item.height)}px ${family};color:${ink};`;
+    tile.style.cssText = `left:${f(dx + item.x)}px;top:${f(dy + item.y)}px;width:${f(item.width)}px;height:${f(item.height)}px;border-radius:${f(radius)}px;font:600 ${f(fontSize)}px/${f(item.height)}px ${family};color:${cssColor(ink)};`;
     const half = (cls, bg, corners) => {
       const h = document.createElement("span");
       h.className = `vr-fh ${cls}`;

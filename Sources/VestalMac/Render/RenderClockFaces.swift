@@ -457,6 +457,7 @@ enum RingMarks {
         }
     }
 }
+
 // MARK: - Moon
 
 /// The disc in `trackColor` with the lit part over it, from MoonGeometry's
@@ -471,6 +472,8 @@ struct MoonDrawing: View {
         Canvas { context, size in
             let side = Double(min(size.width, size.height))
             guard side > 0 else { return }
+            var context = context
+            context.translateBy(x: (size.width - side) / 2, y: (size.height - side) / 2)
             let r = CGFloat(MoonGeometry.radius(size: side)), c = CGFloat(side / 2)
             context.fill(Path(ellipseIn: CGRect(x: c - r, y: c - r, width: 2 * r, height: 2 * r)), with: .color(track))
             let points = MoonGeometry.litOutline(phase: moon.phase, size: side)
