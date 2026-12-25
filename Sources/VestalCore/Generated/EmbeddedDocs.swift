@@ -997,7 +997,7 @@ vestal reads those lines: `Current session` is `session`, `Current week (all mod
 
 Claude Code uses its own login (Pro or Max). The command runs in vestal's cache directory (`~/Library/Caches/Vestal` on macOS, `$XDG_CACHE_HOME/vestal` or `~/.cache/vestal` on Linux), and `--no-session-persistence` keeps it from writing a transcript at every refresh (vestal drops the flag for a Claude Code too old to know it). It refreshes every 5 minutes while the dashboard is shown, and when you show the dashboard with data older than a minute. `vestal fetch claude` runs it and shows the data. vestal looks for `claude` on `PATH`, in the Nix and Homebrew directories and in `~/.local/bin` (Claude Code's native installer); anywhere else, set `"argv": ["~/.local/bin/claude", "-p", "--no-session-persistence", "/usage"]` on the source.
 
-A status line is unnecessary. Earlier versions read Claude's numbers from Claude Code's `statusLine` input, which gives session numbers instead of account numbers. `vestal claude-statusline` still works as a status line that shows the `claude` source's cached numbers (`5h 25% · wk 59%`, nothing before the first fetch), with `--then <command>` to chain another one; it writes nothing. Under Home Manager, `programs.vestal.claudeStatusLine.enable` (off by default) sets it up; while it is off, activation removes a `statusLine` from `~/.claude/settings.json` only when it is exactly vestal's own (`/nix/store/…/bin/vestal claude-statusline`), leaves one that chains another command with a warning, and touches nothing else. A status line you set by hand stays until you remove it.
+No status line is needed. `vestal claude-statusline`, which showed the cached numbers in Claude Code, is retired: it prints a notice, and `--then <command>` still runs that command. If your `~/.claude/settings.json` has it as `statusLine`, delete that entry, or put your own command there. Under Home Manager, activation does this for an entry that runs a vestal from `/nix/store`, and `programs.vestal.claudeStatusLine` is gone: delete the setting.
 
 ## Codex
 
@@ -1175,7 +1175,7 @@ Searches the bundled icon set (Phosphor, `regular` and `fill`): `name  weights  
 
 | Command | |
 |---|---|
-| `vestal claude-statusline [--then <command...>]` | A Claude Code `statusLine` command (optional): prints the `claude` source's cached usage, such as `5h 25% · wk 59%`, and nothing before the first fetch. `--then <command>` passes the same input to another status line command and prints its output after this one's (one word runs through `/bin/sh -c`; several run as they are). It always exits 0. See `vestal docs ai-usage`. |
+| `vestal claude-statusline [--then <command...>]` | Retired: prints a notice. With `--then` it runs that command in its place, for a Claude Code `statusLine` that still chains one. See `vestal docs ai-usage`. |
 | `vestal version` | The version and build. |
 | `vestal help` | The usage. |
 

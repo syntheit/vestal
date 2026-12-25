@@ -130,6 +130,6 @@ Searches the bundled icon set (Phosphor, `regular` and `fill`): `name  weights  
 
 | Command | |
 |---|---|
-| `vestal claude-statusline [--then <command...>]` | A Claude Code `statusLine` command (optional): prints the `claude` source's cached usage, such as `5h 25% · wk 59%`, and nothing before the first fetch. `--then <command>` passes the same input to another status line command and prints its output after this one's (one word runs through `/bin/sh -c`; several run as they are). It always exits 0. See `vestal docs ai-usage`. |
+| `vestal claude-statusline [--then <command...>]` | Retired: prints a notice. With `--then` it runs that command in its place, for a Claude Code `statusLine` that still chains one. See `vestal docs ai-usage`. |
 | `vestal version` | The version and build. |
 | `vestal help` | The usage. |
