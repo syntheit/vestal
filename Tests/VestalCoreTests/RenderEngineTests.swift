@@ -824,6 +824,8 @@ final class RenderEngineTests: XCTestCase {
             XCTAssertEqual(computed, node("\"\(field)\": \(written)"), "\(type).\(field)")
             XCTAssertNotEqual(computed, node(#""alt": "none""#), "\(type).\(field) is ignored")
         }
+        let unlisted = openPopup(#"{ "type": "sized", "size": { "expr": ".v" } }"#, templates: templates, feed: #"{"v": "c"}"#)
+        XCTAssertNil(unlisted.snapshot.popup?.node, "not in the enum")
     }
 
     /// Code in every field of every widget type, from data: nothing runs it.
