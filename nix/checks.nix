@@ -205,8 +205,13 @@ in
       }
     }/lib/locale/locale-archive";
     buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.swiftPackages.swift-corelibs-xctest ];
-    # Every target, the tests included.
-    swiftpmFlags = [ "--build-tests" ];
+    # Every target, the tests included. The native build system, because Swift
+    # 6.4's default one builds no *PackageTests.xctest.
+    swiftpmFlags = [
+      "--build-tests"
+      "--build-system"
+      "native"
+    ];
     postPatch = old.postPatch + ''
       python3 ${./gen-linuxmain.py} Tests
     '';
@@ -219,7 +224,11 @@ in
       # The sandbox has no zoneinfo directory at all, so this also tests its
       # fallback to the tzdata it was built with.
       export LD_LIBRARY_PATH="${lib.concatStringsSep ":" vestal.foundationLibs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-      "$(swiftpmBinPath)"/*PackageTests.xctest
+      # An unmatched glob expands to nothing in a build, which would pass
+      # without running a test.
+      runner=("$(swiftpmBinPath)"/*PackageTests.xctest)
+      [ -x "''${runner[0]-}" ] || { echo "no test program was built" >&2; exit 1; }
+      "''${runner[0]}"
       runHook postCheck
     '';
     installPhase = ''
