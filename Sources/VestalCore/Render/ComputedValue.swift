@@ -167,9 +167,12 @@ enum ComputedValue {
             switch key {
             case "popup": break  // sealed when it opens
             case "optimistic": members[key] = seal(member, .string, .expr)
-            case "run", "env":
-                // Data may fill in an argument, not choose the command.
-                members[key] = value(of: member) == nil ? seal(member, key == "run" ? .list(.string) : .map(.string), .text) : nil
+            case "run":
+                // Data may fill in an argument, not choose the program.
+                let computed = value(of: member) ?? value(of: member.arrayValue?.first)
+                members[key] = computed == nil ? seal(member, .list(.string), .text) : nil
+            case "env":
+                members[key] = value(of: member) == nil ? seal(member, .map(.string), .text) : nil
             case "open", "copy", "view", "toggleTodo", "line", "match", "hash": members[key] = seal(member, .string, .text)
             default: members[key] = seal(member, .any, .literal)
             }

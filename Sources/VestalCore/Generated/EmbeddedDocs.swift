@@ -16,7 +16,7 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 | `copy` | text | Puts the text on the clipboard (the UI does it). | no |
 | `refresh` | a source name, a list of names, `"*"` (all), or `true` (the widget's source) | Fetches now. | no |
 | `view` | a view name | Switches to that view. | no |
-| `popup` | a widget, plus `width` (default 520) | Opens a popup with that widget. `{"expr": …}` values in its fields are evaluated now, in the clicked widget's scope, and so are the `{{ }}` holes of a template's data parameters; its own expressions stay live. What they give is data: text is drawn as it is, `open` and `image` hold it to the rules for a target or `src` with a hole, and it can't be a widget, an action, a whole `run` or `env`, or a source definition. It can be an argument in a `run` list. | no |
+| `popup` | a widget, plus `width` (default 520) | Opens a popup with that widget. `{"expr": …}` values in its fields are evaluated now, in the clicked widget's scope, and so are the `{{ }}` holes of a template's data parameters; its own expressions stay live. What they give is data: text is drawn as it is, `open` and `image` hold it to the rules for a target or `src` with a hole, and it can't be a widget, an action, a whole `run` or `env`, the first item of a `run` (the program), or a source definition. It can be a later item of a `run`. | no |
 | `close` | `true` | Closes the popup. | no |
 | `media` | `playPause`, `next` or `previous`; `source` (default: the widget's source) | Controls the player of a `media` source: AppleScript on macOS, `playerctl` on Linux. | no |
 | `audio` | `toggleMute`, `volumeUp` or `volumeDown` | The default output, in steps of 5: CoreAudio on macOS, `wpctl` on Linux. | no |

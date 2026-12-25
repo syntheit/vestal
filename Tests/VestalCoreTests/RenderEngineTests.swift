@@ -812,13 +812,17 @@ final class RenderEngineTests: XCTestCase {
         let templates = #"""
             { "whole": { "params": { "a": { "type": "array" }, "e": { "type": "object" } },
                          "widget": { "type": "text", "text": "x", "action": { "run": { "param": "a" }, "env": { "param": "e" } } } },
+              "spliced": { "params": { "a": { "type": "array" }, "e": { "type": "object" } },
+                           "widget": { "type": "text", "text": "x", "action": { "run": [{ "param": "a" }, "x"], "env": { "param": "e" } } } },
               "args": { "params": { "a": { "type": "array" }, "e": { "type": "object" } },
                         "widget": { "type": "text", "text": "x", "action": { "run": ["say", { "param": "a" }], "env": { "param": "e" } } } } }
             """#
         let fields = #""a": { "expr": ".a" }, "e": { "expr": ".e" }"#
         let feed = #"{"a": ["sh", "-c", "id"], "e": {"LD_PRELOAD": "/x"}}"#
-        let whole = openPopup("{ \"type\": \"whole\", \(fields) }", templates: templates, feed: feed)
-        XCTAssertEqual(whole.session.invoke("popup/0", data: whole.data, now: Self.now), [])
+        for type in ["whole", "spliced"] {
+            let popup = openPopup("{ \"type\": \"\(type)\", \(fields) }", templates: templates, feed: feed)
+            XCTAssertEqual(popup.session.invoke("popup/0", data: popup.data, now: Self.now), [], type)
+        }
         let args = openPopup("{ \"type\": \"args\", \(fields) }", templates: templates, feed: feed)
         XCTAssertEqual(args.session.invoke("popup/0", data: args.data, now: Self.now), [
             .run(argv: ["say", "sh", "-c", "id"], env: [:], timeout: nil, refreshAfter: [], optimistic: nil, source: nil),
