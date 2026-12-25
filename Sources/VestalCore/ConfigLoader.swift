@@ -144,7 +144,7 @@ public enum ConfigLoader {
     /// resident app watches for changes.
     public static func watchedPath(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory()
+        home: String = CommandRunner.homeDirectory()
     ) -> String {
         resolvePath(environment: environment, home: home, fileExists: { _ in true })
             ?? searchPath(environment: environment, home: home)
@@ -153,7 +153,7 @@ public enum ConfigLoader {
     /// The config file to read, or nil for the defaults alone.
     public static func resolvePath(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> String? {
         if let explicit = environment["VESTAL_CONFIG"], !explicit.isEmpty {
@@ -168,7 +168,7 @@ public enum ConfigLoader {
     /// The config vestal runs with, from the file `resolvePath` picks.
     public static func load(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         platform: ConfigPlatform = .current
     ) -> LoadedConfig {
         load(path: resolvePath(environment: environment, home: home), platform: platform)

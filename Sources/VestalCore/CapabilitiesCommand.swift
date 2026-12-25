@@ -59,7 +59,7 @@ public enum CapabilitiesCommand {
         _ arguments: [String],
         host: Host,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         client: SourceCommands.Client,
         executable: String = CLI.executablePath
     ) -> Output {

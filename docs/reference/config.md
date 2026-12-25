@@ -6,7 +6,7 @@ The other topics go deeper: `sources`, `widgets`, `expressions`, `functions`, `t
 
 ## Where vestal looks
 
-1. `$VESTAL_CONFIG`, if it is set and not empty. A leading `~/` expands to your home directory.
+1. `$VESTAL_CONFIG`, if it is set and not empty. A leading `~/` expands to your home directory: `$HOME` when it is an absolute path, else the account's, here and for every other `~`.
 2. `$XDG_CONFIG_HOME/vestal/config.json` if `XDG_CONFIG_HOME` is an absolute path, otherwise `~/.config/vestal/config.json`, if the file exists.
 3. Otherwise the built-in defaults alone.
 

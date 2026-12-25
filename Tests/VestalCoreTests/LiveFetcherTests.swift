@@ -11,6 +11,35 @@ import Glibc
 /// shell), and calendars through a fake provider. No network.
 final class LiveFetcherTests: XCTestCase {
 
+    // MARK: The home directory
+
+    func testHOMEIsUsedOnlyWhenAbsolute() {
+        XCTAssertEqual(CommandRunner.homeDirectory(environment: ["HOME": "/h"]), "/h")
+        for environment in [[:], ["HOME": ""], ["HOME": "h"]] {
+            XCTAssertEqual(CommandRunner.homeDirectory(environment: environment), NSHomeDirectory())
+        }
+    }
+
+    func testDefaultPathsFollowHOME() async throws {
+        let home = try makeTemporaryDirectory().path
+        let saved = ProcessInfo.processInfo.environment["HOME"]
+        setenv("HOME", home, 1)
+        defer { if let saved { setenv("HOME", saved, 1) } else { unsetenv("HOME") } }
+
+        try FileManager.default.createDirectory(atPath: home + "/.config/vestal", withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: URL(fileURLWithPath: home + "/.config/vestal/config.json"))
+        try Data("\"here\"".utf8).write(to: URL(fileURLWithPath: home + "/probe.json"))
+
+        XCTAssertEqual(ConfigLoader.resolvePath(environment: [:]), home + "/.config/vestal/config.json")
+        XCTAssertTrue(SnapshotCache.platformDirectory(environment: [:]).hasPrefix(home + "/"))
+        let secret = try await SecretStore(["s": SecretConfig(file: "~/probe.json")]).value("s")
+        XCTAssertEqual(secret, "\"here\"")
+        let file = try await LiveFetcher().fetch(SourceConfig(type: "file", path: "~/probe.json"))
+        XCTAssertEqual(String(decoding: file, as: UTF8.self), "\"here\"")
+        XCTAssertEqual(ImageCache.expandedPath(" ~/a.png"), home + "/a.png")
+        XCTAssertTrue(ImageGuard.artworkRoots().contains { $0.hasSuffix(home + "/.cache") })
+    }
+
     // MARK: Commands
 
     func testArgvRunsWithoutAShell() async throws {

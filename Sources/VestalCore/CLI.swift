@@ -322,7 +322,7 @@ public enum CLI {
     public static func checkView(
         _ view: String,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory()
+        home: String = CommandRunner.homeDirectory()
     ) -> Output? {
         let views = ConfigLoader.load(environment: environment, home: home).config.views.keys.sorted()
         guard !views.contains(view) else { return nil }

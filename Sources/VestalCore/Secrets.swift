@@ -114,7 +114,7 @@ public final class SecretStore: @unchecked Sendable {
     public init(
         _ definitions: [String: SecretConfig],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         allowCommands: Bool = true
     ) {
         self.definitions = definitions
