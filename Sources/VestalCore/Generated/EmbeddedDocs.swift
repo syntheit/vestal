@@ -72,7 +72,7 @@ A `run` that toggles something and shows it at once (the privacy toggle of the `
 }
 ```
 
-Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists every program a config can run, `run` actions included, with what triggers each one.
+Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one; `vestal docs cli` says what it misses.
 
 """#,
         "agents": #"""
@@ -90,7 +90,7 @@ Vestal is a full-screen dashboard for macOS and Linux, opened with a key and dri
 4. One config serves macOS and Linux. Use the built-in sources (`system`, `media`, `calendar`, `claude`, `codex`) rather than OS commands. Put what is truly OS-specific (fonts, a command that exists on one OS, a player name) in `platform.macos` or `platform.linux`, and check both OSes: `vestal check-config --platform linux`.
 5. Validate before you claim success: `vestal check-config --json` must say `"error": 0` (exit 0, not 3), and `vestal render` must end with `diagnostics: 0`. Then look at it (`vestal screenshot`).
 6. Prefer what exists: presets (`vestal docs presets`; each ships a sample you can look at without any source: `vestal docs samples`, `vestal gallery --only <name>`), semantic colors (`good`, `warn`, `bad`, `accent`, `subtle`, `dim`), size tokens (`sm`, `lg`, `xl`). Keep changing values (rates, times) at the end of rows so the rest doesn't shift.
-7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists every program the config can run (command sources, inline or from a template too; `command` secrets; `run` actions in widgets, views, keys and templates; the privacy toggle and foyer hosts), with what triggers it and whether it is on `PATH`. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: read its commands, `secrets`, file paths and URLs before you render or install it.
+7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists the programs it finds (command sources, inline or from a template too; `command` secrets; `run` actions in widgets, views, keys and templates; the privacy toggle and foyer hosts), with what triggers it and whether it is on `PATH`. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: read its commands, `secrets`, file paths and URLs before you render or install it, in the file itself: that list misses some, such as the `argv` of a `claude` or `codex` source.
 8. Lists replace, objects merge. Your file is merged over the built-in defaults: objects merge key by key, but a list (such as `views.main.children`) replaces the default list whole, and `null` deletes a default. When you add a widget to a view, write the view's full list.
 
 ## 2. The loop
@@ -1115,7 +1115,7 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 
 - `--json`: `{"file", "status", "counts": {"error", "warning", "info"}, "diagnostics": [...]}`. Each diagnostic has `severity`, `code`, `pointer`, `layer` (`user`, `platform.macos`, `platform.linux` or `defaults`), `message`, and where they apply `suggestion` (the best) and `suggestions` (up to 3), `expected` and `found`, `line` and `column`, `exprOffset`, and `platform` (for a finding only the other OS's block causes).
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
-- `--commands`: list every program the config can run: `command` sources (named, inline, from a source template, or made by a preset such as `containers`), `command` secrets, `run` actions in widgets, views, global keys and templates, the `systemBar` privacy toggle and `systemHealth` foyer hosts. For each: where it is defined (pointer), what triggers it, the environment keys it adds, whether the program is on this machine's `PATH`, and the argv as written (text holes are never evaluated). Exit 0.
+- `--commands`: list the programs the config can run: `command` sources (named, inline, from a source template, or made by a preset such as `containers`), `command` secrets, `run` actions in widgets, views, global keys and templates, the `systemBar` privacy toggle and `systemHealth` foyer hosts. For each: where it is defined (pointer), what triggers it, the environment keys it adds, whether the program is on this machine's `PATH`, and the argv as written (text holes are never evaluated). It misses some: the program of a `claude` or `codex` source, of a `flake` source or a source template (`foyer`, `diskUsage`, `containers`) written inside a widget, and of a preset inside a popup, and the privacy toggle or foyer hosts of a widget written inside another widget or a view. So neither the list nor `runs no commands` proves that a config is safe: read the file too. Exit 0.
 
 Severities: error (that part won't work; the rest still runs), warning (ignored or defaulted), info (advice, such as `legacy` notes about linked widgets).
 
@@ -1226,7 +1226,7 @@ Decoding is permissive, and nothing in the config stops vestal from starting:
 
 ## A config from someone else
 
-A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists every program it can run, without running any. Then look at its `secrets` (files, variables and commands it reads), the `path` of its `file` sources, and the `url`s they could be sent to. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
+A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists the programs it finds, without running any, but it misses some (`vestal docs cli` says which), so also read every `argv`, `command` and `run` in the file, and every source written inside a widget. Then look at its `secrets` (files, variables and commands it reads), the `path` of its `file` sources, and the `url`s they could be sent to. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
 
 ## Compatibility
 
@@ -1555,7 +1555,7 @@ Where each kind appears:
 | `functions.<name>` | expr | top level |
 | `text`, `label`, `title`, `prefix`, `suffix`, `placeholder`, `keyHint`, `alt`, `empty` (a string) | text | widgets |
 | action `open`, `copy`, `run[]`, `view` | text | actions |
-| source `url`, `argv[]`, `env.*`, `headers.*`, `path`, `ics` | text | sources, evaluated once when the config loads |
+| source `url`, `argv[]`, `env.*`, `headers.*`, `path`, `ics` | text | sources, evaluated before each fetch |
 | `color`, `background`, `icon`, `name`, `size`, `weight`, `width`, `limit`, … | literal | widgets |
 
 ## What an expression sees
@@ -4333,7 +4333,7 @@ A template with a `source` body goes where a source goes: under `sources`, or in
 
 A source template that takes a `url` can also be `systemHealth`'s `provider`.
 
-Data parameters are `$name` variables in the source body's `url`, `path`, `body`, `headers`, `argv` and `env` (evaluated once when the config loads), and in its `transform`, which has them bound in front of it as `(value) as $name | …`, so a template can build a URL and its transform from the same list (`coingecko`, `yahooQuotes`).
+Data parameters are `$name` variables in the source body's `url`, `path`, `body`, `headers`, `argv` and `env` (evaluated before each fetch), and in its `transform`, which has them bound in front of it as `(value) as $name | …`, so a template can build a URL and its transform from the same list (`coingecko`, `yahooQuotes`).
 
 ## The legacy adapter
 

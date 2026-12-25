@@ -30,7 +30,7 @@ Where each kind appears:
 | `functions.<name>` | expr | top level |
 | `text`, `label`, `title`, `prefix`, `suffix`, `placeholder`, `keyHint`, `alt`, `empty` (a string) | text | widgets |
 | action `open`, `copy`, `run[]`, `view` | text | actions |
-| source `url`, `argv[]`, `env.*`, `headers.*`, `path`, `ics` | text | sources, evaluated once when the config loads |
+| source `url`, `argv[]`, `env.*`, `headers.*`, `path`, `ics` | text | sources, evaluated before each fetch |
 | `color`, `background`, `icon`, `name`, `size`, `weight`, `width`, `limit`, … | literal | widgets |
 
 ## What an expression sees

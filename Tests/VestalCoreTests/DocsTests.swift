@@ -79,6 +79,7 @@ final class DocsTests: XCTestCase {
         let plain = DocsCommand.run(["functions"]).stdout
         let legacy = DocsCommand.run(["functions", "--legacy"]).stdout
         XCTAssertFalse(plain.contains("`kv_legacy(item; defaultSource)`"), plain)
+        XCTAssertTrue(plain.contains("`path_get/1`"), plain)
         XCTAssertTrue(plain.contains("vestal docs functions --legacy"), plain)
         XCTAssertTrue(legacy.contains("`kv_legacy(item; defaultSource)`"), legacy)
         let prose = EmbeddedDocs.topics["functions"]!
