@@ -524,6 +524,25 @@ final class RenderEngineTests: XCTestCase {
             """)
     }
 
+    func testAutoKeysLeaveTheConfigsOwnKeysAlone() {
+        let m = model("""
+            { "version": 1,
+              "keys": { "A": { "copy": "global" } },
+              "widgets": {
+                "hosts": { "type": "list", "items": [ {"name": "iad"}, {"name": "rex"}, {"name": "vm"} ], "rowId": ".name",
+                  "row": { "type": "text", "text": "{{ .name }}", "key": "auto", "action": { "copy": "{{ .name }}" } } }
+              },
+              "views": { "main": { "children": ["hosts"], "keys": { "r": { "copy": "view" } } },
+                         "other": { "key": "v", "children": ["hosts"] } } }
+            """)
+        let session = self.session(m)
+        let d = data(m, [:])
+        _ = session.render(data: d, now: Self.now)
+        XCTAssertEqual(session.widgetKeys, ["d": "main/hosts/@iad", "e": "main/hosts/@rex", "m": "main/hosts/@vm"])
+        XCTAssertEqual(session.key("a", data: d, now: Self.now), [.copy("global")])
+        XCTAssertEqual(session.key("r", data: d, now: Self.now), [.copy("view")])
+    }
+
     func testWidgetKeysAutoAndExplicit() {
         let m = keyed()
         let session = self.session(m)
