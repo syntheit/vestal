@@ -88,7 +88,7 @@ public struct ExprError: Error, Equatable, Sendable, CustomStringConvertible {
 }
 
 public final class ExprEnvironment: @unchecked Sendable {
-    /// At most 100,000 steps and 50 ms per evaluation.
+    /// At most 100,000 steps and 50 ms of CPU time per evaluation.
     public static let limits = JQLimits(maxSteps: 100_000, maxDuration: 0.05)
     /// A result above 4 MiB is an error.
     public static let maxResultBytes = 4 * 1024 * 1024

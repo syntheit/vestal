@@ -132,8 +132,15 @@ final class JQInterpreter {
     var depth = 0
     var counter = 0
     let regexCache: JQRegexCache
-    /// Monotonic deadline in nanoseconds, 0 for none.
-    let deadline: UInt64
+    /// Units of work done: `unitsPerStep` a step, one a `charge`.
+    private var work = 0
+    /// The `work` at which to read the clock next.
+    private var nextCheck: Int
+    /// The thread's CPU time at the first check. Short expressions end
+    /// before it, so they never read the clock (a system call on Linux).
+    private var started: Double?
+    private static let unitsPerStep = 16
+    private static let unitsPerCheck = 256 * unitsPerStep
     /// Values of external `$names`, and the names that default to null.
     var variables: [String: JQValue] = [:]
     var declared: Set<String> = []
@@ -142,11 +149,7 @@ final class JQInterpreter {
         self.limits = limits
         self.context = context
         self.regexCache = regexCache
-        if let seconds = limits.maxDuration, seconds > 0, seconds < 1e9 {
-            deadline = DispatchTime.now().uptimeNanoseconds &+ UInt64(seconds * 1e9)
-        } else {
-            deadline = 0
-        }
+        nextCheck = (limits.maxDuration ?? 0) > 0 ? Self.unitsPerCheck : .max
     }
 
     func nextToken() -> Int {
@@ -162,8 +165,30 @@ final class JQInterpreter {
         if steps > limits.maxSteps {
             throw JQError(kind: .limit, message: "evaluation took more than \(limits.maxSteps) steps (is there an unbounded range, repeat or recursion?)")
         }
-        if deadline != 0, steps & 255 == 0, DispatchTime.now().uptimeNanoseconds > deadline {
-            throw JQError(kind: .limit, message: "evaluation took longer than \(limits.maxDuration ?? 0) seconds")
+        try charge(Self.unitsPerStep)
+    }
+
+    /// Work inside one step that grows with the data, such as each
+    /// comparison of an array subtraction: it counts toward the next time
+    /// check, not toward the step budget.
+    @inline(__always)
+    func charge(_ units: Int = 1) throws {
+        work &+= units
+        if work >= nextCheck { try checkTime() }
+    }
+
+    @inline(never)
+    private func checkTime() throws {
+        nextCheck = work &+ Self.unitsPerCheck
+        var t = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)
+        let now = Double(t.tv_sec) + Double(t.tv_nsec) / 1e9
+        guard let started else {
+            started = now
+            return
+        }
+        if let limit = limits.maxDuration, now - started > limit {
+            throw JQError(kind: .limit, message: "evaluation took longer than \(limit) seconds")
         }
     }
 
@@ -260,7 +285,7 @@ final class JQInterpreter {
     @inline(never)
     func evalIndex(_ t: JQOp, _ k: JQOp, _ input: JQValue, _ env: JQEnv?, _ out: JQEmit) throws {
         try eval(k, input, env) { key in
-            try self.eval(t, input, env) { try out(try JQOps.index($0, key)) }
+            try self.eval(t, input, env) { try out(try JQOps.index($0, key, self)) }
         }
     }
 
@@ -327,7 +352,7 @@ final class JQInterpreter {
     func evalBinary(_ op: JQBinOp, _ l: JQOp, _ r: JQOp, _ input: JQValue, _ env: JQEnv?, _ out: JQEmit) throws {
         try eval(r, input, env) { rv in
             try self.eval(l, input, env) { lv in
-                let result = try JQOps.binary(op, lv, rv, maxSize: self.limits.maxValueSize)
+                let result = try JQOps.binary(op, lv, rv, self)
                 try self.checkSize(result)
                 try out(result)
             }
@@ -739,7 +764,7 @@ final class JQInterpreter {
             try eval(k, input.value, env) { key in
                 try self.evalPath(t, input, env) { p in
                     try self.requireIntact(p, "Invalid path expression near attempt to access element \(key.truncatedDump()) of \(p.value.truncatedDump(30))")
-                    try out(JQPath(value: try JQOps.index(p.value, key), path: p.path + [key], atPath: nil))
+                    try out(JQPath(value: try JQOps.index(p.value, key, self), path: p.path + [key], atPath: nil))
                 }
             }
 

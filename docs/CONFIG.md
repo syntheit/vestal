@@ -178,7 +178,7 @@ Every field of a widget or source is one of three kinds. `vestal schema` and `ve
 - Any other scalar field (a number, a color, an icon name, a width) may be `{"expr": "<jq>"}`. Structural keys can't: `type`, `id`, `children`, `row`, `cases`, a `source` given by name, and template names.
 - An expression's first output is the value; `items` collects every output (so `.items` and `.items[]` both work).
 - A runtime error (such as `tonumber` on `"n/a"`) makes that field `null` and shows up in `vestal render`'s diagnostics; it never stops the dashboard. `null` is quiet: a `value` that is `null` shows the widget's `placeholder` (`–`), and `when` treats `null` like `false`.
-- One evaluation may take at most 100,000 steps and 50 ms, and produce at most 4 MiB.
+- One evaluation may take at most 100,000 steps and 50 ms of CPU time, and produce at most 4 MiB.
 - `vestal eval '<expr>' --source <name>` runs an expression exactly as a widget would.
 
 What an expression sees:

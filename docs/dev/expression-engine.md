@@ -39,14 +39,14 @@ Value arguments follow jq's C-builtin order: when an argument yields several val
 | Limit | Default | Counts |
 |---|---|---|
 | `maxSteps` | 1,000,000 | each value iterated or generated (`.[]`, `range`, regex matches), each `reduce`/`foreach` iteration, each function call |
-| `maxDuration` | 1 s | wall clock, checked every 256 steps |
+| `maxDuration` | 1 s | CPU time of the evaluating thread, so time spent waiting for a busy machine does not count. Checked every 256 steps, and every 4,096 comparisons inside an array subtraction, `contains` or array `indices`; counted from the first check |
 | `maxDepth` | 20,000 | nested evaluation frames |
 | `maxOutputs` | 100,000 | outputs of one evaluation |
 | `maxValueSize` | 10,000,000 | largest string (UTF-8 bytes) or array (elements) one operator or builtin may produce: `*` on strings, `+`, `add`, `join`, `tostring`, `tojson`, `@format`, string interpolation, `implode`, `split`, `explode` and array construction |
 | `maxRegexSubject` | 1,000,000 | UTF-8 bytes of the string a regex (`test`, `match`, `sub`, `scan`, ...) runs against |
 | `maxRegexPattern` | 4,096 | UTF-8 bytes of a regex pattern |
 
-Evaluation also stops before the thread runs out of stack: a guard compares the stack pointer with the thread's bounds. As a result, runaway recursion is a `.limit` error, even on a 512 KiB background-thread stack. In a release build that allows about 550 levels of evaluation nesting on 512 KiB and about 10,000 on the 8 MiB main thread. Values may nest at most 512 levels deep. The wall clock is only checked every 256 steps, so `maxValueSize` bounds what one step can allocate (a string `*` or `+` that would pass it fails before or just after allocating). `setpath` may not create an array index above 10,000,000. `.limit` errors are not catchable by `try` or `?`.
+Evaluation also stops before the thread runs out of stack: a guard compares the stack pointer with the thread's bounds. As a result, runaway recursion is a `.limit` error, even on a 512 KiB background-thread stack. In a release build that allows about 550 levels of evaluation nesting on 512 KiB and about 10,000 on the 8 MiB main thread. Values may nest at most 512 levels deep. The time is only checked every 256 steps, so `maxValueSize` bounds what one step can allocate (a string `*` or `+` that would pass it fails before or just after allocating). `setpath` may not create an array index above 10,000,000. `.limit` errors are not catchable by `try` or `?`.
 
 `until`, `while` and `repeat` run as loops when their arguments yield at most one value each, so a 100,000-iteration `until` does not recurse. With generator arguments they fall back to jq's recursive definitions, which gives the same outputs.
 

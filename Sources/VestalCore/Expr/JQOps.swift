@@ -13,7 +13,7 @@ enum JQOps {
 
     // MARK: Index
 
-    static func index(_ t: JQValue, _ k: JQValue) throws -> JQValue {
+    static func index(_ t: JQValue, _ k: JQValue, _ interp: JQInterpreter? = nil) throws -> JQValue {
         switch (t, k) {
         case (.object(let o), .string(let s)):
             return o[s] ?? .null
@@ -23,7 +23,7 @@ enum JQOps {
         case (.array, .object), (.string, .object):
             return try slice(t, k.objectValue?["start"] ?? .null, k.objectValue?["end"] ?? .null)
         case (.array(let a), .array(let b)):
-            return indices(a, b)
+            return try indices(a, b, interp)
         case (.null, .string), (.null, .number), (.null, .object):
             return .null
         default:
@@ -47,16 +47,14 @@ enum JQOps {
     }
 
     /// `.[[1,2]]`: the offsets where `b` occurs in `a`.
-    static func indices(_ a: [JQValue], _ b: [JQValue]) -> JQValue {
+    static func indices(_ a: [JQValue], _ b: [JQValue], _ interp: JQInterpreter?) throws -> JQValue {
         var out: [JQValue] = []
         if !b.isEmpty {
             for i in 0..<a.count where i + b.count <= a.count {
-                var match = true
-                for j in 0..<b.count where a[i + j] != b[j] {
-                    match = false
-                    break
-                }
-                if match { out.append(.number(Double(i))) }
+                var matched = 0
+                while matched < b.count, a[i + matched] == b[matched] { matched += 1 }
+                try interp?.charge(matched + 1)
+                if matched == b.count { out.append(.number(Double(i))) }
             }
         }
         return .array(out)
@@ -129,11 +127,11 @@ enum JQOps {
 
     // MARK: Arithmetic
 
-    static func binary(_ op: JQBinOp, _ l: JQValue, _ r: JQValue, maxSize: Int = maxArrayIndex) throws -> JQValue {
+    static func binary(_ op: JQBinOp, _ l: JQValue, _ r: JQValue, _ interp: JQInterpreter) throws -> JQValue {
         switch op {
         case .add: return try add(l, r)
-        case .sub: return try subtract(l, r)
-        case .mul: return try multiply(l, r, maxSize: maxSize)
+        case .sub: return try subtract(l, r, interp)
+        case .mul: return try multiply(l, r, maxSize: interp.limits.maxValueSize)
         case .div: return try divide(l, r)
         case .mod: return try modulo(l, r)
         case .eq: return .bool(JQValue.compare(l, r) == 0)
@@ -200,16 +198,20 @@ enum JQOps {
         return payload
     }
 
-    static func subtract(_ l: JQValue, _ r: JQValue) throws -> JQValue {
+    static func subtract(_ l: JQValue, _ r: JQValue, _ interp: JQInterpreter) throws -> JQValue {
         switch (l, r) {
         case (.number(let a), .number(let b)): return .number(a - b)
         case (.array(let a), .array(let b)):
-            return .array(a.filter { x in !b.contains { $0 == x } })
+            return .array(try a.filter { x in
+                let found = b.firstIndex(of: x)
+                try interp.charge((found ?? b.count) + 1)
+                return found == nil
+            })
         default: throw typeError2(l, r, "cannot be subtracted")
         }
     }
 
-    static func multiply(_ l: JQValue, _ r: JQValue, maxSize: Int = maxArrayIndex) throws -> JQValue {
+    static func multiply(_ l: JQValue, _ r: JQValue, maxSize: Int) throws -> JQValue {
         switch (l, r) {
         case (.number(let a), .number(let b)): return .number(a * b)
         case (.string(let s), .number(let n)), (.number(let n), .string(let s)):
@@ -295,13 +297,14 @@ enum JQOps {
 
     // MARK: Containment
 
-    static func contains(_ a: JQValue, _ b: JQValue) -> Bool {
+    static func contains(_ a: JQValue, _ b: JQValue, _ interp: JQInterpreter) throws -> Bool {
+        try interp.charge()
         guard a.kindRank == b.kindRank else { return false }
         switch (a, b) {
         case (.object(let x), .object(let y)):
-            return y.allSatisfy { k, v in x[k].map { contains($0, v) } ?? false }
+            return try y.allSatisfy { k, v in try x[k].map { try contains($0, v, interp) } ?? false }
         case (.array(let x), .array(let y)):
-            return y.allSatisfy { v in x.contains { contains($0, v) } }
+            return try y.allSatisfy { v in try x.contains { try contains($0, v, interp) } }
         case (.string(let x), .string(let y)):
             return utf8Find(Array(x.utf8), Array(y.utf8)) != nil
         default:
