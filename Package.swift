@@ -54,7 +54,7 @@ let package = Package(
                 // Swift's closure specializer runs away on the expression
                 // engine's continuation-passing evaluator (Expr/). With it a
                 // release build had not finished after 30 minutes (Swift 5.10)
-                // or 7 (Expr/ alone, 6.3.3); without it, that takes seconds.
+                // or 7 (Expr/ alone, 6.3.3, which takes 25 s without it).
                 .unsafeFlags(["-Xllvm", "-sil-disable-pass=closure-specialize"], .when(configuration: .release)),
             ]
         ),

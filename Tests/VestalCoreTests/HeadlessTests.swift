@@ -2,8 +2,8 @@ import Foundation
 import VestalCore
 import XCTest
 
-/// The headless resident app (Linux until it has a UI), the stats in
-/// `vestal status`, and the calendar alternatives on Linux.
+/// The headless resident app, the stats in `vestal status`, and the calendar
+/// alternatives on Linux.
 final class HeadlessTests: XCTestCase {
     // MARK: Visibility without a UI
 
