@@ -2754,7 +2754,7 @@ A grid of tiles, one per entity: an icon and a label, the state with its unit (n
 | `columns` | `3` | Tiles per row. |
 | `stateColors` | see above | State word to color. |
 
-An entity takes: `label` (default its friendly name), `icon` (a Phosphor name; default from the device class, else the domain: `light` is `lightbulb`, `lock` is `lock`, `sensor` is `gauge`, ...), `attribute` (an attribute shown on the second line, with `attributeUnit` right after it and `attributeLabel` after that: `48` `%` `humidity` is `48% humidity`), `since` (`true`: the second line is `since 18:02`, the time of the last change), `precision` (decimals, default 1), `unit` (replaces the entity's), `thresholds` (`[[0, "cyan"], [18, "text"], [26, "warn"]]`, as `step`), `colors` (state word to color for this entity) and `color`.
+An entity takes: `label` (default its friendly name), `icon` (a Phosphor name; default from the device class, else the domain: `light` is `lightbulb`, `lock` is `lock`, `sensor` is `gauge`, ...), `attribute` (an attribute shown on the second line, with `attributeUnit` right after it and `attributeLabel` after that: `48` `%` `humidity` is `48% humidity`), `since` (`true`: the second line is `since 18:02`, the time of the last change), `precision` (decimals, default 1), `unit` (replaces the entity's, and is also written after a word such as `Rinse`), `thresholds` (`[[0, "cyan"], [18, "text"], [26, "warn"]]`, as `step`), `colors` (state word to color for this entity) and `color`.
 
 ```json
 {

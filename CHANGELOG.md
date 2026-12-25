@@ -32,3 +32,4 @@
 - `cryptoTicker`: a coin under $0.01 shows three significant digits instead of `$0.0000`, one without a price shows `–`, and the sign follows the `currency` of the `coingecko` source (`€`, `£`, `CHF`) unless the widget's own `currency` is set.
 - `yahooQuotes` and `coingecko` escape symbols in the URL, so `M&M.NS` works.
 - `headlines`: the `also` sources show when the first source fails, and a story that several sources have is listed once.
+- `homeAssistant`: an unavailable or unknown sensor reads `Unavailable`, not `Unavailable°C`.

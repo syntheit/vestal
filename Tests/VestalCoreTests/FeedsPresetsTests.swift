@@ -384,6 +384,27 @@ final class FeedsPresetsTests: XCTestCase {
         XCTAssertTrue(out.contains("icon drop"), out)
     }
 
+    /// The state line (its text, then its size and color) of each entity's tile.
+    private func tiles(_ states: [(String, String, [String: Any])], entities: [String: [String: Any]] = [:], widget: [String: Any] = [:],
+                       changed: String = "2026-10-08T00:00:00Z") throws -> (String) -> String {
+        let data = try dataDir(["ha": states.map { ["entity_id": $0.0, "state": $0.1, "attributes": $0.2, "last_changed": changed] as [String: Any] }])
+        let list = states.map { (entities[$0.0] ?? [:]).merging(["id": $0.0]) { $1 } }
+        let out = try tree(config(sources: ["ha": ["type": "haStates", "url": "http://homeassistant.local:8123"]],
+                                  widgets: ["home": widget.merging(["type": "homeAssistant", "source": "ha", "entities": list]) { $1 }]), data: data)
+        return { id in self.rows(out, containing: "[main/home/@\(id)/").filter { !$0.contains("/0") }.joined(separator: "\n") }
+    }
+
+    func testHomeAssistantUnavailableHasNoUnit() throws {
+        let tile = try tiles([
+            ("sensor.a", "unavailable", ["unit_of_measurement": "°C"]), ("sensor.b", "unknown", ["unit_of_measurement": "W"]),
+            ("sensor.c", "unavailable", [:]), ("sensor.d", "rinse", [:]),
+        ], entities: ["sensor.c": ["unit": "min"], "sensor.d": ["unit": "cycle"]])
+        XCTAssertTrue(tile("sensor.a").contains("\"Unavailable\""), tile("sensor.a"))
+        XCTAssertTrue(tile("sensor.b").contains("\"Unknown\""), tile("sensor.b"))
+        XCTAssertTrue(tile("sensor.c").contains("\"Unavailable\""), tile("sensor.c"))
+        XCTAssertTrue(tile("sensor.d").contains("\"Rinse cycle\""), "an entity's own unit: " + tile("sensor.d"))
+    }
+
     func testHomeAssistantDefaultSourceReadsTheSecret() throws {
         let loaded = ConfigLoader.load(path: try configURL(config(widgets: [
             "home": ["type": "homeAssistant", "url": "http://ha.local:8123", "entities": ["light.hall"]]])).path)
