@@ -84,7 +84,6 @@ h1, h2, h3 { margin: 0; }
 .frame:focus-within { box-shadow: 0 0 0 2px rgba(122,161,247,.7), 0 18px 50px rgba(0,0,0,.45); }
 .no-ui .vr-stage { opacity: 0; }
 .frame .vr-stage { transition: opacity .25s; }
-.frame .loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--dim); font: 12px var(--mono); }
 
 /* pager: page tabs under a framed dashboard */
 .pager { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
@@ -176,7 +175,6 @@ section.part { padding-block: 72px 24px; scroll-margin-top: 52px; }
 .dash .install code .p { color: var(--dim); }
 /* small notes beside a name: plain text, color only where it means something */
 .tag { font: 400 12.5px/1.2 var(--sans); color: var(--dim); }
-.tag.pending { color: var(--purple); }
 .tag.high { color: var(--warn); }
 
 /* widgets */

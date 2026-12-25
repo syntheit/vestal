@@ -338,7 +338,7 @@ export function preloadBackground(name, shaderBase = "../../Resources/shaders/")
  * `observe` and moves while it is on screen; with `observe: null` the host
  * says so with `setVisible`. With `animate: false` it draws one still frame.
  * `params` is the model's `theme.backgroundParams`.
- * Returns { set(name, params), redraw(), setVisible(on), setAnimate(on), destroy() }.
+ * Returns { set(name, params), setVisible(on), setAnimate(on), destroy() }.
  */
 export function attachBackground(canvas, name, { params = null, shaderBase = "../../Resources/shaders/", observe = canvas, visible = true, animate = true } = {}) {
   const watch = observe && io ? observe : null;
@@ -368,7 +368,6 @@ export function attachBackground(canvas, name, { params = null, shaderBase = "..
   set(name, params);
   return {
     set,
-    redraw: () => draw(s),
     setVisible(on) {
       if (s.visible === !!on) return;
       s.visible = !!on;

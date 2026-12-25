@@ -58,7 +58,7 @@ node web/build-gallery.mjs [--vestal .build/release/vestal] [--only clock aiUsag
 python3 -m http.server -d web 8000     # http://localhost:8000/gallery/   (?bg=blur, ?scale=2)
 ```
 
-The script runs `vestal render --json --config … --data … --at …` for every sample in `Resources/samples/` (TZ UTC, 24-hour locale, as `vestal gallery`), and writes `web/gallery/` (`index.html`, `data.json`, copied fonts and shaders; git-ignored). Deploy `web/` as a whole: the page imports `../renderer/`.
+The script (through `samples.mjs`, as the website's build does) runs `vestal render --json --config … --data … --at …` for every sample in `Resources/samples/` (TZ UTC, 24-hour locale, as `vestal gallery`), and writes `web/gallery/` (`index.html`, `data.json`, copied fonts and shaders; git-ignored). Deploy `web/` as a whole: the page imports `../renderer/`.
 
 ## Tests
 

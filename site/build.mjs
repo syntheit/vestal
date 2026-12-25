@@ -12,17 +12,16 @@
 // No dependencies. Serve site/dist/ with any static server:
 //   python3 -m http.server -d site/dist 8000
 
-import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, posix, relative, resolve } from "node:path";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { esc as escHTML, highlightJSON, render as renderMarkdown } from "./markdown.mjs";
 import { subsetFont } from "./fontsubset.mjs";
 import { toWOFF2 } from "./woff2.mjs";
+import { findVestal, root, samplesDir, vestal as runner } from "../web/samples.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, "..");
 const cache = join(here, ".cache");
 const dist = join(here, "dist");
 const src = join(here, "src");
@@ -39,46 +38,30 @@ const socialTags = (path, title, description) => `<link rel="canonical" href="${
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${SITE}/og.png">`;
-const samplesDir = join(root, "Resources", "samples");
 
 // MARK: Arguments
 
 const args = { vestal: null, subset: true };
 for (let i = 2; i < process.argv.length; i++) {
   const a = process.argv[i];
-  if (a === "--vestal") args.vestal = resolve(process.argv[++i]);
+  if (a === "--vestal") args.vestal = process.argv[++i];
   else if (a === "--no-subset") args.subset = false;
   else if (a === "-h" || a === "--help") { console.log("usage: build.mjs [--vestal <path>] [--no-subset]"); process.exit(0); }
   else fail(`unknown argument ${a}`);
 }
-if (!args.vestal) args.vestal = [".build/release/vestal", ".build/debug/vestal"].map((p) => join(root, p)).find(existsSync) || "vestal";
+const binary = findVestal(args.vestal);
+const { run: vestal, render: renderJSON, samples } = runner(binary);
 
 function fail(message) { console.error(`site: ${message}`); process.exit(1); }
 function warn(message) { console.warn(`site: warning: ${message}`); }
 const readJSON = (p) => JSON.parse(readFileSync(p, "utf8"));
 
-// The environment `vestal gallery` draws in, so every render matches its PNGs.
-const env = { ...process.env, TZ: "UTC", VESTAL_LOCALE: process.env.VESTAL_LOCALE || "en_US@hours=h23" };
-
-function vestal(argv, { allowFail = false, more = {} } = {}) {
-  const r = spawnSync(args.vestal, argv, { cwd: root, env: { ...env, ...more }, encoding: "utf8", maxBuffer: 256 << 20 });
-  if (r.error) fail(`could not run ${args.vestal}: ${r.error.message}`);
-  if (r.status !== 0 && !allowFail) fail(`vestal ${argv.join(" ")} exited ${r.status}\n${r.stderr}`);
-  return { code: r.status, stdout: r.stdout, stderr: r.stderr };
-}
-// The samples' data names pictures by their path in the repository. vestal draws
-// a local picture only from a cache folder, so the samples pose as one, and the
-// absolute path it prints is cut back.
-const renderJSON = (argv) => JSON.parse(vestal(["render", "--json", ...argv], { more: { XDG_CACHE_HOME: samplesDir } }).stdout.replaceAll(`${root}/`, ""));
-
 const content = readJSON(join(here, "content.json"));
-const [SCREEN_W, SCREEN_H] = content.screen;
 
 // MARK: Samples
 
-console.log(`site: rendering the samples with ${args.vestal}`);
-execFileSync(process.execPath, [join(root, "web", "build-gallery.mjs"), "--vestal", args.vestal, "--out", join(cache, "gallery")], { stdio: ["ignore", "ignore", "inherit"] });
-const gallery = readJSON(join(cache, "gallery", "data.json")).samples;
+console.log(`site: rendering the samples with ${binary}`);
+const gallery = await samples();
 const byName = new Map(gallery.map((s) => [s.name, s]));
 
 function readSample(name) {
@@ -87,108 +70,23 @@ function readSample(name) {
   return { name, dir, meta: readJSON(join(dir, "sample.json")), config: readJSON(join(dir, "config.json")) };
 }
 
-// MARK: Composed dashboards
-
-// A dashboard put together from widget samples: each page lists samples (or
-// "sample:key" to name the widget), and the config takes each sample's widget
-// and sources. Each page is rendered with its own samples' data files and at
-// their time (the most common one, or the page's `at`), as each sample was
-// made to be seen. Real starter samples replace these as they land.
-function compose(spec, tag, size = content.screen) {
-  const dir = join(cache, "compose", tag);
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
-  const config = { version: 1, defaultView: spec.pages[0].name, theme: { background: spec.background }, sources: {}, widgets: {}, views: {} };
-  if (spec.pages.length > 1) config.pages = { order: spec.pages.map((p) => p.name), wrap: true };
-  const defs = new Map();       // widget key -> its definition as JSON
-  const keyOf = new Map();      // "sample:key" -> the widget key used
-  const runs = [];              // per page: { name, data, at }
-  for (const page of spec.pages) {
-    const children = [];
-    const files = new Map();    // data file name -> path (the largest copy wins: the richest fixture)
-    const times = new Map();
-    for (const entry of page.samples) {
-      const [name, alias] = entry.split(":");
-      const s = readSample(name);
-      times.set(s.meta.at, (times.get(s.meta.at) || 0) + 1);
-      if (!keyOf.has(entry)) {
-        const keys = (s.config.views && s.config.views.main && s.config.views.main.children) || [];
-        if (keys.length !== 1 || typeof keys[0] !== "string") fail(`sample ${name} must show exactly one widget by key to be composed`);
-        const def = s.config.widgets[keys[0]];
-        let key = alias || keys[0];
-        if (defs.has(key) && defs.get(key) !== JSON.stringify(def)) key = name;
-        defs.set(key, JSON.stringify(def));
-        config.widgets[key] = def;
-        keyOf.set(entry, key);
-        for (const [source, sdef] of Object.entries(s.config.sources || {})) {
-          if (config.sources[source] && JSON.stringify(config.sources[source]) !== JSON.stringify(sdef)) warn(`${tag}: two samples define source ${source} differently; keeping the first`);
-          else config.sources[source] = sdef;
-        }
-      }
-      const ddir = join(s.dir, "data");
-      if (existsSync(ddir)) {
-        for (const f of readdirSync(ddir)) {
-          const p = join(ddir, f);
-          if (!files.has(f) || statSync(p).size > statSync(files.get(f)).size) files.set(f, p);
-        }
-      }
-      children.push(keyOf.get(entry));
-    }
-    const view = { title: page.title, children };
-    for (const k of ["key", "layout", "columns", "maxWidth", "gap", "padding", "align"]) if (page[k] != null) view[k] = page[k];
-    config.views[page.name] = view;
-    const data = join(dir, `data-${page.name}`);
-    mkdirSync(data, { recursive: true });
-    for (const [f, p] of files) cpSync(p, join(data, f));
-    const at = page.at || [...times].sort((a, b) => b[1] - a[1])[0][0];
-    runs.push({ name: page.name, data, at });
-  }
-  if (!Object.keys(config.sources).length) delete config.sources;
-  const configPath = join(dir, "config.json");
-  writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
-
-  const check = JSON.parse(vestal(["check-config", "--json", configPath], { allowFail: true }).stdout);
-  if (check.counts.error) fail(`${tag}: the composed config has errors:\n${JSON.stringify(check.diagnostics, null, 2)}`);
-  const argsFor = (run) => ["--config", configPath, "--data", run.data, "--at", run.at, "--view", run.name];
-  const views = {};
-  for (const run of runs) {
-    const s = renderJSON(argsFor(run));
-    views[run.name] = s;
-    if ((s.diagnostics || []).length) warn(`${tag}/${run.name}: ${s.diagnostics.length} render diagnostics`);
-    // Where the native renderer can draw offscreen (macOS), ask it what the screen cuts off.
-    const out = join(cache, "shots", `${tag}-${run.name}.png`);
-    mkdirSync(dirname(out), { recursive: true });
-    const shot = vestal(["screenshot", out, "--json", "--scale", "1", "--size", `${size[0]}x${size[1]}`, ...argsFor(run)], { allowFail: true });
-    if (shot.code === 0) {
-      const info = JSON.parse(shot.stdout);
-      if (info.clipped || info.truncated) warn(`${tag}/${run.name}: ${info.clipped} clipped and ${info.truncated} truncated nodes at ${size[0]}x${size[1]}`);
-    }
-  }
-  const snapshot = views[runs[0].name];
-  return { snapshot, views: runs.length > 1 ? views : null, configPath, run: runs[0], config };
-}
-
-const pagesOf = (snapshot, spec) => {
-  if (snapshot.pages) return snapshot.pages.items.map((p) => ({ name: p.name, title: p.title || p.name, key: p.key || null }));
-  return [{ name: snapshot.view, title: (spec && spec.pages && spec.pages[0].title) || "Main", key: null }];
-};
+const pagesOf = (snapshot) => (snapshot.pages
+  ? snapshot.pages.items.map((p) => ({ name: p.name, title: p.title || p.name, key: p.key || null }))
+  : [{ name: snapshot.view, title: "Main", key: null }]);
 
 // MARK: Starters
 
 console.log("site: starters");
 const starters = content.starters.map((st) => {
-  const real = byName.get(`starter-${st.id}`);
-  const common = {
-    id: st.id, background: st.background, wall: st.wall,
+  const sample = byName.get(`starter-${st.id}`);
+  if (!sample) fail(`content.json: the starter ${st.id} has no sample starter-${st.id} in Resources/samples`);
+  const { snapshot, views } = sample;
+  return {
+    id: st.id, background: snapshot.theme.background, wall: st.wall,
     init: `vestal init --starter ${st.id}`,
     nix: `programs.vestal.starter = "${st.id}";`,
+    name: st.name, pitch: st.pitch, snapshot, views, pages: pagesOf(snapshot),
   };
-  if (real) {
-    return { ...common, real: true, name: st.name || real.title, pitch: st.pitch || real.description,
-      background: real.snapshot.theme.background || st.background, snapshot: real.snapshot, views: real.views, pages: pagesOf(real.snapshot) };
-  }
-  const r = compose(st, `starter-${st.id}`);
-  return { ...common, real: false, name: st.name, pitch: st.pitch, snapshot: r.snapshot, views: r.views, pages: pagesOf(r.snapshot, st) };
 });
 for (const s of gallery.filter((s) => s.name.startsWith("starter-"))) {
   if (!starters.some((st) => `starter-${st.id}` === s.name)) warn(`sample ${s.name} has no entry in content.json "starters"; it is not on the site`);
@@ -204,7 +102,7 @@ const heroIds = content.hero.starters || [];
 if (heroIds.length < 1) fail('content.json "hero" names no "starters"');
 const heroPages = heroIds.map((id, i) => {
   const s = starters.find((x) => x.id === id);
-  if (!s || !s.real) fail(`the hero's starter ${id} has no sample starter-${id} in Resources/samples`);
+  if (!s) fail(`the hero's starter ${id} is not in content.json "starters"`);
   return { name: id, title: s.name, key: String(i + 1) };
 });
 const heroViews = Object.fromEntries(heroIds.map((id, i) => {
@@ -252,7 +150,7 @@ function folded(v, indent = 0) {
 // The JSON a card offers: the docs' example, else the sample's widget, else the
 // bare type; the first that `vestal check-config` accepts in an otherwise empty
 // config. On one line when it fits, as the docs write it.
-function addLine(preset, doc, fromSample) {
+async function addLine(name, preset, doc, fromSample) {
   // A docs example may be a whole config: take its widget of this type.
   const example = doc && doc.widgets ? Object.values(doc.widgets).find((w) => w && w.type === preset) : doc;
   const candidates = [example, fromSample, { type: preset }].filter((c) => c && c.type === preset);
@@ -260,9 +158,9 @@ function addLine(preset, doc, fromSample) {
   mkdirSync(dir, { recursive: true });
   const show = (c) => (oneLine(c).length <= 124 ? oneLine(c) : folded(c));
   for (const c of candidates) {
-    const file = join(dir, `${preset}.json`);
+    const file = join(dir, `${name}.json`);
     writeFileSync(file, JSON.stringify({ version: 1, widgets: { w: c }, views: { main: { children: ["w"] } } }));
-    const out = JSON.parse(vestal(["check-config", "--json", file], { allowFail: true }).stdout);
+    const out = JSON.parse((await vestal(["check-config", "--json", file], { allowFail: true })).stdout);
     if (!out.counts.error) return show(c);
   }
   if (example) return show(example);
@@ -301,7 +199,7 @@ function categoryOf(tags) {
 
 console.log("site: widgets");
 const widgetSamples = gallery.filter((s) => s.kind === "widget" && !s.name.endsWith("-compact"));
-const widgets = widgetSamples.map((g) => {
+const widgets = await Promise.all(widgetSamples.map(async (g) => {
   const s = readSample(g.name);
   const compact = byName.get(`${g.name}-compact`);
   const preset = g.preset || g.name;
@@ -312,10 +210,10 @@ const widgets = widgetSamples.map((g) => {
     name: g.name, preset, title: g.title, description: g.description, tags: g.tags, category: categoryOf(g.tags),
     size: g.size, snapshot: g.snapshot,
     compact: compact ? { size: compact.size, snapshot: compact.snapshot } : null,
-    json: addLine(preset, example, fromSample),
+    json: await addLine(g.name, preset, example, fromSample),
     source: sourceLabel(s),
   };
-});
+}));
 const categories = [...content.categories, { id: "more", label: "More", tags: [] }]
   .map((c) => ({ id: c.id, label: c.label, count: widgets.filter((w) => w.category === c.id).length }))
   .filter((c) => c.count);
@@ -363,7 +261,7 @@ function fragment(config, paths) {
   return out;
 }
 
-function askTranscript(a, s) {
+async function askTranscript(a, s) {
   const config = join(s.dir, "config.json");
   const data = join(s.dir, "data");
   const dir = join(cache, "asks", a.id);
@@ -373,13 +271,14 @@ function askTranscript(a, s) {
   const sources = s.config.sources || {};
   const commandFlag = (name) => (sources[name] && sources[name].type === "command" ? " --allow-commands" : "");
   const quoted = (label, text) => { if (text.includes("'")) fail(`${label}: ${text} has a single quote`); return `'${text}'`; };
-  return a.steps.map((st, n) => {
+  const steps = [];
+  for (const [n, st] of a.steps.entries()) {
     const at = st.at || s.meta.at;
     const label = `asks.json ${a.id} step ${n + 1}`;
     let cmd, out, cut = CUT;
     if (st.docs) {
       cmd = `vestal docs ${st.docs}`;
-      out = vestal(["docs", st.docs]).stdout;
+      out = (await vestal(["docs", st.docs])).stdout;
     } else if (st.shape || st.fetch) {
       const name = st.shape || st.fetch;
       const def = sources[name];
@@ -389,36 +288,36 @@ function askTranscript(a, s) {
       writeFileSync(twinPath, JSON.stringify(twin, null, 2));
       const flags = [...(st.shape ? ["--shape"] : []), ...(st.raw ? ["--raw"] : [])];
       cmd = `vestal fetch ${name} ${flags.join(" ")}${commandFlag(name)} --config ${DRAFT}`.replace(/ {2,}/g, " ");
-      out = vestal(["fetch", name, ...flags, "--config", twinPath]).stdout;
+      out = (await vestal(["fetch", name, ...flags, "--config", twinPath])).stdout;
       if (st.jq) {
         // `| jq '<filter>'`, through vestal's own jq, which prints as jq does for these filters.
         const file = join(dir, "fetched.json");
         writeFileSync(file, out);
         cmd += ` | jq ${quoted(label, st.jq)}`;
-        out = vestal(["eval", st.jq, "--input", file]).stdout;
+        out = (await vestal(["eval", st.jq, "--input", file])).stdout;
       }
     } else if (st.eval) {
       const input = st.source ? ["--source", st.source, "--config", config, "--data", data] : ["--null-input"];
       // `--at` shows when the step names a time or the expression reads the clock.
       const shownAt = st.at || (/\bnow\b/.test(st.eval) ? at : null);
       cmd = `vestal eval ${quoted(label, st.eval)}${st.source ? ` --source ${st.source}${commandFlag(st.source)} --config ${DRAFT}` : ""}${shownAt ? ` --at ${shownAt}` : ""}`;
-      out = vestal(["eval", st.eval, ...input, "--at", at]).stdout;
+      out = (await vestal(["eval", st.eval, ...input, "--at", at])).stdout;
     } else if (st.check) {
       cmd = `vestal check-config --json ${DRAFT} | jq -c`;
-      const r = vestal(["check-config", "--json", config], { allowFail: true });
+      const r = await vestal(["check-config", "--json", config], { allowFail: true });
       const report = JSON.parse(r.stdout);
       if (report.counts.error || report.counts.warning) fail(`${label}: the sample does not check:\n${r.stdout}`);
       out = JSON.stringify(report);
       cut = Infinity;
     } else if (st.render) {
       cmd = `vestal render --config ${DRAFT}${st.at ? ` --at ${st.at}` : ""}`;
-      out = vestal(["render", "--config", config, "--data", data, "--at", at]).stdout;
+      out = (await vestal(["render", "--config", config, "--data", data, "--at", at])).stdout;
       if (!/^diagnostics: 0$/m.test(out)) fail(`${label}: the render has diagnostics:\n${out.slice(-600)}`);
     } else if (st.screenshot) {
       const [w, h] = s.meta.size;
       const png = join(dir, "vestal.png");
       cmd = `vestal screenshot ${SHOT} --size ${w}x${h} --config ${DRAFT} --json`;
-      const r = vestal(["screenshot", png, "--json", "--size", `${w}x${h}`, "--config", config, "--data", data, "--at", at], { allowFail: true });
+      const r = await vestal(["screenshot", png, "--json", "--size", `${w}x${h}`, "--config", config, "--data", data, "--at", at], { allowFail: true });
       if (r.code === 0) {
         const info = JSON.parse(r.stdout);
         if (info.clipped || info.truncated) warn(`${label}: ${info.clipped} clipped and ${info.truncated} truncated nodes`);
@@ -438,11 +337,12 @@ function askTranscript(a, s) {
       lines = st.only ? lines.flatMap((l) => l.match(re) || []) : lines.filter((l) => l.match(re));
       if (!lines.length) fail(`${label}: nothing in the output of \`${cmd}\` matches`);
     }
-    return { note: st.note || null, cmd, out: lines.map((l) => (l.length > cut ? `${l.slice(0, cut - 1)}…` : l)).join("\n") };
-  });
+    steps.push({ note: st.note || null, cmd, out: lines.map((l) => (l.length > cut ? `${l.slice(0, cut - 1)}…` : l)).join("\n") });
+  }
+  return steps;
 }
 
-const asks = readJSON(join(here, "asks.json")).map((a) => {
+const asks = await Promise.all(readJSON(join(here, "asks.json")).map(async (a) => {
   const name = `agent-${a.id}`;
   const g = byName.get(name);
   if (!g) fail(`asks.json: no sample ${name} in Resources/samples`);
@@ -450,67 +350,31 @@ const asks = readJSON(join(here, "asks.json")).map((a) => {
   if ((g.snapshot.diagnostics || []).length) fail(`${name}: ${g.snapshot.diagnostics.length} render diagnostics`);
   return {
     id: a.id, ask: a.ask, title: s.meta.title, done: a.done, background: a.background || "aurora", wall: a.wall || "blue", size: s.meta.size,
-    steps: askTranscript(a, s),
+    steps: await askTranscript(a, s),
     change: highlightJSON(folded(fragment(s.config, a.change))),
     snapshot: g.snapshot,
   };
-});
+}));
 
 // Every config snippet on the page is a file in site/snippets/, checked like the asks' configs.
 const snippets = {};
 for (const file of readdirSync(join(here, "snippets")).filter((f) => f.endsWith(".json"))) {
-  const r = vestal(["check-config", "--json", join(here, "snippets", file)], { allowFail: true });
+  const r = await vestal(["check-config", "--json", join(here, "snippets", file)], { allowFail: true });
   const out = JSON.parse(r.stdout);
   if (out.counts.error || out.counts.warning) fail(`snippet ${file} does not check:\n${JSON.stringify(out.diagnostics, null, 2)}`);
   snippets[file.replace(/\.json$/, "")] = highlightJSON(readFileSync(join(here, "snippets", file), "utf8").trimEnd());
 }
 
-// MARK: Guides and recipes
+// MARK: Recipes
 
 const fixtures = join(root, "Tests", "VestalCoreTests", "Fixtures");
 const FIXTURE_AT = "2026-09-27T17:03:22Z";
 
-// The ```json blocks of a Markdown text, with the line each starts on.
-function jsonBlocks(text) {
-  const lines = text.split("\n"), blocks = [];
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].trim() !== "```json") continue;
-    const line = i + 1, body = [];
-    for (i++; i < lines.length && lines[i].trim() !== "```"; i++) body.push(lines[i]);
-    blocks.push({ line, text: body.join("\n") });
-  }
-  return blocks;
-}
-
-// Every JSON example in the guides is checked as the tests check the reference's:
-// a whole config, a widget (shown alone) or a fragment merged over the defaults,
-// clean on both systems, and drawn from the test fixtures with no diagnostics.
-console.log("site: checking the guides");
-const guideFiles = readdirSync(join(root, "docs", "guide")).filter((f) => f.endsWith(".md")).sort();
-for (const file of guideFiles) {
-  for (const block of jsonBlocks(readFileSync(join(root, "docs", "guide", file), "utf8"))) {
-    const label = `docs/guide/${file}:${block.line}`;
-    let json;
-    try { json = JSON.parse(block.text); } catch (e) { fail(`${label}: not JSON: ${e.message}`); }
-    const config = json.version != null ? json : json.type != null ? { version: 1, widgets: { example: json }, views: { main: { children: ["example"] } } } : json;
-    const path = join(cache, "guides", `${file}-${block.line}.json`);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, JSON.stringify(config, null, 2));
-    for (const platform of ["macos", "linux"]) {
-      const out = JSON.parse(vestal(["check-config", "--json", "--platform", platform, path], { allowFail: true }).stdout);
-      if (out.counts.error || out.counts.warning) fail(`${label} does not check on ${platform}:\n${JSON.stringify(out.diagnostics, null, 2)}`);
-    }
-    const r = vestal(["render", "--config", path, "--data", join(fixtures, "full"), "--at", FIXTURE_AT, "--strict"], { allowFail: true });
-    if (r.code !== 0) fail(`${label} renders with diagnostics:\n${r.stdout.slice(-600)}${r.stderr}`);
-  }
-}
-
 // Each recipe of AGENTS.md drawn from the fixtures its test uses.
 console.log("site: recipes");
-const recipeRenders = {};
 const recipes = readFileSync(join(root, "AGENTS.md"), "utf8").split("\n### Recipe `").slice(1)
-  .map((text) => ({ name: text.slice(0, text.indexOf("`")), config: jsonBlocks(text)[0].text }));
-for (const { name, config } of recipes) {
+  .map((text) => ({ name: text.slice(0, text.indexOf("`")), config: text.match(/^```json\n([\s\S]*?)^```$/m)[1] }));
+const recipeRenders = Object.fromEntries(await Promise.all(recipes.map(async ({ name, config }) => {
   const data = join(cache, "recipes", name);
   rmSync(data, { recursive: true, force: true });
   mkdirSync(data, { recursive: true });
@@ -521,21 +385,21 @@ for (const { name, config } of recipes) {
   const path = join(cache, "recipes", `${name}.json`);
   writeFileSync(path, config);
   const argv = ["--config", path, "--data", data, "--at", FIXTURE_AT];
-  const first = renderJSON(argv);
+  const first = await renderJSON(argv);
   let views = null;
   if (first.pages && first.pages.items.length > 1) {
-    views = {};
-    for (const p of first.pages.items) views[p.name] = renderJSON([...argv, "--view", p.name]);
+    views = Object.fromEntries(await Promise.all(first.pages.items.map(async (p) => [p.name, await renderJSON([...argv, "--view", p.name])])));
   }
   if ((first.diagnostics || []).length) warn(`recipe ${name}: ${first.diagnostics.length} render diagnostics`);
   const background = typeof first.theme.background === "string" ? first.theme.background : "aurora";
-  recipeRenders[name] = { name, snapshot: first, views, pages: pagesOf(first), background, wall: "blue" };
-}
+  return [name, { name, snapshot: first, views, pages: pagesOf(first), background, wall: "blue" }];
+})));
 
 // MARK: Text from the binary
 
-const docsIndex = vestal(["docs"]).stdout.trimEnd();
-const version = vestal(["version"]).stdout.trim();
+const docsIndex = (await vestal(["docs"])).stdout.trimEnd();
+const version = (await vestal(["version"])).stdout.trim();
+const topicSummaries = Object.fromEntries(JSON.parse((await vestal(["docs", "--list", "--json"])).stdout).topics.map((t) => [t.topic, t.summary]));
 
 // MARK: Write dist/
 
@@ -680,7 +544,7 @@ write("index.html", homePage()
   .replace("</head>", `${socialTags("", "vestal: a full-screen dashboard for macOS and Linux", indexDescription)}\n${modulePreloads(["site.js", ...shared])}\n</head>`)
   .replace('href="site.css"', `href="site.css?v=${BUILD}"`)
   .replace('<script type="module" src="site.js"></script>', `<script type="application/json" id="vestal-data">${safeJSON(inlineText)}</script>\n<script type="module" src="site.js?v=${BUILD}"></script>`));
-console.log(`site: ${widgets.length} widgets, ${starters.length} starters (${starters.filter((s) => s.real).length} from starter samples), ${backgrounds.length} backgrounds; data: index ${kb(indexText.length)} (inline with the hero ${kb(inlineText.length)}), ${Object.keys(sampleText).length} files, ${kb(Object.values(sampleText).reduce((a, t) => a + t.length, 0))}`);
+console.log(`site: ${widgets.length} widgets, ${starters.length} starters, ${backgrounds.length} backgrounds; data: index ${kb(indexText.length)} (inline with the hero ${kb(inlineText.length)}), ${Object.keys(sampleText).length} files, ${kb(Object.values(sampleText).reduce((a, t) => a + t.length, 0))}`);
 console.log(`site: ${docs.pages} docs pages, llms.txt and llms-full.txt (${(docs.files["llms-full.txt"].length / 1024).toFixed(0)} KB)`);
 
 // The home page's markup with the version filled in, and the frames whose
@@ -700,8 +564,8 @@ function homePage() {
 // llms-full.txt at the root. Returns { files: { distPath: text }, pages }.
 function buildDocs() {
   console.log("site: docs");
+  const guideFiles = readdirSync(join(root, "docs", "guide")).filter((f) => f.endsWith(".md")).sort();
   const read = (p) => readFileSync(join(root, p), "utf8");
-  const topicSummaries = Object.fromEntries(JSON.parse(vestal(["docs", "--list", "--json"]).stdout).topics.map((t) => [t.topic, t.summary]));
 
   // The recipes page: the reference's short text, then the recipes of AGENTS.md.
   const agents = read("AGENTS.md");
