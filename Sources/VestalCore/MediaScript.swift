@@ -27,23 +27,6 @@ public enum MediaScript {
         return literal + "\""
     }
 
-    /// One call that checks the running state, the player state and the
-    /// track. It returns "state|title|artist", or "off||" when the player is
-    /// not running or has nothing loaded (see `parse`).
-    public static func nowPlaying(player: String) -> String {
-        let app = quoted(player)
-        return """
-            if application \(app) is not running then return "off||"
-            tell application \(app)
-                set s to player state as string
-                if s is "playing" or s is "paused" then
-                    return s & "|" & name of current track & "|" & artist of current track
-                end if
-            end tell
-            return "off||"
-            """
-    }
-
     public static func playPause(player: String) -> String {
         "tell application \(quoted(player)) to playpause"
     }
@@ -62,8 +45,8 @@ public enum MediaScript {
     /// which no title, artist or album contains (unlike "|").
     public static let separator: Character = "\u{1F}"
 
-    /// Like `nowPlaying`, plus the album, the position, the duration and the
-    /// cover, for the `media` source. It returns
+    /// One call that checks the running state and reads the player state and
+    /// the track, for the `media` source. It returns
     /// "state␟title␟artist␟album␟position␟duration␟artwork" (␟ =
     /// `separator`), or "off". The album, position, duration and artwork are
     /// each read in their own `try`, so a stream without them still reports
@@ -172,13 +155,5 @@ public enum MediaScript {
             }
         }
         return out
-    }
-
-    /// "state|title|artist", as the `nowPlaying` script returns it.
-    public static func parse(_ raw: String) -> NowPlaying {
-        let parts = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            .split(separator: "|", omittingEmptySubsequences: false)
-        guard parts.count >= 3, parts[0] != "off" else { return .off }
-        return NowPlaying(title: String(parts[1]), artist: String(parts[2]), state: String(parts[0]))
     }
 }

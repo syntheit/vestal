@@ -342,10 +342,8 @@ public struct NowPlaying: Codable, Equatable, Sendable {
     public static let off = NowPlaying(title: "", artist: "", state: "off")
 }
 
-/// Sendable: `nowPlaying` runs off the caller's actor.
+/// The controls of one player.
 public protocol MediaProvider: Sendable {
-    /// Asks the player. May take seconds if it is busy; never blocks the caller's thread.
-    func nowPlaying() async -> NowPlaying
     /// Fire and forget.
     func playPause()
     /// Fire and forget.

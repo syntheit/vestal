@@ -187,7 +187,7 @@ enum SystemBridge {
 
     // MARK: - Disk Space
 
-    /// The root volume. Formatted for display by `Format.diskFree`.
+    /// The root volume.
     static func getDisk() -> DiskUsage? {
         getDisk(mountpoint: "/")
     }
@@ -358,35 +358,9 @@ enum SystemBridge {
     /// executes at a time.
     private static let appleScriptQueue = DispatchQueue(label: "vestal.applescript", qos: .utility)
 
+    /// Runs `script` for `player` on `appleScriptQueue`; fire and forget.
     /// Only while the player runs: a `tell application` for a name that
     /// isn't installed (a typo in `player`) would ask the user where it is.
-    static func playPause(player: String, script: String) {
-        appleScriptQueue.async {
-            guard isRunning(player) else { return }
-            _ = runAppleScript(script)
-        }
-    }
-
-    /// Now-playing state, fetched on `appleScriptQueue`. The caller resumes
-    /// on its own executor (the main actor for the dashboard's tasks).
-    static func nowPlaying(player: String, script: String) async -> NowPlaying {
-        await withCheckedContinuation { continuation in
-            appleScriptQueue.async { continuation.resume(returning: getNowPlaying(player: player, script: script)) }
-        }
-    }
-
-    /// Single AppleScript call that checks running state, player state, and
-    /// track metadata (`MediaScript.nowPlaying`). A player that isn't running
-    /// is off without running the script: compiling `tell application` for
-    /// an app that isn't installed (a typo in `player`) would ask the user
-    /// where it is, on every poll.
-    static func getNowPlaying(player: String, script: String) -> NowPlaying {
-        guard isRunning(player), let raw = runAppleScript(script) else { return .off }
-        return MediaScript.parse(raw)
-    }
-
-    /// Runs `script` for `player` on `appleScriptQueue` if the player runs;
-    /// fire and forget (next, previous).
     static func run(player: String, script: String) {
         appleScriptQueue.async {
             guard isRunning(player) else { return }

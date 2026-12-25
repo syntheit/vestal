@@ -133,7 +133,6 @@ final class ViewsKeysActionsTests: XCTestCase {
         struct Provider: MediaProvider {
             let player: String
             let media: FakeMedia
-            func nowPlaying() async -> NowPlaying { .off }
             func playPause() { media.record("playPause \(player)") }
             func next() { media.record("next \(player)") }
             func previous() { media.record("previous \(player)") }
