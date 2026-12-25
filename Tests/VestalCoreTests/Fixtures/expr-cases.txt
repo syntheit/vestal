@@ -929,6 +929,16 @@ null | reverse
 "2023-01-15" | sub("(?<y>\\d+)-(?<m>\\d+)-(?<d>\\d+)"; "\(.d)/\(.m)/\(.y)")
 "  x  " | gsub("^\\s+|\\s+$"; "")
 "a.b.c" | gsub("\\."; "/")
+"a1b2" | [gsub("(?<l>[a-z])(?<d>\\d)"; "\(.d)\(.l)", "<\(.l)>")]
+"a1b2" | [gsub("[a-z]"; empty)]
+"é1😀2z" | gsub("\\d"; "-")
+"abc" | [sub("b", "c"; "X", "Y")]
+@jq18
+"a1b2" | [splits("\\d", "b"; "i", null)]
+"é1😀2z" | [splits("\\d")]
+1 | splits("a")
+"a" | splits("a"; 1)
+1 | gsub("a"; "b")
 "abc" | [sub("(?<x>.)"; "\(.x)1", "\(.x)2")]
 @loose
 "abc" | test("(")

@@ -400,6 +400,15 @@ final class ExprTests: XCTestCase {
         }
     }
 
+    func testReplacingManyMatchesIsLinear() throws {
+        // 500 matches in 50 KB: slicing the text for each took about a second.
+        let text = JQValue.string(String(repeating: "x" + String(repeating: "-", count: 99), count: 500))
+        XCTAssertEqual(try JQExpression(#"gsub("x"; "yy") | length"#, limits: JQLimits(maxDuration: 0.25)).first(text), .number(50_500))
+        XCTAssertEqual(try JQExpression(#"[splits("x")] | length"#, limits: JQLimits(maxDuration: 0.25)).first(text), .number(501))
+        // What no match gives stays inside the text.
+        XCTAssertEqual(try JQExpression(#""abc" | _gaps([{offset: 1, length: -5}, {offset: nan, length: 1e300}, 3])"#).first(.null), ["a", "", "", ""])
+    }
+
     func testDeadline() {
         let limits = JQLimits(maxSteps: .max, maxDuration: 0.05)
         let start = Date()
