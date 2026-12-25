@@ -25,7 +25,7 @@ This installs `Vestal.app` and puts a `vestal` wrapper on the PATH. `brew upgrad
 
 ## macOS or Linux: Nix
 
-The flake provides the package and a Home Manager module (`programs.vestal`), which writes the config, starts vestal at login and signs the app on your machine. See the README and `nix/hm-module.nix`. Nix users do not need the DMG. `programs.vestal.starter = "developer";` starts from a starter, with `programs.vestal.settings` merged over it (`vestal docs starters`); `vestal init` refuses to touch a config that Nix owns.
+The flake is for Apple silicon Macs and x86-64 Linux; Intel Macs use the DMG or Homebrew. It provides the package and a Home Manager module (`programs.vestal`), which writes the config, starts vestal at login and signs the app on your machine. See the README and `nix/hm-module.nix`. Nix users do not need the DMG. `programs.vestal.starter = "developer";` starts from a starter, with `programs.vestal.settings` merged over it (`vestal docs starters`); `vestal init` refuses to touch a config that Nix owns.
 
 ## First run
 

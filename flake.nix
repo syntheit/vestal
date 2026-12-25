@@ -7,11 +7,10 @@
     { self, nixpkgs }:
     let
       inherit (nixpkgs) lib;
-      # darwin builds Vestal.app; Linux builds the CLI-only `vestal` for now.
+      # The systems this nixpkgs has a working Swift for: not x86_64-darwin (dropped)
+      # or aarch64-linux (broken until Swift 6.4).
       systems = [
         "aarch64-darwin"
-        "x86_64-darwin"
-        "aarch64-linux"
         "x86_64-linux"
       ];
       forAllSystems = f: lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});

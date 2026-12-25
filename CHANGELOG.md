@@ -10,3 +10,4 @@
 - Linux: `vestal screenshot` without a running vestal no longer opens a window, takes the keyboard or shows the desktop in the picture, and never saves a blank or half-faded one. It waits up to 8 s for a slow start (3 s before).
 - Linux: a screenshot of a shown dashboard no longer has the blurred desktop behind it, as the docs said.
 - Linux: `vestal screenshot` takes `--background-time <seconds>` (default 14), as on macOS, and draws clock faces and `sky` at the time of `--at`, so the same data gives the same picture.
+- The Nix flake no longer lists `x86_64-darwin` and `aarch64-linux`, which already failed to evaluate. Intel Macs keep the DMG and Homebrew.
