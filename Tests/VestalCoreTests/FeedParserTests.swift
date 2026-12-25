@@ -152,6 +152,17 @@ final class FeedParserTests: XCTestCase {
 
     // MARK: Limits
 
+    func testDeepNestingIsRefused() throws {
+        func nested(_ depth: Int) -> String {
+            String(repeating: "<a>", count: depth) + "x" + String(repeating: "</a>", count: depth)
+        }
+        assertNotAFeed("<rss><channel><title>\(nested(200_000))</title></channel></rss>", "nest too deeply")
+        assertNotAFeed("<feed><title>\(nested(200_000))</title></feed>", "nest too deeply")
+        // <feed> and <title> are two of the 256 levels.
+        XCTAssertNoThrow(try parse("<feed><title>\(nested(254))</title></feed>"))
+        assertNotAFeed("<feed><title>\(nested(255))</title></feed>", "nest too deeply")
+    }
+
     func testItemCap() throws {
         let entries = (1...600).map { "<item><guid>\($0)</guid></item>" }.joined()
         let rss = try parse("<rss version=\"2.0\"><channel><title>Many</title>\(entries)</channel></rss>")
