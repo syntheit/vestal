@@ -395,6 +395,7 @@ enum BackgroundOffscreen {
         enc.endEncoding()
         cmd.commit()
         cmd.waitUntilCompleted()
+        guard cmd.status == .completed else { return nil }
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         texture.getBytes(&bytes, bytesPerRow: width * 4, from: MTLRegionMake2D(0, 0, width, height), mipmapLevel: 0)
         let info = CGBitmapInfo.byteOrder32Little.union(CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue))

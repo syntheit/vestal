@@ -156,7 +156,15 @@ public enum MacRenderFileCommand {
     static func draw(_ store: RenderStore, options: Options, collect: Bool = false, status: inout Int32) -> [RenderedFrame]? {
         let collector = options.frames != nil || collect ? FrameCollector() : nil
         let background = options.transparent ? Color.clear : store.style.rgba("bg").withAlpha(1).color
-        let library = options.transparent ? nil : libraryBackground(store, options: options)
+        var library: CGImage?
+        if !options.transparent, let path = options.screenshot, path != "-", drawsBackground(store) {
+            library = libraryBackground(store, options: options)
+            guard library != nil else {
+                status = fail("could not draw the background \(store.background.background): no Metal device, or its shader failed; "
+                    + "--background transparent leaves it out")
+                return nil
+            }
+        }
         let content = RenderStageView(store: store)
             .environment(\.renderFrames, collector)
             .frame(width: CGFloat(options.width), height: CGFloat(options.height))
@@ -186,14 +194,18 @@ public enum MacRenderFileCommand {
         return frames
     }
 
-    /// The aurora or a background of the library, drawn with Metal at its own
-    /// resolution (the blur can't be captured). Nil for the others.
+    /// Whether the background is a picture: the aurora or one of the library
+    /// (the blur can't be captured).
+    @MainActor
+    private static func drawsBackground(_ store: RenderStore) -> Bool {
+        store.background.background == "aurora" || Backgrounds.isLibrary(store.background.background)
+    }
+
+    /// That picture, drawn with Metal at its own resolution. Nil when it can't be.
     @MainActor
     private static func libraryBackground(_ store: RenderStore, options: Options) -> CGImage? {
         let theme = store.background
-        let aurora = theme.background == "aurora"
-        guard aurora || Backgrounds.isLibrary(theme.background) else { return nil }
-        let resolution = aurora ? 1 : (theme.backgroundResolution ?? Backgrounds.defaultResolution(theme.background))
+        let resolution = theme.background == "aurora" ? 1 : (theme.backgroundResolution ?? Backgrounds.defaultResolution(theme.background))
         let width = max(16, Int((options.width * options.scale * resolution).rounded()))
         let height = max(10, Int((options.height * options.scale * resolution).rounded()))
         return BackgroundOffscreen.image(theme, width: width, height: height, time: options.backgroundTime,
