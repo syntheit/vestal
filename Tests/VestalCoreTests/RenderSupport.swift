@@ -64,13 +64,13 @@ extension XCTestCase {
 /// differ. VESTAL_UPDATE_GOLDENS=1 writes the file instead (on Linux: the
 /// dates are its ICU's, and masked when comparing).
 func assertGolden(_ text: String, _ name: String, file: StaticString = #filePath, line: UInt = #line) throws {
-    let text = hostMasked(text)
+    let text = machineMasked(text)
     let golden = Fixture.url(name)
     if ProcessInfo.processInfo.environment["VESTAL_UPDATE_GOLDENS"] == "1" {
         try Data(text.utf8).write(to: golden)
         return
     }
-    let expected = clockMasked(hostMasked(String(decoding: try Data(contentsOf: golden), as: UTF8.self))).components(separatedBy: "\n")
+    let expected = clockMasked(machineMasked(String(decoding: try Data(contentsOf: golden), as: UTF8.self))).components(separatedBy: "\n")
     let changes = clockMasked(text).components(separatedBy: "\n").difference(from: expected)
     guard !changes.isEmpty else { return }
     let lines = changes.map { change -> (at: Int, text: String) in
@@ -83,16 +83,30 @@ func assertGolden(_ text: String, _ name: String, file: StaticString = #filePath
             + lines.sorted { $0.at < $1.at }.map(\.text).joined(separator: "\n"), file: file, line: line)
 }
 
-/// The default `systems` widget names its local host after this machine:
-/// goldens say `<host>`, and `<w>` for the name column's width, which
-/// follows the longest name.
-private func hostMasked(_ text: String) -> String {
+/// What depends on this machine and on where the checkout is.
+///
+/// The host lists name the local host after this machine: goldens say `<host>`,
+/// and `<w>` for the width of the name column, on every row of such a list,
+/// because it follows the longest name.
+///
+/// The samples' covers are relative paths from data, which `ImageGuard` allows
+/// only when the checkout is under a cache or temp directory (the Nix build):
+/// goldens say `empty`.
+private func machineMasked(_ text: String) -> String {
     let host = LocalHost.shortName
-    let out = text.replacingOccurrences(of: "@\(host)]", with: "@<host>]")
+    var out = text.replacingOccurrences(of: "@\(host)]", with: "@<host>]")
         .replacingOccurrences(of: "@\(host)/", with: "@<host>/")
         .replacingOccurrences(of: "\"\(host)\"", with: "\"<host>\"")
-    guard let width = try? NSRegularExpression(pattern: #"(text "<host>" [^\[\n]*)minWidth=[0-9.]+"#) else { return out }
-    return width.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1minWidth=<w>")
+        .replacingOccurrences(of: #"image "[^"]*/Resources/samples/[^"]*""#, with: "image empty", options: .regularExpression)
+    let lists = out.components(separatedBy: "\n").compactMap { line -> String? in
+        guard line.contains("text \"<host>\" "), let id = line.range(of: "["), let row = line.range(of: "/@<host>/1]") else { return nil }
+        return String(line[id.lowerBound..<row.lowerBound])
+    }
+    for list in lists {
+        out = out.replacingOccurrences(of: #"minWidth=[0-9.]+(?= "# + NSRegularExpression.escapedPattern(for: list) + #"/@[^/\n]*/1\])"#,
+                                       with: "minWidth=<w>", options: .regularExpression)
+    }
+    return out
 }
 
 /// The clock's texts come from ICU and differ between Foundation builds.
