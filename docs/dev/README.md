@@ -24,7 +24,7 @@ The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal 
 
 `nix flake check` runs all of these, builds the package and the website, and smoke-tests the CLI.
 
-CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` and `screenshot` on two samples, then `swift test`.
+CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` and `screenshot` on two samples, starts, reloads and quits the app with `scripts/smoke-macos.sh` (which also checks the `system` source against `sysctl`), then runs `swift test`.
 
 ## Run it without touching your account
 
