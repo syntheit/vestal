@@ -120,9 +120,9 @@ private final class Lines: @unchecked Sendable {
 
 /// Polls `condition` until it holds (or fails the test after `timeout`).
 private func eventually(timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line,
-                        _ condition: @Sendable () -> Bool) async {
+                        _ condition: @Sendable () async -> Bool) async {
     let deadline = Date().addingTimeInterval(timeout)
-    while !condition() {
+    while !(await condition()) {
         if Date() > deadline {
             XCTFail("timed out waiting", file: file, line: line)
             return
@@ -335,6 +335,59 @@ final class PlayerctlFollowTests: XCTestCase {
         await eventually { changes.value == 2 }
         _ = await media.read(["spotify"])
         XCTAssertGreaterThan(polls.calls.count, asked, "an empty line drops what was known")
+        media.follow([], changed: {})
+    }
+
+    func testBackendAsksOnceAMinuteWhileNothingPlays() async {
+        let fake = FakeFollow(), clock = FakeClock(), polls = CommandLog { _ in nil }, changes = Counter()
+        let media = backend(fake, clock: clock, polls: polls)
+        media.follow([["spotify"]], changed: { changes.bump() })
+        await eventually { fake.processes.count == 1 }
+        // The process is known to run a moment after it starts.
+        await eventually {
+            _ = await media.read(["spotify"])
+            let asked = polls.calls.count
+            _ = await media.read(["spotify"])
+            return polls.calls.count == asked
+        }
+        let asked = polls.calls.count
+        clock.advance(59)
+        let off = await media.read(["spotify"])
+        XCTAssertEqual(off, MediaReading(player: nil, playing: .off, players: []))
+        XCTAssertEqual(polls.calls.count, asked)
+        clock.advance(1)
+        _ = await media.read(["spotify"])
+        XCTAssertEqual(polls.calls.count, asked + 1, "asked again after a minute")
+
+        // A stopped player.
+        fake.last?.say("")
+        await eventually { changes.value == 1 }
+        _ = await media.read(["spotify"])
+        _ = await media.read(["spotify"])
+        XCTAssertEqual(polls.calls.count, asked + 2, "asked at once after a line, then not again")
+
+        // A player comes that the poll does not find yet: every read asks.
+        fake.last?.say(trackLine("Playing"))
+        await eventually { changes.value == 2 }
+        _ = await media.read(["spotify"])
+        _ = await media.read(["spotify"])
+        XCTAssertEqual(polls.calls.count, asked + 4)
+        media.follow([], changed: {})
+    }
+
+    func testBackendAsksAgainWhenASilentProcessEnds() async {
+        let fake = FakeFollow(), clock = FakeClock(), polls = CommandLog { _ in nil }, changes = Counter()
+        let media = PlayerctlBackend(run: polls.run, follow: fake.start, backoff: [60], now: { clock.now })
+        media.follow([["spotify"]], changed: { changes.bump() })
+        await eventually { fake.processes.count == 1 }
+        fake.last?.die()
+        await eventually {
+            _ = await media.read(["spotify"])
+            let asked = polls.calls.count
+            _ = await media.read(["spotify"])
+            return polls.calls.count == asked + 1
+        }
+        XCTAssertEqual(changes.value, 0, "it never said anything")
         media.follow([], changed: {})
     }
 

@@ -227,7 +227,8 @@ public final class LinuxSystemStats: SystemStatsProvider {
     /// path must be listed in /proc/self/mounts (a trailing "/" is ignored);
     /// "/" always counts, so it works even where that file can't be read.
     public func disks(_ mountpoints: [String]) -> [MountUsage] {
-        let listed = files.read("/proc/self/mounts").map { Set(LinuxProc.mounts($0).map(\.mountpoint)) } ?? []
+        // Tens of kilobytes on some machines, and not needed for "/".
+        lazy var listed = files.read("/proc/self/mounts").map { Set(LinuxProc.mounts($0).map(\.mountpoint)) } ?? []
         var seen = Set<String>()
         return mountpoints.compactMap { path in
             var mount = path

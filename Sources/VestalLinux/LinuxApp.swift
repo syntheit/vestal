@@ -87,6 +87,7 @@ public enum LinuxApp {
             uiLog("running with the GTK dashboard (\(surface.dashboard.usesLayerShell ? "layer shell" : "fullscreen window")); pid \(ProcessInfo.processInfo.processIdentifier), socket \(server.path)")
             resident.start(hidden: hidden)
             ResidentInbox.shared.attach(resident)
+            if hidden { LinuxDashboard.prepareGL() }
         }
         MainLoop.run()
         exit(0)

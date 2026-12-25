@@ -402,6 +402,15 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(bare.disks(["/boot", "/"]), [MountUsage(mountpoint: "/", totalBytes: 10, freeBytes: 4)])
     }
 
+    func testDisksReadTheMountTableOnlyForOtherPaths() throws {
+        let files = CountingFiles(try dump("harbor-1.txt"))
+        let stats = LinuxSystemStats(files: files, fileSystemUsage: { _ in DiskUsage(totalBytes: 10, freeBytes: 4) })
+        XCTAssertEqual(stats.disks(["/", "//"]).map(\.mountpoint), ["/"])
+        XCTAssertEqual(files.reads, [])
+        XCTAssertEqual(stats.disks(["/", "/boot", "/tmp"]).map(\.mountpoint), ["/", "/boot", "/tmp"])
+        XCTAssertEqual(files.reads, ["/proc/self/mounts"])
+    }
+
     func testInterfaceRatesBetweenCaptures() throws {
         let files = SwitchableFiles(try dump("harbor-1.txt"))
         let stats = LinuxSystemStats(files: files, clock: { LinuxProc.uptime(files.read("/proc/uptime") ?? "") ?? 0 })
@@ -888,6 +897,23 @@ final class SwitchableFiles: LinuxFiles, @unchecked Sendable {
 
     func read(_ path: String) -> String? { DumpFiles(files).read(path) }
     func list(_ directory: String) -> [String] { DumpFiles(files).list(directory) }
+}
+
+/// Records every path read.
+final class CountingFiles: LinuxFiles, @unchecked Sendable {
+    private let dump: DumpFiles
+    private(set) var reads: [String] = []
+
+    init(_ dump: DumpFiles) {
+        self.dump = dump
+    }
+
+    func read(_ path: String) -> String? {
+        reads.append(path)
+        return dump.read(path)
+    }
+
+    func list(_ directory: String) -> [String] { dump.list(directory) }
 }
 
 /// Records every argv; `answer` gives a result, or nil for "failed" (exit 1).
