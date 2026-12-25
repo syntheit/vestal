@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "widgets": {
+    "moon": { "type": "moon", "phase": 0.3, "size": 64, "width": "fill", "background": "track", "radius": 12 }
+  },
+  "views": {
+    "main": {
+      "children": ["moon"],
+      "padding": 24
+    }
+  }
+}
