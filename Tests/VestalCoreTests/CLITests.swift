@@ -304,7 +304,8 @@ private struct Failure: Error, CustomStringConvertible {
 final class ScreenshotInstanceTests: XCTestCase {
     func testRequest() {
         var sent: IPCRequest?
-        let status = ScreenshotCommand.drawWithInstance(["/s/model.json", "--frames", "/s/f.json", "--screenshot", "/tmp/a.png"]) { request, _ in
+        let status = ScreenshotCommand.drawWithInstance(["/s/model.json", "--frames", "/s/f.json", "--screenshot", "/tmp/a.png",
+                                                         "--at", "1790517802.5", "--background-time", "3"]) { request, _ in
             sent = request
             return .ok
         }
@@ -313,6 +314,8 @@ final class ScreenshotInstanceTests: XCTestCase {
         XCTAssertEqual(sent?.model, "/s/model.json")
         XCTAssertEqual(sent?.frames, "/s/f.json")
         XCTAssertEqual(sent?.path, "/tmp/a.png")
+        XCTAssertEqual(sent?.at, 1_790_517_802.5)
+        XCTAssertEqual(sent?.backgroundTime, 3)
         XCTAssertEqual(try IPCRequest.parse(sent!.wireLine).get(), sent, "round trip on the wire")
     }
 

@@ -201,7 +201,8 @@ public enum CLI {
                                (NDJSON: hello, snapshot, patch, visibility, effect)
           screenshot <out.png> [--view <name>] [--press <key>]... [--at <time>]
                      [--cached|--fetch|--data <dir>] [--size <w>x<h>] [--scale <n>]
-                     [--background solid|transparent] [--frames <file.json>] [--json]
+                     [--background solid|transparent] [--background-time <seconds>]
+                     [--frames <file.json>] [--json]
                                Draw a view offscreen to a PNG with the dashboard's own
                                renderer: macOS with no window or running instance;
                                Linux through the running dashboard (nothing appears

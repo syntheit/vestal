@@ -86,9 +86,8 @@ var capabilitiesHost: CapabilitiesCommand.Host {
 /// `vestal screenshot` on Linux: the portable ScreenshotCommand, drawn by
 /// the running dashboard (LinuxApp) when one answers: offscreen, and while
 /// it is hidden without anything appearing on screen, also from an SSH
-/// shell. Otherwise the GTK UI's render-file command draws it in this
-/// process, which needs a Wayland session and maps its own window for a
-/// moment. Both draw the screen as it is (no `--size`, `--scale` or
+/// shell. Otherwise the GTK UI's render-file command draws it the same way
+/// in this process, which needs a Wayland session. Both draw the screen as it is (no `--size`, `--scale` or
 /// `--background`). macOS has its own (MacScreenshotCommand).
 var linuxScreenshotRenderer: (renderer: ScreenshotCommand.Renderer?, unsupported: String?) {
     #if os(Linux)

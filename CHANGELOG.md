@@ -7,3 +7,6 @@
 - Linux: an output resized while its picture is taken for the blurred backdrop no longer ends vestal.
 - A feed whose elements nest deeper than 256 levels now shows an error instead of ending vestal at every start.
 - A calendar file with components nested deeper than 32 levels no longer ends vestal: they are skipped. A `DURATION` over a century is read as none.
+- Linux: `vestal screenshot` without a running vestal no longer opens a window, takes the keyboard or shows the desktop in the picture, and never saves a blank or half-faded one. It waits up to 8 s for a slow start (3 s before).
+- Linux: a screenshot of a shown dashboard no longer has the blurred desktop behind it, as the docs said.
+- Linux: `vestal screenshot` takes `--background-time <seconds>` (default 14), as on macOS, and draws clock faces and `sky` at the time of `--at`, so the same data gives the same picture.
