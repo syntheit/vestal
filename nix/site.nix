@@ -21,7 +21,6 @@ stdenvNoCC.mkDerivation {
       ../AGENTS.md
       ../web
       ../docs
-      ../examples
       ../Resources
       ../Tests/VestalCoreTests/Fixtures
     ];

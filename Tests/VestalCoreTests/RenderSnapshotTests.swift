@@ -20,7 +20,7 @@ final class RenderSnapshotTests: XCTestCase {
             try write(out + "/samples/" + sample.name) { try FixtureRender(sample, view: $0) }
         }
         for recipe in DocsCommand.recipes {
-            let config = Fixture.repository("examples/showcase/\(recipe.name).json")
+            let config = try recipeConfig(recipe.name)
             let data = try recipeData(recipe.name)
             try write(out + "/recipes/" + recipe.name) { try FixtureRender(config, data: data, view: $0) }
         }
