@@ -256,7 +256,7 @@ final class ResidentTests: XCTestCase {
     func testChangesAreDebounced() async {
         let watcher = FakeWatcher()
         let loader = Loader(loaded())
-        let (resident, surface, _) = make(loaded(), watcher: watcher, load: loader, reloadDelay: 0.1)
+        let (resident, surface, _) = make(loaded(), watcher: watcher, load: loader, reloadDelay: 0.5)
         resident.start(hidden: true)
         XCTAssertEqual(watcher.paths, ["/c.json"])
         XCTAssertEqual(loader.calls, 0)
