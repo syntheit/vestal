@@ -32,15 +32,16 @@
       });
 
       devShells = forAllSystems (pkgs: {
-        # `swift build` with the same toolchain as the package. On Linux,
-        # `swift test` fails here (nixpkgs' Swift has no libIndexStore to
-        # discover tests with); `nix flake check` runs the tests instead.
+        # `swift build` and `swift test` with the same toolchain as the package.
         # Linux: clang as $CC, for SwiftPM's C target (see package.nix).
         default = (if pkgs.stdenv.hostPlatform.isLinux then pkgs.mkShell.override { stdenv = pkgs.clangStdenv; } else pkgs.mkShell) (
           {
             packages = [
               pkgs.swift
               pkgs.swiftpm
+              # The JavaScript tests, and the generators in nix/.
+              pkgs.nodejs
+              pkgs.python3
             ]
             ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
               pkgs.swiftPackages.swift-corelibs-foundation
@@ -58,8 +59,15 @@
             VESTAL_FONT_DIRS = "${./Resources/icons}:${./Resources/fonts}";
           }
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-            # SwiftPM compiles and runs Package.swift against libdispatch.
-            LD_LIBRARY_PATH = lib.makeLibraryPath [ pkgs.swiftPackages.swift-corelibs-libdispatch ];
+            # SwiftPM compiles and runs Package.swift against libdispatch. The
+            # patched Foundation (package.nix) finds time zones on NixOS, where
+            # nixpkgs' own crashes when it formats a time.
+            LD_LIBRARY_PATH = lib.concatStringsSep ":" (
+              self.packages.${pkgs.stdenv.hostPlatform.system}.vestal.foundationLibs
+              ++ [ (lib.makeLibraryPath [ pkgs.swiftPackages.swift-corelibs-libdispatch ]) ]
+            );
+            # One test needs a comma-decimal locale.
+            LOCALE_ARCHIVE = "${pkgs.glibcLocales}/lib/locale/locale-archive";
             # Where a dev build of the Linux UI finds Geist, Geist Mono and
             # the Phosphor icon fonts (the package installs them next to the
             # binary instead).

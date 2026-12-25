@@ -180,10 +180,8 @@ in
     touch $out
   '';
 
-  # `swift test`, as far as nixpkgs' Linux Swift allows: tests are listed by
-  # a generated entry point (nix/gen-linuxmain.py) instead of discovered.
-  # Built with a fixed commit, so a new commit that touches none of the inputs
-  # doesn't run them again.
+  # `swift test`, built with a fixed commit, so a new commit that touches none
+  # of the inputs doesn't run the tests again.
   tests = (vestal.override { commit = "test"; }).overrideAttrs (old: {
     pname = "vestal-tests";
     # The tests also read examples/full.json, docs/CONFIG.md, the committed
@@ -207,7 +205,6 @@ in
         ../Resources/shaders
       ];
     };
-    nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.python3 ];
     # A comma-decimal locale, so the test that numbers stay American under
     # LC_NUMERIC=es_AR (mantle's) runs rather than skips.
     LOCALE_ARCHIVE = "${
@@ -217,23 +214,19 @@ in
       }
     }/lib/locale/locale-archive";
     buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.swiftPackages.swift-corelibs-xctest ];
-    # Every target, the tests included.
-    swiftpmFlags = [ "--build-tests" ];
-    postPatch = old.postPatch + ''
-      python3 ${./gen-linuxmain.py} Tests
-    '';
+    # Against the Foundation the package runs with (package.nix), which
+    # finds time zones without /usr/share/zoneinfo: nixpkgs' own reads only
+    # that directory, so a DateFormatter with a named zone would trap here.
+    # The sandbox has no zoneinfo directory at all, so this also tests its
+    # fallback to the tzdata it was built with.
+    env = old.env // {
+      LD_LIBRARY_PATH = lib.concatStringsSep ":" (vestal.foundationLibs ++ [ old.env.LD_LIBRARY_PATH ]);
+    };
+    # The check phase of nixpkgs' swiftpm builds the tests and runs them. It
+    # finds them in the index, which a release build doesn't write by default.
+    swiftpmFlags = [ "--enable-index-store" ];
+    dontBuild = true;
     doCheck = true;
-    checkPhase = ''
-      runHook preCheck
-      # Against the Foundation the package runs with (package.nix), which
-      # finds time zones without /usr/share/zoneinfo: nixpkgs' own reads only
-      # that directory, so a DateFormatter with a named zone would trap here.
-      # The sandbox has no zoneinfo directory at all, so this also tests its
-      # fallback to the tzdata it was built with.
-      export LD_LIBRARY_PATH="${lib.concatStringsSep ":" vestal.foundationLibs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-      "$(swiftpmBinPath)"/*PackageTests.xctest
-      runHook postCheck
-    '';
     installPhase = ''
       touch $out
     '';
