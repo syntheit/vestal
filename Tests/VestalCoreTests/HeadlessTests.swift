@@ -17,15 +17,15 @@ final class HeadlessTests: XCTestCase {
         resident.start(hidden: true)
         defer { resident.shutdown() }
 
-        let log = Replies()
-        resident.handle(.show) { log.add($0) }
+        let log = Locked<[IPCResponse]>([])
+        resident.handle(.show) { log.append($0) }
         XCTAssertTrue(resident.isVisible)
         XCTAssertTrue(runtime.isVisible, "host health polls while shown, UI or not")
-        resident.handle(.toggle) { log.add($0) }
+        resident.handle(.toggle) { log.append($0) }
         XCTAssertFalse(resident.isVisible)
-        resident.handle(.hide) { log.add($0) }
-        XCTAssertEqual(log.all.map(\.ok), [true, true, true])
-        XCTAssertEqual(log.all.map(\.message), [
+        resident.handle(.hide) { log.append($0) }
+        XCTAssertEqual(log.value.map(\.ok), [true, true, true])
+        XCTAssertEqual(log.value.map(\.message), [
             "no UI on this platform yet; the dashboard is now shown",
             "no UI on this platform yet; the dashboard is now hidden",
             "no UI on this platform yet; the dashboard is now hidden",
@@ -34,9 +34,9 @@ final class HeadlessTests: XCTestCase {
 
         var quit = false
         surface.onQuit = { quit = true }
-        resident.handle(.quit) { log.add($0) }
+        resident.handle(.quit) { log.append($0) }
         XCTAssertTrue(quit)
-        XCTAssertEqual(log.all.last, .ok)
+        XCTAssertEqual(log.value.last, .ok)
     }
 
     @MainActor
@@ -179,21 +179,4 @@ final class HeadlessTests: XCTestCase {
         ],
         uptime: 545_431.25,
         volume: VolumeInfo(level: 40, muted: true))
-}
-
-private final class Replies: @unchecked Sendable {
-    private let lock = NSLock()
-    private var replies: [IPCResponse] = []
-
-    func add(_ reply: IPCResponse) {
-        lock.lock()
-        replies.append(reply)
-        lock.unlock()
-    }
-
-    var all: [IPCResponse] {
-        lock.lock()
-        defer { lock.unlock() }
-        return replies
-    }
 }

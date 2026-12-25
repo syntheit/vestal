@@ -128,29 +128,6 @@ final class SourceDefinitionTests: XCTestCase {
 }
 
 final class SecretsTests: XCTestCase {
-    func testLoadTimeTextFillsSecretsAndEnvOnly() async throws {
-        let lookup: (String) async throws -> String? = { path in
-            switch path {
-            case "$secrets.k": return "s3cret"
-            case "$env.HOME": return "/home/me"
-            default: return nil
-            }
-        }
-        let url = try await LoadTimeText.evaluate("https://x.example/?key={{ $secrets.k }}&h={{$env.HOME}}", lookup: lookup)
-        XCTAssertEqual(url, "https://x.example/?key=s3cret&h=/home/me")
-        let escaped = try await LoadTimeText.evaluate("a {{{{ b", lookup: lookup)
-        let plain = try await LoadTimeText.evaluate("plain", lookup: lookup)
-        XCTAssertEqual(escaped, "a {{ b")
-        XCTAssertEqual(plain, "plain")
-        do {
-            _ = try await LoadTimeText.evaluate("{{ .x | round }}", lookup: lookup)
-            XCTFail("source definitions have no data")
-        } catch let error as SourceError {
-            XCTAssertTrue(error.description.contains("only $secrets"), error.description)
-        }
-        XCTAssertEqual(LoadTimeText.secretNames(in: "{{ $secrets.a }} and {{$secrets.b}} {{ $env.X }}"), ["a", "b"])
-    }
-
     func testSecretsAreReadOnceTrimmedAndScrubbed() async throws {
         let dir = try makeTemporaryDirectory()
         let file = dir.appendingPathComponent("token")

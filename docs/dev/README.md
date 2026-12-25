@@ -16,7 +16,7 @@ The code targets Swift 5.10 (`swift-tools-version:5.9`), macOS 14 and up. There 
 
 ## Tests
 
-The tests are XCTest, in `Tests/VestalCoreTests`. They import `VestalCore` without `@testable`.
+The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal of `VestalCore` imports it with `@testable`. What several files share is in `RuntimeSupport.swift` and `Fixture.swift`: look there before writing a helper.
 
 - Linux: `nix develop -c swift test`, or part of it with `--filter ExprTests` or `--filter ExprTests/testName`. A test that compares with a golden file rewrites it with `VESTAL_UPDATE_GOLDENS=1` (the clock line, which the comparison masks, changes with the time zone).
 - macOS: `swift test` needs Xcode; the Command Line Tools have no XCTest.

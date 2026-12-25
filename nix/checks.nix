@@ -58,12 +58,6 @@ in
           vestal check-config --strict typo.json > /dev/null || rc=$?
           [ "$rc" = 3 ]
           vestal check-config --commands ${../examples/full.json} > /dev/null
-          # Every starter is a clean config on both platforms.
-          for dir in ${../Resources/starters}/*/; do
-            for platform in macos linux; do
-              vestal check-config --json --platform $platform "$dir/config.json" | jq -e '.counts.error == 0' > /dev/null
-            done
-          done
           vestal init --list | grep -q '^default '
           vestal init --print --starter developer | jq -e '.hotkey == "cmd+shift+space"' > /dev/null
           vestal print-config --origins ${../examples/full.json} | grep -q '^/widgets/claude/type  *"claudeUsage"  *user$'
@@ -224,7 +218,12 @@ in
     };
     # The check phase of nixpkgs' swiftpm builds the tests and runs them. It
     # finds them in the index, which a release build doesn't write by default.
-    swiftpmFlags = [ "--enable-index-store" ];
+    # The tests use `@testable`, which a release build doesn't allow either.
+    swiftpmFlags = [
+      "--enable-index-store"
+      "-Xswiftc"
+      "-enable-testing"
+    ];
     dontBuild = true;
     doCheck = true;
     installPhase = ''

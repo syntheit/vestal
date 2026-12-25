@@ -676,6 +676,9 @@ public final class IPCServer: @unchecked Sendable {
     /// it before `start()`.
     public var streamBacklogLimit = 4 * 1024 * 1024
 
+    /// The user whose processes and files count as ours; a test sets another.
+    var ownUID = geteuid()
+
     /// More than this many clients at once are told the server is busy.
     private static let maxConnections = 32
     private static let busyLine = [UInt8](IPCResponse.failure("busy: too many connections").jsonLine())
@@ -882,7 +885,7 @@ public final class IPCServer: @unchecked Sendable {
         // In a shared temporary directory someone else could have made it,
         // or could hold it open to lock it themselves.
         var info = stat()
-        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == geteuid(),
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == ownUID,
               info.st_nlink == 1, fchmod(fd, 0o600) == 0
         else {
             _ = close(fd)
@@ -939,7 +942,7 @@ public final class IPCServer: @unchecked Sendable {
         guard existing.isSocket else {
             throw IPCError.pathUnusable(path: path, reason: "a file that is not a socket is in the way")
         }
-        guard existing.owner == geteuid() else {
+        guard existing.owner == ownUID else {
             throw IPCError.pathUnusable(path: path, reason: "the socket there belongs to uid \(existing.owner)")
         }
         switch Posix.probe(address) {
@@ -1075,7 +1078,7 @@ public final class IPCServer: @unchecked Sendable {
             }
             Posix.configure(fd)
             // Only our own user's processes (strangers get no answer at all).
-            guard Posix.peerUID(fd) == geteuid() else {
+            guard Posix.peerUID(fd) == ownUID else {
                 _ = close(fd)
                 continue
             }
@@ -1736,7 +1739,7 @@ public enum IPCClient {
 
     /// A connected socket to a server of ours on `path`.
     static func openConnection(to path: String, until deadline: DispatchTime,
-                                       timeout: TimeInterval) throws -> Int32 {
+                               timeout: TimeInterval, ownUID: uid_t = geteuid()) throws -> Int32 {
         let address = try SocketAddress(path)
         let fd = Posix.makeStreamSocket()
         guard fd >= 0 else { throw IPCError.system(call: "socket", errno: errno) }
@@ -1769,7 +1772,7 @@ public enum IPCClient {
             guard let peer = Posix.peerUID(fd) else {
                 throw IPCError.system(call: "peer credentials(\(path))", errno: errno)
             }
-            guard peer == geteuid() else {
+            guard peer == ownUID else {
                 throw IPCError.pathUnusable(path: path, reason: "the server there runs as uid \(peer)")
             }
             return fd
@@ -1914,13 +1917,13 @@ enum Posix {
     }
 
     /// Connects and hangs up at once.
-    static func probe(_ address: SocketAddress) -> Probe {
+    static func probe(_ address: SocketAddress, ownUID: uid_t = geteuid()) -> Probe {
         let fd = makeStreamSocket()
         guard fd >= 0 else { return .failed(errno) }
         defer { _ = close(fd) }
         if address.withSockaddr({ connect(fd, $0, $1) }) == 0 {
             guard let peer = peerUID(fd) else { return .failed(errno) }
-            return peer == geteuid() ? .alive : .foreign(peer)
+            return peer == ownUID ? .alive : .foreign(peer)
         }
         let code = errno
         switch code {
@@ -1931,7 +1934,7 @@ enum Posix {
         case EAGAIN, EINPROGRESS, EISCONN:
             // A listener with a full accept queue (Linux). Not connected, so
             // no peer to ask; the socket file's owner will do.
-            if let file = FileIdentity(path: address.path), file.owner != geteuid() {
+            if let file = FileIdentity(path: address.path), file.owner != ownUID {
                 return .foreign(file.owner)
             }
             return .alive

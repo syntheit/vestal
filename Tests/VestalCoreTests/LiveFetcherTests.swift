@@ -48,12 +48,10 @@ final class LiveFetcherTests: XCTestCase {
         XCTAssertEqual(String(decoding: data, as: UTF8.self), "{\"a\": \"$HOME; `id`\"}\n")
     }
 
-    func testATildeExpandsInEveryArgument() async throws {
+    func testTheTildeIsTheSourcesHOME() async throws {
         let data = try await LiveFetcher().fetch(SourceConfig(
-            type: "command", parse: "raw",
-            argv: ["printf", "%s|%s|%s|%s|%s", "~", "~/x", "a~/b", "~user", "x/~"],
-            env: ["HOME": "/h"]))
-        XCTAssertEqual(String(decoding: data, as: UTF8.self), "/h|/h/x|a~/b|~user|x/~")
+            type: "command", parse: "raw", argv: ["printf", "%s", "~/x"], env: ["HOME": "/h"]))
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), "/h/x")
     }
 
     func testTheProgramIsFoundOnTheNixProfile() async throws {

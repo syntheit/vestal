@@ -151,6 +151,10 @@ final class LoadTimeTextTests: XCTestCase {
         XCTAssertEqual(escaped, "{{ literal")
     }
 
+    func testSecretNames() {
+        XCTAssertEqual(LoadTimeText.secretNames(in: "{{ $secrets.a }} and {{$secrets.b}} {{ $env.X }}"), ["a", "b"])
+    }
+
     func testOnlySecretsAndEnvAreInScope() async {
         for text in ["{{ $data.x }}", "{{ .x | round }}"] {
             do {

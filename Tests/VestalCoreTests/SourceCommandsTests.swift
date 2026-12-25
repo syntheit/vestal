@@ -31,10 +31,7 @@ final class IPCFetchRequestTests: XCTestCase {
 
 
     func testTheServerHandsOverTheArguments() throws {
-        let directory = NSTemporaryDirectory() + "vsr-" + UUID().uuidString.prefix(8)
-        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(atPath: directory) }
-        let path = directory + "/s.sock"
+        let path = try makeSocketPath()
         let queue = DispatchQueue(label: "test.handler")
         let server = IPCServer.forRequests(paths: [path], queue: queue) { request, reply in
             reply(IPCResponse(ok: true, data: .string(request.source ?? "none")))
@@ -56,13 +53,6 @@ private final class QuietSurface: ResidentSurface {
     func quit() {}
 }
 
-private final class Replies: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: [IPCResponse] = []
-    var all: [IPCResponse] { lock.lock(); defer { lock.unlock() }; return stored }
-    func add(_ response: IPCResponse) { lock.lock(); stored.append(response); lock.unlock() }
-}
-
 final class ResidentSourceTests: XCTestCase {
     @MainActor
     func testSourcesAndFetchAgainstTheInstance() async {
@@ -77,25 +67,25 @@ final class ResidentSourceTests: XCTestCase {
         let runtime = AppRuntime(config: loaded.config, fetcher: fetcher, cache: nil)
         let surface = QuietSurface()
         let resident = Resident(loaded: loaded, runtime: runtime, surface: surface)
-        let replies = Replies()
+        let replies = Locked<[IPCResponse]>([])
 
-        resident.handle(IPCRequest(.sources)) { replies.add($0) }
-        let listed = replies.all.last?.sources ?? []
+        resident.handle(IPCRequest(.sources)) { replies.append($0) }
+        let listed = replies.value.last?.sources ?? []
         XCTAssertEqual(listed.first { $0.name == "system" }?.usedBy, ["main/bar"])
         XCTAssertEqual(listed.first { $0.name == "system" }?.status, "idle")
         XCTAssertEqual(listed.first { $0.name == "notes" }?.origin, "config")
 
-        resident.handle(IPCRequest(.fetch, source: "notes")) { replies.add($0) }
-        await waitUntil { replies.all.count == 2 }
-        XCTAssertEqual(replies.all.last?.data, .array([.int(1), .int(2)]), "after transform")
-        resident.handle(IPCRequest(.fetch, source: "notes", raw: true, cached: true)) { replies.add($0) }
-        XCTAssertEqual(replies.all.last?.data, .object(["items": .array([.int(1), .int(2)])]), "raw, from the snapshot")
+        resident.handle(IPCRequest(.fetch, source: "notes")) { replies.append($0) }
+        await waitUntil { replies.value.count == 2 }
+        XCTAssertEqual(replies.value.last?.data, .array([.int(1), .int(2)]), "after transform")
+        resident.handle(IPCRequest(.fetch, source: "notes", raw: true, cached: true)) { replies.append($0) }
+        XCTAssertEqual(replies.value.last?.data, .object(["items": .array([.int(1), .int(2)])]), "raw, from the snapshot")
         XCTAssertEqual(fetcher.count("file"), 1)
 
-        resident.handle(IPCRequest(.fetch, source: "note")) { replies.add($0) }
-        XCTAssertEqual(replies.all.last?.ok, false)
-        XCTAssertEqual(replies.all.last?.code, IPCResponse.notFound)
-        XCTAssertEqual(replies.all.last?.error, "no source named \"note\"; did you mean \"notes\"?")
+        resident.handle(IPCRequest(.fetch, source: "note")) { replies.append($0) }
+        XCTAssertEqual(replies.value.last?.ok, false)
+        XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
+        XCTAssertEqual(replies.value.last?.error, "no source named \"note\"; did you mean \"notes\"?")
         _ = surface
     }
 }
