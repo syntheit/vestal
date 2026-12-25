@@ -180,7 +180,9 @@ in
 
   # `swift test`, as far as nixpkgs' Linux Swift allows: tests are listed by
   # a generated entry point (nix/gen-linuxmain.py) instead of discovered.
-  tests = vestal.overrideAttrs (old: {
+  # Built with a fixed commit, so a new commit that touches none of the inputs
+  # doesn't run them again.
+  tests = (vestal.override { commit = "test"; }).overrideAttrs (old: {
     pname = "vestal-tests";
     # The tests also read examples/full.json, docs/CONFIG.md, the committed
     # schema, the Markdown embedded as `vestal docs`, the icon metadata and the samples.
