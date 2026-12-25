@@ -95,7 +95,7 @@ Added from jq 1.6 and 1.8: `leaf_paths`, `ascii`, `add(f)`, `trim`, `ltrim`, `rt
 ## Known costs and limits
 
 - `add`, `join`, `=`, `|=` and the other update operators build their result in place, so they are linear, as in jq. A `reduce` whose update copies its accumulator is quadratic, because the evaluator cannot hand the accumulator over: `reduce .[] as $x ({}; .[$x.k] = $x)` over 2,000 items takes about 60 ms in a release build. For large inputs, prefer `map`, `group_by` and `from_entries`.
-- One regex match cannot be interrupted, since ICU has no time limit in NSRegularExpression. A catastrophic pattern such as `^(a+)+$` on a long string is not stopped by `maxDuration`; `maxRegexSubject` and `maxRegexPattern` only bound the damage. `uregex_setTimeLimit` is not reachable from Foundation without C, so no time limit is set.
+- A regex that backtracks without end, such as `^(a+)+$` on a long string, ends as a limit error within a few milliseconds of `maxDuration`: Foundation reports progress inside a match, and the matcher reads the clock then. With `maxDuration` nil or over about a second, Foundation gives up first and reports no match, which can be wrong. Progress is also reported at each position a search tries, so a search through 1 MB without a match takes about 60 ms.
 - Printing, comparing and freeing a value recurse once per nesting level. Values built by expressions are capped at 512 levels, and `JQValue.parse` at 256 by default. Values built in Swift (`JQValue(_: AnyJSON)`) are not checked, so keep them shallow.
 
 ## Legacy paths
@@ -104,4 +104,4 @@ Added from jq 1.6 and 1.8: `leaf_paths`, `ascii`, `add(f)`, `trim`, `ltrim`, `rt
 
 ## Fixtures
 
-`scripts/gen-expr-fixtures.py --jq <jq 1.7.1> --jq18 <jq 1.8.x>` regenerates `expr-cases.json` from `expr-cases.txt`, running jq with `TZ=UTC LC_ALL=C`. jq 1.7.1 is `nix build 'github:nixos/nixpkgs/nixos-24.05#jq.bin'`.
+`scripts/gen-expr-fixtures.py --jq <jq 1.7.1> --jq18 <jq 1.8.x>` regenerates `expr-cases.json` from `expr-cases.txt`, running jq with `TZ=UTC LC_ALL=C`. jq 1.7.1 is `nix build 'github:nixos/nixpkgs/nixos-24.05#jq.bin'`. The `strptime` case with `%z` holds what jq prints on macOS (1425595907): jq on Linux ignores the offset, so undo that line after running the script there.

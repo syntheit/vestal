@@ -329,19 +329,28 @@ enum JQRegex {
         func cp(_ utf16: Int) -> Int { toScalar?[utf16] ?? utf16 }
 
         var results: [JQValue] = []
-        var start = 0
-        while start <= length {
-            try interp.tick()
-            guard let m = compiled.regex.firstMatch(in: str, options: [], range: NSRange(location: start, length: length - start)) else {
-                break
+        var found = false
+        var failure: Error?
+        // One pass over the whole string, so that `^`, `\b` and lookbehind see
+        // what is before a match. Foundation also calls the block, without a
+        // match, at each position it tries and every fraction of a millisecond
+        // inside one: every 16th such call reads the clock.
+        compiled.regex.enumerateMatches(in: str, options: .reportProgress, range: NSRange(location: 0, length: length)) { m, _, stop in
+            do {
+                if m == nil { try interp.charge(256) } else { try interp.tick() }
+            } catch {
+                failure = error
+                stop.pointee = true
             }
+            guard failure == nil, let m else { return }
+            if !global { stop.pointee = true }
             let r = m.range
-            if r.length == 0 && skipEmpty {
-                start = r.location + 1
-                if !global { break }
-                continue
+            if r.length == 0 && skipEmpty { return }
+            found = true
+            if test {
+                stop.pointee = true
+                return
             }
-            if test { return .bool(true) }
             var captures: [JQValue] = []
             for g in 1..<max(1, m.numberOfRanges) {
                 let name: JQValue = (g - 1 < compiled.names.count ? compiled.names[g - 1] : nil).map { .string($0) } ?? .null
@@ -367,20 +376,9 @@ enum JQRegex {
                                              ("length", .number(Double(cp(r.location + r.length) - off))),
                                              ("string", .string(ns.substring(with: r))),
                                              ("captures", .array(captures))])))
-            if !global { break }
-            if r.length == 0 {
-                // Step over one character (a surrogate pair counts as one).
-                if r.location < length, (0xD800...0xDBFF).contains(ns.character(at: r.location)) {
-                    start = r.location + 2
-                } else {
-                    start = r.location + 1
-                }
-            } else {
-                start = r.location + r.length
-            }
         }
-        if test { return .bool(false) }
-        return .array(results)
+        if let failure { throw failure }
+        return test ? .bool(found) : .array(results)
     }
 }
 

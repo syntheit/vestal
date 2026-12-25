@@ -12735,6 +12735,140 @@
  },
  {
   "line": 901,
+  "expr": "\"aaa\" | [match(\"^a\"; \"g\").offset]",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   [
+    0
+   ]
+  ]
+ },
+ {
+  "line": 902,
+  "expr": "\"ab\" | [match(\"a|(?<=a)b\"; \"g\").offset]",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   [
+    0,
+    1
+   ]
+  ]
+ },
+ {
+  "line": 903,
+  "expr": "\"a😀b\" | [match(\"\\\\b|😀\"; \"g\") | [.offset, .length]]",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     0
+    ],
+    [
+     2,
+     0
+    ],
+    [
+     3,
+     0
+    ]
+   ]
+  ]
+ },
+ {
+  "line": 904,
+  "expr": "\"baab\" | [match(\"a*\"; \"gn\").offset]",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   [
+    1
+   ]
+  ]
+ },
+ {
+  "line": 905,
+  "expr": "\"baab\" | test(\"a*\"; \"gn\")",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   true
+  ]
+ },
+ {
+  "line": 906,
+  "expr": "\"a,b\" | [splits(\"\\\\b\")]",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   [
+    "",
+    "a",
+    ",",
+    "b",
+    ""
+   ]
+  ]
+ },
+ {
+  "line": 907,
+  "expr": "\"foobar\" | [scan(\"(?<!o)[a-z]\")]",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   [
+    "f",
+    "o",
+    "a",
+    "r"
+   ]
+  ]
+ },
+ {
+  "line": 908,
+  "expr": "\"aaa\" | gsub(\"^a\"; \"b\")",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   "baa"
+  ]
+ },
+ {
+  "line": 909,
+  "expr": "\"007\" | sub(\"^0\"; \"\"; \"g\")",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   "07"
+  ]
+ },
+ {
+  "line": 910,
+  "expr": "\"foo bar\" | gsub(\"\\\\b(?<c>[a-z])\"; .c | ascii_upcase)",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   "Foo Bar"
+  ]
+ },
+ {
+  "line": 911,
+  "expr": "\"abb\" | gsub(\"(?<=[ab])b\"; \"x\")",
+  "input": null,
+  "nullInput": true,
+  "outputs": [
+   "axx"
+  ]
+ },
+ {
+  "line": 912,
   "expr": "\"foo bar foo\" | capture(\"(?<first>\\\\w+) (?<second>\\\\w+)\")",
   "input": null,
   "nullInput": true,
@@ -12746,7 +12880,7 @@
   ]
  },
  {
-  "line": 902,
+  "line": 913,
   "expr": "\"xyz-123\" | capture(\"(?<letters>[a-z]+)-(?<numbers>[0-9]+)\")",
   "input": null,
   "nullInput": true,
@@ -12758,7 +12892,7 @@
   ]
  },
  {
-  "line": 903,
+  "line": 914,
   "expr": "\"k1=v1 k2=v2\" | [capture(\"(?<key>\\\\w+)=(?<value>\\\\w+)\"; \"g\")]",
   "input": null,
   "nullInput": true,
@@ -12776,7 +12910,7 @@
   ]
  },
  {
-  "line": 904,
+  "line": 915,
   "expr": "\"abc\" | capture(\"(?<x>z)?\")",
   "input": null,
   "nullInput": true,
@@ -12787,7 +12921,7 @@
   ]
  },
  {
-  "line": 905,
+  "line": 916,
   "expr": "\"a1b22c333\" | [scan(\"[0-9]+\")]",
   "input": null,
   "nullInput": true,
@@ -12800,7 +12934,7 @@
   ]
  },
  {
-  "line": 906,
+  "line": 917,
   "expr": "\"a1b22\" | [scan(\"([a-z])([0-9]+)\")]",
   "input": null,
   "nullInput": true,
@@ -12818,7 +12952,7 @@
   ]
  },
  {
-  "line": 907,
+  "line": 918,
   "expr": "\"AbAb\" | [scan(\"a\"; \"i\")]",
   "input": null,
   "nullInput": true,
@@ -12830,7 +12964,7 @@
   ]
  },
  {
-  "line": 908,
+  "line": 919,
   "expr": "\"abc\" | sub(\"b\"; \"X\")",
   "input": null,
   "nullInput": true,
@@ -12839,7 +12973,7 @@
   ]
  },
  {
-  "line": 909,
+  "line": 920,
   "expr": "\"abcb\" | sub(\"b\"; \"X\")",
   "input": null,
   "nullInput": true,
@@ -12848,7 +12982,7 @@
   ]
  },
  {
-  "line": 910,
+  "line": 921,
   "expr": "\"abcb\" | gsub(\"b\"; \"X\")",
   "input": null,
   "nullInput": true,
@@ -12857,7 +12991,7 @@
   ]
  },
  {
-  "line": 911,
+  "line": 922,
   "expr": "\"abc\" | sub(\"(?<x>b)\"; \"[\\(.x)]\")",
   "input": null,
   "nullInput": true,
@@ -12866,7 +13000,7 @@
   ]
  },
  {
-  "line": 912,
+  "line": 923,
   "expr": "\"foo bar foo\" | gsub(\"(?<w>foo)\"; \"<\\(.w)>\")",
   "input": null,
   "nullInput": true,
@@ -12875,7 +13009,7 @@
   ]
  },
  {
-  "line": 913,
+  "line": 924,
   "expr": "\"abab\" | [gsub(\"a\"; \"x\", \"y\")]",
   "input": null,
   "nullInput": true,
@@ -12887,7 +13021,7 @@
   ]
  },
  {
-  "line": 914,
+  "line": 925,
   "expr": "\"abc\" | gsub(\"\"; \"-\")",
   "input": null,
   "nullInput": true,
@@ -12896,7 +13030,7 @@
   ]
  },
  {
-  "line": 915,
+  "line": 926,
   "expr": "\"abc\" | gsub(\"x\"; \"y\")",
   "input": null,
   "nullInput": true,
@@ -12905,7 +13039,7 @@
   ]
  },
  {
-  "line": 916,
+  "line": 927,
   "expr": "\"aAa\" | gsub(\"a\"; \"b\"; \"i\")",
   "input": null,
   "nullInput": true,
@@ -12914,7 +13048,7 @@
   ]
  },
  {
-  "line": 917,
+  "line": 928,
   "expr": "\"abc\" | sub(\"(?<a>.)\"; \"\\(.a|ascii_upcase)\")",
   "input": null,
   "nullInput": true,
@@ -12923,7 +13057,7 @@
   ]
  },
  {
-  "line": 918,
+  "line": 929,
   "expr": "\"2023-01-15\" | sub(\"(?<y>\\\\d+)-(?<m>\\\\d+)-(?<d>\\\\d+)\"; \"\\(.d)/\\(.m)/\\(.y)\")",
   "input": null,
   "nullInput": true,
@@ -12932,7 +13066,7 @@
   ]
  },
  {
-  "line": 919,
+  "line": 930,
   "expr": "\"  x  \" | gsub(\"^\\\\s+|\\\\s+$\"; \"\")",
   "input": null,
   "nullInput": true,
@@ -12941,7 +13075,7 @@
   ]
  },
  {
-  "line": 920,
+  "line": 931,
   "expr": "\"a.b.c\" | gsub(\"\\\\.\"; \"/\")",
   "input": null,
   "nullInput": true,
@@ -12950,7 +13084,7 @@
   ]
  },
  {
-  "line": 921,
+  "line": 932,
   "expr": "\"abc\" | [sub(\"(?<x>.)\"; \"\\(.x)1\", \"\\(.x)2\")]",
   "input": null,
   "nullInput": true,
@@ -12962,7 +13096,7 @@
   ]
  },
  {
-  "line": 923,
+  "line": 934,
   "expr": "\"abc\" | test(\"(\")",
   "input": null,
   "nullInput": true,
@@ -12972,7 +13106,7 @@
   "loose": true
  },
  {
-  "line": 924,
+  "line": 935,
   "expr": "\"a,b\" | index(\",\"), rindex(\",\")",
   "input": null,
   "nullInput": true,
@@ -12982,7 +13116,7 @@
   ]
  },
  {
-  "line": 925,
+  "line": 936,
   "expr": "\"a,b,c,b\" | indices(\"b\")",
   "input": null,
   "nullInput": true,
@@ -12994,7 +13128,7 @@
   ]
  },
  {
-  "line": 926,
+  "line": 937,
   "expr": "\"a,b\" | indices(\", \")",
   "input": null,
   "nullInput": true,
@@ -13003,7 +13137,7 @@
   ]
  },
  {
-  "line": 927,
+  "line": 938,
   "expr": "\"xxx\" | indices(\"xx\")",
   "input": null,
   "nullInput": true,
@@ -13015,7 +13149,7 @@
   ]
  },
  {
-  "line": 928,
+  "line": 939,
   "expr": "\"\" | indices(\"x\")",
   "input": null,
   "nullInput": true,
@@ -13024,7 +13158,7 @@
   ]
  },
  {
-  "line": 929,
+  "line": 940,
   "expr": "\"abc\" | index(\"z\")",
   "input": null,
   "nullInput": true,
@@ -13033,7 +13167,7 @@
   ]
  },
  {
-  "line": 930,
+  "line": 941,
   "expr": "[1,2,1,2] | indices(1)",
   "input": null,
   "nullInput": true,
@@ -13045,7 +13179,7 @@
   ]
  },
  {
-  "line": 931,
+  "line": 942,
   "expr": "[1,2,1,2] | indices([1,2])",
   "input": null,
   "nullInput": true,
@@ -13057,7 +13191,7 @@
   ]
  },
  {
-  "line": 932,
+  "line": 943,
   "expr": "[1,2,1,2] | index(2), rindex(2)",
   "input": null,
   "nullInput": true,
@@ -13067,7 +13201,7 @@
   ]
  },
  {
-  "line": 933,
+  "line": 944,
   "expr": "null | indices(1)",
   "input": null,
   "nullInput": true,
@@ -13076,7 +13210,7 @@
   ]
  },
  {
-  "line": 934,
+  "line": 945,
   "expr": "\"a\" | tostring",
   "input": null,
   "nullInput": true,
@@ -13085,7 +13219,7 @@
   ]
  },
  {
-  "line": 935,
+  "line": 946,
   "expr": "1 | tostring",
   "input": null,
   "nullInput": true,
@@ -13094,7 +13228,7 @@
   ]
  },
  {
-  "line": 936,
+  "line": 947,
   "expr": "[1,\"a\"] | tostring",
   "input": null,
   "nullInput": true,
@@ -13103,7 +13237,7 @@
   ]
  },
  {
-  "line": 937,
+  "line": 948,
   "expr": "{\"a\":[1,2]} | tostring",
   "input": null,
   "nullInput": true,
@@ -13112,7 +13246,7 @@
   ]
  },
  {
-  "line": 938,
+  "line": 949,
   "expr": "\"1.5\" | tonumber",
   "input": null,
   "nullInput": true,
@@ -13121,7 +13255,7 @@
   ]
  },
  {
-  "line": 939,
+  "line": 950,
   "expr": "\"  12  \" | tonumber",
   "input": null,
   "nullInput": true,
@@ -13130,7 +13264,7 @@
   ]
  },
  {
-  "line": 940,
+  "line": 951,
   "expr": "\"-1e3\" | tonumber",
   "input": null,
   "nullInput": true,
@@ -13139,7 +13273,7 @@
   ]
  },
  {
-  "line": 942,
+  "line": 953,
   "expr": "\"abc\" | tonumber",
   "input": null,
   "nullInput": true,
@@ -13149,7 +13283,7 @@
   "loose": true
  },
  {
-  "line": 943,
+  "line": 954,
   "expr": "\"[1]\" | tonumber",
   "input": null,
   "nullInput": true,
@@ -13158,7 +13292,7 @@
   "kind": "runtime"
  },
  {
-  "line": 945,
+  "line": 956,
   "expr": "\"\" | tonumber",
   "input": null,
   "nullInput": true,
@@ -13168,7 +13302,7 @@
   "loose": true
  },
  {
-  "line": 946,
+  "line": 957,
   "expr": "null | tonumber",
   "input": null,
   "nullInput": true,
@@ -13177,7 +13311,7 @@
   "kind": "runtime"
  },
  {
-  "line": 947,
+  "line": 958,
   "expr": "5 | tonumber",
   "input": null,
   "nullInput": true,
@@ -13186,7 +13320,7 @@
   ]
  },
  {
-  "line": 948,
+  "line": 959,
   "expr": "\"nan\" | tonumber | isnan",
   "input": null,
   "nullInput": true,
@@ -13195,7 +13329,7 @@
   ]
  },
  {
-  "line": 949,
+  "line": 960,
   "expr": "[1, \"1\", null, true, [1], {\"a\":\"b\"}] | map(type)",
   "input": null,
   "nullInput": true,
@@ -13211,7 +13345,7 @@
   ]
  },
  {
-  "line": 950,
+  "line": 961,
   "expr": "65 | [.] | implode",
   "input": null,
   "nullInput": true,
@@ -13220,7 +13354,7 @@
   ]
  },
  {
-  "line": 951,
+  "line": 962,
   "expr": "\"  pad \" | ltrimstr(\" \")",
   "input": null,
   "nullInput": true,
@@ -13229,7 +13363,7 @@
   ]
  },
  {
-  "line": 952,
+  "line": 963,
   "expr": "\"a\\u0000b\" | length",
   "input": null,
   "nullInput": true,
@@ -13238,7 +13372,7 @@
   ]
  },
  {
-  "line": 953,
+  "line": 964,
   "expr": "\"\\t\\n\" | tojson",
   "input": null,
   "nullInput": true,
@@ -13247,7 +13381,7 @@
   ]
  },
  {
-  "line": 954,
+  "line": 965,
   "expr": "\"\\u007f\\u0000é\\u001f\" | tojson",
   "input": null,
   "nullInput": true,
@@ -13256,7 +13390,7 @@
   ]
  },
  {
-  "line": 955,
+  "line": 966,
   "expr": "\"x\" | tojson | fromjson",
   "input": null,
   "nullInput": true,
@@ -13265,7 +13399,7 @@
   ]
  },
  {
-  "line": 956,
+  "line": 967,
   "expr": "\"{\\\"a\\\":1,\\\"b\\\":[1,2]}\" | fromjson",
   "input": null,
   "nullInput": true,
@@ -13280,7 +13414,7 @@
   ]
  },
  {
-  "line": 958,
+  "line": 969,
   "expr": "\"[1,2\" | fromjson",
   "input": null,
   "nullInput": true,
@@ -13290,7 +13424,7 @@
   "loose": true
  },
  {
-  "line": 960,
+  "line": 971,
   "expr": "\"1 2\" | fromjson",
   "input": null,
   "nullInput": true,
@@ -13300,7 +13434,7 @@
   "loose": true
  },
  {
-  "line": 961,
+  "line": 972,
   "expr": "1 | fromjson",
   "input": null,
   "nullInput": true,
@@ -13309,7 +13443,7 @@
   "kind": "runtime"
  },
  {
-  "line": 962,
+  "line": 973,
   "expr": "\"nan\" | fromjson | isnan",
   "input": null,
   "nullInput": true,
@@ -13318,7 +13452,7 @@
   ]
  },
  {
-  "line": 963,
+  "line": 974,
   "expr": "{\"b\":1,\"a\":[1,{\"c\":null}]} | tojson",
   "input": null,
   "nullInput": true,
@@ -13327,7 +13461,7 @@
   ]
  },
  {
-  "line": 964,
+  "line": 975,
   "expr": "{\"b\":1,\"a\":[1,{\"c\":null}]} | tostring",
   "input": null,
   "nullInput": true,
@@ -13336,7 +13470,7 @@
   ]
  },
  {
-  "line": 965,
+  "line": 976,
   "expr": "\"é\\n\\\"\" | tojson",
   "input": null,
   "nullInput": true,
@@ -13345,7 +13479,7 @@
   ]
  },
  {
-  "line": 966,
+  "line": 977,
   "expr": "\"x\" | @text",
   "input": null,
   "nullInput": true,
@@ -13354,7 +13488,7 @@
   ]
  },
  {
-  "line": 967,
+  "line": 978,
   "expr": "\"aXbXc\" | ascii_downcase | split(\"x\")",
   "input": null,
   "nullInput": true,
@@ -13367,7 +13501,7 @@
   ]
  },
  {
-  "line": 971,
+  "line": 982,
   "expr": "[1, \"a\", null, true, [], {}] | map(type)",
   "input": null,
   "nullInput": true,
@@ -13383,7 +13517,7 @@
   ]
  },
  {
-  "line": 972,
+  "line": 983,
   "expr": "[1, \"a\", null, true, [], {}] | [.[] | numbers]",
   "input": null,
   "nullInput": true,
@@ -13394,7 +13528,7 @@
   ]
  },
  {
-  "line": 973,
+  "line": 984,
   "expr": "[1, \"a\", null, true, [], {}] | [.[] | strings]",
   "input": null,
   "nullInput": true,
@@ -13405,7 +13539,7 @@
   ]
  },
  {
-  "line": 974,
+  "line": 985,
   "expr": "[1, \"a\", null, true, [], {}] | [.[] | nulls]",
   "input": null,
   "nullInput": true,
@@ -13416,7 +13550,7 @@
   ]
  },
  {
-  "line": 975,
+  "line": 986,
   "expr": "[1, \"a\", null, true, [], {}] | [.[] | booleans]",
   "input": null,
   "nullInput": true,
@@ -13427,7 +13561,7 @@
   ]
  },
  {
-  "line": 976,
+  "line": 987,
   "expr": "[1, \"a\", null, true, [], {}] | [.[] | arrays]",
   "input": null,
   "nullInput": true,
@@ -13438,7 +13572,7 @@
   ]
  },
  {
-  "line": 977,
+  "line": 988,
   "expr": "[1, \"a\", null, true, [], {}] | [.[] | objects]",
   "input": null,
   "nullInput": true,
@@ -13449,7 +13583,7 @@
   ]
  },
  {
-  "line": 978,
+  "line": 989,
   "expr": "[1, \"a\", null, true, [], {}] | [.[] | iterables]",
   "input": null,
   "nullInput": true,
@@ -13461,7 +13595,7 @@
   ]
  },
  {
-  "line": 979,
+  "line": 990,
   "expr": "[1, \"a\", null, true, [], {}] | [.[] | scalars]",
   "input": null,
   "nullInput": true,
@@ -13475,7 +13609,7 @@
   ]
  },
  {
-  "line": 980,
+  "line": 991,
   "expr": "[1, \"a\", null, true, [], {}] | [.[] | values]",
   "input": null,
   "nullInput": true,
@@ -13490,7 +13624,7 @@
   ]
  },
  {
-  "line": 981,
+  "line": 992,
   "expr": "[1, infinite, nan] | [.[] | finites]",
   "input": null,
   "nullInput": true,
@@ -13502,7 +13636,7 @@
   ]
  },
  {
-  "line": 982,
+  "line": 993,
   "expr": "[1, 0, infinite] | [.[] | normals]",
   "input": null,
   "nullInput": true,
@@ -13513,7 +13647,7 @@
   ]
  },
  {
-  "line": 986,
+  "line": 997,
   "expr": "2 | IN(1, 2, 3)",
   "input": null,
   "nullInput": true,
@@ -13522,7 +13656,7 @@
   ]
  },
  {
-  "line": 987,
+  "line": 998,
   "expr": "5 | IN(1, 2, 3)",
   "input": null,
   "nullInput": true,
@@ -13531,7 +13665,7 @@
   ]
  },
  {
-  "line": 988,
+  "line": 999,
   "expr": "IN(1, 2; 2, 3)",
   "input": null,
   "nullInput": true,
@@ -13540,7 +13674,7 @@
   ]
  },
  {
-  "line": 989,
+  "line": 1000,
   "expr": "[{\"id\":\"a\",\"v\":1},{\"id\":\"b\",\"v\":2}] | INDEX(.id)",
   "input": null,
   "nullInput": true,
@@ -13558,7 +13692,7 @@
   ]
  },
  {
-  "line": 990,
+  "line": 1001,
   "expr": "INDEX({\"id\":1},{\"id\":2}; .id)",
   "input": null,
   "nullInput": true,
@@ -13574,7 +13708,7 @@
   ]
  },
  {
-  "line": 991,
+  "line": 1002,
   "expr": "[[1,2],[3,4]] | [combinations]",
   "input": null,
   "nullInput": true,
@@ -13600,7 +13734,7 @@
   ]
  },
  {
-  "line": 992,
+  "line": 1003,
   "expr": "[0,1] | [combinations(2)]",
   "input": null,
   "nullInput": true,
@@ -13626,7 +13760,7 @@
   ]
  },
  {
-  "line": 993,
+  "line": 1004,
   "expr": "[[1,2],[3]] | transpose",
   "input": null,
   "nullInput": true,
@@ -13644,7 +13778,7 @@
   ]
  },
  {
-  "line": 994,
+  "line": 1005,
   "expr": "[[1],[2,3]] | transpose",
   "input": null,
   "nullInput": true,
@@ -13662,7 +13796,7 @@
   ]
  },
  {
-  "line": 995,
+  "line": 1006,
   "expr": "[1,[2,{\"a\":3}]] | walk(if type == \"number\" then . + 1 else . end)",
   "input": null,
   "nullInput": true,
@@ -13679,7 +13813,7 @@
   ]
  },
  {
-  "line": 996,
+  "line": 1007,
   "expr": "{\"b\":2,\"a\":1} | walk(if type == \"object\" then to_entries | sort_by(.key) | from_entries else . end)",
   "input": null,
   "nullInput": true,
@@ -13691,7 +13825,7 @@
   ]
  },
  {
-  "line": 997,
+  "line": 1008,
   "expr": "[1,[2]] | walk(numbers |= . * 10)",
   "input": null,
   "nullInput": true,
@@ -13705,7 +13839,7 @@
   ]
  },
  {
-  "line": 998,
+  "line": 1009,
   "expr": "[1,2,3] | bsearch(2)",
   "input": null,
   "nullInput": true,
@@ -13714,7 +13848,7 @@
   ]
  },
  {
-  "line": 999,
+  "line": 1010,
   "expr": "[1,2,3] | bsearch(0)",
   "input": null,
   "nullInput": true,
@@ -13723,7 +13857,7 @@
   ]
  },
  {
-  "line": 1000,
+  "line": 1011,
   "expr": "[1,2,3] | bsearch(4)",
   "input": null,
   "nullInput": true,
@@ -13732,7 +13866,7 @@
   ]
  },
  {
-  "line": 1001,
+  "line": 1012,
   "expr": "[1,3] | bsearch(2)",
   "input": null,
   "nullInput": true,
@@ -13741,7 +13875,7 @@
   ]
  },
  {
-  "line": 1002,
+  "line": 1013,
   "expr": "[] | bsearch(1)",
   "input": null,
   "nullInput": true,
@@ -13750,7 +13884,7 @@
   ]
  },
  {
-  "line": 1003,
+  "line": 1014,
   "expr": "[1] | bsearch(1)",
   "input": null,
   "nullInput": true,
@@ -13759,7 +13893,7 @@
   ]
  },
  {
-  "line": 1004,
+  "line": 1015,
   "expr": "[{\"a\":1}] | JOIN({\"1\":\"x\"}; .a | tostring)",
   "input": null,
   "nullInput": true,
@@ -13775,7 +13909,7 @@
   ]
  },
  {
-  "line": 1005,
+  "line": 1016,
   "expr": "[1,2] | tojson | fromjson",
   "input": null,
   "nullInput": true,
@@ -13787,14 +13921,14 @@
   ]
  },
  {
-  "line": 1006,
+  "line": 1017,
   "expr": "{\"a\":1} | [splits(\"x\")]?",
   "input": null,
   "nullInput": true,
   "outputs": []
  },
  {
-  "line": 1007,
+  "line": 1018,
   "expr": "[3,2,1] | sort | first",
   "input": null,
   "nullInput": true,
@@ -13803,7 +13937,7 @@
   ]
  },
  {
-  "line": 1008,
+  "line": 1019,
   "expr": "\"abc\" | [limit(2; splits(\"\"))]",
   "input": null,
   "nullInput": true,
@@ -13815,7 +13949,7 @@
   ]
  },
  {
-  "line": 1009,
+  "line": 1020,
   "expr": "[1,2,3] | [.[] | tostring] | join(\"\")",
   "input": null,
   "nullInput": true,
@@ -13824,7 +13958,7 @@
   ]
  },
  {
-  "line": 1010,
+  "line": 1021,
   "expr": "{\"a\":{\"b\":{\"c\":1}}} | [getpath([\"a\",\"b\",\"c\"], [\"a\",\"x\"])]",
   "input": null,
   "nullInput": true,
@@ -13836,7 +13970,7 @@
   ]
  },
  {
-  "line": 1011,
+  "line": 1022,
   "expr": "{\"a\":[1,2]} | [.a | .. ]",
   "input": null,
   "nullInput": true,
@@ -13852,7 +13986,7 @@
   ]
  },
  {
-  "line": 1012,
+  "line": 1023,
   "expr": "{} | .a.b.c",
   "input": null,
   "nullInput": true,
@@ -13861,7 +13995,7 @@
   ]
  },
  {
-  "line": 1013,
+  "line": 1024,
   "expr": "{\"items\":[{\"n\":\"a\",\"ok\":true},{\"n\":\"b\",\"ok\":false}]} | [.items[] | select(.ok) | .n]",
   "input": null,
   "nullInput": true,
@@ -13872,7 +14006,7 @@
   ]
  },
  {
-  "line": 1014,
+  "line": 1025,
   "expr": "{\"items\":[{\"n\":\"a\",\"v\":3},{\"n\":\"b\",\"v\":1}]} | .items | sort_by(.v) | map(.n) | join(\",\")",
   "input": null,
   "nullInput": true,
@@ -13881,7 +14015,7 @@
   ]
  },
  {
-  "line": 1015,
+  "line": 1026,
   "expr": "{\"items\":[{\"n\":\"a\",\"v\":3},{\"n\":\"b\",\"v\":1}]} | .items | map(.v) | add / length",
   "input": null,
   "nullInput": true,
@@ -13890,7 +14024,7 @@
   ]
  },
  {
-  "line": 1016,
+  "line": 1027,
   "expr": "{\"rates\":{\"BRL\":5.1,\"EUR\":0.9}} | .rates | to_entries | map(\"\\(.key)=\\(.value)\") | join(\" \")",
   "input": null,
   "nullInput": true,
@@ -13899,7 +14033,7 @@
   ]
  },
  {
-  "line": 1017,
+  "line": 1028,
   "expr": "{\"cpu\":[{\"load\":0.5},{\"load\":0.7}]} | [.cpu[].load] | max * 100 | floor",
   "input": null,
   "nullInput": true,
@@ -13908,7 +14042,7 @@
   ]
  },
  {
-  "line": 1018,
+  "line": 1029,
   "expr": "{\"t\":\"2015-03-05T23:51:47Z\"} | .t | fromdate",
   "input": null,
   "nullInput": true,
@@ -13917,7 +14051,7 @@
   ]
  },
  {
-  "line": 1019,
+  "line": 1030,
   "expr": "[1,2,3] | length as $n | add / $n",
   "input": null,
   "nullInput": true,
@@ -13926,7 +14060,7 @@
   ]
  },
  {
-  "line": 1020,
+  "line": 1031,
   "expr": "\"x\" as $s | [range(3)] | map($s * (. + 1))",
   "input": null,
   "nullInput": true,
@@ -13939,7 +14073,7 @@
   ]
  },
  {
-  "line": 1021,
+  "line": 1032,
   "expr": "[{\"name\":\"a\",\"tags\":[\"x\",\"y\"]},{\"name\":\"b\",\"tags\":[\"y\"]}] | map(select(.tags | index(\"x\"))) | map(.name)",
   "input": null,
   "nullInput": true,
@@ -13950,7 +14084,7 @@
   ]
  },
  {
-  "line": 1022,
+  "line": 1033,
   "expr": "[{\"name\":\"a\",\"tags\":[\"x\",\"y\"]},{\"name\":\"b\",\"tags\":[\"y\"]}] | map(select(any(.tags[]; . == \"y\"))) | length",
   "input": null,
   "nullInput": true,
@@ -13959,7 +14093,7 @@
   ]
  },
  {
-  "line": 1023,
+  "line": 1034,
   "expr": "{\"a\":{\"x\":1},\"b\":{\"x\":2}} | to_entries | map({(.key): .value.x}) | add",
   "input": null,
   "nullInput": true,
@@ -13971,7 +14105,7 @@
   ]
  },
  {
-  "line": 1024,
+  "line": 1035,
   "expr": "{\"a\":{\"x\":1},\"b\":{\"x\":2}} | with_entries(.value |= .x)",
   "input": null,
   "nullInput": true,
@@ -13983,7 +14117,7 @@
   ]
  },
  {
-  "line": 1025,
+  "line": 1036,
   "expr": "{\"a\":1,\"b\":2} | to_entries | map(select(.value > 1)) | from_entries",
   "input": null,
   "nullInput": true,
@@ -13994,7 +14128,7 @@
   ]
  },
  {
-  "line": 1026,
+  "line": 1037,
   "expr": "[{\"k\":\"a\"},{\"k\":\"b\"},{\"k\":\"a\"}] | group_by(.k) | map({key: .[0].k, count: length})",
   "input": null,
   "nullInput": true,
@@ -14012,7 +14146,7 @@
   ]
  },
  {
-  "line": 1027,
+  "line": 1038,
   "expr": "{\"a\":null,\"b\":1} | del(..|nulls)",
   "input": null,
   "nullInput": true,
@@ -14023,7 +14157,7 @@
   ]
  },
  {
-  "line": 1028,
+  "line": 1039,
   "expr": "{\"a\":[1,null,{\"b\":null}]} | del(.. | nulls)",
   "input": null,
   "nullInput": true,
@@ -14037,7 +14171,7 @@
   ]
  },
  {
-  "line": 1029,
+  "line": 1040,
   "expr": "[1,[2,[3]]] | getpath([1,1,0])",
   "input": null,
   "nullInput": true,
@@ -14046,7 +14180,7 @@
   ]
  },
  {
-  "line": 1030,
+  "line": 1041,
   "expr": "[1,[2]] | getpath([1,0,0])",
   "input": null,
   "nullInput": true,
@@ -14055,7 +14189,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1031,
+  "line": 1042,
   "expr": "{\"a\":\"x\"} | getpath([\"a\", 0])",
   "input": null,
   "nullInput": true,
@@ -14064,7 +14198,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1035,
+  "line": 1046,
   "expr": "0 | todate",
   "input": null,
   "nullInput": true,
@@ -14073,7 +14207,7 @@
   ]
  },
  {
-  "line": 1036,
+  "line": 1047,
   "expr": "1425599507 | todate",
   "input": null,
   "nullInput": true,
@@ -14082,7 +14216,7 @@
   ]
  },
  {
-  "line": 1037,
+  "line": 1048,
   "expr": "1425599507 | todateiso8601",
   "input": null,
   "nullInput": true,
@@ -14091,7 +14225,7 @@
   ]
  },
  {
-  "line": 1038,
+  "line": 1049,
   "expr": "\"2015-03-05T23:51:47Z\" | fromdate",
   "input": null,
   "nullInput": true,
@@ -14100,7 +14234,7 @@
   ]
  },
  {
-  "line": 1039,
+  "line": 1050,
   "expr": "\"2015-03-05T23:51:47Z\" | fromdateiso8601",
   "input": null,
   "nullInput": true,
@@ -14109,7 +14243,7 @@
   ]
  },
  {
-  "line": 1040,
+  "line": 1051,
   "expr": "\"2015-03-05T23:51:47Z\" | strptime(\"%Y-%m-%dT%H:%M:%SZ\")",
   "input": null,
   "nullInput": true,
@@ -14127,7 +14261,7 @@
   ]
  },
  {
-  "line": 1041,
+  "line": 1052,
   "expr": "\"2015-03-05T23:51:47Z\" | strptime(\"%Y-%m-%dT%H:%M:%SZ\") | mktime",
   "input": null,
   "nullInput": true,
@@ -14136,7 +14270,7 @@
   ]
  },
  {
-  "line": 1042,
+  "line": 1053,
   "expr": "1425599507 | gmtime",
   "input": null,
   "nullInput": true,
@@ -14154,7 +14288,7 @@
   ]
  },
  {
-  "line": 1043,
+  "line": 1054,
   "expr": "1425599507 | gmtime | mktime",
   "input": null,
   "nullInput": true,
@@ -14163,7 +14297,7 @@
   ]
  },
  {
-  "line": 1044,
+  "line": 1055,
   "expr": "1425599507.9 | gmtime",
   "input": null,
   "nullInput": true,
@@ -14181,7 +14315,7 @@
   ]
  },
  {
-  "line": 1045,
+  "line": 1056,
   "expr": "1425599507 | gmtime | todate",
   "input": null,
   "nullInput": true,
@@ -14190,7 +14324,7 @@
   ]
  },
  {
-  "line": 1046,
+  "line": 1057,
   "expr": "-1 | gmtime",
   "input": null,
   "nullInput": true,
@@ -14208,7 +14342,7 @@
   ]
  },
  {
-  "line": 1047,
+  "line": 1058,
   "expr": "-1.5 | gmtime",
   "input": null,
   "nullInput": true,
@@ -14226,7 +14360,7 @@
   ]
  },
  {
-  "line": 1048,
+  "line": 1059,
   "expr": "0 | gmtime",
   "input": null,
   "nullInput": true,
@@ -14244,7 +14378,7 @@
   ]
  },
  {
-  "line": 1049,
+  "line": 1060,
   "expr": "951782400 | gmtime",
   "input": null,
   "nullInput": true,
@@ -14262,7 +14396,7 @@
   ]
  },
  {
-  "line": 1050,
+  "line": 1061,
   "expr": "4102444800 | gmtime | todate",
   "input": null,
   "nullInput": true,
@@ -14271,7 +14405,7 @@
   ]
  },
  {
-  "line": 1051,
+  "line": 1062,
   "expr": "[2015,2,5,23,51,47,4,63] | mktime",
   "input": null,
   "nullInput": true,
@@ -14280,7 +14414,7 @@
   ]
  },
  {
-  "line": 1052,
+  "line": 1063,
   "expr": "[2015,14,40,25,61,61,0,0] | mktime",
   "input": null,
   "nullInput": true,
@@ -14289,7 +14423,7 @@
   ]
  },
  {
-  "line": 1053,
+  "line": 1064,
   "expr": "[2015,2,5,23,51,47] | mktime",
   "input": null,
   "nullInput": true,
@@ -14298,7 +14432,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1054,
+  "line": 1065,
   "expr": "[2015,2,5] | mktime",
   "input": null,
   "nullInput": true,
@@ -14307,7 +14441,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1055,
+  "line": 1066,
   "expr": "\"x\" | mktime",
   "input": null,
   "nullInput": true,
@@ -14316,7 +14450,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1056,
+  "line": 1067,
   "expr": "[2015,\"a\",5,23,51,47,4,63] | mktime",
   "input": null,
   "nullInput": true,
@@ -14325,7 +14459,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1057,
+  "line": 1068,
   "expr": "1425599507 | strftime(\"%Y-%m-%d %H:%M:%S\")",
   "input": null,
   "nullInput": true,
@@ -14334,7 +14468,7 @@
   ]
  },
  {
-  "line": 1058,
+  "line": 1069,
   "expr": "1425599507 | strftime(\"%A, %B %d, %Y\")",
   "input": null,
   "nullInput": true,
@@ -14343,7 +14477,7 @@
   ]
  },
  {
-  "line": 1059,
+  "line": 1070,
   "expr": "1425599507 | strftime(\"%a %b %e %I:%M %p %j\")",
   "input": null,
   "nullInput": true,
@@ -14352,7 +14486,7 @@
   ]
  },
  {
-  "line": 1060,
+  "line": 1071,
   "expr": "1425599507 | strftime(\"%c|%D|%e|%j|%k|%l|%p|%r|%s|%u|%U|%V|%w|%W|%x|%X|%y|%Z|%z|%G|%g|%C|%h|%T|%F|%R|%%\")",
   "input": null,
   "nullInput": true,
@@ -14361,7 +14495,7 @@
   ]
  },
  {
-  "line": 1061,
+  "line": 1072,
   "expr": "0 | strftime(\"%V %G %U %W %u %w %j\")",
   "input": null,
   "nullInput": true,
@@ -14370,7 +14504,7 @@
   ]
  },
  {
-  "line": 1062,
+  "line": 1073,
   "expr": "1609459200 | strftime(\"%V %G %g %U %W\")",
   "input": null,
   "nullInput": true,
@@ -14379,7 +14513,7 @@
   ]
  },
  {
-  "line": 1063,
+  "line": 1074,
   "expr": "1609459200 | gmtime | strftime(\"%V %G\")",
   "input": null,
   "nullInput": true,
@@ -14388,7 +14522,7 @@
   ]
  },
  {
-  "line": 1064,
+  "line": 1075,
   "expr": "1704067200 | strftime(\"%V %G %U %W\")",
   "input": null,
   "nullInput": true,
@@ -14397,7 +14531,7 @@
   ]
  },
  {
-  "line": 1065,
+  "line": 1076,
   "expr": "1735603200 | strftime(\"%V %G %U %W\")",
   "input": null,
   "nullInput": true,
@@ -14406,7 +14540,7 @@
   ]
  },
  {
-  "line": 1066,
+  "line": 1077,
   "expr": "[2015,2,5,23,51,47,4,63] | strftime(\"%Y %H\")",
   "input": null,
   "nullInput": true,
@@ -14415,7 +14549,7 @@
   ]
  },
  {
-  "line": 1067,
+  "line": 1078,
   "expr": "\"x\" | strftime(\"%Y\")",
   "input": null,
   "nullInput": true,
@@ -14424,7 +14558,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1068,
+  "line": 1079,
   "expr": "[1] | strftime(\"%Y\")",
   "input": null,
   "nullInput": true,
@@ -14433,7 +14567,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1069,
+  "line": 1080,
   "expr": "\"10:15 2015-03-05\" | strptime(\"%H:%M %Y-%m-%d\")",
   "input": null,
   "nullInput": true,
@@ -14451,7 +14585,7 @@
   ]
  },
  {
-  "line": 1070,
+  "line": 1081,
   "expr": "\"10:15 2015-03-05\" | strptime(\"%H:%M %Y-%m-%d\") | mktime",
   "input": null,
   "nullInput": true,
@@ -14460,7 +14594,7 @@
   ]
  },
  {
-  "line": 1071,
+  "line": 1082,
   "expr": "\"5 March 2015\" | strptime(\"%d %B %Y\")",
   "input": null,
   "nullInput": true,
@@ -14478,7 +14612,7 @@
   ]
  },
  {
-  "line": 1072,
+  "line": 1083,
   "expr": "\"  5 Mar 2015\" | strptime(\"%e %b %Y\")",
   "input": null,
   "nullInput": true,
@@ -14496,7 +14630,7 @@
   ]
  },
  {
-  "line": 1073,
+  "line": 1084,
   "expr": "\"Thu, 05 Mar 2015 23:51:47\" | strptime(\"%a, %d %b %Y %H:%M:%S\")",
   "input": null,
   "nullInput": true,
@@ -14514,7 +14648,7 @@
   ]
  },
  {
-  "line": 1074,
+  "line": 1085,
   "expr": "\"2015-03-05 \" | strptime(\"%Y-%m-%d\")",
   "input": null,
   "nullInput": true,
@@ -14533,7 +14667,7 @@
   ]
  },
  {
-  "line": 1075,
+  "line": 1086,
   "expr": "\"2015-03-05T23:51:47+0100\" | strptime(\"%Y-%m-%dT%H:%M:%S%z\") | mktime",
   "input": null,
   "nullInput": true,
@@ -14542,7 +14676,7 @@
   ]
  },
  {
-  "line": 1076,
+  "line": 1087,
   "expr": "\"15/03/05\" | strptime(\"%y/%m/%d\")",
   "input": null,
   "nullInput": true,
@@ -14560,7 +14694,7 @@
   ]
  },
  {
-  "line": 1077,
+  "line": 1088,
   "expr": "\"2015 070\" | strptime(\"%Y %j\")",
   "input": null,
   "nullInput": true,
@@ -14578,7 +14712,7 @@
   ]
  },
  {
-  "line": 1078,
+  "line": 1089,
   "expr": "\"2015-03-05 11:30 PM\" | strptime(\"%Y-%m-%d %I:%M %p\")",
   "input": null,
   "nullInput": true,
@@ -14596,7 +14730,7 @@
   ]
  },
  {
-  "line": 1079,
+  "line": 1090,
   "expr": "\"1425599507\" | strptime(\"%s\") | mktime",
   "input": null,
   "nullInput": true,
@@ -14605,7 +14739,7 @@
   ]
  },
  {
-  "line": 1080,
+  "line": 1091,
   "expr": "\"x\" | strptime(\"%Y\")",
   "input": null,
   "nullInput": true,
@@ -14614,7 +14748,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1081,
+  "line": 1092,
   "expr": "\"2015-03-05\" | strptime(\"%Y-%m\")",
   "input": null,
   "nullInput": true,
@@ -14623,7 +14757,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1082,
+  "line": 1093,
   "expr": "1 | strptime(\"%Y\")",
   "input": null,
   "nullInput": true,
@@ -14632,7 +14766,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1083,
+  "line": 1094,
   "expr": "\"2015-03-05T23:51:47.123Z\" | fromdate",
   "input": null,
   "nullInput": true,
@@ -14641,7 +14775,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1084,
+  "line": 1095,
   "expr": "\"2015-13-05\" | strptime(\"%Y-%m-%d\")",
   "input": null,
   "nullInput": true,
@@ -14650,7 +14784,7 @@
   "kind": "runtime"
  },
  {
-  "line": 1085,
+  "line": 1096,
   "expr": "now | type",
   "input": null,
   "nullInput": true,
@@ -14659,7 +14793,7 @@
   ]
  },
  {
-  "line": 1086,
+  "line": 1097,
   "expr": "now > 1600000000",
   "input": null,
   "nullInput": true,
@@ -14668,7 +14802,7 @@
   ]
  },
  {
-  "line": 1091,
+  "line": 1102,
   "expr": "1 +",
   "input": null,
   "nullInput": true,
@@ -14678,7 +14812,7 @@
   "loose": true
  },
  {
-  "line": 1093,
+  "line": 1104,
   "expr": "(1",
   "input": null,
   "nullInput": true,
@@ -14688,7 +14822,7 @@
   "loose": true
  },
  {
-  "line": 1095,
+  "line": 1106,
   "expr": "[1, 2",
   "input": null,
   "nullInput": true,
@@ -14698,7 +14832,7 @@
   "loose": true
  },
  {
-  "line": 1097,
+  "line": 1108,
   "expr": "{a: 1 + 2}",
   "input": null,
   "nullInput": true,
@@ -14708,7 +14842,7 @@
   "loose": true
  },
  {
-  "line": 1099,
+  "line": 1110,
   "expr": ".a.",
   "input": null,
   "nullInput": true,
@@ -14718,7 +14852,7 @@
   "loose": true
  },
  {
-  "line": 1101,
+  "line": 1112,
   "expr": "if 1 then 2",
   "input": null,
   "nullInput": true,
@@ -14728,7 +14862,7 @@
   "loose": true
  },
  {
-  "line": 1103,
+  "line": 1114,
   "expr": "\"unterminated",
   "input": null,
   "nullInput": true,
@@ -14738,7 +14872,7 @@
   "loose": true
  },
  {
-  "line": 1105,
+  "line": 1116,
   "expr": "1 == 1 == 1",
   "input": null,
   "nullInput": true,
@@ -14748,7 +14882,7 @@
   "loose": true
  },
  {
-  "line": 1107,
+  "line": 1118,
   "expr": ".[",
   "input": null,
   "nullInput": true,
@@ -14758,7 +14892,7 @@
   "loose": true
  },
  {
-  "line": 1109,
+  "line": 1120,
   "expr": "reduce . as $x (0)",
   "input": null,
   "nullInput": true,
@@ -14768,7 +14902,7 @@
   "loose": true
  },
  {
-  "line": 1111,
+  "line": 1122,
   "expr": "{1: 2}",
   "input": null,
   "nullInput": true,
@@ -14778,7 +14912,7 @@
   "loose": true
  },
  {
-  "line": 1113,
+  "line": 1124,
   "expr": "def f: 1",
   "input": null,
   "nullInput": true,
@@ -14788,7 +14922,7 @@
   "loose": true
  },
  {
-  "line": 1115,
+  "line": 1126,
   "expr": ".a | | .b",
   "input": null,
   "nullInput": true,
@@ -14798,7 +14932,7 @@
   "loose": true
  },
  {
-  "line": 1117,
+  "line": 1128,
   "expr": "\"\\q\"",
   "input": null,
   "nullInput": true,
@@ -14808,7 +14942,7 @@
   "loose": true
  },
  {
-  "line": 1119,
+  "line": 1130,
   "expr": "f(1, 2)",
   "input": null,
   "nullInput": true,
@@ -14818,7 +14952,7 @@
   "loose": true
  },
  {
-  "line": 1121,
+  "line": 1132,
   "expr": "$__loc__ as $x | 1",
   "input": null,
   "nullInput": true,
@@ -14828,7 +14962,7 @@
   "loose": true
  },
  {
-  "line": 1123,
+  "line": 1134,
   "expr": "@nope",
   "input": null,
   "nullInput": true,
@@ -14838,7 +14972,7 @@
   "loose": true
  },
  {
-  "line": 1125,
+  "line": 1136,
   "expr": "import \"a\" as a; 1",
   "input": null,
   "nullInput": true,
@@ -14848,7 +14982,7 @@
   "loose": true
  },
  {
-  "line": 1127,
+  "line": 1138,
   "expr": "input",
   "input": null,
   "nullInput": true,
@@ -14858,7 +14992,7 @@
   "loose": true
  },
  {
-  "line": 1132,
+  "line": 1143,
   "expr": "\" x \" | trim, ltrim, rtrim",
   "input": null,
   "nullInput": true,
@@ -14870,7 +15004,7 @@
   "jq": "1.8"
  },
  {
-  "line": 1134,
+  "line": 1145,
   "expr": "\"xabcx\" | trimstr(\"x\")",
   "input": null,
   "nullInput": true,
@@ -14880,7 +15014,7 @@
   "jq": "1.8"
  },
  {
-  "line": 1136,
+  "line": 1147,
   "expr": "[skip(2; range(5))]",
   "input": null,
   "nullInput": true,
@@ -14894,7 +15028,7 @@
   "jq": "1.8"
  },
  {
-  "line": 1138,
+  "line": 1149,
   "expr": "[\"true\", \"false\", true] | map(toboolean)",
   "input": null,
   "nullInput": true,
@@ -14908,7 +15042,7 @@
   "jq": "1.8"
  },
  {
-  "line": 1140,
+  "line": 1151,
   "expr": "[1,2,3] | add(.[] * 10)",
   "input": null,
   "nullInput": true,
@@ -14918,7 +15052,7 @@
   "jq": "1.8"
  },
  {
-  "line": 1142,
+  "line": 1153,
   "expr": "add(1, 2, 3)",
   "input": null,
   "nullInput": true,
@@ -14928,7 +15062,7 @@
   "jq": "1.8"
  },
  {
-  "line": 1144,
+  "line": 1155,
   "expr": "[1,2] | add(.[])",
   "input": null,
   "nullInput": true,
@@ -14938,7 +15072,7 @@
   "jq": "1.8"
  },
  {
-  "line": 1146,
+  "line": 1157,
   "expr": "1 | trim",
   "input": null,
   "nullInput": true,

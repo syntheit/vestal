@@ -390,6 +390,16 @@ final class ExprTests: XCTestCase {
         XCTAssertEqual(try JQExpression(#"test("^(a+)+$")"#).first(.string("aaaa")), .bool(true))
     }
 
+    func testRunawayRegexStops() {
+        // Each group of a's can be split in 2^n ways; the string does match.
+        let hostile = JQValue.string(String(repeating: "a", count: 40) + "!")
+        for call in [#"test("^(?:(a+)+b|a+!)$")"#, #"[match("^(?:(a+)+b|a+!)$"; "g")]"#, #"gsub("^(?:(a+)+b|a+!)$"; "")"#] {
+            XCTAssertThrowsError(try JQExpression(call, limits: JQLimits(maxDuration: 0.05)).first(hostile), call) { error in
+                XCTAssertEqual((error as? JQError)?.kind, .limit, call)
+            }
+        }
+    }
+
     func testDeadline() {
         let limits = JQLimits(maxSteps: .max, maxDuration: 0.05)
         let start = Date()

@@ -48,3 +48,5 @@
 - `keyValueList`: a value that is `null` is empty instead of `<null>`, and a list or an object prints as JSON.
 - `path_get` keeps an object's keys in the order the source sent them. It used to sort them.
 - `keyValueList`: an item's `format` also takes the names that `text` does, such as `fixed:1`, `thousands`, `percent` and `bytes`.
+- Expressions: `^`, `\b` and lookbehind work in `gsub`, `scan`, `splits` and `match` with `g`, as in jq. They matched as if the text began anew after each match, so `"aaa" | gsub("^a"; "b")` gave `bbb` instead of `baa`. An expression that relied on that now replaces less.
+- Expressions: a regex that would backtrack for seconds, and could then wrongly say "no match", ends at the time limit with `expr-limit`. `gsub`, `scan` and `splits` over hundreds of matches no longer hit that limit.

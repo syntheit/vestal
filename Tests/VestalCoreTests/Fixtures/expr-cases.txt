@@ -898,6 +898,17 @@ null | reverse
 "a1b2" | [match("\\d"; "g") | .offset]
 "aaa" | [match("a*?"; "g") | .offset]
 "xyz" | [match("q"; "g")]
+"aaa" | [match("^a"; "g").offset]
+"ab" | [match("a|(?<=a)b"; "g").offset]
+"a😀b" | [match("\\b|😀"; "g") | [.offset, .length]]
+"baab" | [match("a*"; "gn").offset]
+"baab" | test("a*"; "gn")
+"a,b" | [splits("\\b")]
+"foobar" | [scan("(?<!o)[a-z]")]
+"aaa" | gsub("^a"; "b")
+"007" | sub("^0"; ""; "g")
+"foo bar" | gsub("\\b(?<c>[a-z])"; .c | ascii_upcase)
+"abb" | gsub("(?<=[ab])b"; "x")
 "foo bar foo" | capture("(?<first>\\w+) (?<second>\\w+)")
 "xyz-123" | capture("(?<letters>[a-z]+)-(?<numbers>[0-9]+)")
 "k1=v1 k2=v2" | [capture("(?<key>\\w+)=(?<value>\\w+)"; "g")]
