@@ -1054,7 +1054,7 @@ The same for every command:
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings may have been printed. |
-| 1 | Runtime failure: the config is unreadable or not JSON, a fetch failed, or no instance runs where one is required. |
+| 1 | Runtime failure: the config is missing, unreadable or not JSON (`vestal: <file>: <problem>`; no command answers from the built-in defaults instead), a fetch failed, or no instance runs where one is required. |
 | 2 | Usage error. |
 | 3 | The config or expression has errors (`check-config`, `eval`, `render --strict`; with `check-config --strict`, warnings too). |
 | 4 | Not found: an unknown source, view, docs topic or icon. A did-you-mean goes to stderr. |
@@ -1065,14 +1065,15 @@ With `--json`, a usage or lookup error goes to stderr as `{"error": {"code": "..
 ## Common options
 
 - `--config <path>` reads another config than the one vestal loads (`-` reads stdin, where supported). A config other than the running instance's is a draft.
+- `$VESTAL_CONFIG` names your own config, never a draft. When the running instance loaded another file, `sources`, `fetch`, `render`, `eval` and `screenshot` don't ask it.
 - `--at <time>` freezes `now`: epoch seconds or ISO 8601 (`2026-09-27T14:03:00Z`).
-- `TZ` and `VESTAL_LOCALE` (such as `en_US`) fix the time zone and locale, for reproducible output.
+- `TZ` and `VESTAL_LOCALE` (such as `en_US`) fix the time zone and locale, for reproducible output. With `VESTAL_LOCALE`, `render`, `eval` and `screenshot` don't ask the running instance. It answers in its own time zone: with `TZ` add `--cached`, `--fetch` or `--data`.
 
 For `render`, `eval`, `explain` and `screenshot`, data comes from:
 
 | Mode | Option | |
 |---|---|---|
-| auto | (default) | The running instance's data when the config is its own; else the disk cache when the source's definition matches; else fetched now. |
+| auto | (default) | The running instance's data when the config is its own (`explain` never asks it, but reads the cache it keeps); else the disk cache when the source's definition matches; else fetched now. |
 | cached | `--cached` | The disk cache only; missing sources are not loaded. |
 | fetch | `--fetch` | Fetch every source needed, now, in this process. |
 | fixtures | `--data <dir>` | `<dir>/<source>.json` (`.txt` for `parse: "raw"`, the type's name for inline sources, `<source>.error` for a failed fetch). Nothing is fetched. |
@@ -1129,7 +1130,7 @@ The JSON Schema (draft 2020-12, `$id` `urn:vestal:config:1`) of the config. Ever
 
 `vestal eval <expr> [--source <name> | --input <file|-> | --null-input] [--template] [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--allow-commands] [--no-network] [--json]`
 
-Evaluates a jq expression exactly as a widget would: the vestal functions, the config's `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the source's data (`--source`), a file (`--input`), or `null` (`--null-input`, `-n`). Prints each output as compact JSON on its own line. `--template` reads the argument as a text field with `{{ }}` holes and prints the string. `--var` binds `$name`. `--json`: `{"ok": true, "outputs": [...]}` or `{"ok": false, "error": {"kind", "offset", "message", "suggestion"}}`. Exit 3 for a compile or runtime error (with a caret under the position), 4 for an unknown source.
+Evaluates a jq expression exactly as a widget would: the vestal functions, the config's `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the source's data (`--source`), a file (`--input`), or `null` (`--null-input`, `-n`). Prints each output as compact JSON on its own line. `--template` reads the argument as a text field with `{{ }}` holes and prints the string. `--var` binds `$name`. `--json`: `{"ok": true, "outputs": [...]}` or `{"ok": false, "error": {"kind", "code", "offset", "message", "suggestion"}}`. A source it reads that has no data gives `null`, with the reason on stderr (`vestal: zpool: not loaded (draft: pass --allow-commands)`), or with `--json` in a `warnings` list; the exit code stays the same. Exit 3 for a compile or runtime error (with a caret under the position), 4 for an unknown source.
 
 ## Seeing the result
 
@@ -1137,9 +1138,9 @@ Evaluates a jq expression exactly as a widget would: the vestal functions, the c
 
 Builds the render model once and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
 
-`vestal explain <node id or widget key> [--view <name>] [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
+`vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
 
-Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics. A node id inside a widget (a list row) adds that node and its scope.
+Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics. A node id inside a widget (a list row) adds that node and its scope. An unknown view exits 4.
 
 ## Keys
 
