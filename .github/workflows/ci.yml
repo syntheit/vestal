@@ -65,4 +65,6 @@ jobs:
               | tee /dev/stderr | jq -e '.diagnostics == 0'
           done
       - run: scripts/smoke-macos.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal"
+      # Prints what the render engine costs here; there is no limit to meet.
+      - run: scripts/sandbox.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal" bench-tick --config examples/full.json --data Tests/VestalCoreTests/Fixtures/full
       - run: swift test
