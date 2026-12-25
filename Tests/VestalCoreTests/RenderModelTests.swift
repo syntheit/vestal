@@ -15,6 +15,11 @@ final class RenderModelTests: XCTestCase {
         String(decoding: try RenderJSON.encoder.encode(value), as: UTF8.self)
     }
 
+    func testTheProtocolVersion() {
+        XCTAssertEqual(RenderProtocol.version, 1)
+        XCTAssertEqual(RenderProtocol.minor, 3)
+    }
+
     func testFixturesDecodeWithUniqueIdsAndRoundTrip() throws {
         for name in ["dashboard.json", "dashboard-popup.json", "nodes.json"] {
             let model = try snapshot(name)

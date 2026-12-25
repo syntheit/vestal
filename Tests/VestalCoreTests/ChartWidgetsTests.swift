@@ -626,8 +626,7 @@ final class ChartWidgetsTests: XCTestCase {
         XCTAssertEqual(heatmap(lenient).rows, 1)
     }
 
-    func testTheMinorVersionAndOlderClients() {
-        XCTAssertEqual(RenderProtocol.minor, 3)
+    func testOlderClients() {
         for type in ["bars", "stackedBar", "heatmap", "timeline", "image"] {
             XCTAssertEqual(RenderDowngrade.nodeTypeMinor[type], 1, type)
         }

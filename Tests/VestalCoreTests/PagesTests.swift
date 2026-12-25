@@ -1,19 +1,11 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// Paging between views: order, enabled, the arrow keys, wrap, the render
 /// model's `pages`, and the swipe gesture's arithmetic.
 final class PagesTests: XCTestCase {
     private static let now = Date(timeIntervalSince1970: 1_790_528_602)
-
-    private func parse(_ text: String) -> AnyJSON {
-        guard case .success(let tree) = AnyJSON.parse(Data(text.utf8)) else {
-            XCTFail("bad JSON: \(text)")
-            return .null
-        }
-        return tree
-    }
 
     /// Three views, `a` first by key.
     private func config(extra: String = "", views: String? = nil) -> String {
@@ -28,7 +20,7 @@ final class PagesTests: XCTestCase {
     }
 
     private func model(_ text: String) -> RenderConfigModel {
-        RenderConfigModel(expanded: ConfigExpansion.expand(parse(text)))
+        RenderConfigModel(expanded: ConfigExpansion.expand(json(text)))
     }
 
     private func session(_ model: RenderConfigModel, view: String? = nil) -> RenderSession {
@@ -45,11 +37,6 @@ final class PagesTests: XCTestCase {
 
     private func press(_ session: RenderSession, _ key: String, _ model: RenderConfigModel) {
         _ = session.key(key, data: data(model), now: Self.now)
-    }
-
-    private func diagnostics(_ text: String) -> [ConfigDiagnostic] {
-        let loaded = ConfigLoader.load(data: Data(text.utf8), path: "test.json", platform: .linux, otherPlatforms: false)
-        return ConfigDiagnostics.make(loaded, user: AnyJSON.decode(Data(text.utf8))?.objectValue, platform: .linux)
     }
 
     // MARK: Order and enabled
@@ -98,7 +85,7 @@ final class PagesTests: XCTestCase {
               "c": { "key": "3", "children": ["w"] } }
             """).replacingOccurrences(of: "\"version\": 1,", with: "\"version\": 1, \"defaultView\": \"a\","))
         XCTAssertEqual(m.defaultView, "b")
-        let all = diagnostics(config(views: """
+        let all = diagnose(config(views: """
             { "a": { "key": "1", "enabled": false, "children": ["w"] }, "b": { "children": ["w"] } }
             """).replacingOccurrences(of: "\"version\": 1,", with: "\"version\": 1, \"defaultView\": \"a\","))
         let warning = all.first { $0.pointer == "/defaultView" }
@@ -215,7 +202,6 @@ final class PagesTests: XCTestCase {
         XCTAssertEqual(try RenderJSON.encoder.encode(RenderInput.page(step: 1)), Data(#"{"cmd":"page","step":1}"#.utf8))
         let decoded = try RenderJSON.decoder.decode(RenderInput.self, from: Data(#"{"cmd":"page","step":-1}"#.utf8))
         XCTAssertEqual(decoded, .page(step: -1))
-        XCTAssertEqual(RenderProtocol.minor, 3)
     }
 
     func testRenderPressRightSwitchesPage() throws {
@@ -236,7 +222,7 @@ final class PagesTests: XCTestCase {
     // MARK: check-config
 
     func testCheckConfigPages() {
-        let all = diagnostics(config(extra: """
+        let all = diagnose(config(extra: """
             , "pages": { "order": ["a", "nope", "b", "b"], "transition": "spin", "indicator": 3, "swipe": "yes", "wrap": 1, "x": 1 }
             """))
         func find(_ pointer: String) -> ConfigDiagnostic? { all.first { $0.pointer == pointer } }
@@ -248,9 +234,9 @@ final class PagesTests: XCTestCase {
         XCTAssertNotNil(find("/pages/swipe"))
         XCTAssertNotNil(find("/pages/wrap"))
         XCTAssertNotNil(find("/pages/x"))
-        let clean = diagnostics(config(extra: #", "pages": { "order": ["b", "a"], "transition": "none", "wrap": true }"#))
+        let clean = diagnose(config(extra: #", "pages": { "order": ["b", "a"], "transition": "none", "wrap": true }"#))
         XCTAssertEqual(clean.filter { $0.severity != .info }, [])
-        let bad = diagnostics(config(views: #"{ "a": { "enabled": "no", "children": ["w"] } }"#))
+        let bad = diagnose(config(views: #"{ "a": { "enabled": "no", "children": ["w"] } }"#))
         XCTAssertNotNil(bad.first { $0.pointer == "/views/a/enabled" })
     }
 

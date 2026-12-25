@@ -1,6 +1,6 @@
 import Dispatch
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 #if canImport(Darwin)
 import Darwin
@@ -171,7 +171,7 @@ final class IPCTests: XCTestCase {
 
     func testEveryCommandRoundTrips() throws {
         let path = try makeSocketPath()
-        let seen = IPCTestRecorder()
+        let seen = Locked<[IPCCommand]>([])
         let status = sampleStatus()
         let server = makeServer(path) { command, reply in
             seen.append(command)
@@ -184,11 +184,9 @@ final class IPCTests: XCTestCase {
             let response = try IPCClient.send(command, path: path)
             XCTAssertEqual(response, command == .status ? .status(status) : .ok, "\(command)")
         }
-        XCTAssertEqual(seen.commands, oneShot)
+        XCTAssertEqual(seen.value, oneShot)
         // A server without a subscription handler refuses a stream.
         XCTAssertEqual(try IPCClient.send(.subscribe, path: path).ok, false)
-        XCTAssertEqual(IPCCommand.allCases.map(\.rawValue),
-                       ["toggle", "show", "hide", "reload", "status", "quit", "sources", "fetch", "render", "eval", "subscribe", "press", "screenshot"])
     }
 
     func testFailureRepliesReachTheClient() throws {
@@ -202,21 +200,21 @@ final class IPCTests: XCTestCase {
         let path = try makeSocketPath()
         let key = DispatchSpecificKey<String>()
         handlerQueue.setSpecific(key: key, value: "handler")
-        let seen = IPCTestRecorder()
+        let seen = Locked<[String]>([])
         let server = makeServer(path) { command, reply in
-            seen.note(DispatchQueue.getSpecific(key: key) ?? "elsewhere")
+            seen.append(DispatchQueue.getSpecific(key: key) ?? "elsewhere")
             reply(.ok)
         }
         try server.start()
         _ = try IPCClient.send(.show, path: path)
-        XCTAssertEqual(seen.notes, ["handler"])
+        XCTAssertEqual(seen.value, ["handler"])
     }
 
     func testDefaultQueueIsMain() throws {
         let path = try makeSocketPath()
-        let seen = IPCTestRecorder()
+        let seen = Locked<[String]>([])
         let server = IPCServer(path: path) { _, reply in
-            seen.note(Thread.isMainThread ? "main" : "other")
+            seen.append(Thread.isMainThread ? "main" : "other")
             reply(.ok)
         }
         addTeardownBlock { server.stop() }
@@ -225,14 +223,14 @@ final class IPCTests: XCTestCase {
         // The client blocks, so it runs elsewhere while this thread spins the
         // main run loop (which drains the main queue) inside wait(for:).
         let done = expectation(description: "reply")
-        let result = IPCTestRecorder()
+        let result = Locked<[String]>([])
         DispatchQueue.global().async {
-            result.note((try? IPCClient.send(.toggle, path: path)) == .ok ? "ok" : "failed")
+            result.append((try? IPCClient.send(.toggle, path: path)) == .ok ? "ok" : "failed")
             done.fulfill()
         }
         wait(for: [done], timeout: 10)
-        XCTAssertEqual(result.notes, ["ok"])
-        XCTAssertEqual(seen.notes, ["main"])
+        XCTAssertEqual(result.value, ["ok"])
+        XCTAssertEqual(seen.value, ["main"])
     }
 
     func testReplyMayComeLaterFromAnotherThread() throws {
@@ -273,31 +271,31 @@ final class IPCTests: XCTestCase {
 
     func testRequestsAreConcurrencySafe() throws {
         let path = try makeSocketPath()
-        let seen = IPCTestRecorder()
+        let seen = Locked<[IPCCommand]>([])
         let server = makeServer(path) { command, reply in
             seen.append(command)
             reply(.ok)
         }
         try server.start()
-        let failures = IPCTestRecorder()
+        let failures = Locked<[String]>([])
         DispatchQueue.concurrentPerform(iterations: 8) { _ in
             for _ in 0..<10 {
                 do {
-                    if try IPCClient.send(.status, path: path, timeout: 10) != .ok { failures.note("not ok") }
+                    if try IPCClient.send(.status, path: path, timeout: 10) != .ok { failures.append("not ok") }
                 } catch {
-                    failures.note("\(error)")
+                    failures.append("\(error)")
                 }
             }
         }
-        XCTAssertEqual(failures.notes, [])
-        XCTAssertEqual(seen.commands.count, 80)
+        XCTAssertEqual(failures.value, [])
+        XCTAssertEqual(seen.value.count, 80)
     }
 
     // MARK: Requests the server answers itself
 
     func testUnknownAndEmptyRequests() throws {
         let path = try makeSocketPath()
-        let seen = IPCTestRecorder()
+        let seen = Locked<[IPCCommand]>([])
         let server = makeServer(path) { command, reply in
             seen.append(command)
             reply(.ok)
@@ -307,19 +305,19 @@ final class IPCTests: XCTestCase {
         let unknown = try exchangeRaw("bogus\n", path: path)
         XCTAssertEqual(unknown.ok, false)
         XCTAssertEqual(unknown.error,
-                       "unknown command 'bogus' (expected one of toggle, show, hide, reload, status, quit, sources, fetch, render, eval, subscribe, press, screenshot)")
+                       "unknown command 'bogus' (expected one of \(IPCCommand.allCases.map(\.rawValue).joined(separator: ", ")))")
         XCTAssertEqual(try exchangeRaw("STATUS\n", path: path).ok, false, "commands are lowercase")
         XCTAssertEqual(try exchangeRaw("\n", path: path).error?.hasPrefix("empty request"), true)
 
         XCTAssertEqual(try exchangeRaw("status\r\n", path: path), .ok, "CRLF is fine")
         XCTAssertEqual(try exchangeRaw("  show \t\n", path: path), .ok, "surrounding whitespace is fine")
         XCTAssertEqual(try exchangeRaw("hide\nignored trailing bytes", path: path), .ok)
-        XCTAssertEqual(seen.commands, [.status, .show, .hide])
+        XCTAssertEqual(seen.value, [.status, .show, .hide])
     }
 
     func testRequestWithoutNewlineCountsAtEOF() throws {
         let path = try makeSocketPath()
-        let seen = IPCTestRecorder()
+        let seen = Locked<[IPCCommand]>([])
         let server = makeServer(path) { command, reply in
             seen.append(command)
             reply(.ok)
@@ -329,12 +327,12 @@ final class IPCTests: XCTestCase {
         socket.transmit("hide")
         socket.shutdownWrite()
         XCTAssertEqual(socket.readLine(), "{\"ok\":true}")
-        XCTAssertEqual(seen.commands, [.hide])
+        XCTAssertEqual(seen.value, [.hide])
     }
 
     func testOversizedRequestIsRejected() throws {
         let path = try makeSocketPath()
-        let seen = IPCTestRecorder()
+        let seen = Locked<[IPCCommand]>([])
         let server = makeServer(path, maxRequestLength: 64) { command, reply in
             seen.append(command)
             reply(.ok)
@@ -353,12 +351,12 @@ final class IPCTests: XCTestCase {
 
         // The server is still fine.
         XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
-        XCTAssertEqual(seen.commands, [.status, .show])
+        XCTAssertEqual(seen.value, [.status, .show])
     }
 
     func testHangUpWithoutARequestNeverReachesTheHandler() throws {
         let path = try makeSocketPath()
-        let seen = IPCTestRecorder()
+        let seen = Locked<[IPCCommand]>([])
         let server = makeServer(path) { command, reply in
             seen.append(command)
             reply(.ok)
@@ -368,7 +366,7 @@ final class IPCTests: XCTestCase {
         XCTAssertTrue(IPCClient.isRunning(path: path))
         RawIPCSocket.connectAndClose(path)
         XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
-        XCTAssertEqual(seen.commands, [.show])
+        XCTAssertEqual(seen.value, [.show])
     }
 
     // MARK: Stuck clients and slow handlers
@@ -698,7 +696,7 @@ final class IPCTests: XCTestCase {
 
     func testAnotherUsersClientIsHungUpOn() throws {
         let path = try makeSocketPath()
-        let seen = IPCTestRecorder()
+        let seen = Locked<[IPCCommand]>([])
         let server = makeServer(path) { command, reply in
             seen.append(command)
             reply(.ok)
@@ -723,7 +721,7 @@ final class IPCTests: XCTestCase {
             """)
         process.waitUntilExit()
         XCTAssertEqual(process.readOutput(), "connected;reply:b''", "hung up without a reply")
-        XCTAssertEqual(seen.commands, [], "never reached the handler")
+        XCTAssertEqual(seen.value, [], "never reached the handler")
         XCTAssertEqual(try IPCClient.send(.show, path: path), .ok, "the owner still gets in")
     }
 
@@ -777,9 +775,9 @@ final class IPCTests: XCTestCase {
         // it holds the new lock file for a moment, until it finds the live
         // server and gives up. The live one must not step down meanwhile.
         let path = try makeSocketPath()
-        let lost = IPCTestRecorder()
+        let lost = Locked<[String]>([])
         let first = makeServer(path) { _, reply in reply(.failure("first")) }
-        first.onLostOwnership = { lost.note("lost") }
+        first.onLostOwnership = { lost.append("lost") }
         try first.start()
         XCTAssertEqual(unlink(path + ".lock"), 0)
         let starting = open(path + ".lock", O_RDWR | O_CREAT, 0o600)
@@ -788,7 +786,7 @@ final class IPCTests: XCTestCase {
 
         first.checkSocket()
         handlerQueue.sync {}
-        XCTAssertEqual(lost.notes, [])
+        XCTAssertEqual(lost.value, [])
         XCTAssertEqual(try IPCClient.send(.show, path: path), .failure("first"))
 
         _ = close(starting)  // it gave up
@@ -922,7 +920,7 @@ final class IPCTests: XCTestCase {
 
     func testCommandsPendingAtStopAreDropped() throws {
         let path = try makeSocketPath()
-        let seen = IPCTestRecorder()
+        let seen = Locked<[IPCCommand]>([])
         let server = makeServer(path) { command, reply in
             seen.append(command)
             reply(.ok)
@@ -932,14 +930,14 @@ final class IPCTests: XCTestCase {
         // Hold the handler queue so the command is read but not yet handled.
         let gate = DispatchSemaphore(value: 0)
         handlerQueue.async { gate.wait() }
-        let result = IPCTestRecorder()
+        let result = Locked<[String]>([])
         let done = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             do {
                 _ = try IPCClient.send(.toggle, path: path)
-                result.note("replied")
+                result.append("replied")
             } catch {
-                result.note("\(error)")
+                result.append("\(error)")
             }
             done.signal()
         }
@@ -948,8 +946,8 @@ final class IPCTests: XCTestCase {
         gate.signal()
         XCTAssertEqual(done.wait(timeout: .now() + 5), .success)
         handlerQueue.sync {}
-        XCTAssertEqual(seen.commands, [], "a toggle after stop() would only surprise")
-        XCTAssertEqual(result.notes, ["bad reply: connection closed without a reply"])
+        XCTAssertEqual(seen.value, [], "a toggle after stop() would only surprise")
+        XCTAssertEqual(result.value, ["bad reply: connection closed without a reply"])
     }
 
     // MARK: Paths
@@ -1149,20 +1147,6 @@ final class IPCTests: XCTestCase {
         "'" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'") + "'"
     }
 
-    /// A fresh, short directory: sun_path is only 104 bytes on macOS, and
-    /// the temporary directory there is already about 50.
-    private func makeSocketDirectory() throws -> String {
-        let tmp = NSTemporaryDirectory()
-        let directory = (tmp.hasSuffix("/") ? tmp : tmp + "/") + "vst-" + UUID().uuidString.prefix(8)
-        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(atPath: directory) }
-        return directory
-    }
-
-    private func makeSocketPath() throws -> String {
-        try makeSocketDirectory() + "/s.sock"
-    }
-
     /// Leaves a socket file nothing listens on, as a crashed instance does.
     private func makeStaleSocket(at path: String) throws {
         let fd = RawIPCSocket.makeSocket()
@@ -1225,37 +1209,6 @@ private struct OpenFile: Hashable {
 }
 
 // MARK: - Test doubles
-
-/// Thread-safe log of what handlers saw.
-private final class IPCTestRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storedCommands: [IPCCommand] = []
-    private var storedNotes: [String] = []
-
-    func append(_ command: IPCCommand) {
-        lock.lock()
-        storedCommands.append(command)
-        lock.unlock()
-    }
-
-    func note(_ text: String) {
-        lock.lock()
-        storedNotes.append(text)
-        lock.unlock()
-    }
-
-    var commands: [IPCCommand] {
-        lock.lock()
-        defer { lock.unlock() }
-        return storedCommands
-    }
-
-    var notes: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return storedNotes
-    }
-}
 
 private final class IPCTestServerBox: @unchecked Sendable {
     var server: IPCServer?

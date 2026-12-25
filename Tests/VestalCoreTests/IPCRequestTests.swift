@@ -85,11 +85,9 @@ final class IPCRequestTests: XCTestCase {
     /// for bare commands as its command.
     func testOverTheSocket() throws {
         let queue = DispatchQueue(label: "vestal.tests.ipc-request")
-        let dir = NSTemporaryDirectory() + "vr-" + UUID().uuidString.prefix(8)
-        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(atPath: dir) }
+        let dir = try makeSocketDirectory()
 
-        let seen = RequestLog()
+        let seen = Locked<[IPCRequest]>([])
         let server = IPCServer(paths: [dir + "/a.sock"], queue: queue, ioTimeout: 2, replyTimeout: 5,
                                maxRequestLength: 256, maintenanceInterval: 60, requestHandler: { request, reply in
             seen.append(request)
@@ -100,9 +98,9 @@ final class IPCRequestTests: XCTestCase {
         // A v0.3 client writes "show\n", which is what `send(.show)` writes.
         XCTAssertEqual(try IPCClient.send(.show, path: dir + "/a.sock"), .ok)
         XCTAssertEqual(try IPCClient.send(IPCRequest(.toggle, view: "focus"), paths: [dir + "/a.sock"]), .ok)
-        XCTAssertEqual(seen.requests, [IPCRequest(.show), IPCRequest(.toggle, view: "focus")])
+        XCTAssertEqual(seen.value, [IPCRequest(.show), IPCRequest(.toggle, view: "focus")])
 
-        let commands = RequestLog()
+        let commands = Locked<[IPCRequest]>([])
         let old = IPCServer(path: dir + "/b.sock", queue: queue) { command, reply in
             commands.append(IPCRequest(command))
             reply(.ok)
@@ -111,23 +109,6 @@ final class IPCRequestTests: XCTestCase {
         addTeardownBlock { old.stop() }
         XCTAssertEqual(try IPCClient.send(IPCRequest(.show, view: "focus"), paths: [dir + "/b.sock"]), .ok)
         XCTAssertEqual(try IPCClient.send(IPCRequest(.hide), paths: [dir + "/b.sock"]).ok, true)
-        XCTAssertEqual(commands.requests, [IPCRequest(.show), IPCRequest(.hide)])
-    }
-}
-
-private final class RequestLog: @unchecked Sendable {
-    private let lock = NSLock()
-    private var log: [IPCRequest] = []
-
-    func append(_ request: IPCRequest) {
-        lock.lock()
-        log.append(request)
-        lock.unlock()
-    }
-
-    var requests: [IPCRequest] {
-        lock.lock()
-        defer { lock.unlock() }
-        return log
+        XCTAssertEqual(commands.value, [IPCRequest(.show), IPCRequest(.hide)])
     }
 }

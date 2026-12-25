@@ -1,6 +1,6 @@
 import Dispatch
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The subscribe protocol. The
@@ -48,7 +48,7 @@ final class SubscribeTests: XCTestCase {
         server.subscriptionHandler = { request, stream in
             XCTAssertEqual(request.role, "observer")
             stream.onMessage = { line in
-                received.mutate { $0.append(line) }
+                received.append(line)
                 stream.send(line: "echo " + line)
             }
             stream.send(line: "hello")
@@ -144,7 +144,7 @@ final class SubscribeTests: XCTestCase {
         let path = try makeSocketPath()
         let server = makeServer(path)
         let streams = Locked<[IPCSubscription]>([])
-        server.subscriptionHandler = { _, stream in streams.mutate { $0.append(stream) } }
+        server.subscriptionHandler = { _, stream in streams.append(stream) }
         try server.start()
         let clients = try (0..<20).map { _ in try IPCClient.openStream(IPCRequest(.subscribe), paths: [path]) }
         let deadline = Date().addingTimeInterval(5)
@@ -329,7 +329,7 @@ final class SubscribeTests: XCTestCase {
         await waitUntil { runtime.snapshot(.source("feed"))?.data != nil }
 
         let lines = Locked<[String]>([])
-        let stream = IPCSubscription(sent: { line in lines.mutate { $0.append(line) } })
+        let stream = IPCSubscription(sent: { line in lines.append(line) })
         var request = IPCRequest(.subscribe)
         request.whileHidden = true
         hub.add(request, stream)
@@ -435,7 +435,7 @@ final class SubscribeTests: XCTestCase {
 
         func ui(_ name: String, capabilities: [String] = ["copy"]) -> (IPCSubscription, Locked<[String]>) {
             let lines = Locked<[String]>([])
-            let stream = IPCSubscription(sent: { line in lines.mutate { $0.append(line) } })
+            let stream = IPCSubscription(sent: { line in lines.append(line) })
             var request = IPCRequest(.subscribe)
             request.role = "ui"
             request.client = name
@@ -500,32 +500,6 @@ final class SubscribeTests: XCTestCase {
         addTeardownBlock { server.stop() }
         return server
     }
-
-    private func makeSocketPath() throws -> String {
-        let tmp = NSTemporaryDirectory()
-        let directory = (tmp.hasSuffix("/") ? tmp : tmp + "/") + "vss-" + UUID().uuidString.prefix(8)
-        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(atPath: directory) }
-        return directory + "/s.sock"
-    }
-}
-
-/// A value shared between threads.
-final class Locked<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Value
-
-    init(_ value: Value) { stored = value }
-
-    var value: Value {
-        lock.lock(); defer { lock.unlock() }
-        return stored
-    }
-
-    func mutate(_ body: (inout Value) -> Void) {
-        lock.lock(); defer { lock.unlock() }
-        body(&stored)
-    }
 }
 
 /// The reference client: reads the server's lines on its own thread.
@@ -537,7 +511,7 @@ private final class Client: @unchecked Sendable {
     init(_ stream: IPCStream) {
         self.stream = stream
         Thread.detachNewThread { [lines, ended] in
-            while let line = stream.readLine() { lines.mutate { $0.append(line) } }
+            while let line = stream.readLine() { lines.append(line) }
             ended.mutate { $0 = true }
         }
     }

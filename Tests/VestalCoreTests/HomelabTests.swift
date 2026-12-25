@@ -1,15 +1,6 @@
 import Foundation
 import VestalCore
 import XCTest
-#if canImport(Glibc)
-import Glibc
-private let streamSocket = Int32(SOCK_STREAM.rawValue)
-private let noSignal = Int32(MSG_NOSIGNAL)
-#else
-import Darwin
-private let streamSocket = SOCK_STREAM
-private let noSignal: Int32 = 0  // SO_NOSIGPIPE is set on the socket
-#endif
 
 /// The homelab presets (containers, tailnet, uptimeMonitors, backups,
 /// transfers) and their data packs, against recorded, sanitized answers
@@ -281,7 +272,7 @@ final class HomelabTests: XCTestCase {
     // MARK: http: also, and a JSON body
 
     func testAlsoFetchesEveryURLAndAnswersAList() async throws {
-        let server = try EchoServer()
+        let server = try LocalHTTPServer(echo)
         defer { server.stop() }
         var one = SourceConfig(type: "http", url: "http://127.0.0.1:\(server.port)/a", also: ["http://127.0.0.1:\(server.port)/b"])
         let data = try await LiveFetcher().fetch(one)
@@ -300,7 +291,7 @@ final class HomelabTests: XCTestCase {
     }
 
     func testAJSONBodyTakesSecretsInItsStrings() async throws {
-        let server = try EchoServer()
+        let server = try LocalHTTPServer(echo)
         defer { server.stop() }
         let definition = #"""
         {"type":"aria2","url":"http://127.0.0.1:\#(server.port)/rpc","auth":"token:{{ $secrets.aria }}"}
@@ -470,102 +461,16 @@ private extension Result {
     var successOrNil: Success? { if case .success(let v) = self { return v }; return nil }
 }
 
-/// A local HTTP server for a few requests: GET /a and /b answer `{"which": …}`,
-/// anything else 404, and POST /rpc echoes its body inside `{"echo": …}`.
-private final class EchoServer: @unchecked Sendable {
-    struct Request { var method: String; var path: String; var contentType: String?; var body: String }
-
-    let port: UInt16
-    private let fd: Int32
-    private let lock = NSLock()
-    private var log: [Request] = []
-    private var stopped = false
-
-    var requests: [Request] { lock.lock(); defer { lock.unlock() }; return log }
-
-    init() throws {
-        let listener = socket(AF_INET, streamSocket, 0)
-        guard listener >= 0 else { throw SourceError("socket failed") }
-        var on: Int32 = 1
-        setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
-        var address = sockaddr_in()
-        #if os(macOS)
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        #endif
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        address.sin_port = 0
-        let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
-        }
-        guard bound == 0, listen(listener, 8) == 0 else { close(listener); throw SourceError("bind or listen failed") }
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        _ = withUnsafeMutablePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(listener, $0, &length) }
-        }
-        fd = listener
-        port = UInt16(bigEndian: address.sin_port)
-        Thread.detachNewThread { [self] in
-            while true {
-                let client = accept(listener, nil, nil)
-                guard client >= 0 else { return }
-                Thread.detachNewThread { [self] in serve(client) }
-            }
-        }
+/// GET /a and /b answer `{"which": …}`, anything else 404, and POST /rpc
+/// echoes its body inside `{"echo": …}`.
+@Sendable private func echo(_ request: LocalHTTPServer.Request, _ write: (String) -> Bool) {
+    var status = "200 OK"
+    var answer = ""
+    switch (request.method, request.path) {
+    case ("GET", "/a"): answer = #"{"which":"a"}"#
+    case ("GET", "/b"): answer = #"{"which":"b"}"#
+    case ("POST", "/rpc"): answer = "{\"echo\":" + request.body + "}"
+    default: status = "404 Not Found"; answer = "{}"
     }
-
-    func stop() {
-        lock.lock(); stopped = true; lock.unlock()
-        close(fd)
-    }
-
-    private func serve(_ client: Int32) {
-        defer { close(client) }
-        #if os(macOS)
-        var on: Int32 = 1
-        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-        #endif
-        var received = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        var headEnd: Range<Data.Index>?
-        while headEnd == nil {
-            let count = read(client, &buffer, buffer.count)
-            guard count > 0 else { return }
-            received.append(contentsOf: buffer[0..<count])
-            headEnd = received.range(of: Data("\r\n\r\n".utf8))
-        }
-        guard let headEnd else { return }
-        let head = String(decoding: received[..<headEnd.lowerBound], as: UTF8.self)
-        let lines = head.components(separatedBy: "\r\n")
-        let start = lines[0].split(separator: " ").map(String.init)
-        guard start.count >= 2 else { return }
-        var length = 0
-        var contentType: String?
-        for line in lines.dropFirst() {
-            let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2 else { continue }
-            if parts[0].lowercased() == "content-length" { length = Int(parts[1]) ?? 0 }
-            if parts[0].lowercased() == "content-type" { contentType = parts[1] }
-        }
-        var body = Data(received[headEnd.upperBound...])
-        while body.count < length {
-            let count = read(client, &buffer, buffer.count)
-            guard count > 0 else { break }
-            body.append(contentsOf: buffer[0..<count])
-        }
-        let request = Request(method: start[0], path: start[1], contentType: contentType, body: String(decoding: body, as: UTF8.self))
-        lock.lock(); log.append(request); lock.unlock()
-
-        var status = "200 OK"
-        var answer = ""
-        switch (request.method, request.path) {
-        case ("GET", "/a"): answer = #"{"which":"a"}"#
-        case ("GET", "/b"): answer = #"{"which":"b"}"#
-        case ("POST", "/rpc"): answer = "{\"echo\":" + request.body + "}"
-        default: status = "404 Not Found"; answer = "{}"
-        }
-        let response = "HTTP/1.1 \(status)\r\nContent-Length: \(answer.utf8.count)\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n" + answer
-        let bytes = Array(response.utf8)
-        _ = bytes.withUnsafeBytes { send(client, $0.baseAddress, $0.count, noSignal) }
-    }
+    _ = write("HTTP/1.1 \(status)\r\nContent-Length: \(answer.utf8.count)\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n" + answer)
 }

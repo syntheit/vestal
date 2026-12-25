@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 // Views, keys and actions end to end, through
@@ -146,21 +146,6 @@ final class ViewsKeysActionsTests: XCTestCase {
         func volumeDown() { calls.append("down") }
     }
 
-    /// Waits (on the main actor, letting the engine's tasks run) until
-    /// `condition` holds.
-    @MainActor
-    private func eventually(_ what: String, timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line,
-                            _ condition: () -> Bool) async {
-        let end = Date().addingTimeInterval(timeout)
-        while !condition() {
-            if Date() > end {
-                XCTFail("timed out waiting for \(what)", file: file, line: line)
-                return
-            }
-            try? await Task.sleep(nanoseconds: 5_000_000)
-        }
-    }
-
     // MARK: Open targets from data
 
     func testOpenTargetPolicyForDataDerivedTargets() {
@@ -187,25 +172,25 @@ final class ViewsKeysActionsTests: XCTestCase {
         let config = String(decoding: try JSONSerialization.data(withJSONObject: json), as: UTF8.self)
         let h = Harness(config: config)
         h.resident.start(hidden: false)
-        await eventually("shown") { h.engine.snapshot != nil }
+        await waitUntil("shown") { h.engine.snapshot != nil }
         h.engine.key("a")
-        await eventually("http opened") { h.commands.last?.last == "https://example.com/ok" }
+        await waitUntil("http opened") { h.commands.last?.last == "https://example.com/ok" }
         let opened = h.commands.count
         for n in targets.indices {
             h.resident.show()
-            await eventually("shown \(n)") { h.engine.isVisible && h.engine.snapshot != nil }
+            await waitUntil("shown \(n)") { h.engine.isVisible && h.engine.snapshot != nil }
             let before = h.effects.count
             h.engine.key(String(n))
-            await eventually("refused \(n)") {
+            await waitUntil("refused \(n)") {
                 h.effects.dropFirst(before).contains { if case .notify(_, let t) = $0 { return t.contains("refused") } else { return false } }
             }
         }
         XCTAssertEqual(h.commands.count, opened, "nothing refused was opened")
         // A literal target is the user's own and stays unrestricted.
         h.resident.show()
-        await eventually("shown z") { h.engine.isVisible && h.engine.snapshot != nil }
+        await waitUntil("shown z") { h.engine.isVisible && h.engine.snapshot != nil }
         h.engine.key("z")
-        await eventually("literal opened") { h.commands.last?.last == "smb://host/literal" }
+        await waitUntil("literal opened") { h.commands.last?.last == "smb://host/literal" }
     }
 
     // MARK: Views (7a)
@@ -217,7 +202,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         let h = Harness(config: config)
         h.resident.start(hidden: true)
         h.engine.show(view: "focus")
-        await eventually("main view") { h.engine.snapshot?.view == "main" }
+        await waitUntil("main view") { h.engine.snapshot?.view == "main" }
         XCTAssertEqual(h.engine.view, "main")
         XCTAssertEqual(h.engine.snapshot?.views.map(\.name), ["main"])
     }
@@ -237,14 +222,14 @@ final class ViewsKeysActionsTests: XCTestCase {
         h.resident.start(hidden: true)
         _ = await h.runtime.fetchNow(.source("f"))
         h.engine.show(view: "b")
-        await eventually("b shown") { h.engine.snapshot?.view == "b" }
+        await waitUntil("b shown") { h.engine.snapshot?.view == "b" }
 
         h.fetcher.reply("https://f.example", .data(#"{"v":"gone"}"#))
         _ = await h.runtime.fetchNow(.source("f"))
         let fresh = old.replacingOccurrences(of: #""enabled": "$sources.f.v == \"from f\"""#, with: #""enabled": true"#)
             .replacingOccurrences(of: #""c": { "children""#, with: #""c": { "enabled": false, "children""#)
         h.engine.apply(ConfigLoader.load(data: Data(fresh.utf8), path: "/test/config.json"))
-        await eventually("new views") {
+        await waitUntil("new views") {
             let names = h.engine.snapshot?.views.map(\.name) ?? []
             return names.contains("b") && !names.contains("c")
         }
@@ -257,11 +242,11 @@ final class ViewsKeysActionsTests: XCTestCase {
     func testShowAndToggleWithViews() async {
         let h = Harness()
         h.resident.start(hidden: true)
-        let replies = ReplyBox()
+        let replies = Locked<[IPCResponse]>([])
         var request = IPCRequest(.show, view: "focus")
-        h.resident.handle(request) { replies.add($0) }
-        XCTAssertEqual(replies.last, .ok)
-        await eventually("the focus view") { h.engine.snapshot?.view == "focus" }
+        h.resident.handle(request) { replies.append($0) }
+        XCTAssertEqual(replies.value.last, .ok)
+        await waitUntil("the focus view") { h.engine.snapshot?.view == "focus" }
         XCTAssertEqual(h.text("focus/big"), "focus view")
         XCTAssertEqual(h.engine.snapshot?.views.map(\.name), ["focus", "main"])
         XCTAssertEqual(h.resident.status().view, "focus")
@@ -272,30 +257,30 @@ final class ViewsKeysActionsTests: XCTestCase {
 
         // toggle <view>: hides when shown on it...
         request = IPCRequest(.toggle, view: "focus")
-        h.resident.handle(request) { replies.add($0) }
+        h.resident.handle(request) { replies.append($0) }
         XCTAssertFalse(h.resident.isVisible)
         XCTAssertNil(h.resident.status().view)
         // ...shows it when hidden...
-        h.resident.handle(request) { replies.add($0) }
+        h.resident.handle(request) { replies.append($0) }
         XCTAssertTrue(h.resident.isVisible)
-        await eventually("focus again") { h.engine.snapshot?.view == "focus" && h.engine.isVisible }
+        await waitUntil("focus again") { h.engine.snapshot?.view == "focus" && h.engine.isVisible }
         // ...and switches to it when shown on another view.
-        h.resident.handle(IPCRequest(.toggle, view: "main")) { replies.add($0) }
+        h.resident.handle(IPCRequest(.toggle, view: "main")) { replies.append($0) }
         XCTAssertTrue(h.resident.isVisible)
-        await eventually("main") { h.engine.snapshot?.view == "main" }
+        await waitUntil("main") { h.engine.snapshot?.view == "main" }
         // `show` alone opens defaultView.
         h.engine.key("2")
-        await eventually("focus by key") { h.engine.snapshot?.view == "focus" }
-        h.resident.handle(IPCRequest(.show)) { replies.add($0) }
-        await eventually("defaultView") { h.engine.snapshot?.view == "main" }
+        await waitUntil("focus by key") { h.engine.snapshot?.view == "focus" }
+        h.resident.handle(IPCRequest(.show)) { replies.append($0) }
+        await waitUntil("defaultView") { h.engine.snapshot?.view == "main" }
         XCTAssertEqual(h.surface.calls, ["show", "hide", "show", "show", "show"])
 
         // Unknown views: not found (exit 4 in the CLI), nothing changes.
-        h.resident.handle(IPCRequest(.show, view: "nope")) { replies.add($0) }
-        XCTAssertEqual(replies.last?.ok, false)
-        XCTAssertEqual(replies.last?.code, IPCResponse.notFound)
-        h.resident.handle(IPCRequest(.toggle, view: "nope")) { replies.add($0) }
-        XCTAssertEqual(replies.last?.code, IPCResponse.notFound)
+        h.resident.handle(IPCRequest(.show, view: "nope")) { replies.append($0) }
+        XCTAssertEqual(replies.value.last?.ok, false)
+        XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
+        h.resident.handle(IPCRequest(.toggle, view: "nope")) { replies.append($0) }
+        XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
         XCTAssertTrue(h.resident.isVisible)
     }
 
@@ -305,12 +290,12 @@ final class ViewsKeysActionsTests: XCTestCase {
     func testVisibleOnlySourcesFollowTheView() async {
         let h = Harness()
         h.resident.start(hidden: false)
-        await eventually("main") { h.text("main/play") == "playing" }
+        await waitUntil("main") { h.text("main/play") == "playing" }
         try? await Task.sleep(nanoseconds: 100_000_000)
         XCTAssertEqual(h.fetcher.count("https://f.example"), 0)
         XCTAssertEqual(h.runtime.view, "main")
         h.engine.key("2")
-        await eventually("f fetched") { h.text("focus/note") == "from f" }
+        await waitUntil("f fetched") { h.text("focus/note") == "from f" }
         XCTAssertEqual(h.runtime.view, "focus")
     }
 
@@ -318,39 +303,39 @@ final class ViewsKeysActionsTests: XCTestCase {
     func testViewKeysTabAndPress() async {
         let h = Harness()
         h.resident.start(hidden: false)
-        await eventually("main") { h.engine.snapshot?.view == "main" && h.text("main/play") == "playing" }
+        await waitUntil("main") { h.engine.snapshot?.view == "main" && h.text("main/play") == "playing" }
         // A view's own keys, then tab cycling in key order.
         h.engine.key("v")
-        await eventually("v → focus") { h.engine.snapshot?.view == "focus" }
+        await waitUntil("v → focus") { h.engine.snapshot?.view == "focus" }
         h.engine.key("tab")
-        await eventually("tab → main") { h.engine.snapshot?.view == "main" }
+        await waitUntil("tab → main") { h.engine.snapshot?.view == "main" }
         h.engine.key("shift+tab")
-        await eventually("shift+tab → focus") { h.engine.snapshot?.view == "focus" }
+        await waitUntil("shift+tab → focus") { h.engine.snapshot?.view == "focus" }
         h.engine.key("1")
-        await eventually("1 → main") { h.engine.snapshot?.view == "main" }
+        await waitUntil("1 → main") { h.engine.snapshot?.view == "main" }
 
         // `vestal press` goes to the engine while shown, and fails while hidden.
-        let replies = ReplyBox()
+        let replies = Locked<[IPCResponse]>([])
         var press = IPCRequest(.press)
         press.key = "2"
-        h.resident.handle(press) { replies.add($0) }
-        XCTAssertEqual(replies.last, .ok)
-        await eventually("press 2") { h.engine.snapshot?.view == "focus" }
+        h.resident.handle(press) { replies.append($0) }
+        XCTAssertEqual(replies.value.last, .ok)
+        await waitUntil("press 2") { h.engine.snapshot?.view == "focus" }
         h.resident.hide()
-        h.resident.handle(press) { replies.add($0) }
-        XCTAssertEqual(replies.last?.ok, false)
+        h.resident.handle(press) { replies.append($0) }
+        XCTAssertEqual(replies.value.last?.ok, false)
         press.key = nil
-        h.resident.handle(press) { replies.add($0) }
-        XCTAssertEqual(replies.last?.error, "press needs a key")
+        h.resident.handle(press) { replies.append($0) }
+        XCTAssertEqual(replies.value.last?.error, "press needs a key")
     }
 
     @MainActor
     func testEscapeAndTheInfoPopup() async {
         let h = Harness()
         h.resident.start(hidden: false)
-        await eventually("shown") { h.engine.snapshot != nil }
+        await waitUntil("shown") { h.engine.snapshot != nil }
         h.engine.key("alt+i")
-        await eventually("info popup") { h.engine.snapshot?.popup != nil }
+        await waitUntil("info popup") { h.engine.snapshot?.popup != nil }
         XCTAssertEqual(h.engine.snapshot?.popup?.width, 360)
         let texts = h.engine.snapshot?.popup?.node.allTexts ?? []
         XCTAssertTrue(texts.contains("VESTAL"))
@@ -359,14 +344,14 @@ final class ViewsKeysActionsTests: XCTestCase {
         XCTAssertTrue(texts.contains("v1"))
         // alt+i again closes it; so does Escape, which hides only without a popup.
         h.engine.key("alt+i")
-        await eventually("closed") { h.engine.snapshot?.popup == nil }
+        await waitUntil("closed") { h.engine.snapshot?.popup == nil }
         h.engine.key("alt+i")
-        await eventually("open again") { h.engine.snapshot?.popup != nil }
+        await waitUntil("open again") { h.engine.snapshot?.popup != nil }
         h.engine.key("escape")
-        await eventually("escape closes") { h.engine.snapshot?.popup == nil }
+        await waitUntil("escape closes") { h.engine.snapshot?.popup == nil }
         XCTAssertTrue(h.resident.isVisible)
         h.engine.key("escape")
-        await eventually("escape hides") { !h.resident.isVisible }
+        await waitUntil("escape hides") { !h.resident.isVisible }
         XCTAssertEqual(h.surface.calls, ["show", "hide"])
     }
 
@@ -376,15 +361,15 @@ final class ViewsKeysActionsTests: XCTestCase {
     func testMediaFlipsAtOnceAndAnOlderPollCannotUndoIt() async {
         let h = Harness()
         h.resident.start(hidden: false)
-        await eventually("playing") { h.text("main/play") == "playing" }
+        await waitUntil("playing") { h.text("main/play") == "playing" }
         // A poll that starts before the click and ends after it...
         h.fetcher.reply("media", .hold)
         let before = h.fetcher.count("media")
         let poll = Task { await h.runtime.fetchNow(.source("m")) }
-        await eventually("poll started") { h.fetcher.count("media") > before }
+        await waitUntil("poll started") { h.fetcher.count("media") > before }
         try? await Task.sleep(nanoseconds: 20_000_000)
         h.engine.key("x")
-        await eventually("paused at once") { h.text("main/play") == "paused" }
+        await waitUntil("paused at once") { h.text("main/play") == "paused" }
         XCTAssertEqual(h.media.calls, ["playPause Spotify"])
         h.fetcher.release("media")
         _ = await poll.value
@@ -393,16 +378,16 @@ final class ViewsKeysActionsTests: XCTestCase {
         // A fetch that starts after the click replaces it.
         h.fetcher.reply("media", .data(#"{"state": "playing", "player": "Spotify"}"#))
         _ = await h.runtime.fetchNow(.source("m"))
-        await eventually("the real state") { h.text("main/play") == "playing" }
+        await waitUntil("the real state") { h.text("main/play") == "playing" }
     }
 
     @MainActor
     func testAudioMutesAtOnce() async {
         let h = Harness()
         h.resident.start(hidden: false)
-        await eventually("unmuted") { h.text("main/mute") == "false" }
+        await waitUntil("unmuted") { h.text("main/mute") == "false" }
         h.engine.key("u")
-        await eventually("muted") { h.text("main/mute") == "true" }
+        await waitUntil("muted") { h.text("main/mute") == "true" }
         XCTAssertEqual(h.audio.calls, ["setMuted true"])
         func step(_ json: String, _ command: String) -> String? {
             guard case .success(let value) = AnyJSON.parse(Data(json.utf8)) else { return nil }
@@ -419,10 +404,10 @@ final class ViewsKeysActionsTests: XCTestCase {
         h.holdCommands = true
         h.commandResult = CommandResult(status: 1, stdout: Data(), stderr: Data("boom\n".utf8))
         h.resident.start(hidden: false)
-        await eventually("off") { h.text("main/flag") == "false" }
+        await waitUntil("off") { h.text("main/flag") == "false" }
         let fetches = h.fetcher.count("https://t.example")
         h.engine.key("f")
-        await eventually("optimistic on") { h.text("main/flag") == "true" }
+        await waitUntil("optimistic on") { h.text("main/flag") == "true" }
         XCTAssertEqual(h.commands, [["toggle", "false"]], "the argv, evaluated in the widget's scope")
         // While the command runs, a poll doesn't undo the optimistic value.
         _ = await h.runtime.fetchNow(.source("t"))
@@ -431,49 +416,49 @@ final class ViewsKeysActionsTests: XCTestCase {
         // It fails: notify, a diagnostic, then the source is fetched again
         // and the real value replaces the optimistic one.
         h.released = true
-        await eventually("notify") { !h.effects.isEmpty }
+        await waitUntil("notify") { !h.effects.isEmpty }
         XCTAssertEqual(h.effects, [.notify(level: "error", text: "toggle exited with status 1: boom")])
-        await eventually("refetched") { h.fetcher.count("https://t.example") >= fetches + 2 }
-        await eventually("real value") { h.text("main/flag") == "false" }
-        await eventually("diagnostic") { h.engine.snapshot?.diagnostics.contains { $0.code == "action-failed" } == true }
+        await waitUntil("refetched") { h.fetcher.count("https://t.example") >= fetches + 2 }
+        await waitUntil("real value") { h.text("main/flag") == "false" }
+        await waitUntil("diagnostic") { h.engine.snapshot?.diagnostics.contains { $0.code == "action-failed" } == true }
     }
 
     @MainActor
     func testCopyOpenAndRefresh() async {
         let h = Harness()
         h.resident.start(hidden: false)
-        await eventually("shown") { h.engine.snapshot != nil }
+        await waitUntil("shown") { h.engine.snapshot != nil }
         // copy: an effect for the UI, evaluated at trigger time.
         h.engine.key("c")
-        await eventually("copy") { h.effects.contains(.copy("hello main")) }
+        await waitUntil("copy") { h.effects.contains(.copy("hello main")) }
         // open: through `open`/`xdg-open`, and it hides the dashboard.
         h.engine.key("o")
-        await eventually("open") { !h.resident.isVisible }
+        await waitUntil("open") { !h.resident.isVisible }
         #if os(macOS)
-        await eventually("open started") { h.commands.last == ["open", "https://example.com/main"] }
+        await waitUntil("open started") { h.commands.last == ["open", "https://example.com/main"] }
         XCTAssertEqual(h.commands.last, ["open", "https://example.com/main"])
         #else
-        await eventually("xdg-open started") { h.commands.last == ["xdg-open", "https://example.com/main"] }
+        await waitUntil("xdg-open started") { h.commands.last == ["xdg-open", "https://example.com/main"] }
         XCTAssertEqual(h.commands.last, ["xdg-open", "https://example.com/main"])
         #endif
         // A target that looks like an option is opened as a relative path.
         h.resident.show()
-        await eventually("shown for d") { h.engine.isVisible && h.engine.snapshot != nil }
+        await waitUntil("shown for d") { h.engine.isVisible && h.engine.snapshot != nil }
         h.engine.key("d")
-        await eventually("open -x") { !h.resident.isVisible }
+        await waitUntil("open -x") { !h.resident.isVisible }
         #if os(macOS)
-        await eventually("open started") { h.commands.last == ["open", "./-x"] }
+        await waitUntil("open started") { h.commands.last == ["open", "./-x"] }
         XCTAssertEqual(h.commands.last, ["open", "./-x"])
         #else
-        await eventually("xdg-open started") { h.commands.last == ["xdg-open", "./-x"] }
+        await waitUntil("xdg-open started") { h.commands.last == ["xdg-open", "./-x"] }
         XCTAssertEqual(h.commands.last, ["xdg-open", "./-x"])
         #endif
         // refresh "*": every source fetched now.
         h.resident.show()
-        await eventually("shown again") { h.engine.isVisible && h.engine.snapshot != nil }
+        await waitUntil("shown again") { h.engine.isVisible && h.engine.snapshot != nil }
         let before = h.fetcher.count("https://sys.example")
         h.engine.key("g")
-        await eventually("refreshed") { h.fetcher.count("https://sys.example") > before }
+        await waitUntil("refreshed") { h.fetcher.count("https://sys.example") > before }
     }
 
     @MainActor
@@ -484,7 +469,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         h.resident.start(hidden: false)
         try? await Task.sleep(nanoseconds: 50_000_000)
         h.engine.key("c")
-        await eventually("handler copy") { recorder.effects.contains(.copy("hello main")) }
+        await waitUntil("handler copy") { recorder.effects.contains(.copy("hello main")) }
     }
 
     @MainActor
@@ -498,11 +483,11 @@ final class ViewsKeysActionsTests: XCTestCase {
         let h = Harness()
         h.resident.start(hidden: true)
         h.resident.show(view: "focus")
-        await eventually("focus") { h.engine.snapshot?.view == "focus" }
+        await waitUntil("focus") { h.engine.snapshot?.view == "focus" }
         let fresh = ConfigLoader.load(data: Data(Self.config.replacingOccurrences(of: "focus view", with: "reloaded").utf8),
                                       path: "/test/config.json")
         h.engine.apply(fresh)
-        await eventually("reloaded") { h.text("focus/big") == "reloaded" }
+        await waitUntil("reloaded") { h.text("focus/big") == "reloaded" }
     }
 
     // MARK: Keys (7c) and the CLI
@@ -595,21 +580,6 @@ final class ViewsKeysActionsTests: XCTestCase {
 }
 
 // MARK: - Helpers
-
-/// Replies to the resident's requests (IPCReply is @Sendable).
-final class ReplyBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var all: [IPCResponse] = []
-
-    func add(_ response: IPCResponse) {
-        lock.lock(); all.append(response); lock.unlock()
-    }
-
-    var last: IPCResponse? {
-        lock.lock(); defer { lock.unlock() }
-        return all.last
-    }
-}
 
 extension RenderNode {
     /// Every text in the subtree, in order.

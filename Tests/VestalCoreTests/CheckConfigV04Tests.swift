@@ -1,16 +1,10 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// check-config on v0.4 configs: expressions, widget types, views, keys,
 /// functions, colors and icons.
 final class CheckConfigV04Tests: XCTestCase {
-    private func diagnostics(_ text: String, platform: ConfigPlatform = .linux) -> [ConfigDiagnostic] {
-        let loaded = ConfigLoader.load(data: Data(text.utf8), path: "test.json", platform: platform, otherPlatforms: false)
-        let user = AnyJSON.decode(Data(text.utf8))?.objectValue
-        return ConfigDiagnostics.make(loaded, user: user, platform: platform)
-    }
-
     private func find(_ all: [ConfigDiagnostic], _ pointer: String, code: String? = nil) -> ConfigDiagnostic? {
         all.first { $0.pointer == pointer && (code == nil || $0.code == code) }
     }
@@ -38,7 +32,7 @@ final class CheckConfigV04Tests: XCTestCase {
 
     /// The documented example.
     func testUnknownFunctionWithSuggestionAndOffset() throws {
-        let all = diagnostics(#"{"widgets": {"cpu": {"type": "text", "source": "system", "value": ".cpu.percent | rond"}}}"#)
+        let all = diagnose(#"{"widgets": {"cpu": {"type": "text", "source": "system", "value": ".cpu.percent | rond"}}}"#)
         let d = try XCTUnwrap(find(all, "/widgets/cpu/value"))
         XCTAssertEqual(d.severity, .error)
         XCTAssertEqual(d.code, "expr-unknown-function")
@@ -48,20 +42,20 @@ final class CheckConfigV04Tests: XCTestCase {
     }
 
     func testTextHolesReportOffsetsInTheWholeField() throws {
-        let all = diagnostics(#"{"widgets": {"t": {"type": "text", "text": "CPU {{ .x | rnd }}"}}}"#)
+        let all = diagnose(#"{"widgets": {"t": {"type": "text", "text": "CPU {{ .x | rnd }}"}}}"#)
         let d = try XCTUnwrap(find(all, "/widgets/t/text"))
         XCTAssertEqual(d.code, "expr-unknown-function")
         XCTAssertEqual(d.json.objectValue?["exprOffset"], .int(12), "the hole's expression starts at 7, rnd at 5 inside it")
     }
 
     func testSyntaxErrorsAndUnclosedHoles() {
-        let all = diagnostics(#"{"widgets": {"a": {"type": "text", "value": ".x |"}, "b": {"type": "text", "text": "x {{ .y"}}}"#)
+        let all = diagnose(#"{"widgets": {"a": {"type": "text", "value": ".x |"}, "b": {"type": "text", "text": "x {{ .y"}}}"#)
         XCTAssertEqual(find(all, "/widgets/a/value")?.code, "expr-syntax")
         XCTAssertEqual(find(all, "/widgets/b/text")?.code, "expr-syntax")
     }
 
     func testVariablesInScope() {
-        let all = diagnostics(#"""
+        let all = diagnose(#"""
         {"widgets": {
           "ok": {"type": "stack", "vars": {"a": "1", "b": "$a + 1"}, "children": [
             {"type": "text", "text": "{{ $b }} {{ $sources.system.host }} {{ $tz }} {{ $widget }}"}]},
@@ -81,19 +75,19 @@ final class CheckConfigV04Tests: XCTestCase {
     }
 
     func testReservedNamesAsVars() {
-        let all = diagnostics(#"{"widgets": {"w": {"type": "text", "vars": {"data": "1"}, "text": "x"}}}"#)
+        let all = diagnose(#"{"widgets": {"w": {"type": "text", "vars": {"data": "1"}, "text": "x"}}}"#)
         XCTAssertEqual(find(all, "/widgets/w/vars/data")?.severity, .error)
     }
 
     func testLegacyPathSuggestsTheJqForm() throws {
-        let all = diagnostics(#"{"widgets": {"r": {"type": "text", "value": "rates.BRL"}}}"#)
+        let all = diagnose(#"{"widgets": {"r": {"type": "text", "value": "rates.BRL"}}}"#)
         let d = try XCTUnwrap(find(all, "/widgets/r/value"))
         XCTAssertEqual(d.suggestions.first, ".rates.BRL")
         // dot path fields stay paths (full.json's picks are checked clean above).
     }
 
     func testSourceExpressions() {
-        let all = diagnostics(#"""
+        let all = diagnose(#"""
         {"secrets": {"t": {"env": "T"}},
          "sources": {
           "a": {"type": "http", "url": "https://x.example/?k={{ $secrets.t }}", "transform": ".items | lenght"},
@@ -107,7 +101,7 @@ final class CheckConfigV04Tests: XCTestCase {
     }
 
     func testUserTemplateBodies() {
-        let all = diagnostics(#"""
+        let all = diagnose(#"""
         {"templates": {"metric": {
           "params": {"label": {"type": "text"}, "v": {"type": "expr"}, "warn": {"type": "number", "default": 70}},
           "widget": {"type": "progress", "label": {"param": "label"}, "value": {"param": "v"},
@@ -120,7 +114,7 @@ final class CheckConfigV04Tests: XCTestCase {
     // MARK: Model
 
     func testUnknownTypesAreErrorsWithSuggestions() throws {
-        let all = diagnostics(#"{"widgets": {"g": {"type": "guage", "value": ".x"}}}"#)
+        let all = diagnose(#"{"widgets": {"g": {"type": "guage", "value": ".x"}}}"#)
         let d = try XCTUnwrap(find(all, "/widgets/g/type"))
         XCTAssertEqual(d.severity, .error)
         XCTAssertEqual(d.code, "unknown-type")
@@ -129,7 +123,7 @@ final class CheckConfigV04Tests: XCTestCase {
     }
 
     func testUnknownKeysOfPrimitives() throws {
-        let all = diagnostics(#"{"widgets": {"t": {"type": "text", "txt": "x", "when": "true"}}}"#)
+        let all = diagnose(#"{"widgets": {"t": {"type": "text", "txt": "x", "when": "true"}}}"#)
         let d = try XCTUnwrap(find(all, "/widgets/t/txt"))
         XCTAssertEqual(d.severity, .warning)
         XCTAssertEqual(d.suggestions.first, "text")
@@ -137,12 +131,12 @@ final class CheckConfigV04Tests: XCTestCase {
     }
 
     func testV03TypesTakeCommonFields() {
-        let all = diagnostics(#"{"widgets": {"clock": {"type": "clock", "when": "true", "spaceBefore": 4}}}"#)
+        let all = diagnose(#"{"widgets": {"clock": {"type": "clock", "when": "true", "spaceBefore": 4}}}"#)
         XCTAssertEqual(all.filter { $0.severity != .info }, [])
     }
 
     func testViewsDefaultViewAndKeys() {
-        let all = diagnostics(#"""
+        let all = diagnose(#"""
         {"defaultView": "fcus",
          "keys": {"escape": {"hide": true}, "r": {"refresh": "*"}, "ctrl+": {"hide": true}},
          "widgets": {"w": {"type": "text", "text": "x", "action": {"open": "a", "copy": "b"}, "key": "alt+i"}},
@@ -161,17 +155,17 @@ final class CheckConfigV04Tests: XCTestCase {
     }
 
     func testFunctions() {
-        let all = diagnostics(#"{"functions": {"num": ".state | tonumber? // null", "round": ".", "Bad": "1", "a": "b", "b": "a"}}"#)
+        let all = diagnose(#"{"functions": {"num": ".state | tonumber? // null", "round": ".", "Bad": "1", "a": "b", "b": "a"}}"#)
         XCTAssertNil(find(all, "/functions/num"))
         XCTAssertNotNil(find(all, "/functions/round"))
         XCTAssertNotNil(find(all, "/functions/Bad"))
         XCTAssertEqual(find(all, "/functions/a")?.code, "expr-cycle")
-        let ok = diagnostics(#"{"functions": {"num": ".state | tonumber"}, "widgets": {"t": {"type": "text", "value": ".x | num"}}}"#)
+        let ok = diagnose(#"{"functions": {"num": ".state | tonumber"}, "widgets": {"t": {"type": "text", "value": ".x | num"}}}"#)
         XCTAssertNil(find(ok, "/widgets/t/value"), "user functions compile in expressions")
     }
 
     func testColoursAndIcons() {
-        let all = diagnostics(#"""
+        let all = diagnose(#"""
         {"theme": {"colors": {"brand": "#e01e5a"}},
          "widgets": {
           "a": {"type": "text", "text": "x", "color": "brnad", "icon": "cpuu"},
@@ -185,12 +179,12 @@ final class CheckConfigV04Tests: XCTestCase {
         XCTAssertNil(find(all, "/widgets/b/color"))
         XCTAssertEqual(find(all, "/widgets/b/background/steps/1/1")?.code, "unknown-color")
         XCTAssertEqual(find(all, "/widgets/c/name")?.code, "platform-only")
-        let mac = diagnostics(#"{"widgets": {"c": {"type": "icon", "name": "sf:hourglass"}}}"#, platform: .macos)
+        let mac = diagnose(#"{"widgets": {"c": {"type": "icon", "name": "sf:hourglass"}}}"#, platform: .macos)
         XCTAssertNil(find(mac, "/widgets/c/name"))
     }
 
     func testSourceTemplatesAreSourceTypes() {
-        let all = diagnostics(#"{"sources": {"h": {"type": "foyer", "url": "https://x.example", "refresh": "5s"}}}"#)
+        let all = diagnose(#"{"sources": {"h": {"type": "foyer", "url": "https://x.example", "refresh": "5s"}}}"#)
         XCTAssertEqual(all.filter { $0.severity != .info }, [])
     }
 
