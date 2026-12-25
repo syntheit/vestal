@@ -9,12 +9,8 @@ import XCTest
 ///
 /// Fixture data: Fixtures/full (the built-in sources) overlaid with
 /// Fixtures/showcase/<recipe>/. Goldens: Fixtures/showcase/<recipe>.golden.txt,
-/// the tree render at `at` in Buenos Aires, en_US. To write them again, run
-/// the tests with VESTAL_UPDATE_GOLDENS=1 (on Linux: the goldens are Linux's
-/// ICU output, and the clock is masked when comparing).
+/// the tree render at `FixtureRender.at` in Buenos Aires, en_US.
 final class RecipeTests: XCTestCase {
-    static let at = Date(timeIntervalSince1970: 1_790_528_602)  // 2026-09-27T17:03:22Z
-
     /// The ```json blocks of a Markdown text.
     static func jsonBlocks(_ text: String) -> [(line: Int, text: String)] {
         var blocks: [(Int, String)] = []
@@ -66,58 +62,6 @@ final class RecipeTests: XCTestCase {
         }
     }
 
-    /// Fixtures/full with `overlay`'s files over it, in a new directory.
-    private func fixtures(_ overlay: String?) throws -> URL {
-        let dir = try makeTemporaryDirectory().appendingPathComponent("data")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        var sources = [Fixture.url("full")]
-        if let overlay { sources.append(Fixture.url("showcase/\(overlay)")) }
-        for source in sources where FileManager.default.fileExists(atPath: source.path) {
-            for name in try FileManager.default.contentsOfDirectory(atPath: source.path) where name != "README.md" {
-                let target = dir.appendingPathComponent(name)
-                try? FileManager.default.removeItem(at: target)
-                try FileManager.default.copyItem(at: source.appendingPathComponent(name), to: target)
-            }
-        }
-        return dir
-    }
-
-    /// The render of `path` on this OS, at `at`, from `data`.
-    private func render(_ path: URL, data: URL, view: String? = nil) throws -> RenderSnapshot {
-        let loaded = ConfigLoader.load(path: path.path)
-        XCTAssertFalse(loaded.hasErrors, "\(path.lastPathComponent): \(loaded.warnings)")
-        let model = RenderConfigModel(loaded: loaded)
-        let session = RenderSession(model: model, view: view)
-        session.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Argentina/Buenos_Aires"))
-        session.locale = Locale(identifier: "en_US")
-        let cache = try makeTemporaryDirectory()
-        let sourceData = RenderSources.load(
-            model: model, view: session.view, mode: .fixtures(data.path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: cache.path), allowCommands: false, allowNetwork: false, timeout: 1, now: Self.at)
-        return session.render(data: sourceData, now: Self.at)
-    }
-
-    /// The default `systems` widget names its local host after this machine:
-    /// goldens say `<host>`, and `<w>` for the name column's width, which
-    /// follows the longest name.
-    static func hostMasked(_ text: String) -> String {
-        let host = LocalHost.shortName
-        let out = text.replacingOccurrences(of: "@\(host)]", with: "@<host>]")
-            .replacingOccurrences(of: "@\(host)/", with: "@<host>/")
-            .replacingOccurrences(of: "\"\(host)\"", with: "\"<host>\"")
-        guard let width = try? NSRegularExpression(pattern: #"(text "<host>" [^\[\n]*)minWidth=[0-9.]+"#) else { return out }
-        return width.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "$1minWidth=<w>")
-    }
-
-    /// The clock's texts come from ICU and differ between Foundation builds.
-    static func masked(_ text: String) -> String {
-        var out = text.replacingOccurrences(of: "Sunday, September 27, 2026", with: "<date>")
-        if let clock = try? NSRegularExpression(pattern: #""(0?2:03:22|14:03:22)""#) {
-            out = clock.stringByReplacingMatches(in: out, range: NSRange(out.startIndex..., in: out), withTemplate: "\"<time>\"")
-        }
-        return out
-    }
-
     // MARK: Recipes
 
     func testEveryRecipeIsAShowcaseAndTheOtherWayRound() throws {
@@ -140,22 +84,14 @@ final class RecipeTests: XCTestCase {
     }
 
     func testEveryRecipeChecksCleanAndRendersItsGolden() throws {
-        let update = ProcessInfo.processInfo.environment["VESTAL_UPDATE_GOLDENS"] == "1"
         for recipe in DocsCommand.recipes {
             let path = Fixture.repository("examples/showcase/\(recipe.name).json")
             assertClean(path, recipe.name)
-            let data = try fixtures(recipe.name)
-            let snapshot = try render(path, data: data)
+            let data = try recipeData(recipe.name)
+            let snapshot = try FixtureRender(path, data: data).render()
             XCTAssertEqual(snapshot.diagnostics, [], recipe.name)
             XCTAssertEqual(snapshot.root.duplicateIds, [], recipe.name)
-            let tree = Self.hostMasked(RenderText.tree(snapshot))
-            let golden = Fixture.url("showcase/\(recipe.name).golden.txt")
-            if update {
-                try Data(tree.utf8).write(to: golden)
-                continue
-            }
-            let expected = try String(contentsOf: golden, encoding: .utf8)
-            XCTAssertEqual(Self.masked(tree), Self.masked(expected), "\(recipe.name): the render differs from its golden")
+            try assertGolden(RenderText.tree(snapshot), "showcase/\(recipe.name).golden.txt")
 
             // The CLI agrees: exit 0, and no diagnostics.
             let output = RenderCommands.render(
@@ -169,8 +105,8 @@ final class RecipeTests: XCTestCase {
 
     func testTheSecondViewAndItsKey() throws {
         let path = Fixture.repository("examples/showcase/focus-view.json")
-        let data = try fixtures("focus-view")
-        let focus = try render(path, data: data, view: "focus")
+        let data = try recipeData("focus-view")
+        let focus = try FixtureRender(path, data: data, view: "focus").render()
         XCTAssertEqual(focus.root.children.map(\.id), ["focus/bigClock", "focus/agenda", "focus/todo"])
         XCTAssertEqual(Set(focus.views.map(\.name)), ["focus", "main"])
         XCTAssertEqual(focus.views.first { $0.name == "focus" }?.key, "2")
@@ -193,7 +129,7 @@ final class RecipeTests: XCTestCase {
             documents += try FileManager.default.contentsOfDirectory(atPath: Fixture.repository(folder).path)
                 .filter { $0.hasSuffix(".md") }.sorted().map { "\(folder)/\($0)" }
         }
-        let data = try fixtures(nil)
+        let data = try recipeData(nil)
         var count = 0
         for document in documents {
             let text = try String(contentsOf: Fixture.repository(document), encoding: .utf8)
@@ -213,7 +149,7 @@ final class RecipeTests: XCTestCase {
                 }
                 let path = try write(config)
                 assertClean(path, label)
-                XCTAssertEqual(try render(path, data: data).diagnostics, [], label)
+                XCTAssertEqual(try FixtureRender(path, data: data).render().diagnostics, [], label)
                 count += 1
             }
         }

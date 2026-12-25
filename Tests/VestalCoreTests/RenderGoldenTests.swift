@@ -6,50 +6,16 @@ import XCTest
 // `vestal explain`, and the icons the presets use.
 
 final class RenderGoldenTests: XCTestCase {
-    static let at = Date(timeIntervalSince1970: 1_790_528_602)  // 2026-09-27T17:03:22Z
-
-    private func fullSession() throws -> (RenderSession, RenderData) {
-        let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
-        XCTAssertFalse(loaded.hasErrors)
-        let model = RenderConfigModel(loaded: loaded)
-        let session = RenderSession(model: model)
-        session.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Argentina/Buenos_Aires"))
-        session.locale = Locale(identifier: "en_US")
-        let cache = try makeTemporaryDirectory()
-        let data = RenderSources.load(
-            model: model, view: session.view, mode: .fixtures(Fixture.url("full").path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: cache.path), allowCommands: false, allowNetwork: false, timeout: 1, now: Self.at)
-        return (session, data)
-    }
-
-    private func golden(_ name: String) throws -> String {
-        String(decoding: try Fixture.data("render/\(name)"), as: UTF8.self)
-    }
-
-    /// The clock's texts come from ICU (`fmt_localized`), whose patterns can
-    /// differ between Foundation builds; everything else must match exactly.
-    private func assertMatches(_ actual: String, _ expected: String, _ name: String,
-                               file: StaticString = #filePath, line: UInt = #line) {
-        if actual == expected { return }
-        func masked(_ text: String) -> String {
-            text.replacingOccurrences(of: "02:03:22", with: "<time>")
-                .replacingOccurrences(of: "Sunday, September 27, 2026", with: "<date>")
-        }
-        let clock = try? NSRegularExpression(pattern: #""(0?2:03:22|14:03:22)""#)
-        let normalize: (String) -> String = { text in
-            let m = masked(text)
-            return clock?.stringByReplacingMatches(in: m, range: NSRange(m.startIndex..., in: m), withTemplate: "\"<time>\"") ?? m
-        }
-        XCTAssertEqual(normalize(actual), normalize(expected), "\(name) differs", file: file, line: line)
+    private func full() throws -> FixtureRender {
+        try FixtureRender(Fixture.example("full.json"), data: Fixture.url("full"))
     }
 
     func testFullJSONGolden() throws {
-        let (session, data) = try fullSession()
-        let snapshot = session.render(data: data, now: Self.at)
+        let snapshot = try full().render()
         XCTAssertEqual(snapshot.diagnostics, [])
         XCTAssertEqual(snapshot.root.duplicateIds, [])
-        assertMatches(RenderCommands.jsonText(snapshot) + "\n", try golden("full.golden.json"), "full.golden.json")
-        assertMatches(RenderText.tree(snapshot), try golden("full.golden.txt"), "full.golden.txt")
+        try assertGolden(RenderCommands.jsonText(snapshot) + "\n", "render/full.golden.json")
+        try assertGolden(RenderText.tree(snapshot), "render/full.golden.txt")
         // The v0.3 widgets are all there, in `order`.
         XCTAssertEqual(snapshot.root.children.map(\.id),
                        ["main/clock", "main/systemBar", "main/spotify", "main/agenda", "main/systems", "main/exchange", "main/weather"])
@@ -59,15 +25,16 @@ final class RenderGoldenTests: XCTestCase {
     }
 
     func testHostPopupGolden() throws {
-        let (session, data) = try fullSession()
-        _ = session.render(data: data, now: Self.at)
+        let full = try full()
+        let session = full.session
+        _ = full.render()
         XCTAssertEqual(session.widgetKeys["n"], "main/systems/1/@nas")
         XCTAssertEqual(session.widgetKeys["p"], "main/systemBar/2")
-        XCTAssertEqual(session.key("n", data: data, now: Self.at), [.changed])
-        let snapshot = session.render(data: data, now: Self.at)
+        XCTAssertEqual(session.key("n", data: full.data, now: full.now), [.changed])
+        let snapshot = full.render()
         XCTAssertEqual(snapshot.diagnostics, [])
         XCTAssertEqual(snapshot.popup?.width, 520)
-        assertMatches(RenderCommands.jsonText(snapshot) + "\n", try golden("full-popup.golden.json"), "full-popup.golden.json")
+        try assertGolden(RenderCommands.jsonText(snapshot) + "\n", "render/full-popup.golden.json")
     }
 
     func testEveryIconInTheGoldensExists() throws {
