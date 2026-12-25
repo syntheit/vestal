@@ -313,7 +313,7 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         argv      = c.lenient([String].self, .argv)
         timeout   = c.lenient(String.self, .timeout) ?? Self.defaultTimeout
         env       = c.lenient([String: String].self, .env)
-        days      = c.lenientPositive(.days) ?? Self.defaultDays
+        days      = c.lenientPositive(.days).map { min($0, ConfigDuration.maxSeconds / 86_400) } ?? Self.defaultDays
         calendars = c.lenient([String].self, .calendars)
         when      = c.lenient(String.self, .when).flatMap { Self.whenValues.contains($0) ? $0 : nil }
             ?? Self.defaultWhen(for: canonical)
@@ -738,9 +738,13 @@ public struct ViewConfig: Codable, Equatable, Sendable {
 // MARK: - Durations
 
 public enum ConfigDuration {
+    /// A century, which fits every timer and date.
+    static let maxSeconds = 36_525 * 86_400
+
     /// Parse "30s" / "5m" / "1h" / "4h" / "2d": a whole number above zero and
     /// a unit. Nil for anything else, including a number of seconds too large
-    /// for an Int; callers fall back to their default.
+    /// for an Int; callers fall back to their default. At most
+    /// `maxSeconds`.
     public static func parse(_ s: String) -> Duration? {
         let trimmed = s.trimmingCharacters(in: .whitespaces)
         guard let unit = trimmed.last else { return nil }
@@ -755,7 +759,7 @@ public enum ConfigDuration {
         default:  return nil
         }
         let (seconds, overflow) = value.multipliedReportingOverflow(by: unitSeconds)
-        return overflow ? nil : .seconds(seconds)
+        return overflow ? nil : .seconds(min(seconds, maxSeconds))
     }
 
     /// `parse`, in seconds.

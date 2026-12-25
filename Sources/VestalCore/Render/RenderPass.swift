@@ -400,7 +400,7 @@ final class RenderPass {
                 return RenderNode.Grid.Column(width: width, align: align)
             }
         }
-        let count = max(1, Int(TextStyle.size(resolved) ?? Double(fallback)))
+        let count = Int(clamping: TextStyle.size(resolved) ?? Double(fallback), to: 1...100)
         return Array(repeating: RenderNode.Grid.Column(width: .fill), count: count)
     }
 
@@ -437,7 +437,7 @@ final class RenderPass {
         }
         if bool(w["reverse"], id: id, field: "reverse", scope: scope) == true { items.reverse() }
         if let limit = number(w["limit"], id: id, field: "limit", scope: scope), limit >= 0 {
-            items = Array(items.prefix(Int(limit)))
+            items = Array(items.prefix(Int(clamping: limit, to: 0...100_000)))
         }
         return items
     }
@@ -636,7 +636,7 @@ final class RenderPass {
             case nil: content = ""
             }
         }
-        let lines = number(w["lines"], id: id, field: "lines", scope: s).map { max(1, Int($0)) }
+        let lines = number(w["lines"], id: id, field: "lines", scope: s).map { Int(clamping: $0, to: 1...10_000) }
         let textAlign = RenderTextAlign(rawValue: string(w["align"], id: id, field: "align", scope: s) ?? "start") ?? .start
         guard let iconName = string(w["icon"], id: id, field: "icon", scope: s), !iconName.isEmpty else {
             return textNode(id: id, text: content, style: style, lines: lines, align: textAlign)
@@ -784,7 +784,7 @@ final class RenderPass {
             ringContent.dot = true
             ringContent.dotColor = w["dotColor"].flatMap { color($0, id: id, field: "dotColor", scope: s, value: s.vars["value"]) }
         }
-        ringContent.ticks = Swift.max(0, Swift.min(120, Int(number(w["ticks"], id: id, field: "ticks", scope: s) ?? 0)))
+        ringContent.ticks = Int(clamping: number(w["ticks"], id: id, field: "ticks", scope: s) ?? 0, to: 0...120)
         if case .array(let labels)? = w["labels"] {
             ringContent.labels = labels.prefix(4).map { label in
                 label.stringValue.map { renderText($0, id: id, field: "labels", scope: s) } ?? ""
@@ -949,7 +949,7 @@ final class RenderPass {
         if let v = string(w["alignSelf"], id: id, field: "alignSelf", scope: scope), let a = RenderAlign(rawValue: v), a != .baseline {
             node.alignSelf = a
         }
-        if let v = number(w["span"], id: id, field: "span", scope: scope) { node.span = Swift.max(1, Int(v)) }
+        if let v = number(w["span"], id: id, field: "span", scope: scope) { node.span = Int(clamping: v, to: 1...100) }
         if case .string(let alt)? = w["alt"] { node.alt = renderText(alt, id: id, field: "alt", scope: scope) }
     }
 

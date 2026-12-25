@@ -133,7 +133,7 @@ public enum PressCommand {
         case .hide: return "hide the dashboard"
         case .changed:
             if let popup = session.popup {
-                return session.infoOpen ? "open the info popup" : "open a popup (width \(Int(popup.width)))" + (popupBefore ? ", replacing the open one" : "")
+                return session.infoOpen ? "open the info popup" : "open a popup (width \(VestalFunctions.fmtWhole(popup.width)))" + (popupBefore ? ", replacing the open one" : "")
             }
             return popupBefore ? "close the popup" + ", view \(session.view)" : "show view \(session.view)"
         }

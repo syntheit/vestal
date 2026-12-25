@@ -210,7 +210,7 @@ public struct ViewSpec: Equatable, Sendable {
         key = json["key"]?.stringValue
         let layout = json["layout"]?.stringValue ?? "stack"
         self.layout = ["stack", "row", "grid"].contains(layout) ? layout : "stack"
-        columns = json["columns"].flatMap { if case .int(let n) = $0, n >= 1 { return n }; return nil } ?? 2
+        columns = json["columns"].flatMap { if case .int(let n) = $0, n >= 1 { return min(n, 100) }; return nil } ?? 2
         gap = TextStyle.size(json["gap"]) ?? (density == "compact" ? 12 : 24)
         align = json["align"]?.stringValue ?? "center"
         switch json["padding"] {

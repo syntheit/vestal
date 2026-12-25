@@ -660,7 +660,7 @@ enum FeedDate {
     /// Epoch seconds for a civil date and time at `offset` seconds east of
     /// UTC; nil when a field is out of range.
     static func epoch(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, offset: Int) -> Int? {
-        guard (1...12).contains(month), (0...23).contains(hour),
+        guard (0...9999).contains(year), (1...12).contains(month), (0...23).contains(hour),
               (0...59).contains(minute), (0...60).contains(second) else { return nil }
         // The month's real length: "2026-02-30" is not a date.
         let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0

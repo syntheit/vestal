@@ -75,6 +75,28 @@ public enum AnyJSON: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Numbers
+
+/// `Int(_: Double)` ends the process on NaN and on a number an Int can't hold.
+/// Numbers from a config, fetched data or an expression go through these.
+extension Int {
+    /// `number` toward zero, kept within `range`; NaN counts as 0.
+    init(clamping number: Double, to range: ClosedRange<Int>) {
+        if number >= Double(range.upperBound) {
+            self = range.upperBound
+        } else if number <= Double(range.lowerBound) {
+            self = range.lowerBound
+        } else {
+            self = number.isNaN ? Swift.min(Swift.max(0, range.lowerBound), range.upperBound) : Int(number)
+        }
+    }
+
+    /// `number` toward zero; nil for NaN and for one an Int can't hold.
+    init?(fitting number: Double) {
+        self.init(exactly: number.rounded(.towardZero))
+    }
+}
+
 // MARK: - Accessors
 
 extension AnyJSON {

@@ -281,6 +281,8 @@ final class ConfigTests: XCTestCase {
             XCTAssertNil(ConfigDuration.parse(input), "\"\(input)\" should not parse")
             XCTAssertNil(ConfigDuration.seconds(input))
         }
-        XCTAssertEqual(ConfigDuration.parse("9223372036854775807s"), .seconds(Int.max))
+        XCTAssertEqual(ConfigDuration.parse("9223372036854775807s"), .seconds(36_525 * 86_400), "a century at most")
+        let calendar = try? JSONDecoder().decode(SourceConfig.self, from: Data(#"{"type": "calendar", "days": 9000000000000000000}"#.utf8))
+        XCTAssertEqual(calendar?.days, 36_525)
     }
 }

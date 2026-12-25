@@ -279,7 +279,7 @@ extension RenderPass {
         if data == nil, let placeholder = placeholderNode(w, id: id, scope: scope) { return placeholder }
         let scale = scope.style.scale
         let values = (data ?? []).prefix(10_000).map { Self.number($0) }
-        let rows = Int(min(max(number(w["rows"], id: id, field: "rows", scope: scope) ?? 7, 1), 366))
+        let rows = Int(clamping: number(w["rows"], id: id, field: "rows", scope: scope) ?? 7, to: 1...366)
         let direction = string(w["direction"], id: id, field: "direction", scope: scope) == "rows" ? "rows" : "columns"
         let cell = max(1, number(w["cell"], id: id, field: "cell", scope: scope) ?? 8) * scale
         let gap = max(0, number(w["gap"], id: id, field: "gap", scope: scope) ?? 2) * scale

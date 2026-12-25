@@ -515,7 +515,7 @@ public enum CLI {
 
     /// "42s", "5m", "3h 12m", "2d 4h".
     public static func age(_ seconds: TimeInterval) -> String {
-        let s = seconds.isFinite ? max(0, Int(min(seconds, 1e12))) : 0
+        let s = seconds.isFinite ? Int(clamping: seconds, to: 0...1_000_000_000_000) : 0
         if s < 60 { return "\(s)s" }
         if s < 3600 { return "\(s / 60)m" }
         if s < 86400 { return "\(s / 3600)h \(s % 3600 / 60)m" }

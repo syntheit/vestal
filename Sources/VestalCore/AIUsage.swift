@@ -46,7 +46,7 @@ public enum AIUsage {
                 return
             }
             let rounded = percent.isFinite ? Int(min(max(percent, 0), 100).rounded()) : 0
-            self.init(percent: rounded, resetsAt: resetsAt.flatMap(AIUsage.int), resetsText: resetsText)
+            self.init(percent: rounded, resetsAt: resetsAt.flatMap(Int.init(fitting:)), resetsText: resetsText)
         }
 
         var fields: [String: AnyJSON] {
@@ -112,12 +112,6 @@ public enum AIUsage {
         case .double(let d)?: return d.isFinite ? d : nil
         default: return nil
         }
-    }
-
-    /// `value` truncated to an Int; nil when it doesn't fit (Int(_:) would
-    /// trap on a huge number from a file or a reply).
-    static func int(_ value: Double) -> Int? {
-        value.isFinite && abs(value) < 9e15 ? Int(value) : nil
     }
 }
 
