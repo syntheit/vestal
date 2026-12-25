@@ -41,6 +41,13 @@ stdenvNoCC.mkDerivation {
     runHook postBuild
   '';
 
+  doCheck = true;
+  checkPhase = ''
+    runHook preCheck
+    node --test web/renderer/*.test.mjs site/src/*.test.mjs
+    runHook postCheck
+  '';
+
   installPhase = ''
     runHook preInstall
     cp -r site/dist "$out"

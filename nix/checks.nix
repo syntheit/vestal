@@ -3,6 +3,7 @@
 #   cli         smoke test of the built CLI, plus the app bundle on darwin
 #   info-plist  Vestal.app's Info.plist parses and has the keys macOS reads
 #   hm-module   the Home Manager module, against stub Home Manager options
+#   site        the website, and the JavaScript tests
 #   tests       (Linux) the VestalCoreTests suite under nixpkgs' Swift
 #   wayland-glue (Linux) Sources/CWaylandCapture matches wayland-scanner's output
 {
@@ -18,6 +19,7 @@ let
 in
 {
   inherit vestal;
+  inherit (self.packages.${system}) site;
 
   cli =
     pkgs.runCommand "vestal-cli"
