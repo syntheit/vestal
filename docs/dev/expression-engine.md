@@ -39,7 +39,7 @@ Value arguments follow jq's C-builtin order: when an argument yields several val
 | Limit | Default | Counts |
 |---|---|---|
 | `maxSteps` | 1,000,000 | each value iterated or generated (`.[]`, `range`, regex matches), each `reduce`/`foreach` iteration, each function call |
-| `maxDuration` | 1 s | CPU time of the evaluating thread, so time spent waiting for a busy machine does not count. Checked every 256 steps, and every 4,096 comparisons inside an array subtraction, `contains` or array `indices`; counted from the first check |
+| `maxDuration` | 1 s | CPU time of the evaluating thread, so time spent waiting for a busy machine does not count. Checked every 256 steps, and every 4,096 comparisons inside an array subtraction, `contains` or `indices`; counted from the first check |
 | `maxDepth` | 20,000 | nested evaluation frames |
 | `maxOutputs` | 100,000 | outputs of one evaluation |
 | `maxValueSize` | 10,000,000 | largest string (UTF-8 bytes) or array (elements) one operator or builtin may produce: `*` on strings, `+`, `add`, `join`, `tostring`, `tojson`, `@format`, string interpolation, `implode`, `split`, `explode` and array construction |

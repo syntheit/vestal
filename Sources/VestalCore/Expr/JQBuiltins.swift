@@ -503,7 +503,7 @@ enum JQBuiltins {
             }
             return .string(String(view))
         }
-        value("_strindices", 1) { _, input, args in
+        value("_strindices", 1) { interp, input, args in
             guard case .string(let s) = input, case .string(let k) = args[0] else {
                 throw JQError.runtime("_strindices requires string inputs")
             }
@@ -511,8 +511,9 @@ enum JQBuiltins {
             let hay = Array(s.unicodeScalars), needle = Array(k.unicodeScalars)
             var out: [JQValue] = []
             if !needle.isEmpty && hay.count >= needle.count {
-                for i in 0...(hay.count - needle.count) where hay[i] == needle[0] && Array(hay[i..<(i + needle.count)]) == needle {
-                    out.append(.number(Double(i)))
+                for i in 0...(hay.count - needle.count) where hay[i] == needle[0] {
+                    try interp.charge(needle.count)
+                    if hay[i..<(i + needle.count)].elementsEqual(needle) { out.append(.number(Double(i))) }
                 }
             }
             return .array(out)

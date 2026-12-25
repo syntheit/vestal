@@ -306,27 +306,26 @@ enum JQOps {
         case (.array(let x), .array(let y)):
             return try y.allSatisfy { v in try x.contains { try contains($0, v, interp) } }
         case (.string(let x), .string(let y)):
-            return utf8Find(Array(x.utf8), Array(y.utf8)) != nil
+            return try utf8Contains(Array(x.utf8), Array(y.utf8), interp)
         default:
             return a == b
         }
     }
 
-    /// Byte offset of `needle` in `hay`, like memmem. Empty needle: 0.
-    static func utf8Find(_ hay: [UInt8], _ needle: [UInt8], from: Int = 0) -> Int? {
-        if needle.isEmpty { return from <= hay.count ? from : nil }
-        guard hay.count >= needle.count else { return nil }
-        var i = from
+    static func utf8Contains(_ hay: [UInt8], _ needle: [UInt8], _ interp: JQInterpreter) throws -> Bool {
+        if needle.isEmpty { return true }
+        var i = 0
         let first = needle[0]
         while i + needle.count <= hay.count {
             if hay[i] == first {
                 var j = 1
                 while j < needle.count && hay[i + j] == needle[j] { j += 1 }
-                if j == needle.count { return i }
+                if j == needle.count { return true }
+                try interp.charge(j)
             }
             i += 1
         }
-        return nil
+        return false
     }
 
     // MARK: Paths

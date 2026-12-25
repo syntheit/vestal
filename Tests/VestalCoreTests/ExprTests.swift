@@ -412,10 +412,13 @@ final class ExprTests: XCTestCase {
         func ints(_ r: Range<Int>) -> JQValue { .array(r.map { .number(Double($0)) }) }
         let strings = JQValue.array((0..<20_000).map { .string(String($0)) })
         func zeros(_ n: Int) -> [JQValue] { [JQValue](repeating: 0, count: n) }
+        let letters: JQValue = [.string(String(repeating: "a", count: 60_000)), .string(String(repeating: "a", count: 30_000) + "b")]
         let cases: [(String, JQValue)] = [
             (".[0] - .[1]", [ints(0..<20_000), ints(20_000..<40_000)]),
             ("contains(.)", strings),
             (".[0][.[1]]", [.array(zeros(30_000)), .array(zeros(15_000) + [1])]),
+            (".[1] as $k | .[0] | contains($k)", letters),
+            (".[1] as $k | .[0] | indices($k)", letters),
         ]
         let start = Date()
         for (source, input) in cases {
