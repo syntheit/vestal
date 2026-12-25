@@ -41,6 +41,16 @@ Decoding is permissive, and nothing in the config stops vestal from starting:
 
 `vestal check-config` reports every one of these, with an RFC 6901 pointer into your file, the layer, a line and column, and a did-you-mean where one fits. `--json` gives the same as data.
 
+## A config from someone else
+
+A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists every program it can run, without running any. Then look at its `secrets` (files, variables and commands it reads), the `path` of its `file` sources, and the `url`s they could be sent to. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
+
+## Compatibility
+
+`version` is `1`. For as long as it is, every key, value, widget and source type, preset, parameter and function that shipped keeps working and keeps its meaning, so an older config loads in a newer vestal. New names may be added; where one replaces another (`children` for `order`), the old one still works, and the new one wins when both are set.
+
+Looks are not part of that promise: a release may change the spacing, sizes, colors and wording of the presets, and its changelog says so. The rare fix to wrong behavior that changes what a config does is listed there too.
+
 ## Durations
 
 A whole number above zero and `s`, `m`, `h` or `d`: `"30s"`, `"5m"`, `"4h"`, `"1d"`. An invalid one is reported and the key's default applies.

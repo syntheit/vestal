@@ -36,6 +36,8 @@ Value arguments follow jq's C-builtin order: when an argument yields several val
 
 ### Limits (`JQLimits`)
 
+These are the engine's defaults. Widgets run with the tighter `ExprEnvironment.limits`: 100,000 steps and 50 ms ([expressions.md](../reference/expressions.md)).
+
 | Limit | Default | Counts |
 |---|---|---|
 | `maxSteps` | 1,000,000 | each value iterated or generated (`.[]`, `range`, regex matches), each `reduce`/`foreach` iteration, each function call |

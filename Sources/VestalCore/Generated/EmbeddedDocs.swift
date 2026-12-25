@@ -86,11 +86,11 @@ Vestal is a full-screen dashboard for macOS and Linux, opened with a key and dri
    - If `~/.config/vestal/config.json` is a symlink into `/nix/store`, Home Manager writes it from `programs.vestal.settings`. Edit the Nix source, never that file (section 3).
    - Otherwise edit the file itself: vestal reloads it on its own.
 2. Work on a draft. Copy the config to `/tmp/vestal-draft.json`, change that, and pass it to every command with `--config`. Only replace the real file once `check-config` is clean and the render looks right.
-3. Never put secrets in the config. Tokens live in a file (or an environment variable, or a command such as `gh auth token`), declared under `secrets` and used as `{{ $secrets.name }}` in a source's URL, headers or argv. Under Nix the config is in the world-readable store.
+3. Never put secrets in the config. Tokens live in a file (or an environment variable, or a command such as `gh auth token`), declared under `secrets` and used as `{{ $secrets.name }}` in a source's URL, headers, body or `env`. Not in `argv`, unless the program takes it no other way and nobody else uses the machine: other local users can read a running program's arguments. Under Nix the config is in the world-readable store.
 4. One config serves macOS and Linux. Use the built-in sources (`system`, `media`, `calendar`, `claude`, `codex`) rather than OS commands. Put what is truly OS-specific (fonts, a command that exists on one OS, a player name) in `platform.macos` or `platform.linux`, and check both OSes: `vestal check-config --platform linux`.
 5. Validate before you claim success: `vestal check-config --json` must say `"error": 0` (exit 0, not 3), and `vestal render` must end with `diagnostics: 0`. Then look at it (`vestal screenshot`).
 6. Prefer what exists: presets (`vestal docs presets`; each ships a sample you can look at without any source: `vestal docs samples`, `vestal gallery --only <name>`), semantic colors (`good`, `warn`, `bad`, `accent`, `subtle`, `dim`), size tokens (`sm`, `lg`, `xl`). Keep changing values (rates, times) at the end of rows so the rest doesn't shift.
-7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists every program the config can run (command sources, inline or from a template too; `command` secrets; `run` actions in widgets, views, keys and templates; the privacy toggle and foyer hosts), with what triggers it and whether it is on `PATH`. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix).
+7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists every program the config can run (command sources, inline or from a template too; `command` secrets; `run` actions in widgets, views, keys and templates; the privacy toggle and foyer hosts), with what triggers it and whether it is on `PATH`. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: read its commands, `secrets`, file paths and URLs before you render or install it.
 8. Lists replace, objects merge. Your file is merged over the built-in defaults: objects merge key by key, but a list (such as `views.main.children`) replaces the default list whole, and `null` deletes a default. When you add a widget to a view, write the view's full list.
 
 ## 2. The loop
@@ -1224,6 +1224,16 @@ Decoding is permissive, and nothing in the config stops vestal from starting:
 
 `vestal check-config` reports every one of these, with an RFC 6901 pointer into your file, the layer, a line and column, and a did-you-mean where one fits. `--json` gives the same as data.
 
+## A config from someone else
+
+A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists every program it can run, without running any. Then look at its `secrets` (files, variables and commands it reads), the `path` of its `file` sources, and the `url`s they could be sent to. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
+
+## Compatibility
+
+`version` is `1`. For as long as it is, every key, value, widget and source type, preset, parameter and function that shipped keeps working and keeps its meaning, so an older config loads in a newer vestal. New names may be added; where one replaces another (`children` for `order`), the old one still works, and the new one wins when both are set.
+
+Looks are not part of that promise: a release may change the spacing, sizes, colors and wording of the presets, and its changelog says so. The rare fix to wrong behavior that changes what a config does is listed there too.
+
 ## Durations
 
 A whole number above zero and `s`, `m`, `h` or `d`: `"30s"`, `"5m"`, `"4h"`, `"1d"`. An invalid one is reported and the key's default applies.
@@ -1697,7 +1707,7 @@ The whole config is these four keys:
 
 - `version` is always `1`.
 - `hotkey` is the key that shows and hides the dashboard. `"f3"` works too; a letter or `space` needs a modifier.
-- `widgets` names the things you can show. `clock` is a *preset*: a ready-made widget (the time, the date and a few world clocks). `vestal docs presets` lists them all, and the site's gallery shows each one.
+- `widgets` names the things you can show. `clock` is a *preset*: a ready-made widget (the time and the date, with world clocks if you list some). `vestal docs presets` lists them all, and the site's gallery shows each one.
 - `views` are the pages. `main` shows its `children`, top to bottom.
 
 Save the file. vestal watches it and redraws at once. Press the hotkey and a clock appears in the middle of the screen.
@@ -1757,7 +1767,7 @@ When something is wrong it says what, where, and often what you meant. Misspell 
 
 ```text
 /Users/you/.config/vestal/config.json: 1 warning
-  widgets.cpu.valeu: unknown key for gauge widgets (known: action, alignSelf, alt, background, border, clip, color, height, id, input, key, keyHint, label, labelStyle, loading, max, maxWidth, min, minWidth, opacity, padding, radius, size, source, spaceBefore, span, style, sweep, text, textStyle, thickness, trackColor, value, vars, when, width)
+  widgets.cpu.valeu: unknown key for gauge widgets (known: action, …)
     at /widgets/cpu/valeu, line 13, column 7; did you mean "value"?
 ```
 
@@ -2342,11 +2352,9 @@ The drawn faces (`analog`, `flip`, `ring`, `matrix`) are the same `face` paramet
 { "type": "clock", "face": "ring", "span": "work", "worldClocks": [{ "label": "NYC", "tz": "America/New_York" }] }
 ```
 
-World clocks stay a row of text under every face. Analog sub-dials for them (a small dial per city, light by day and dark by night) are not built yet.
-
 ### `systemBar`
 
-A row of this machine's stats from the `system` source. `show` lists the items left to right: `uptime`, `disk`, `battery`, `claudeUsage`, `codexUsage`, `network`, `privacy` (absent or empty: all but privacy and codexUsage). `privacy` is `{"command": [argv], "stateFile": "path"}`: a microphone and camera toggle drawn at the right end, green while the state file exists, which runs the command on click (and on `p`, in the default view). `claudeSource` and `codexSource` name the sources of the Claude and Codex usage items. `trailing` is a list of extra widgets drawn at the right end after the privacy toggle, such as per-device mic and camera toggles with their own `source`, `action` and `key` (example in CONFIG.md, `systemBar`).
+A row of this machine's stats from the `system` source. `show` lists the items left to right: `uptime`, `disk`, `battery`, `claudeUsage`, `codexUsage`, `network`, `privacy` (absent or empty: all but codexUsage; `privacy` only shows when it is configured). `privacy` is `{"command": [argv], "stateFile": "path"}`: a microphone and camera toggle drawn at the right end, green while the state file exists, which runs the command on click (and on `p`, in the default view). `claudeSource` and `codexSource` name the sources of the Claude and Codex usage items. `trailing` is a list of extra widgets drawn at the right end after the privacy toggle, such as per-device mic and camera toggles with their own `source`, `action` and `key`.
 
 ### `media`
 
@@ -2395,7 +2403,7 @@ Under Home Manager: `programs.vestal.settings.widgets.world = { type = "worldClo
 
 ### `sunMoon`
 
-The sun's place on today's arc (a line from sunrise to sunset, a dot where the sun is now, drawn only while it is up), sunrise and sunset under it, `sets in 1h 22m` (or `rises in`), the day's length with its change from yesterday (`day 11h 57m · −2m 30s/day`), and the moon: a drawn disc lit on the side its phase says, its name, how much is lit and `full in 4d` (`new in` while it wanes). All of it is computed offline by the [`astro` source](sources.md) from a latitude and a longitude, so it needs no network. In polar day or night the arc and the times are left out. The moon's icon is a circle, a crescent (`moon`) or a half circle by illumination: Phosphor has no phases, so waxing and waning look alike.
+The sun's place on today's arc (a line from sunrise to sunset, a dot where the sun is now, drawn only while it is up), sunrise and sunset under it, `sets in 1h 22m` (or `rises in`), the day's length with its change from yesterday (`day 11h 57m · −2m 30s/day`), and the moon: a drawn disc lit on the side its phase says, its name, how much is lit and `full in 4d` (`new in` while it wanes). All of it is computed offline by the [`astro` source](sources.md) from a latitude and a longitude, so it needs no network. In polar day or night the arc and the times are left out.
 
 | Parameter | Default | |
 |---|---|---|
@@ -3039,13 +3047,13 @@ vestal subscribe [--view <name>] [--while-hidden] [--role ui|observer|control] [
 
 It prints every message the instance sends, one JSON object per line, until the instance hangs up or Ctrl-C. It subscribes as an `observer` unless `--role` says otherwise. `--input` sends the JSON lines you type on stdin (`{"cmd":"key","key":"2"}`) to the instance; they count only for the primary `ui` or with `--control`. `--view` asks for that view (it implies `--control`; the switch happens while the dashboard is shown). Exit 0 when the instance ends the stream, 1 when none runs or it sent an `error`, 4 for an unknown view.
 
-Any vestal instance serves subscribers, including a Linux `vestal daemon` with no display (headless): it still evaluates the dashboard while it is "shown" (`vestal show`), so a UI in another process can draw it.
+Any vestal instance serves subscribers, including one without a window (`vestal daemon --headless`): it still evaluates the dashboard while it is "shown" (`vestal show`), so a UI in another process can draw it.
 
 ## The socket
 
 - The instance's unix socket: `$XDG_RUNTIME_DIR/vestal.sock` on Linux (else `/run/user/<uid>/vestal.sock`, else `vestal-<uid>.sock` in the temporary directory); `vestal-<uid>.sock` in the per-user temporary directory on macOS. The instance logs the path when it starts.
 - Only the owner's processes get in: the socket is `0600` and both ends check the peer's uid.
-- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`) get one reply line and the connection closes.
+- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes.
 
 ## Subscribing
 
@@ -3110,7 +3118,7 @@ A conforming UI:
 3. draws every node type and field of `vestal docs render-model`, with the icon fonts of `vestal docs icons`;
 4. sends `invoke` for clicks on `action` nodes and `key` for key presses, and carries out `copy` effects.
 
-vestal's own UIs draw the same model in-process, from the resident's `RenderEngine`, which is also the engine the socket serves: on macOS the SwiftUI dashboard and subscribers see the same model, keys and popups. A Linux `vestal daemon` without a display is headless and serves only subscribers.
+vestal's own UIs draw the same model in-process, from the resident's `RenderEngine`, which is also the engine the socket serves: on macOS the SwiftUI dashboard and subscribers see the same model, keys and popups. On Linux the GTK dashboard does the same; `vestal daemon --headless` serves only subscribers.
 
 """#,
         "recipes": #"""
@@ -3214,7 +3222,7 @@ Types
 | `bars` | `values` (one number per column), `max` (1), `colors` (one per column), `barWidth` (columns share the width), `gap` (3) | Columns from the left edge on the bottom line, each `value / max` tall (clamped, at least 1 when above 0), corners rounded by 2. |
 | `stackedBar` | `segments` (`[{ "value": 0…1, "color" }]`), `trackColor` (`track`), `radius` (4) | A track and the segments from the leading edge, each `value` of the width, all inside one rounded shape. |
 | `heatmap` | `cells` (a color or `null` per cell), `rows` (7), `direction` (`columns`), `cell` (8), `gap` (2), `radius` (2), `trackColor` (`track`) | Square cells. `columns`: cell `i` is at column `i / rows`, row `i % rows`. `rows`: row-major with `ceil(count / rows)` columns. `null` draws a `trackColor` cell; positions past the last cell draw nothing. |
-| `timeline` | `items` (`[{ "start", "end", "label", "color", "lane" }]`), `ticks` (`[{ "at", "label" }]`), `lanes` (1), `now`, `nowColor` (`accent`) | A time axis, everything as fractions 0…1 of the width (`end` absent: a point marker). The bottom 12 points are tick labels (dim, 9); above them a faint line at each tick, the items on `lanes` equal rows 2 apart (a bar at least 3 wide, corners 3; a point is a dot at most 8 across), then a 1.5 wide `nowColor` line at `now`. An item's `label` is drawn inside its bar (10, medium, in `bg`) only when it fits with 4 either side and the lane is 12 or taller; a tick label only when it clears the previous one by 4. |
+| `timeline` | `items` (`[{ "start", "end", "label", "color", "lane" }]`), `ticks` (`[{ "at", "label" }]`), `lanes` (1), `now`, `nowColor` (`accent`) | A time axis, everything as fractions 0…1 of the width (`end` absent: a point marker). The bottom 12 points are tick labels (dim, 9); above them a faint line at each tick, the items on `lanes` equal rows 2 apart (a bar at least 3 wide, corners 3; a point is a dot at most 8 across), then a 1.5 wide `nowColor` line at `now`. An item's `label` is drawn inside its bar (10, medium, in `bg`), 6 from either side, when the lane is 12 or taller and the bar at least 26 wide, and cut with an ellipsis when it is longer; a tick label is drawn only when it clears the previous one by 4. |
 | `analog` | `size` (236), `ticks` (`hours`; `none`, `minutes`, `dots`), `seconds` (`none`; `step`, `sweep`), `dateWindow` (false), `numerals` (false), `zone` (the system's), `color` (`text`), `faceColor`, `nightFaceColor`, `secondsColor` (`bad`), `pivotColor` (`accent`) | A round clock the UI draws and runs by itself: the core sends it once and never again for a tick. The UI reads the time in `zone` and moves the hands: the hour and minute hands continuously, the seconds hand once a second (`step`) or every frame (`sweep`), and only while the dashboard is shown (nothing runs, and no timer, while it is hidden). Reduced motion turns `sweep` into `step`. `size` is its width and height. The face is a circle (`faceColor`, stroked in `color` at 20%); with `ticks` `none` it has a dot at twelve, short hands and no tails, otherwise sixty marks (`minutes`) or twelve (`hours`), heavier at the hours, and hands with tails. `dots` is for a dial of about 64: twelve dots (larger at 12, 3, 6 and 9) on a radius 5 inside the edge, hands 15 and 23 long with no tails, and a small pivot. With `nightFaceColor` the UI fills the face with it instead of `faceColor` while the hour in `zone` is before 07:00 or from 19:00, so a world dial turns dark at night without the core sending anything. `dateWindow` is a box with the day of the month right of the pivot; `numerals` draw 1 to 12. The seconds hand has a counterweight dot. Proportions are fixed by the face's size (`AnalogGeometry` in VestalCore). |
 | `flip` | `text`, `small` (`""`), `size` (90), `smallSize` (40), `color` (`text`), `tile`, `tileBottom`, `animate` (true) | Split-flap tiles in a row with their bottoms on one line: one tile per character of `text` (80 × 114 at `size` 90, scaling with it), then the characters of `small` on smaller tiles (36 × 52 at `smallSize` 40, 14 apart from the big ones). `:` is two small squares in a colon cell, a space a gap. Each tile is two halves, `tile` above and `tileBottom` below, with a seam. The UI keeps the characters it last drew: when a later model changes a tile's character it folds over (the top half falls to the seam over 170 ms, then the new bottom half rises over 170 ms) and the other tiles stay; a node that is new, or whose number of tiles changed, appears without a fold, as does everything with `animate` false or under reduced motion. Its size follows from the text (`FlipLayout` in VestalCore). |
 | `matrix` | `text` (digits, `:`, anything else a blank digit), `cells` (`dots`; `segments`), `size` (84), `color` (`cyan`), `offColor` | A display panel with every cell present: `dots` is a 5 by 7 grid per digit (dots 12 apart, radius 4.3, 72 per digit and 24 per colon at size 84, less the last gap), `segments` seven slanted (skew −6°) segments per digit (56 per digit, 22 per colon, 86 high); lit cells in `color`, the rest in `offColor` (`text` at 6.5%). The UI derives the cells from `text` alone, so a changing `text` is the only update. Its size is the panel's (the height is `size`, 84 default; the width follows the text). |
@@ -3425,7 +3433,7 @@ The defaults define `system`, `media` (`player: "auto"`), `claude`, `codex`, `ca
 
 Wherever a widget takes `source`, it may give a definition instead of a name: `"source": {"type": "file", "path": "~/notes/today.md", "parse": "lines"}`. Identical definitions share one fetch. Its name in `vestal sources` and the cache is `inline:<8 hex digits>`.
 
-`url`, `also`, `argv`, `env`, `headers`, `path`, `ics`, `caldav`, a text `body` and the strings of a JSON `body` are text fields evaluated once when the config loads, with only `$env` (the environment), `$secrets` and template parameters in scope: `"url": "https://api.example.com/v1?key={{ $secrets.apiKey }}"`. There is no data and no `now` there, so one source can't depend on another's data: to chain fetches, write a `command` source. In `argv` and `path`, a leading `~/` expands to the home directory.
+`url`, `also`, `argv`, `env`, `headers`, `path`, `ics`, `caldav`, a text `body` and the strings of a JSON `body` are text fields evaluated before each fetch, with only `$env` (the environment), `$secrets` and template parameters in scope: `"url": "https://api.example.com/v1?key={{ $secrets.apiKey }}"`. There is no data and no `now` there, so one source can't depend on another's data: to chain fetches, write a `command` source. Keep secrets out of `argv`: while a program runs, every user of the machine can read its arguments. Give a `command` source its secret in `env`; use `argv` only for a program that takes it no other way, on a machine you share with nobody. In `argv` and `path`, a leading `~/` expands to the home directory.
 
 A failed fetch keeps the last good data on screen and retries after `refresh` or 60 seconds, whichever is shorter. `$meta` (`vestal docs expressions`) tells a widget whether its data is current: `{{ if $meta.stale then "(old)" else "" end }}`.
 
@@ -3447,7 +3455,7 @@ An HTTP body or command output over 10 MiB fails the fetch. A feed keeps its fir
 }
 ```
 
-A secret is read once when the config loads (a `command` secret has 10 seconds), trimmed, and usable only in source-definition text as `{{ $secrets.<name> }}`. One name has a built-in definition: `github`, the token of the `github` source template and of the GitHub presets (`reviewQueue`, `ciStatus`, `flakeInputs` with `behind`), is `["gh", "auth", "token"]` until the config defines a secret of that name (`"github": {"env": "GITHUB_TOKEN"}`, or a `file`). It is added only when something reads it, so a config without those widgets never runs `gh`, and `vestal check-config --commands` lists it when it applies. Never write a secret's value into the config: under Nix the config is in the world-readable store. `print-config`, `render`, `status` and the logs never show secret values, and fetch errors are scrubbed of them. check-config warns about a literal-looking token in a URL, header, body, command argv or env.
+A secret is read the first time a source needs it after the config loads (a `command` secret has 10 seconds), trimmed, kept until the next reload, and usable only in source-definition text as `{{ $secrets.<name> }}`. One name has a built-in definition: `github`, the token of the `github` source template and of the GitHub presets (`reviewQueue`, `ciStatus`, `flakeInputs` with `behind`), is `["gh", "auth", "token"]` until the config defines a secret of that name (`"github": {"env": "GITHUB_TOKEN"}`, or a `file`). It is added only when something reads it, so a config without those widgets never runs `gh`, and `vestal check-config --commands` lists it when it applies. Never write a secret's value into the config: under Nix the config is in the world-readable store. `print-config`, `render`, `status` and the logs never show secret values, and fetch errors are scrubbed of them. check-config warns about a literal-looking token in a URL, header, body, command argv or env.
 
 ## History
 
@@ -3511,8 +3519,8 @@ Runs a program without a shell and reads its standard output. `argv[0]` is looke
 
 | Key | Default | |
 |---|---|---|
-| `argv` | required | The program and its arguments (text). |
-| `env` | none | Added to the environment (text values). |
+| `argv` | required | The program and its arguments (text). Other users of the machine can read them, so no secrets here. |
+| `env` | none | Added to the environment (text values): the place for a secret, `{"API_TOKEN": "{{ $secrets.api }}"}`. |
 | `timeout` | `10s` | The command is killed after this long. |
 | `parse` | `json` | As for `http`. |
 
@@ -3523,8 +3531,6 @@ A draft config (`--config` naming another file than the running instance's) neve
 | Key | Default | |
 |---|---|---|
 | `path` | required | A file, or a directory of `.json` files. A leading `~/` expands. |
-| `parse` | `json` | `json`, `raw`, `lines`, `feed`, or `exists`: `{"exists": true, "modified": 1790000000}`, which never fails. The others fail while the file is missing. |
-| `path` | required | A leading `~/` expands. |
 | `parse` | `json` | `json`, `raw`, `lines`, `feed`, `exists` or `checklist`. `exists` gives `{"exists": true, "modified": 1790000000}` and never fails. The others fail while the file is missing. |
 
 `checklist` reads a markdown task list (the `todoFile` preset, `vestal docs preset/todoFile`):
@@ -3644,7 +3650,7 @@ One music player.
 
 `state` is `playing`, `paused`, `stopped` or `off` (not running, or nothing loaded; the other fields are then empty or `null`). `artwork` is the cover for an `image` widget, a file path or an http(s) URL, or `null`: Spotify gives its image URL; Music has no URL, so vestal writes the picture once per track to `artwork/` in its cache directory (`~/Library/Caches/Vestal`, the 40 most recent kept) and gives that path; on Linux it is MPRIS's `mpris:artUrl` from `playerctl metadata`, a `file://` URL turned into a path or an http(s) URL as it is (the `nowPlaying` preset draws it). The cover comes from the player, so `image` checks it like any address filled in from data: an http(s) URL on a private or loopback host and a file outside the cache and temp directories (`/tmp`, `~/.cache`, `$XDG_CACHE_HOME`, `$XDG_RUNTIME_DIR`) are not shown (`vestal docs widgets`). `players` lists the names this machine can see right now, which is how you find working `player` values: `vestal fetch media`. A name that exists on one OS only belongs in a `platform` block. The volume is in `system`'s `audio`.
 
-On macOS the dashboard follows Spotify's and Music's own notifications, so a change of track or a pause shows at once. Between them the player is asked over AppleScript only for what a notification doesn't carry: a new track's cover (and, for Music, its position), and while it plays its position every 5 seconds, which runs on in between; a paused or stopped player isn't asked at all. `vestal fetch media` always asks the player.
+On macOS the dashboard follows Spotify's and Music's own notifications, so a change of track or a pause shows at once. Between them the player is asked over AppleScript only for what a notification doesn't carry: a new track's cover (and, for Music, its position), and while it plays its position every 30 seconds, which runs on in between; a paused or stopped player isn't asked at all. `vestal fetch media` always asks the player.
 
 ### `claude`
 
@@ -4369,7 +4375,7 @@ A view is one screen of widgets. The dashboard opens `defaultView` (default `mai
 | `padding` | `48` | Inside `maxWidth`: a number or `[top, right, bottom, left]`. |
 | `maxWidth` | `680` | The root is at most this wide, centered on the screen both ways. |
 | `keys` | `{}` | Key bindings of this view only (`vestal docs keys`). |
-| `enabled` | `true` | `false` turns the view off; an expression such as `$sources.calendar.events \| length > 0` turns it on and off with the data (see Pages). |
+| `enabled` | `true` | `false` turns the view off; an expression such as `$sources.calendar \| length > 0` turns it on and off with the data (see Pages). |
 
 - `views.main.children` in your file replaces the default list whole. To add a widget to the default dashboard, write the full list: `vestal print-config` shows the current one.
 - In a view written with `children`, the first *visible* child gets no space before it. A view written with `order` keeps the older rule: only the first *listed* entry gets none.
@@ -4396,7 +4402,7 @@ Without `pages.order`, the pages are the views your own config defines (the file
 
 Set `enabled` to `false` on a view to turn it off, as you would a lock screen: it has no key, is not paged to, `vestal show <view>` exits 4 as for an unknown view, and nothing in it is evaluated. If `defaultView` is disabled, check-config warns and the first enabled page is shown instead.
 
-`enabled` can also be an expression, evaluated like a widget's `when` (`$sources` and the other variables work): `"enabled": "$sources.calendar.events | length > 0"` shows the view only while there are events. False, null or an error skips the view exactly as `false` does, for paging, the dots, `tab`, its key and `pages.order`; the expression is re-evaluated when the sources it reads change, and every second if it calls `now`. When the current view turns off, the dashboard moves to the nearest enabled page (the next one first, then the previous), else the default view. A `defaultView` that is off at the moment is replaced by the first enabled page, and `vestal show <view>` on a view that is off now stays on the current view. check-config validates the expression.
+`enabled` can also be an expression, evaluated like a widget's `when` (`$sources` and the other variables work): `"enabled": "$sources.calendar | length > 0"` shows the view only while there are events. False, null or an error skips the view exactly as `false` does, for paging, the dots, `tab`, its key and `pages.order`; the expression is re-evaluated when the sources it reads change, and every second if it calls `now`. When the current view turns off, the dashboard moves to the nearest enabled page (the next one first, then the previous), else the default view. A `defaultView` that is off at the moment is replaced by the first enabled page, and `vestal show <view>` on a view that is off now stays on the current view. check-config validates the expression.
 
 ```json
 {
@@ -4716,7 +4722,7 @@ A grid of square cells, as GitHub draws contributions. `values` is an expression
 
 ### `timeline`
 
-A horizontal time axis with items. `from` and `to` are the times at its edges: epoch seconds, ISO 8601 (as written, or an expression giving one; without an offset it is UTC, as in `to_epoch`); the default is today, midnight to midnight in the config's time zone. `items` is an expression (or a literal array) giving objects `{"start", "end", "label", "color"}` with times like `from`; no `end` is a point marker. Items outside the range are dropped and the rest cut at its edges; overlapping items go on separate rows. `color` is the color of items without their own (`accent`). Under the axis go tick labels at a sensible step (5 minutes to a week, at most nine of them) in the clock's 12 or 24 hour setting (`fmt_localized`). Height is 36 and the width fills. A label is drawn inside its bar when it fits, else left out. With `now` (default `true`) a thin `nowColor` (`accent`) line marks the current time, to the minute, and the dashboard redraws as time passes.
+A horizontal time axis with items. `from` and `to` are the times at its edges: epoch seconds, ISO 8601 (as written, or an expression giving one; without an offset it is UTC, as in `to_epoch`); the default is today, midnight to midnight in the config's time zone. `items` is an expression (or a literal array) giving objects `{"start", "end", "label", "color"}` with times like `from`; no `end` is a point marker. Items outside the range are dropped and the rest cut at its edges; overlapping items go on separate rows. `color` is the color of items without their own (`accent`). Under the axis go tick labels at a sensible step (5 minutes to a week, at most nine of them) in the clock's 12 or 24 hour setting (`fmt_localized`). Height is 36 and the width fills. A label is drawn inside its bar, cut with an ellipsis when it is too long and left out when the bar is too small. With `now` (default `true`) a thin `nowColor` (`accent`) line marks the current time, to the minute, and the dashboard redraws as time passes.
 
 ```json
 { "type": "timeline", "source": "calendar", "from": "now | fmt_time(\"yyyy-MM-dd'T'08:00:00xxx\") | to_epoch", "to": "now | fmt_time(\"yyyy-MM-dd'T'20:00:00xxx\") | to_epoch", "items": "[.[] | select(.allDay | not) | {start, end, label: .title}]", "height": 44 }
