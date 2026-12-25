@@ -16,11 +16,13 @@ The package needs Swift 6.0 or later (`swift-tools-version:6.0`) and is written 
 
 ## Tests
 
-The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal of `VestalCore` imports it with `@testable`. What several files share is in `RuntimeSupport.swift` and `Fixture.swift`: look there before writing a helper.
+The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal of `VestalCore` imports it with `@testable`. What several files share is in `RuntimeSupport.swift`, `RenderSupport.swift` and `Fixture.swift`: look there before writing a helper.
 
-- Linux: `nix develop -c swift test`, or part of it with `--filter ExprTests` or `--filter ExprTests/testName`. A test that compares with a golden file rewrites it with `VESTAL_UPDATE_GOLDENS=1` (the clock line, which the comparison masks, changes with the time zone).
+- Linux: `nix develop -c swift test`, or part of it with `--filter ExprTests` or `--filter ExprTests/testName`. A test that compares with a golden file rewrites it with `VESTAL_UPDATE_GOLDENS=1`; do that on Linux, whose date texts they hold.
 - macOS: `swift test` needs Xcode; the Command Line Tools have no XCTest.
 - Web renderer and website: `node --test web/renderer/*.test.mjs site/src/*.test.mjs`. Browser checks are in [web/README.md](../../web/README.md).
+
+Every sample has such a golden, the text tree. It leaves out paddings, backgrounds, click targets and popups, so a refactor of presets or the render engine also runs `scripts/render-snapshots.sh write DIR` before the change and `scripts/render-snapshots.sh compare DIR` after it. For every page of the samples, starters, recipes and examples that compares the whole render model, what each click and key does, and the popups they open (all but the built-in `alt+i` one).
 
 `nix flake check` runs all of these, builds the package and the website, and smoke-tests the CLI.
 

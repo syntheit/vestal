@@ -16,10 +16,7 @@ final class CheckConfigTests: XCTestCase {
     }
 
     private func json(_ text: String) throws -> [String: AnyJSON] {
-        guard case .success(let tree) = AnyJSON.parse(Data(text.utf8)), let object = tree.objectValue else {
-            throw XCTSkip("not JSON: \(text)")
-        }
-        return object
+        try XCTUnwrap(VestalCoreTests.json(text).objectValue)
     }
 
     // MARK: Pointers and layers

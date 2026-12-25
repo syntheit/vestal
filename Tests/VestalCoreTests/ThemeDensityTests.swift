@@ -8,17 +8,12 @@ import XCTest
 final class ThemeDensityTests: XCTestCase {
     static let at = Date(timeIntervalSince1970: 1_790_528_602)  // 2026-09-27T17:03:22Z
 
-    private func tree(_ text: String) throws -> AnyJSON {
-        guard case .success(let tree) = AnyJSON.parse(Data(text.utf8)) else { throw XCTSkip("bad JSON") }
-        return tree
-    }
-
     /// examples/full.json with `theme.density` set (nil: as written).
     private func fullConfig(density: String?) throws -> LoadedConfig {
         var data = try Data(contentsOf: Fixture.example("full.json"))
         if let density {
-            guard case .object(var top) = try tree(String(decoding: data, as: UTF8.self)),
-                  case .object(var theme)? = top["theme"] else { throw XCTSkip("full.json has no theme") }
+            var top = try XCTUnwrap(json(String(decoding: data, as: UTF8.self)).objectValue)
+            var theme = try XCTUnwrap(top["theme"]?.objectValue)
             theme["density"] = .string(density)
             top["theme"] = .object(theme)
             data = Data(AnyJSON.object(top).canonicalText().utf8)
@@ -27,15 +22,7 @@ final class ThemeDensityTests: XCTestCase {
     }
 
     private func render(_ loaded: LoadedConfig) throws -> RenderSnapshot {
-        let model = RenderConfigModel(loaded: loaded)
-        let session = RenderSession(model: model)
-        session.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Argentina/Buenos_Aires"))
-        session.locale = Locale(identifier: "en_US")
-        let data = RenderSources.load(
-            model: model, view: session.view, mode: .fixtures(Fixture.url("full").path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: try makeTemporaryDirectory().path), allowCommands: false, allowNetwork: false,
-            timeout: 1, now: Self.at)
-        return session.render(data: data, now: Self.at)
+        try FixtureRender(loaded, data: Fixture.url("full")).render()
     }
 
     func testCompactBodiesKeepTheParameters() {
@@ -104,7 +91,7 @@ final class ThemeDensityTests: XCTestCase {
 
     /// The snapshot of a compact (or `density`) config with the given source data.
     private func snapshot(_ widgets: String, _ sources: [String: JQValue] = [:], density: String = "compact") throws -> RenderSnapshot {
-        let model = RenderConfigModel(expanded: ConfigExpansion.expand(try tree("""
+        let model = RenderConfigModel(expanded: ConfigExpansion.expand(json("""
             { "theme": { "density": "\(density)" }, "widgets": { \(widgets) },
               "sources": { "claude": { "type": "claude" }, "codex": { "type": "codex" } },
               "views": { "main": { "children": ["w"] } } }
@@ -183,7 +170,7 @@ final class ThemeDensityTests: XCTestCase {
 
     func testCompactHalvesTheViewGap() throws {
         func gap(_ density: String, _ viewGap: String = "") throws -> Double? {
-            let model = RenderConfigModel(expanded: ConfigExpansion.expand(try tree("""
+            let model = RenderConfigModel(expanded: ConfigExpansion.expand(json("""
                 { "theme": { "density": "\(density)" }, "views": { "main": { "children": [] \(viewGap) } } }
                 """)))
             return model.views["main"]?.gap
@@ -194,7 +181,7 @@ final class ThemeDensityTests: XCTestCase {
     }
 
     func testUserOverrideWinsInCompact() throws {
-        let expanded = ConfigExpansion.expand(try tree("""
+        let expanded = ConfigExpansion.expand(json("""
             { "theme": { "density": "compact" },
               "templates": { "clock": { "override": true, "widget": { "type": "text", "text": "mine" } } },
               "widgets": { "clock": { "type": "clock" } } }

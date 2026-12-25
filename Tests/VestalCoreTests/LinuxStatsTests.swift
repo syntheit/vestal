@@ -799,30 +799,26 @@ final class InotifyTests: XCTestCase {
         defer { watcher.stop() }
         watcher.watch(config) { changes += 1 }
 
-        func settle() async throws { try await Task.sleep(nanoseconds: 200_000_000) }
-
         // A file next to it: nothing.
         try "x".write(toFile: dir.appendingPathComponent("notes.txt").path, atomically: false, encoding: .utf8)
-        try await settle()
+        try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(changes, 0)
 
         // ln -sfn: a new link under a temporary name, renamed over the old.
         let temporary = dir.appendingPathComponent(".config.json.tmp").path
         try FileManager.default.createSymbolicLink(atPath: temporary, withDestinationPath: generation2)
         XCTAssertEqual(rename(temporary, config), 0)
-        try await settle()
-        XCTAssertGreaterThan(changes, 0, "the symlink swap was missed")
+        await waitUntil("the symlink swap") { changes > 0 }
 
         // A write in place, through the link (an out-of-store config); the
         // app watches again after each reload.
-        watcher.watch(config) { changes += 1 }
-        let before = changes
+        var writes = 0
+        watcher.watch(config) { writes += 1 }
         let handle = try XCTUnwrap(FileHandle(forWritingAtPath: generation2))
         handle.seekToEndOfFile()
         handle.write(Data(" ".utf8))
         try handle.close()
-        try await settle()
-        XCTAssertGreaterThan(changes, before, "the write through the symlink was missed")
+        await waitUntil("the write through the symlink") { writes > 0 }
     }
     #endif
 }

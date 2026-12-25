@@ -1,0 +1,9 @@
+stack v gap=24 align=center w=fill maxWidth=680 [main]
+  stack h gap=8 align=center [main/badge]
+    text "ONLINE" size=10 weight=600 color=good [main/badge/0]
+    text "DEGRADED" size=10 weight=600 color=warn [main/badge/1]
+    text "OFFLINE" size=10 weight=600 color=bad [main/badge/2]
+    stack h gap=4 align=center [main/badge/3]
+      icon tag size=8 color=accent [main/badge/3/icon]
+      text "v0.4" size=10 weight=600 color=accent [main/badge/3/text]
+diagnostics: 0

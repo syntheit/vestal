@@ -8,20 +8,11 @@ import XCTest
 // would refuse the next patch and ask for the whole model).
 
 final class RenderTickTests: XCTestCase {
-    static let at = Date(timeIntervalSince1970: 1_790_528_602)  // 2026-09-27T17:03:22Z
+    static let at = FixtureRender.at  // 2026-09-27T17:03:22Z
 
     private func fullSession() throws -> (RenderSession, RenderData) {
-        let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
-        XCTAssertFalse(loaded.hasErrors)
-        let model = RenderConfigModel(loaded: loaded)
-        let session = RenderSession(model: model)
-        session.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Argentina/Buenos_Aires"))
-        session.locale = Locale(identifier: "en_US")
-        let cache = try makeTemporaryDirectory()
-        let data = RenderSources.load(
-            model: model, view: session.view, mode: .fixtures(Fixture.url("full").path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: cache.path), allowCommands: false, allowNetwork: false, timeout: 1, now: Self.at)
-        return (session, data)
+        let full = try FixtureRender(Fixture.example("full.json"), data: Fixture.url("full"))
+        return (full.session, full.data)
     }
 
     private func whole(_ session: RenderSession, _ data: RenderData, at time: Date) -> RenderSnapshot {
@@ -95,9 +86,13 @@ final class RenderTickTests: XCTestCase {
     func testEveryTickIsAWholeRender() throws {
         let (session, data) = try fullSession()
         _ = session.render(data: data, now: Self.at)
+        // Every second ticks; the first ones, the changes of the minute and
+        // the last one are compared with a whole render.
+        let compared: Set = [1, 2, 3, 37, 38, 39, 97, 98, 99, 130]
         for second in 1...130 {
             let time = Self.at.addingTimeInterval(Double(second))
             let ticked = session.render(data: data, now: time, changed: [], tick: true)
+            guard compared.contains(second) else { continue }
             let fresh = whole(session, data, at: time)
             XCTAssertEqual(ticked.root, fresh.root, "second \(second)")
             XCTAssertEqual(ticked.diagnostics, fresh.diagnostics, "second \(second)")

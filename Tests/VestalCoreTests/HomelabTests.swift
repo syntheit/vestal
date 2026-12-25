@@ -9,16 +9,9 @@ import XCTest
 final class HomelabTests: XCTestCase {
     // MARK: Harness
 
-    private func parse(_ text: String) throws -> AnyJSON {
-        switch AnyJSON.parse(Data(text.utf8)) {
-        case .success(let value): return value
-        case .failure(let error): throw XCTSkip("bad JSON in the test: \(error)")
-        }
-    }
-
     /// A source of the effective, expanded config.
     private func source(_ definition: String, secrets: String = "{}") throws -> SourceConfig {
-        let tree = try parse(#"{"version":1,"secrets":\#(secrets),"sources":{"s":\#(definition)}}"#)
+        let tree = json(#"{"version":1,"secrets":\#(secrets),"sources":{"s":\#(definition)}}"#)
         return try XCTUnwrap(ConfigExpansion.expand(tree).sources["s"], definition)
     }
 
@@ -137,6 +130,7 @@ final class HomelabTests: XCTestCase {
         XCTAssertEqual(pack.url, "https://status.example.com/api/status-page/main")
         XCTAssertEqual(pack.also, ["https://status.example.com/api/status-page/heartbeat/main"])
 
+        // Its two elements: the answers of /api/status-page/<slug> and /api/status-page/heartbeat/<slug>.
         let page = try XCTUnwrap(try shaped(definition, "kuma-both.json").objectValue)
         XCTAssertEqual(text(page["window"]), "last 45 checks", "five-minute beats are not days")
         XCTAssertEqual(page["notice"], .null)
@@ -162,7 +156,7 @@ final class HomelabTests: XCTestCase {
 
     func testAKumaMonitorWithFewBeatsIsPaddedWithEmptyBars() throws {
         let definition = #"{"type":"uptimeKuma","url":"https://s.example","slug":"x"}"#
-        let both = try parse(#"""
+        let both = json(#"""
         [{"publicGroupList":[{"monitorList":[{"id":7,"name":"New"},{"id":8,"name":"Silent"}]}],"incident":{"title":"Maintenance tonight","createdDate":"2026-09-27 10:00:00"}},
          {"heartbeatList":{"7":[{"status":1,"time":"2026-09-27 16:00:00.000"},{"status":2,"time":"2026-09-27 16:01:00.000"},{"status":0,"time":"2026-09-27 16:02:00.000"}]},"uptimeList":{}}]
         """#)
@@ -252,7 +246,7 @@ final class HomelabTests: XCTestCase {
         try write("a-job.json.tmp", "{}")
 
         let data = try await LiveFetcher().fetch(SourceConfig(type: "file", path: dir.path))
-        let items = try XCTUnwrap(AnyJSON.parse(data).successOrNil?.arrayValue)
+        let items = try XCTUnwrap(AnyJSON.decode(data)?.arrayValue)
         XCTAssertEqual(items.count, 3, "a half-written file, a text file, a hidden file and a .tmp are skipped")
         let a = try XCTUnwrap(items[0].objectValue)
         XCTAssertEqual(text(a["name"]), "A")
@@ -276,7 +270,7 @@ final class HomelabTests: XCTestCase {
         defer { server.stop() }
         var one = SourceConfig(type: "http", url: "http://127.0.0.1:\(server.port)/a", also: ["http://127.0.0.1:\(server.port)/b"])
         let data = try await LiveFetcher().fetch(one)
-        XCTAssertEqual(try parse(String(decoding: data, as: UTF8.self)), try parse(#"[{"which":"a"},{"which":"b"}]"#))
+        XCTAssertEqual(json(String(decoding: data, as: UTF8.self)), json(#"[{"which":"a"},{"which":"b"}]"#))
 
         one.also = ["http://127.0.0.1:\(server.port)/missing"]
         do {
@@ -287,7 +281,7 @@ final class HomelabTests: XCTestCase {
         }
 
         let single = try await LiveFetcher().fetch(SourceConfig(type: "http", url: "http://127.0.0.1:\(server.port)/a"))
-        XCTAssertEqual(try parse(String(decoding: single, as: UTF8.self)), try parse(#"{"which":"a"}"#), "without also: as before")
+        XCTAssertEqual(json(String(decoding: single, as: UTF8.self)), json(#"{"which":"a"}"#), "without also: as before")
     }
 
     func testAJSONBodyTakesSecretsInItsStrings() async throws {
@@ -303,7 +297,7 @@ final class HomelabTests: XCTestCase {
         let sent = try XCTUnwrap(server.requests.first)
         XCTAssertEqual(sent.method, "POST")
         XCTAssertEqual(sent.contentType, "application/json")
-        let calls = try XCTUnwrap(try parse(sent.body).arrayValue)
+        let calls = try XCTUnwrap(json(sent.body).arrayValue)
         XCTAssertEqual(calls.count, 2)
         XCTAssertEqual(calls[0].objectValue?["params"]?.arrayValue?.first, .string("token:s3cret"))
         XCTAssertEqual(calls[1].objectValue?["params"]?.arrayValue?.first, .string("token:s3cret"), "the secret is in every call")
@@ -380,14 +374,14 @@ final class HomelabTests: XCTestCase {
         func put(_ fixture: String, as name: String) throws {
             try Fixture.data("labs/\(fixture)").write(to: data.appendingPathComponent(name))
         }
-        for (name, source) in ConfigExpansion.expand(try parse(config)).sources where name.hasPrefix("inline:") {
+        for (name, source) in ConfigExpansion.expand(json(config)).sources where name.hasPrefix("inline:") {
             switch (source.type, source.argv?.dropFirst().first) {
             case ("command", "ps"?): try put("docker-ps.txt", as: name + ".txt")
             case ("command", "stats"?): try put("docker-stats.txt", as: name + ".txt")
             case ("command", "status"?): try put("tailscale-status.json", as: name + ".json")
             case ("file", _):
                 let jobs = try ["home-b2", "photos-nas"].map { try Fixture.data("labs/backups/\($0).json") }
-                    .map { try XCTUnwrap(AnyJSON.parse($0).successOrNil) }
+                    .map { try XCTUnwrap(AnyJSON.decode($0)) }
                 try Data(AnyJSON.array(jobs).canonicalData()).write(to: data.appendingPathComponent(name + ".json"))
             default: XCTFail("a source nobody expected: \(name) \(source.type)")
             }
@@ -436,7 +430,7 @@ final class HomelabTests: XCTestCase {
         let output = CapabilitiesCommand.run(["--json", "--config", path.path], host: host, environment: ["PATH": "/usr/bin:/bin"],
                                              home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
         XCTAssertEqual(output.status, 0, output.stderr)
-        let report = try XCTUnwrap(AnyJSON.parse(Data(output.stdout.utf8)).successOrNil?.objectValue)
+        let report = try XCTUnwrap(json(output.stdout).objectValue)
         XCTAssertEqual(report["missing"], .array([.string("vestal-no-such-docker")]))
         let program = try XCTUnwrap(report["programs"]?.arrayValue?.first?.objectValue)
         XCTAssertEqual(program["usedBy"], .array([.string("widget \"c\"")]), "the widget, not the source's hash")
@@ -455,10 +449,6 @@ final class HomelabTests: XCTestCase {
         XCTAssertTrue(output.stdout.contains("podman"), output.stdout)
         XCTAssertTrue(output.stdout.contains("tailscale"), output.stdout)
     }
-}
-
-private extension Result {
-    var successOrNil: Success? { if case .success(let v) = self { return v }; return nil }
 }
 
 /// GET /a and /b answer `{"which": …}`, anything else 404, and POST /rpc
