@@ -64,4 +64,5 @@ jobs:
             vestal screenshot "$RUNNER_TEMP/$name.png" --frames "$RUNNER_TEMP/$name.json" "${args[@]}" --json \
               | tee /dev/stderr | jq -e '.diagnostics == 0'
           done
+      - run: scripts/smoke-macos.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal"
       - run: swift test
