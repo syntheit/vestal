@@ -1,0 +1,34 @@
+main 620 452 680 177
+main/countdowns 644 476 632 129
+main/countdowns/@Trip to Kyoto 644 476 632 24
+main/countdowns/@Trip to Kyoto/0 644 476 44 24
+main/countdowns/@Trip to Kyoto/1 700 476 576 24
+main/countdowns/@Trip to Kyoto/1/0 700 476 112 17
+main/countdowns/@Trip to Kyoto/1/0/0 700 476 79 17
+main/countdowns/@Trip to Kyoto/1/0/1 787 478 25 15
+main/countdowns/@Trip to Kyoto/1/1 700 497 576 3
+main/countdowns/@Trip to Kyoto/1/1/1 700 497 576 3
+main/countdowns/@Passport renewal 644 511 632 24
+main/countdowns/@Passport renewal/0 644 511 44 24
+main/countdowns/@Passport renewal/1 700 511 576 24
+main/countdowns/@Passport renewal/1/0 700 511 142 17
+main/countdowns/@Passport renewal/1/0/0 700 511 109 17
+main/countdowns/@Passport renewal/1/0/1 817 513 25 15
+main/countdowns/@Passport renewal/1/1 700 532 576 3
+main/countdowns/@Passport renewal/1/1/1 700 532 576 3
+main/countdowns/@Q4 ends 644 546 632 24
+main/countdowns/@Q4 ends/0 644 546 44 24
+main/countdowns/@Q4 ends/1 700 546 576 24
+main/countdowns/@Q4 ends/1/0 700 546 85 17
+main/countdowns/@Q4 ends/1/0/0 700 546 52 17
+main/countdowns/@Q4 ends/1/0/1 760 548 25 15
+main/countdowns/@Q4 ends/1/1 700 567 576 3
+main/countdowns/@Q4 ends/1/1/1 700 567 576 3
+main/countdowns/@Lease ends 644 581 632 24
+main/countdowns/@Lease ends/0 644 581 44 24
+main/countdowns/@Lease ends/1 700 581 576 24
+main/countdowns/@Lease ends/1/0 700 581 104 17
+main/countdowns/@Lease ends/1/0/0 700 581 71 17
+main/countdowns/@Lease ends/1/0/1 779 583 25 15
+main/countdowns/@Lease ends/1/1 700 602 576 3
+main/countdowns/@Lease ends/1/1/1 700 602 576 3

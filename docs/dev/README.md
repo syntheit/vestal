@@ -26,6 +26,21 @@ The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal 
 
 CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` and `screenshot` on two samples, starts, reloads and quits the app with `scripts/smoke-macos.sh` (which also checks the `system` source against `sysctl`), then runs `swift test`.
 
+## Checks that draw
+
+On Linux `nix flake check` also draws, in a headless sway with Mesa's software renderer ([nix/tests/drawing.nix](../../nix/tests/drawing.nix)). Run one with `nix build -L .#checks.x86_64-linux.<name>`.
+
+- `backgrounds`: every `theme.background` draws, none is blank and no two are the same. The pictures are in the result.
+- `frames`: where every node of the starters and ten samples ends up at 1280x720 and 1920x1080, compared with `nix/tests/frames`. When a change moves something on purpose, copy the new frames over with the command at the top of the file.
+- `clicks`: a mouse click opens a link and a key opens another, on a running vestal. Then it prints how many times vestal calls `gtk_widget_measure` for the first layout and for one patch.
+
+The two tools behind `clicks` are in `scripts/gtk-tools`; `nix build .#checks.x86_64-linux.clicks.tools` builds both. The keyboard is nixpkgs' `wtype`: `wtype -s 500 -P o -s 2000 -p o` holds `o` for 2 s (the first wait lets vestal see the new keyboard). For example, with `vestal daemon` shown in `scripts/sandbox.sh --display software --size 1280x720`:
+
+```sh
+pointer 1280x720 wait 500 move 640 300 wait 100 down wait 50 up
+LD_PRELOAD=$tools/lib/count-measure.so vestal render-file model.json --patch patch.json --interval 3 --exit-after 6
+```
+
 ## Run it without touching your account
 
 `scripts/sandbox.sh COMMAND` runs a vestal binary of any version, or a script that calls one, with its own home, config, cache and runtime folders, without a display or D-Bus, and with stubs for `claude`, `codex`, `gh` and `playerctl`. The top of the script lists its options.
@@ -88,6 +103,7 @@ These are committed. A test fails when one drifts from its source, so rerun the 
 | `Sources/VestalCore/Generated/EmbeddedShaders.swift` | `Resources/shaders` | `python3 nix/gen-shaders.py` |
 | `docs/vestal.schema.json` | the widget and source registries | `vestal schema --out docs/vestal.schema.json` |
 | `Tests/VestalCoreTests/Fixtures/expr-cases.json` | `expr-cases.txt`, run through the real jq | `scripts/gen-expr-fixtures.py` |
+| `nix/tests/frames` | the GTK layout, the samples and starters | see [Checks that draw](#checks-that-draw) |
 
 ## Benchmarks
 

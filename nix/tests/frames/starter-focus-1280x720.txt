@@ -1,0 +1,222 @@
+focus 300 54 680 613
+focus/timer 348 102 584 96
+focus/timer/0 348 102 96 96
+focus/timer/0/0 348 102 96 96
+focus/timer/0/0/0 366 137 60 26
+focus/timer/1 468 111 194 79
+focus/timer/1/0 468 111 194 20
+focus/timer/1/0/0 468 111 44 20
+focus/timer/1/0/1 520 114 142 16
+focus/timer/1/1 468 139 127 4
+focus/timer/1/1/@1 468 139 28 4
+focus/timer/1/1/@1/1 468 139 28 4
+focus/timer/1/1/@2 501 139 28 4
+focus/timer/1/1/@2/1 501 139 28 4
+focus/timer/1/1/@3 534 139 28 4
+focus/timer/1/1/@3/1 534 139 28 4
+focus/timer/1/1/@4 567 139 28 4
+focus/timer/1/1/@4/1 567 139 28 4
+focus/timer/1/2 468 151 141 16
+focus/timer/1/3 468 175 190 15
+focus/timer/1/3/0 468 175 76 15
+focus/timer/1/3/0/0 468 175 39 15
+focus/timer/1/3/0/1 512 175 32 15
+focus/timer/1/3/1 554 175 49 15
+focus/timer/1/3/1/0 554 175 17 15
+focus/timer/1/3/1/1 576 175 27 15
+focus/timer/1/3/2 613 175 45 15
+focus/timer/1/3/2/0 613 175 18 15
+focus/timer/1/3/2/1 636 175 22 15
+focus/next 559 226 163 16
+focus/next/0 559 226 25 16
+focus/next/1 594 226 37 16
+focus/next/2 641 226 81 16
+focus/2 348 270 584 184
+focus/2/0 348 270 584 15
+focus/2/0/0 348 270 45 15
+focus/2/0/1 401 277 531 1
+focus/2/1 348 293 584 161
+focus/2/1/0 348 293 164 14
+focus/2/1/2 348 315 584 117
+focus/2/1/2/@5/=open 348 315 584 17
+focus/2/1/2/@5/=open/0 348 317 13 13
+focus/2/1/2/@5/=open/1 371 315 533 17
+focus/2/1/2/@5/=open/2 914 316 18 15
+focus/2/1/2/@6/=open 348 340 584 17
+focus/2/1/2/@6/=open/0 348 342 13 13
+focus/2/1/2/@6/=open/1 371 340 534 17
+focus/2/1/2/@6/=open/2 915 341 17 15
+focus/2/1/2/@7/=done 348 365 584 17
+focus/2/1/2/@7/=done/0 348 367 13 13
+focus/2/1/2/@7/=done/1 371 365 561 17
+focus/2/1/2/@8/=open 348 390 584 17
+focus/2/1/2/@8/=open/0 348 392 13 13
+focus/2/1/2/@8/=open/1 371 390 533 17
+focus/2/1/2/@8/=open/2 914 391 18 15
+focus/2/1/2/@9/=done 348 415 584 17
+focus/2/1/2/@9/=done/0 348 417 13 13
+focus/2/1/2/@9/=done/1 371 415 561 17
+focus/2/1/3 348 440 165 14
+focus/3 348 482 584 137
+focus/3/0 348 482 584 15
+focus/3/0/0 348 482 50 15
+focus/3/0/1 406 489 526 1
+focus/3/1 348 505 584 114
+focus/3/1/0 348 505 584 91
+focus/3/1/0/@Run 348 505 584 16
+focus/3/1/0/@Run/0 348 505 116 16
+focus/3/1/0/@Run/1 476 507 348 12
+focus/3/1/0/@Run/1/@0 476 507 8 12
+focus/3/1/0/@Run/1/@1 486 507 8 12
+focus/3/1/0/@Run/1/@2 496 507 8 12
+focus/3/1/0/@Run/1/@3 506 507 8 12
+focus/3/1/0/@Run/1/@4 516 507 8 12
+focus/3/1/0/@Run/1/@5 526 507 8 12
+focus/3/1/0/@Run/1/@6 536 507 8 12
+focus/3/1/0/@Run/1/@7 546 507 8 12
+focus/3/1/0/@Run/1/@8 556 507 8 12
+focus/3/1/0/@Run/1/@9 566 507 8 12
+focus/3/1/0/@Run/1/@10 576 507 8 12
+focus/3/1/0/@Run/1/@11 586 507 8 12
+focus/3/1/0/@Run/1/@12 596 507 8 12
+focus/3/1/0/@Run/1/@13 606 507 8 12
+focus/3/1/0/@Run/1/@14 616 507 8 12
+focus/3/1/0/@Run/1/@15 626 507 8 12
+focus/3/1/0/@Run/1/@16 636 507 8 12
+focus/3/1/0/@Run/1/@17 646 507 8 12
+focus/3/1/0/@Run/1/@18 656 507 8 12
+focus/3/1/0/@Run/1/@19 666 507 8 12
+focus/3/1/0/@Run/1/@20 676 507 8 12
+focus/3/1/0/@Run/1/@21 686 507 8 12
+focus/3/1/0/@Run/1/@22 696 507 8 12
+focus/3/1/0/@Run/1/@23 706 507 8 12
+focus/3/1/0/@Run/1/@24 716 507 8 12
+focus/3/1/0/@Run/1/@25 726 507 8 12
+focus/3/1/0/@Run/1/@26 736 507 8 12
+focus/3/1/0/@Run/1/@27 746 507 8 12
+focus/3/1/0/@Run/1/@28 756 507 8 12
+focus/3/1/0/@Run/1/@29 766 507 8 12
+focus/3/1/0/@Run/1/@30 776 507 8 12
+focus/3/1/0/@Run/1/@31 786 507 8 12
+focus/3/1/0/@Run/1/@32 796 507 8 12
+focus/3/1/0/@Run/1/@33 806 507 8 12
+focus/3/1/0/@Run/1/@34 816 507 8 12
+focus/3/1/0/@Run/2 836 506 30 15
+focus/3/1/0/@Read 20 min 348 530 584 16
+focus/3/1/0/@Read 20 min/0 348 530 116 16
+focus/3/1/0/@Read 20 min/1 476 532 348 12
+focus/3/1/0/@Read 20 min/1/@0 476 532 8 12
+focus/3/1/0/@Read 20 min/1/@1 486 532 8 12
+focus/3/1/0/@Read 20 min/1/@2 496 532 8 12
+focus/3/1/0/@Read 20 min/1/@3 506 532 8 12
+focus/3/1/0/@Read 20 min/1/@4 516 532 8 12
+focus/3/1/0/@Read 20 min/1/@5 526 532 8 12
+focus/3/1/0/@Read 20 min/1/@6 536 532 8 12
+focus/3/1/0/@Read 20 min/1/@7 546 532 8 12
+focus/3/1/0/@Read 20 min/1/@8 556 532 8 12
+focus/3/1/0/@Read 20 min/1/@9 566 532 8 12
+focus/3/1/0/@Read 20 min/1/@10 576 532 8 12
+focus/3/1/0/@Read 20 min/1/@11 586 532 8 12
+focus/3/1/0/@Read 20 min/1/@12 596 532 8 12
+focus/3/1/0/@Read 20 min/1/@13 606 532 8 12
+focus/3/1/0/@Read 20 min/1/@14 616 532 8 12
+focus/3/1/0/@Read 20 min/1/@15 626 532 8 12
+focus/3/1/0/@Read 20 min/1/@16 636 532 8 12
+focus/3/1/0/@Read 20 min/1/@17 646 532 8 12
+focus/3/1/0/@Read 20 min/1/@18 656 532 8 12
+focus/3/1/0/@Read 20 min/1/@19 666 532 8 12
+focus/3/1/0/@Read 20 min/1/@20 676 532 8 12
+focus/3/1/0/@Read 20 min/1/@21 686 532 8 12
+focus/3/1/0/@Read 20 min/1/@22 696 532 8 12
+focus/3/1/0/@Read 20 min/1/@23 706 532 8 12
+focus/3/1/0/@Read 20 min/1/@24 716 532 8 12
+focus/3/1/0/@Read 20 min/1/@25 726 532 8 12
+focus/3/1/0/@Read 20 min/1/@26 736 532 8 12
+focus/3/1/0/@Read 20 min/1/@27 746 532 8 12
+focus/3/1/0/@Read 20 min/1/@28 756 532 8 12
+focus/3/1/0/@Read 20 min/1/@29 766 532 8 12
+focus/3/1/0/@Read 20 min/1/@30 776 532 8 12
+focus/3/1/0/@Read 20 min/1/@31 786 532 8 12
+focus/3/1/0/@Read 20 min/1/@32 796 532 8 12
+focus/3/1/0/@Read 20 min/1/@33 806 532 8 12
+focus/3/1/0/@Read 20 min/1/@34 816 532 8 12
+focus/3/1/0/@Read 20 min/2 836 531 30 15
+focus/3/1/0/@No phone in bed 348 555 584 16
+focus/3/1/0/@No phone in bed/0 348 555 116 16
+focus/3/1/0/@No phone in bed/1 476 557 348 12
+focus/3/1/0/@No phone in bed/1/@0 476 557 8 12
+focus/3/1/0/@No phone in bed/1/@1 486 557 8 12
+focus/3/1/0/@No phone in bed/1/@2 496 557 8 12
+focus/3/1/0/@No phone in bed/1/@3 506 557 8 12
+focus/3/1/0/@No phone in bed/1/@4 516 557 8 12
+focus/3/1/0/@No phone in bed/1/@5 526 557 8 12
+focus/3/1/0/@No phone in bed/1/@6 536 557 8 12
+focus/3/1/0/@No phone in bed/1/@7 546 557 8 12
+focus/3/1/0/@No phone in bed/1/@8 556 557 8 12
+focus/3/1/0/@No phone in bed/1/@9 566 557 8 12
+focus/3/1/0/@No phone in bed/1/@10 576 557 8 12
+focus/3/1/0/@No phone in bed/1/@11 586 557 8 12
+focus/3/1/0/@No phone in bed/1/@12 596 557 8 12
+focus/3/1/0/@No phone in bed/1/@13 606 557 8 12
+focus/3/1/0/@No phone in bed/1/@14 616 557 8 12
+focus/3/1/0/@No phone in bed/1/@15 626 557 8 12
+focus/3/1/0/@No phone in bed/1/@16 636 557 8 12
+focus/3/1/0/@No phone in bed/1/@17 646 557 8 12
+focus/3/1/0/@No phone in bed/1/@18 656 557 8 12
+focus/3/1/0/@No phone in bed/1/@19 666 557 8 12
+focus/3/1/0/@No phone in bed/1/@20 676 557 8 12
+focus/3/1/0/@No phone in bed/1/@21 686 557 8 12
+focus/3/1/0/@No phone in bed/1/@22 696 557 8 12
+focus/3/1/0/@No phone in bed/1/@23 706 557 8 12
+focus/3/1/0/@No phone in bed/1/@24 716 557 8 12
+focus/3/1/0/@No phone in bed/1/@25 726 557 8 12
+focus/3/1/0/@No phone in bed/1/@26 736 557 8 12
+focus/3/1/0/@No phone in bed/1/@27 746 557 8 12
+focus/3/1/0/@No phone in bed/1/@28 756 557 8 12
+focus/3/1/0/@No phone in bed/1/@29 766 557 8 12
+focus/3/1/0/@No phone in bed/1/@30 776 557 8 12
+focus/3/1/0/@No phone in bed/1/@31 786 557 8 12
+focus/3/1/0/@No phone in bed/1/@32 796 557 8 12
+focus/3/1/0/@No phone in bed/1/@33 806 557 8 12
+focus/3/1/0/@No phone in bed/1/@34 816 557 8 12
+focus/3/1/0/@No phone in bed/2 836 556 30 15
+focus/3/1/0/@Practice piano 348 580 584 16
+focus/3/1/0/@Practice piano/0 348 580 116 16
+focus/3/1/0/@Practice piano/1 476 582 348 12
+focus/3/1/0/@Practice piano/1/@0 476 582 8 12
+focus/3/1/0/@Practice piano/1/@1 486 582 8 12
+focus/3/1/0/@Practice piano/1/@2 496 582 8 12
+focus/3/1/0/@Practice piano/1/@3 506 582 8 12
+focus/3/1/0/@Practice piano/1/@4 516 582 8 12
+focus/3/1/0/@Practice piano/1/@5 526 582 8 12
+focus/3/1/0/@Practice piano/1/@6 536 582 8 12
+focus/3/1/0/@Practice piano/1/@7 546 582 8 12
+focus/3/1/0/@Practice piano/1/@8 556 582 8 12
+focus/3/1/0/@Practice piano/1/@9 566 582 8 12
+focus/3/1/0/@Practice piano/1/@10 576 582 8 12
+focus/3/1/0/@Practice piano/1/@11 586 582 8 12
+focus/3/1/0/@Practice piano/1/@12 596 582 8 12
+focus/3/1/0/@Practice piano/1/@13 606 582 8 12
+focus/3/1/0/@Practice piano/1/@14 616 582 8 12
+focus/3/1/0/@Practice piano/1/@15 626 582 8 12
+focus/3/1/0/@Practice piano/1/@16 636 582 8 12
+focus/3/1/0/@Practice piano/1/@17 646 582 8 12
+focus/3/1/0/@Practice piano/1/@18 656 582 8 12
+focus/3/1/0/@Practice piano/1/@19 666 582 8 12
+focus/3/1/0/@Practice piano/1/@20 676 582 8 12
+focus/3/1/0/@Practice piano/1/@21 686 582 8 12
+focus/3/1/0/@Practice piano/1/@22 696 582 8 12
+focus/3/1/0/@Practice piano/1/@23 706 582 8 12
+focus/3/1/0/@Practice piano/1/@24 716 582 8 12
+focus/3/1/0/@Practice piano/1/@25 726 582 8 12
+focus/3/1/0/@Practice piano/1/@26 736 582 8 12
+focus/3/1/0/@Practice piano/1/@27 746 582 8 12
+focus/3/1/0/@Practice piano/1/@28 756 582 8 12
+focus/3/1/0/@Practice piano/1/@29 766 582 8 12
+focus/3/1/0/@Practice piano/1/@30 776 582 8 12
+focus/3/1/0/@Practice piano/1/@31 786 582 8 12
+focus/3/1/0/@Practice piano/1/@32 796 582 8 12
+focus/3/1/0/@Practice piano/1/@33 806 582 8 12
+focus/3/1/0/@Practice piano/1/@34 816 582 8 12
+focus/3/1/0/@Practice piano/2 836 581 30 15
+focus/3/1/1 348 605 145 14
