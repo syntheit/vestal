@@ -1,0 +1,115 @@
+check-config --platform linux
+  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+check-config --platform macos
+  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+sources
+  {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda"],"when":"always"}
+  {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":["main/systemBar"],"when":"visible"}
+  {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":["main/systemBar"],"when":"visible"}
+  {"definition":{"headers":{"Authorization":"Bearer {{ $secrets.ha }}"},"refresh":"1m","transform":"map({ key: .entity_id, value: { state: .state, name: .attributes.friendly_name, unit: (.attributes.unit_of_measurement // \"\") } }) | from_entries","type":"http","url":"http://homeassistant.local:8123/api/states"},"name":"ha","origin":"config","refresh":"1m","status":"idle","type":"http","usedBy":["main/home"],"when":"always"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
+  {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/media","main/systems"],"when":"visible"}
+  {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":["main/weather"],"when":"always"}
+render --view main
+  {"diagnostics":[],"minor":3,"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"mono":null,"rounded":null,"sans":null},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"name":"main","title":"Main"}],"visible":true}
+  {"align":"center","gap":24,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
+    {"align":"center","gap":4,"id":"main/clock","spaceBefore":0,"type":"stack"}
+      {"font":"mono","id":"main/clock/0","size":56,"text":"17:03:22","type":"text","weight":100}
+      {"color":"subtle","font":"rounded","id":"main/clock/1","size":15,"text":"Sunday, September 27, 2026","type":"text"}
+      {"align":"center","axis":"h","gap":16,"id":"main/clock/2","spaceBefore":10,"type":"stack"}
+        {"height":0,"id":"main/clock/2/empty","type":"spacer"}
+    {"align":"center","axis":"h","gap":16,"height":24,"id":"main/systemBar","spaceBefore":28,"type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":16,"id":"main/systemBar/0","type":"stack"}
+        {"align":"center","axis":"h","gap":5,"id":"main/systemBar/0/@uptime/=uptime","type":"stack"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@uptime/=uptime/0","name":"clock","size":10,"type":"icon"}
+          {"color":"subtle","id":"main/systemBar/0/@uptime/=uptime/1","size":12,"text":"3d 4h","type":"text"}
+        {"align":"center","axis":"h","gap":5,"id":"main/systemBar/0/@disk/=disk","type":"stack"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@disk/=disk/0","name":"hard-drives","size":10,"type":"icon"}
+          {"color":"subtle","id":"main/systemBar/0/@disk/=disk/1","size":12,"text":"514/926GB","type":"text"}
+        {"align":"center","axis":"h","gap":5,"id":"main/systemBar/0/@battery/=battery","type":"stack"}
+          {"color":"good","glyph":"","id":"main/systemBar/0/@battery/=battery/0","name":"battery-high","size":10,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"main/systemBar/0/@battery/=battery/1","size":12,"text":"82%","type":"text"}
+          {"color":"dim","id":"main/systemBar/0/@battery/=battery/2","size":11,"text":"5h 12m","type":"text"}
+        {"align":"center","axis":"h","gap":5,"id":"main/systemBar/0/@network/=network","type":"stack"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@network/=network/0","name":"arrow-down","size":9,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/1","size":12,"text":"1.2M","type":"text"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@network/=network/2","name":"arrow-up","size":9,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/3","size":12,"text":"84K","type":"text"}
+      {"id":"main/systemBar/1","type":"spacer","width":"fill"}
+    {"gap":8,"id":"main/home","type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/home/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/home/0/0","size":11,"text":"HOME","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/home/0/1","type":"divider","width":"fill"}
+      {"columns":[{"width":"fill"},{"width":"fill"},{"width":"fill"}],"gap":16,"id":"main/home/1","rowGap":14,"type":"grid"}
+        {"gap":2,"id":"main/home/1/0","type":"stack"}
+          {"color":"subtle","id":"main/home/1/0/0","size":10,"text":"Living room","type":"text","weight":600}
+          {"align":"baseline","axis":"h","gap":6,"id":"main/home/1/0/1","type":"stack"}
+            {"id":"main/home/1/0/1/0","size":14,"text":"21.4°C","type":"text"}
+        {"gap":2,"id":"main/home/1/1","type":"stack"}
+          {"color":"subtle","id":"main/home/1/1/0","size":10,"text":"Bedroom","type":"text","weight":600}
+          {"align":"baseline","axis":"h","gap":6,"id":"main/home/1/1/1","type":"stack"}
+            {"id":"main/home/1/1/1/0","size":14,"text":"19.8°C","type":"text"}
+        {"gap":2,"id":"main/home/1/2","type":"stack"}
+          {"color":"subtle","id":"main/home/1/2/0","size":10,"text":"Front door","type":"text","weight":600}
+          {"align":"baseline","axis":"h","gap":6,"id":"main/home/1/2/1","type":"stack"}
+            {"color":"good","id":"main/home/1/2/1/0","size":14,"text":"Closed","type":"text"}
+        {"gap":2,"id":"main/home/1/3","type":"stack"}
+          {"color":"subtle","id":"main/home/1/3/0","size":10,"text":"Solar","type":"text","weight":600}
+          {"align":"baseline","axis":"h","gap":6,"id":"main/home/1/3/1","type":"stack"}
+            {"id":"main/home/1/3/1/0","size":14,"text":"2.3k W","type":"text"}
+        {"gap":2,"id":"main/home/1/4","type":"stack"}
+          {"color":"subtle","id":"main/home/1/4/0","size":10,"text":"Grid","type":"text","weight":600}
+          {"align":"baseline","axis":"h","gap":6,"id":"main/home/1/4/1","type":"stack"}
+            {"color":"good","id":"main/home/1/4/1/0","size":14,"text":"-410 W","type":"text"}
+        {"gap":2,"id":"main/home/1/5","type":"stack"}
+          {"color":"subtle","id":"main/home/1/5/0","size":10,"text":"Washer","type":"text","weight":600}
+          {"align":"baseline","axis":"h","gap":6,"id":"main/home/1/5/1","type":"stack"}
+            {"id":"main/home/1/5/1/0","size":14,"text":"rinsing","type":"text"}
+      {"columns":[{"width":"fill"},{"width":"fill"},{"width":"fill"}],"gap":12,"id":"main/home/2","rowGap":12,"spaceBefore":14,"type":"grid"}
+        {"gap":2,"id":"main/home/2/@0","type":"stack"}
+          {"color":"subtle","id":"main/home/2/@0/0","size":10,"text":"Bathroom humidity","type":"text","weight":600}
+          {"align":"baseline","axis":"h","gap":6,"id":"main/home/2/@0/1","type":"stack"}
+            {"id":"main/home/2/@0/1/0","size":14,"text":"64%","type":"text"}
+        {"gap":2,"id":"main/home/2/@1","type":"stack"}
+          {"color":"subtle","id":"main/home/2/@1/0","size":10,"text":"Bedroom humidity","type":"text","weight":600}
+          {"align":"baseline","axis":"h","gap":6,"id":"main/home/2/@1/1","type":"stack"}
+            {"id":"main/home/2/@1/1/0","size":14,"text":"48%","type":"text"}
+        {"gap":2,"id":"main/home/2/@2","type":"stack"}
+          {"color":"subtle","id":"main/home/2/@2/0","size":10,"text":"Living room humidity","type":"text","weight":600}
+          {"align":"baseline","axis":"h","gap":6,"id":"main/home/2/@2/1","type":"stack"}
+            {"id":"main/home/2/@2/1/0","size":14,"text":"51%","type":"text"}
+    {"gap":8,"id":"main/agenda","spaceBefore":24,"type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/agenda/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/agenda/0/0","size":11,"text":"TODAY","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/agenda/0/1","type":"divider","width":"fill"}
+      {"gap":8,"id":"main/agenda/1","type":"stack"}
+        {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","text":"Rent due","type":"text","weight":500}
+          {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":12,"text":"today","type":"text","weight":500}
+        {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
+          {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":12,"text":"18:00","type":"text"}
+          {"id":"main/agenda/1/@Design review%401790532000/1","text":"Design review","type":"text","weight":500}
+          {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":12,"text":"in 56m","type":"text","weight":500}
+        {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@1:1 with Ana%401790537400","type":"stack"}
+          {"color":"subtle","font":"mono","id":"main/agenda/1/@1:1 with Ana%401790537400/0","size":12,"text":"19:30","type":"text"}
+          {"id":"main/agenda/1/@1:1 with Ana%401790537400/1","text":"1:1 with Ana","type":"text","weight":500}
+        {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Dinner with Sam%401790546400","type":"stack"}
+          {"color":"subtle","font":"mono","id":"main/agenda/1/@Dinner with Sam%401790546400/0","size":12,"text":"22:00","type":"text"}
+          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","text":"Dinner with Sam","type":"text","weight":500}
+    {"gap":8,"id":"main/weather","spaceBefore":24,"type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/weather/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/weather/0/0","size":11,"text":"WEATHER","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/weather/0/1","type":"divider","width":"fill"}
+      {"align":"center","axis":"h","gap":12,"id":"main/weather/1","type":"stack"}
+        {"id":"main/weather/1/0","text":"Lisbon, Lisboa","type":"text","weight":500}
+        {"color":"subtle","id":"main/weather/1/1","text":"Partly cloudy","type":"text"}
+        {"font":"mono","id":"main/weather/1/2","text":"18°C","type":"text","weight":600}
+      {"align":"center","axis":"h","gap":16,"id":"main/weather/2","type":"stack"}
+        {"align":"center","axis":"h","gap":4,"id":"main/weather/2/0","type":"stack"}
+          {"color":"warn","glyph":"","id":"main/weather/2/0/0","name":"sunrise","size":10,"type":"icon","weight":"fill"}
+          {"color":"subtle","font":"mono","id":"main/weather/2/0/1","size":12,"text":"7:16","type":"text"}
+        {"align":"center","axis":"h","gap":4,"id":"main/weather/2/1","type":"stack"}
+          {"color":"warn","glyph":"","id":"main/weather/2/1/0","name":"sunset","size":10,"type":"icon","weight":"fill"}
+          {"color":"subtle","font":"mono","id":"main/weather/2/1/1","size":12,"text":"19:24","type":"text"}
+        {"color":"dim","id":"main/weather/2/2","size":12,"text":"sets in 2h 21m","type":"text"}

@@ -1,0 +1,44 @@
+{
+  "hotkey": null,
+  "theme": {
+    "palette": "nord",
+    "palettes": {
+      "nord": { "extends": "tokyo-night", "colors": { "accent": "#88c0d0", "good": "#a3be8c", "warn": "#ebcb8b", "bad": "#bf616a", "frost": "#8fbcbb" } }
+    }
+  },
+  "functions": { "fmt_clock": "fmt_time(\"HH.mm\")" },
+  "templates": {
+    "problems": {
+      "params": {
+        "title": { "type": "text", "default": "Problems" },
+        "above": { "type": "number", "default": 90 }
+      },
+      "widget": {
+        "type": "section",
+        "title": { "param": "title" },
+        "source": "system",
+        "children": [
+          { "type": "list", "items": ".disks | map(select(.percent > $above))", "row": { "type": "text", "text": "{{ .mount }} {{ .percent | round }}%" }, "empty": "None" }
+        ]
+      }
+    }
+  },
+  "sources": { "calendar": { "type": "eventkit", "days": 2 } },
+  "widgets": {
+    "clock": { "worldClocks": [{ "label": "LIS", "tz": "Europe/Lisbon" }] },
+    "agenda": { "maxEvents": 2, "title": "Next" },
+    "weather": null,
+    "music": { "type": "spotify", "hideWhenOff": true },
+    "problems": { "type": "problems", "title": "Full disks", "above": 10 },
+    "stamp": { "type": "text", "text": "{{ now | fmt_clock }}", "style": { "color": "frost" } },
+    "off": { "type": "text", "text": "Off", "when": "false" }
+  },
+  "views": {
+    "main": { "children": ["clock", "systemBar", "music", "agenda", "problems", "stamp"] },
+    "old": { "key": "o", "order": ["clock", "stamp", "agenda"] }
+  },
+  "platform": {
+    "linux": { "views": { "old": { "order": ["off", "systemBar", "weather", "stamp", "agenda"] } } },
+    "macos": { "views": { "old": { "order": ["stamp", "agenda"] } } }
+  }
+}

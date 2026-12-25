@@ -1,0 +1,13 @@
+{
+  "album": "Harbor Lights",
+  "artist": "The Lowlands",
+  "artwork": "/cover.png",
+  "duration": 256.0,
+  "player": "Spotify",
+  "players": [
+    "Spotify"
+  ],
+  "position": 108.0,
+  "state": "playing",
+  "title": "Night Swim"
+}

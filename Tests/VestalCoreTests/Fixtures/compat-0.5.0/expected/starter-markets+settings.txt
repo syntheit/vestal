@@ -1,0 +1,203 @@
+check-config --platform linux
+  {"counts":{"error":0,"info":0,"warning":1},"status":"warnings"}
+  {"code":"unknown-widget","column":189,"layer":"platform.linux","line":1,"message":"no widget named \"weather\"","pointer":"/platform/linux/views/old/order/2","severity":"warning"}
+check-config --platform macos
+  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+sources
+  {"definition":{"days":2,"refresh":"5m","type":"eventkit"},"name":"calendar","origin":"config","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda"],"when":"always"}
+  {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":["main/systemBar"],"when":"visible"}
+  {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":["main/systemBar"],"when":"visible"}
+  {"definition":{"refresh":"5m","transform":"([\"bitcoin\",\"ethereum\",\"solana\"]) as $coins | map({ id, symbol: (.symbol | ascii_upcase), name, price: .current_price, change24h: .price_change_percentage_24h, history: ((.sparkline_in_7d.price // []) | .[-24:]) }) | sort_by(.id as $i | ($coins | index($i)) // 1000)","type":"http","url":"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&sparkline=true&price_change_percentage=24h&per_page=100","when":"visible"},"name":"coins","origin":"config","refresh":"5m","status":"idle","type":"http","usedBy":[],"when":"visible"}
+  {"definition":{"headers":{"User-Agent":"Mozilla/5.0 (compatible; vestal)"},"refresh":"5m","transform":"([\"^GSPC\",\"^IXIC\",\"^VIX\"]) as $symbols | . as $d | $symbols | map(select($d[.] != null) | . as $s | $d[$s] | ((.close // []) | map(select(. != null))) as $c | (.chartPreviousClose // .previousClose) as $prev | select(($c | length) > 0) | { symbol: $s, last: ($c | last), previousClose: $prev, change: (if $prev then ((($c | last) - $prev) / $prev * 100) else null end), history: $c, time: .end })","type":"http","url":"https://query1.finance.yahoo.com/v8/finance/spark?symbols=^GSPC,^IXIC,^VIX&range=1d&interval=5m","when":"visible"},"name":"indices","origin":"config","refresh":"5m","status":"idle","type":"http","usedBy":[],"when":"visible"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":["main/media","main/music"],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
+  {"definition":{"headers":{"User-Agent":"Mozilla/5.0 (compatible; vestal)"},"refresh":"5m","transform":"([\"ACME\",\"GLOBX\",\"INITECH\",\"VWRL\",\"UMBR\"]) as $symbols | . as $d | $symbols | map(select($d[.] != null) | . as $s | $d[$s] | ((.close // []) | map(select(. != null))) as $c | (.chartPreviousClose // .previousClose) as $prev | select(($c | length) > 0) | { symbol: $s, last: ($c | last), previousClose: $prev, change: (if $prev then ((($c | last) - $prev) / $prev * 100) else null end), history: $c, time: .end })","type":"http","url":"https://query1.finance.yahoo.com/v8/finance/spark?symbols=ACME,GLOBX,INITECH,VWRL,UMBR&range=1d&interval=5m","when":"visible"},"name":"quotes","origin":"config","refresh":"5m","status":"idle","type":"http","usedBy":[],"when":"visible"}
+  {"definition":{"parse":"json","refresh":"4h","type":"http","url":"https://open.er-api.com/v6/latest/USD"},"name":"rates","origin":"config","refresh":"4h","status":"idle","type":"http","usedBy":[],"when":"always"}
+  {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/media","main/systems","main/music","main/problems"],"when":"visible"}
+  {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":[],"when":"always"}
+render --view markets
+  {"diagnostics":[],"minor":3,"pages":{"index":0,"indicator":"dots","items":[{"key":"1","name":"markets","title":"Markets"},{"key":"2","name":"main","title":"Main"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"mesh","backgroundParams":{},"colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"IBM Plex Sans","mono":"IBM Plex Mono","rounded":"IBM Plex Sans","sans":"IBM Plex Sans"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"markets","views":[{"key":"2","name":"main","title":"Main"},{"key":"1","name":"markets","title":"Markets"},{"key":"o","name":"old","title":"Old"}],"visible":true}
+  {"align":"center","gap":24,"id":"markets","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
+    {"align":"center","gap":3,"id":"markets/clock","spaceBefore":0,"type":"stack"}
+      {"align":"center","gap":6,"id":"markets/clock/flip","type":"stack"}
+        {"alt":"17:03","height":76,"id":"markets/clock/flip/0","size":60,"smallSize":26.666666666666668,"text":"17:03","type":"flip","width":243.33333333333337}
+        {"align":"baseline","axis":"h","gap":8,"id":"markets/clock/flip/1","type":"stack"}
+          {"color":"subtle","id":"markets/clock/flip/1/0","size":11,"text":"Sunday, September 27, 2026","type":"text","weight":500}
+      {"align":"center","axis":"h","gap":12,"id":"markets/clock/2","spaceBefore":3,"type":"stack"}
+        {"align":"center","axis":"h","gap":4,"id":"markets/clock/2/@LIS","type":"stack"}
+          {"color":"dim","id":"markets/clock/2/@LIS/0","size":10,"text":"LIS","type":"text","weight":600}
+          {"color":"subtle","font":"mono","id":"markets/clock/2/@LIS/1","size":10,"text":"18:03","type":"text"}
+    {"align":"center","axis":"h","gap":40,"id":"markets/indices","type":"stack"}
+      {"gap":2,"id":"markets/indices/0","type":"stack"}
+        {"color":"subtle","id":"markets/indices/0/0","size":12,"text":"S&P 500","type":"text","weight":600}
+        {"align":"baseline","axis":"h","gap":6,"id":"markets/indices/0/1","type":"stack"}
+          {"id":"markets/indices/0/1/0","size":36,"text":"5529.69","type":"text","weight":300}
+          {"color":"good","id":"markets/indices/0/1/1","text":"▲1.05%","type":"text"}
+      {"gap":2,"id":"markets/indices/1","type":"stack"}
+        {"color":"subtle","id":"markets/indices/1/0","size":12,"text":"Nasdaq","type":"text","weight":600}
+        {"align":"baseline","axis":"h","gap":6,"id":"markets/indices/1/1","type":"stack"}
+          {"id":"markets/indices/1/1/0","size":36,"text":"17261.89","type":"text","weight":300}
+          {"color":"good","id":"markets/indices/1/1/1","text":"▲0.21%","type":"text"}
+      {"gap":2,"id":"markets/indices/2","type":"stack"}
+        {"color":"subtle","id":"markets/indices/2/0","size":12,"text":"VIX","type":"text","weight":600}
+        {"align":"baseline","axis":"h","gap":6,"id":"markets/indices/2/1","type":"stack"}
+          {"id":"markets/indices/2/1/0","size":36,"text":"14.97","type":"text","weight":300}
+          {"color":"bad","id":"markets/indices/2/1/1","text":"▲4.10%","type":"text"}
+    {"gap":8,"id":"markets/2","type":"stack","width":"fill"}
+      {"color":"dim","id":"markets/2/0","size":9,"text":"WATCHLIST","tracking":1.2,"type":"text","weight":600}
+      {"gap":8,"id":"markets/2/1","type":"stack","width":"fill"}
+        {"align":"center","axis":"h","gap":12,"id":"markets/2/1/0","type":"stack","width":"fill"}
+          {"color":"dim","id":"markets/2/1/0/0","size":10,"text":"SYMBOL","type":"text","weight":600,"width":60}
+          {"id":"markets/2/1/0/1","type":"spacer","width":"fill"}
+          {"color":"dim","id":"markets/2/1/0/2","size":10,"text":"LAST","textAlign":"end","type":"text","weight":600,"width":70}
+          {"color":"dim","id":"markets/2/1/0/3","size":10,"text":"DAY","textAlign":"end","type":"text","weight":600,"width":58}
+        {"gap":8,"id":"markets/2/1/1","type":"stack","width":"fill"}
+          {"action":true,"align":"center","axis":"h","gap":12,"id":"markets/2/1/1/@ACME","type":"stack","width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@ACME/0","lines":1,"text":"ACME","type":"text","weight":600,"width":60}
+            {"color":"good","height":18,"id":"markets/2/1/1/@ACME/1","type":"spark","values":[182,181.67,181.59,181.77,181.46,181.13,180.9,181.16,180.86,181.1,181.26,180.95,181,180.98,180.92,181.39,181.04,180.63,181.04,180.97,180.72,180.59,180.49,180.91,180.68,180.44,180.54,180.6,181.02,181.35,181.24,180.99,181.32,181.78,181.37,181.61,181.96,182.12,181.88,182.17,182.4,182.14,182.29,182.05,181.66,181.53,181.39,181.32,181.47,181.8,182.24,182.69,183.17,183.45,183.29,183.02,183.15,183.21,183.39,183.04,182.78,183.18,183.29,183.49,183.14,183.07,183.46,183.62,184.09,183.83,183.81,184.1,184.07,184.36,184.43,184.1,183.76,184.22],"width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@ACME/2","lines":1,"text":"184.22","textAlign":"end","type":"text","width":70}
+            {"color":"good","font":"mono","id":"markets/2/1/1/@ACME/3","lines":1,"size":12,"text":"+0.84%","textAlign":"end","type":"text","width":58}
+          {"action":true,"align":"center","axis":"h","gap":12,"id":"markets/2/1/1/@GLOBX","type":"stack","width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@GLOBX/0","lines":1,"text":"GLOBX","type":"text","weight":600,"width":60}
+            {"color":"bad","height":18,"id":"markets/2/1/1/@GLOBX/1","type":"spark","values":[418.69,418.07,417.64,418.45,418.42,418.86,418,417.99,418.69,418.72,419.63,420.41,420.12,419.04,419.56,418.75,417.7,418.16,418.85,419.54,420.47,419.82,418.92,418.1,419.08,418.24,417.5,416.47,415.51,414.52,414.19,413.46,413.03,413.91,413.19,413.83,414.31,414.43,414.56,415.11,415.27,414.68,414.3,413.74,413.51,414.51,414.33,413.41,413.34,413.96,413.83,414.23,413.35,412.4,412.73,411.76,411.32,411.05,410.39,409.39,408.34,409.26,409.63,410.56,410.52,411.45,412.19,412.41,412.44,412.43,411.84,411.55,412,411.34,412.05,412.05,412.24,412.9],"width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@GLOBX/2","lines":1,"text":"412.90","textAlign":"end","type":"text","width":70}
+            {"color":"bad","font":"mono","id":"markets/2/1/1/@GLOBX/3","lines":1,"size":12,"text":"-0.42%","textAlign":"end","type":"text","width":58}
+          {"action":true,"align":"center","axis":"h","gap":12,"id":"markets/2/1/1/@INITECH","type":"stack","width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@INITECH/0","lines":1,"text":"INITECH","type":"text","weight":600,"width":60}
+            {"color":"good","height":18,"id":"markets/2/1/1/@INITECH/1","type":"spark","values":[60.12,60.18,60.3,60.26,60.32,60.46,60.61,60.54,60.61,60.67,60.69,60.86,60.89,60.9,61.06,61.12,61.08,61.05,61.07,60.97,61.02,61.11,61.12,61.24,61.39,61.44,61.52,61.43,61.31,61.49,61.45,61.38,61.53,61.62,61.54,61.51,61.45,61.41,61.28,61.31,61.27,61.27,61.2,61.1,60.99,61.12,61.22,61.26,61.17,61.09,61,60.97,60.87,60.82,60.76,60.68,60.76,60.77,60.79,60.77,60.8,60.91,60.88,60.77,60.79,60.78,60.89,60.8,60.93,60.81,60.85,60.85,60.82,60.96,61.04,60.97,60.99,61.05],"width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@INITECH/2","lines":1,"text":"61.05","textAlign":"end","type":"text","width":70}
+            {"color":"good","font":"mono","id":"markets/2/1/1/@INITECH/3","lines":1,"size":12,"text":"+3.11%","textAlign":"end","type":"text","width":58}
+          {"action":true,"align":"center","axis":"h","gap":12,"id":"markets/2/1/1/@VWRL","type":"stack","width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@VWRL/0","lines":1,"text":"VWRL","type":"text","weight":600,"width":60}
+            {"color":"good","height":18,"id":"markets/2/1/1/@VWRL/1","type":"spark","values":[117.97,118.03,118.23,118.47,118.7,118.62,118.89,118.85,118.74,118.5,118.51,118.31,118.18,118.25,118.42,118.57,118.33,118.07,117.93,117.96,118.17,118.35,118.61,118.66,118.75,118.63,118.52,118.35,118.37,118.44,118.49,118.43,118.38,118.24,118.43,118.48,118.63,118.82,118.69,118.47,118.34,118.59,118.76,118.71,118.88,118.79,119.01,118.77,118.91,119.2,119.16,119.14,118.92,118.79,118.64,118.52,118.27,118.15,117.92,117.94,117.89,117.73,117.99,117.88,117.91,118.14,118.3,118.58,118.65,118.87,118.61,118.76,118.66,118.56,118.72,118.87,118.78,118.7],"width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@VWRL/2","lines":1,"text":"118.70","textAlign":"end","type":"text","width":70}
+            {"color":"good","font":"mono","id":"markets/2/1/1/@VWRL/3","lines":1,"size":12,"text":"+0.21%","textAlign":"end","type":"text","width":58}
+          {"action":true,"align":"center","axis":"h","gap":12,"id":"markets/2/1/1/@UMBR","type":"stack","width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@UMBR/0","lines":1,"text":"UMBR","type":"text","weight":600,"width":60}
+            {"color":"bad","height":18,"id":"markets/2/1/1/@UMBR/1","type":"spark","values":[28.16,28.18,28.21,28.25,28.21,28.27,28.27,28.29,28.32,28.37,28.33,28.3,28.32,28.32,28.35,28.32,28.37,28.29,28.32,28.29,28.21,28.23,28.15,28.11,28.07,28.01,27.96,27.89,27.93,27.86,27.8,27.73,27.78,27.77,27.81,27.87,27.86,27.83,27.81,27.76,27.77,27.82,27.81,27.84,27.89,27.92,27.94,27.93,27.87,27.84,27.88,27.86,27.88,27.83,27.84,27.79,27.82,27.85,27.77,27.79,27.72,27.77,27.72,27.66,27.7,27.71,27.63,27.62,27.65,27.6,27.62,27.58,27.56,27.54,27.47,27.44,27.44,27.44],"width":"fill"}
+            {"font":"mono","id":"markets/2/1/1/@UMBR/2","lines":1,"text":"27.44","textAlign":"end","type":"text","width":70}
+            {"color":"bad","font":"mono","id":"markets/2/1/1/@UMBR/3","lines":1,"size":12,"text":"-2.70%","textAlign":"end","type":"text","width":58}
+        {"color":"dim","font":"mono","id":"markets/2/1/2","size":10.5,"text":"market closed · last quote 20:00 · may be delayed 15 min","type":"text"}
+    {"gap":8,"id":"markets/3","type":"stack","width":"fill"}
+      {"color":"dim","id":"markets/3/0","size":9,"text":"CRYPTO","tracking":1.2,"type":"text","weight":600}
+      {"gap":10,"id":"markets/3/1","type":"stack","width":"fill"}
+        {"action":true,"align":"center","axis":"h","gap":12,"id":"markets/3/1/@bitcoin","type":"stack","width":"fill"}
+          {"font":"mono","id":"markets/3/1/@bitcoin/0","lines":1,"text":"BTC","type":"text","weight":600,"width":38}
+          {"color":"subtle","id":"markets/3/1/@bitcoin/1","lines":1,"size":12,"text":"Bitcoin","type":"text","width":64}
+          {"color":"good","fill":"#a3be8c26","height":22,"id":"markets/3/1/@bitcoin/2","type":"spark","values":[57327.39,58057.31,58653.98,58850.95,58375.92,59372.31,60409.26,60693.12,60953.8,60530.91,59517.14,59436.04,59905.27,59059.49,60055.89,59621.41,59192.73,58277.44,59795.2,60652.56,61857.51,62407.84,61469.38,61284],"width":150}
+          {"id":"markets/3/1/@bitcoin/3","type":"spacer","width":"fill"}
+          {"font":"mono","id":"markets/3/1/@bitcoin/4","lines":1,"text":"$61,284","type":"text"}
+          {"color":"good","font":"mono","id":"markets/3/1/@bitcoin/5","lines":1,"size":12,"text":"+2.4%","textAlign":"end","type":"text","width":52}
+        {"action":true,"align":"center","axis":"h","gap":12,"id":"markets/3/1/@ethereum","type":"stack","width":"fill"}
+          {"font":"mono","id":"markets/3/1/@ethereum/0","lines":1,"text":"ETH","type":"text","weight":600,"width":38}
+          {"color":"subtle","id":"markets/3/1/@ethereum/1","lines":1,"size":12,"text":"Ether","type":"text","width":64}
+          {"color":"bad","fill":"#bf616a26","height":22,"id":"markets/3/1/@ethereum/2","type":"spark","values":[2451,2408.15,2352.78,2400.93,2362.65,2317.64,2328.95,2308.01,2344.36,2311.14,2355.19,2331.36,2337.14,2378.3,2392.98,2433.18,2450.51,2397.8,2433.42,2438.24,2413.44,2375.89,2408.15,2412],"width":150}
+          {"id":"markets/3/1/@ethereum/3","type":"spacer","width":"fill"}
+          {"font":"mono","id":"markets/3/1/@ethereum/4","lines":1,"text":"$2,412","type":"text"}
+          {"color":"bad","font":"mono","id":"markets/3/1/@ethereum/5","lines":1,"size":12,"text":"-1.1%","textAlign":"end","type":"text","width":52}
+        {"action":true,"align":"center","axis":"h","gap":12,"id":"markets/3/1/@solana","type":"stack","width":"fill"}
+          {"font":"mono","id":"markets/3/1/@solana/0","lines":1,"text":"SOL","type":"text","weight":600,"width":38}
+          {"color":"subtle","id":"markets/3/1/@solana/1","lines":1,"size":12,"text":"Solana","type":"text","width":64}
+          {"color":"good","fill":"#a3be8c26","height":22,"id":"markets/3/1/@solana/2","type":"spark","values":[124.7,128.36,131.71,130.75,132.51,133.37,134.8,134.09,133.71,134.68,134.46,135.49,134.22,133.27,135.66,136.51,137.84,140.35,140.86,139.77,142.54,144.29,146.4,148.3],"width":150}
+          {"id":"markets/3/1/@solana/3","type":"spacer","width":"fill"}
+          {"font":"mono","id":"markets/3/1/@solana/4","lines":1,"text":"$148.30","type":"text"}
+          {"color":"good","font":"mono","id":"markets/3/1/@solana/5","lines":1,"size":12,"text":"+5.8%","textAlign":"end","type":"text","width":52}
+    {"align":"center","axis":"h","gap":20,"id":"markets/fx","spaceBefore":14,"type":"stack","width":"fill"}
+      {"align":"baseline","axis":"h","gap":6,"id":"markets/fx/@EUR","type":"stack"}
+        {"color":"dim","id":"markets/fx/@EUR/0","size":11,"text":"EUR","type":"text","weight":600}
+        {"id":"markets/fx/@EUR/1","text":"0.90","type":"text"}
+      {"align":"baseline","axis":"h","gap":6,"id":"markets/fx/@GBP","type":"stack"}
+        {"color":"dim","id":"markets/fx/@GBP/0","size":11,"text":"GBP","type":"text","weight":600}
+        {"id":"markets/fx/@GBP/1","text":"0.77","type":"text"}
+      {"align":"baseline","axis":"h","gap":6,"id":"markets/fx/@JPY","type":"stack"}
+        {"color":"dim","id":"markets/fx/@JPY/0","size":11,"text":"JPY","type":"text","weight":600}
+        {"id":"markets/fx/@JPY/1","text":"147.00","type":"text"}
+      {"align":"baseline","axis":"h","gap":6,"id":"markets/fx/@BRL","type":"stack"}
+        {"color":"dim","id":"markets/fx/@BRL/0","size":11,"text":"BRL","type":"text","weight":600}
+        {"id":"markets/fx/@BRL/1","text":"5.43","type":"text"}
+render --view main
+  {"diagnostics":[],"minor":3,"pages":{"index":1,"indicator":"dots","items":[{"key":"1","name":"markets","title":"Markets"},{"key":"2","name":"main","title":"Main"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"mesh","backgroundParams":{},"colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"IBM Plex Sans","mono":"IBM Plex Mono","rounded":"IBM Plex Sans","sans":"IBM Plex Sans"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"key":"2","name":"main","title":"Main"},{"key":"1","name":"markets","title":"Markets"},{"key":"o","name":"old","title":"Old"}],"visible":true}
+  {"align":"center","gap":12,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
+    {"align":"center","gap":3,"id":"main/clock","spaceBefore":0,"type":"stack"}
+      {"align":"center","gap":6,"id":"main/clock/flip","type":"stack"}
+        {"alt":"17:03","height":76,"id":"main/clock/flip/0","size":60,"smallSize":26.666666666666668,"text":"17:03","type":"flip","width":243.33333333333337}
+        {"align":"baseline","axis":"h","gap":8,"id":"main/clock/flip/1","type":"stack"}
+          {"color":"subtle","id":"main/clock/flip/1/0","size":11,"text":"Sunday, September 27, 2026","type":"text","weight":500}
+      {"align":"center","axis":"h","gap":12,"id":"main/clock/2","spaceBefore":3,"type":"stack"}
+        {"align":"center","axis":"h","gap":4,"id":"main/clock/2/@LIS","type":"stack"}
+          {"color":"dim","id":"main/clock/2/@LIS/0","size":10,"text":"LIS","type":"text","weight":600}
+          {"color":"subtle","font":"mono","id":"main/clock/2/@LIS/1","size":10,"text":"18:03","type":"text"}
+    {"align":"center","axis":"h","gap":14,"height":18,"id":"main/systemBar","spaceBefore":16,"type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":14,"id":"main/systemBar/0","type":"stack"}
+        {"align":"center","axis":"h","gap":4,"id":"main/systemBar/0/@uptime/=uptime","type":"stack"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@uptime/=uptime/0","name":"clock","size":9,"type":"icon"}
+          {"color":"subtle","id":"main/systemBar/0/@uptime/=uptime/1","size":11,"text":"3d 4h","type":"text"}
+        {"align":"center","axis":"h","gap":4,"id":"main/systemBar/0/@disk/=disk","type":"stack"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@disk/=disk/0","name":"hard-drives","size":9,"type":"icon"}
+          {"color":"subtle","id":"main/systemBar/0/@disk/=disk/1","size":11,"text":"514/926GB","type":"text"}
+        {"align":"center","axis":"h","gap":4,"id":"main/systemBar/0/@battery/=battery","type":"stack"}
+          {"color":"good","glyph":"","id":"main/systemBar/0/@battery/=battery/0","name":"battery-high","size":9,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"main/systemBar/0/@battery/=battery/1","size":11,"text":"82%","type":"text"}
+          {"color":"dim","id":"main/systemBar/0/@battery/=battery/2","size":10,"text":"5h 12m","type":"text"}
+        {"align":"center","axis":"h","gap":4,"id":"main/systemBar/0/@network/=network","type":"stack"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@network/=network/0","name":"arrow-down","size":8,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/1","size":11,"text":"1.2M","type":"text"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@network/=network/2","name":"arrow-up","size":8,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/3","size":11,"text":"84K","type":"text"}
+      {"id":"main/systemBar/1","type":"spacer","width":"fill"}
+    {"align":"center","axis":"h","clip":true,"gap":10,"height":18,"id":"main/music","spaceBefore":4,"type":"stack","width":"fill"}
+      {"action":true,"color":"good","glyph":"","id":"main/music/0","name":"play","size":11,"type":"icon","weight":"fill"}
+      {"align":"center","axis":"h","gap":4,"id":"main/music/1/=on","type":"stack","width":"fill"}
+        {"id":"main/music/1/=on/0","lines":1,"size":12,"text":"Clair de Lune","type":"text","weight":500}
+        {"color":"subtle","id":"main/music/1/=on/1","lines":1,"size":12,"text":"— Claude Debussy","type":"text"}
+      {"action":true,"align":"center","axis":"h","gap":5,"id":"main/music/2","justify":"end","type":"stack","width":60}
+        {"color":"subtle","glyph":"","id":"main/music/2/0","name":"speaker-low","size":10,"type":"icon","weight":"fill"}
+        {"color":"subtle","font":"mono","id":"main/music/2/1","size":11,"text":"64%","type":"text"}
+    {"gap":4,"id":"main/agenda","spaceBefore":14,"type":"stack","width":"fill"}
+      {"color":"dim","id":"main/agenda/0","size":9,"text":"NEXT","tracking":1.2,"type":"text","weight":600}
+      {"gap":3,"id":"main/agenda/1","type":"stack"}
+        {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","size":12,"text":"Rent due","type":"text","weight":500}
+          {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":11,"text":"today","type":"text","weight":500}
+        {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
+          {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":11,"text":"18:00","type":"text"}
+          {"id":"main/agenda/1/@Design review%401790532000/1","size":12,"text":"Design review","type":"text","weight":500}
+          {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":11,"text":"in 56m","type":"text","weight":500}
+    {"gap":8,"id":"main/problems","type":"stack","width":"fill"}
+      {"color":"dim","id":"main/problems/0","size":9,"text":"FULL DISKS","tracking":1.2,"type":"text","weight":600}
+      {"gap":8,"id":"main/problems/1","type":"stack"}
+        {"id":"main/problems/1/@0","text":"/ 56%","type":"text"}
+    {"color":"frost","id":"main/stamp","text":"17.03","type":"text"}
+render --view old
+  {"diagnostics":[{"code":"unknown-widget","id":"old/weather","message":"no widget named \"weather\"","severity":"error"}],"minor":3,"pages":{"indicator":"dots","items":[{"key":"1","name":"markets","title":"Markets"},{"key":"2","name":"main","title":"Main"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"mesh","backgroundParams":{},"colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"IBM Plex Sans","mono":"IBM Plex Mono","rounded":"IBM Plex Sans","sans":"IBM Plex Sans"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"old","views":[{"key":"2","name":"main","title":"Main"},{"key":"1","name":"markets","title":"Markets"},{"key":"o","name":"old","title":"Old"}],"visible":true}
+  {"align":"center","gap":12,"id":"old","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
+    {"height":0,"id":"old/^","type":"spacer","width":0}
+    {"align":"center","axis":"h","gap":14,"height":18,"id":"old/systemBar","spaceBefore":16,"type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":14,"id":"old/systemBar/0","type":"stack"}
+        {"align":"center","axis":"h","gap":4,"id":"old/systemBar/0/@uptime/=uptime","type":"stack"}
+          {"color":"dim","glyph":"","id":"old/systemBar/0/@uptime/=uptime/0","name":"clock","size":9,"type":"icon"}
+          {"color":"subtle","id":"old/systemBar/0/@uptime/=uptime/1","size":11,"text":"3d 4h","type":"text"}
+        {"align":"center","axis":"h","gap":4,"id":"old/systemBar/0/@disk/=disk","type":"stack"}
+          {"color":"dim","glyph":"","id":"old/systemBar/0/@disk/=disk/0","name":"hard-drives","size":9,"type":"icon"}
+          {"color":"subtle","id":"old/systemBar/0/@disk/=disk/1","size":11,"text":"514/926GB","type":"text"}
+        {"align":"center","axis":"h","gap":4,"id":"old/systemBar/0/@battery/=battery","type":"stack"}
+          {"color":"good","glyph":"","id":"old/systemBar/0/@battery/=battery/0","name":"battery-high","size":9,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"old/systemBar/0/@battery/=battery/1","size":11,"text":"82%","type":"text"}
+          {"color":"dim","id":"old/systemBar/0/@battery/=battery/2","size":10,"text":"5h 12m","type":"text"}
+        {"align":"center","axis":"h","gap":4,"id":"old/systemBar/0/@network/=network","type":"stack"}
+          {"color":"dim","glyph":"","id":"old/systemBar/0/@network/=network/0","name":"arrow-down","size":8,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"old/systemBar/0/@network/=network/1","size":11,"text":"1.2M","type":"text"}
+          {"color":"dim","glyph":"","id":"old/systemBar/0/@network/=network/2","name":"arrow-up","size":8,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"old/systemBar/0/@network/=network/3","size":11,"text":"84K","type":"text"}
+      {"id":"old/systemBar/1","type":"spacer","width":"fill"}
+    {"color":"frost","id":"old/stamp","text":"17.03","type":"text"}
+    {"gap":4,"id":"old/agenda","spaceBefore":14,"type":"stack","width":"fill"}
+      {"color":"dim","id":"old/agenda/0","size":9,"text":"NEXT","tracking":1.2,"type":"text","weight":600}
+      {"gap":3,"id":"old/agenda/1","type":"stack"}
+        {"align":"center","axis":"h","gap":8,"id":"old/agenda/1/@Rent due%401790478000","type":"stack"}
+          {"id":"old/agenda/1/@Rent due%401790478000/1","size":12,"text":"Rent due","type":"text","weight":500}
+          {"color":"accent","id":"old/agenda/1/@Rent due%401790478000/2/=allDay","size":11,"text":"today","type":"text","weight":500}
+        {"align":"center","axis":"h","gap":8,"id":"old/agenda/1/@Design review%401790532000","type":"stack"}
+          {"color":"subtle","font":"mono","id":"old/agenda/1/@Design review%401790532000/0","size":11,"text":"18:00","type":"text"}
+          {"id":"old/agenda/1/@Design review%401790532000/1","size":12,"text":"Design review","type":"text","weight":500}
+          {"color":"accent","id":"old/agenda/1/@Design review%401790532000/2/=next","size":11,"text":"in 56m","type":"text","weight":500}

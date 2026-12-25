@@ -1,0 +1,9 @@
+{
+  "hotkey": "f3",
+  "platform": {
+    "linux": {
+      "hotkey": "home",
+      "theme": { "fonts": { "sans": "Inter", "mono": "JetBrains Mono" } }
+    }
+  }
+}

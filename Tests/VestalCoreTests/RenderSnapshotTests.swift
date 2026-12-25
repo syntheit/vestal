@@ -4,8 +4,8 @@ import XCTest
 
 /// Not a check: writes what the text goldens leave out, for
 /// scripts/render-snapshots.sh to compare before and after a change. For each
-/// page of every sample (the starters are samples), recipe and file in
-/// examples/, under $VESTAL_SNAPSHOTS:
+/// page of every sample (the starters are samples), recipe, frozen 0.5.0
+/// config and file in examples/, under $VESTAL_SNAPSHOTS:
 ///
 ///   <config>/<view>.json         the render model
 ///   <config>/<view>.clicks.txt   what each click and key does, in the words
@@ -27,6 +27,12 @@ final class RenderSnapshotTests: XCTestCase {
         for file in try FileManager.default.contentsOfDirectory(atPath: Fixture.repository("examples").path) where file.hasSuffix(".json") {
             let data = Fixture.url(file == "charts.json" ? "charts" : "full")
             try write(out + "/examples/" + file.dropLast(5)) { try FixtureRender(Fixture.example(file), data: data, view: $0) }
+        }
+        let directory = try makeTemporaryDirectory()
+        for (name, json, data) in try CompatibilityTests.configs() {
+            let config = directory.appendingPathComponent(name + ".json")
+            try json.write(to: config)
+            try write(out + "/compat-0.5.0/" + name) { try FixtureRender(config, data: data, view: $0) }
         }
     }
 

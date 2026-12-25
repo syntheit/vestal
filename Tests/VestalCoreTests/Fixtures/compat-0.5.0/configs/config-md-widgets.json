@@ -1,0 +1,15 @@
+{
+  "widgets": {
+    "cpu": {
+      "type": "gauge",
+      "source": "system",
+      "label": "CPU",
+      "value": ".cpu.percent",
+      "text": "{{ .cpu.percent | round }}%",
+      "color": { "steps": [[0, "good"], [70, "warn"], [90, "bad"]] }
+    }
+  },
+  "views": {
+    "main": { "children": ["clock", "systemBar", "cpu", "media", "agenda", "systems", "weather"] }
+  }
+}

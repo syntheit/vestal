@@ -95,6 +95,7 @@ func assertGolden(_ text: String, _ name: String, file: StaticString = #filePath
 private func machineMasked(_ text: String) -> String {
     let host = LocalHost.shortName
     var out = text.replacingOccurrences(of: "@\(host)]", with: "@<host>]")
+        .replacingOccurrences(of: "@\(host)\"", with: "@<host>\"")
         .replacingOccurrences(of: "@\(host)/", with: "@<host>/")
         .replacingOccurrences(of: "\"\(host)\"", with: "\"<host>\"")
         .replacingOccurrences(of: #"image "[^"]*/Resources/samples/[^"]*""#, with: "image empty", options: .regularExpression)

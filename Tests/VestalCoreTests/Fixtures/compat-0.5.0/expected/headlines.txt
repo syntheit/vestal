@@ -1,0 +1,120 @@
+check-config --platform linux
+  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+check-config --platform macos
+  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+sources
+  {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda"],"when":"always"}
+  {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":["main/systemBar"],"when":"visible"}
+  {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":["main/systemBar"],"when":"visible"}
+  {"definition":{"parse":"feed","refresh":"15m","type":"http","url":"https://hnrss.org/frontpage?points=100"},"name":"hn","origin":"config","refresh":"15m","status":"idle","type":"http","usedBy":["main/news"],"when":"always"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
+  {"definition":{"refresh":"15m","transform":"map({ id: .short_id, title, url: (if .url == \"\" then .comments_url else .url end), date: (.created_at | to_epoch), tags })","type":"http","url":"https://lobste.rs/hottest.json"},"name":"lobsters","origin":"config","refresh":"15m","status":"idle","type":"http","usedBy":["main/news"],"when":"always"}
+  {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
+  {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/media","main/systems"],"when":"visible"}
+  {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":["main/weather"],"when":"always"}
+render --view main
+  {"diagnostics":[],"minor":3,"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"mono":null,"rounded":null,"sans":null},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"name":"main","title":"Main"}],"visible":true}
+  {"align":"center","gap":24,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
+    {"align":"center","gap":4,"id":"main/clock","spaceBefore":0,"type":"stack"}
+      {"font":"mono","id":"main/clock/0","size":56,"text":"17:03:22","type":"text","weight":100}
+      {"color":"subtle","font":"rounded","id":"main/clock/1","size":15,"text":"Sunday, September 27, 2026","type":"text"}
+      {"align":"center","axis":"h","gap":16,"id":"main/clock/2","spaceBefore":10,"type":"stack"}
+        {"height":0,"id":"main/clock/2/empty","type":"spacer"}
+    {"align":"center","axis":"h","gap":16,"height":24,"id":"main/systemBar","spaceBefore":28,"type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":16,"id":"main/systemBar/0","type":"stack"}
+        {"align":"center","axis":"h","gap":5,"id":"main/systemBar/0/@uptime/=uptime","type":"stack"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@uptime/=uptime/0","name":"clock","size":10,"type":"icon"}
+          {"color":"subtle","id":"main/systemBar/0/@uptime/=uptime/1","size":12,"text":"3d 4h","type":"text"}
+        {"align":"center","axis":"h","gap":5,"id":"main/systemBar/0/@disk/=disk","type":"stack"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@disk/=disk/0","name":"hard-drives","size":10,"type":"icon"}
+          {"color":"subtle","id":"main/systemBar/0/@disk/=disk/1","size":12,"text":"514/926GB","type":"text"}
+        {"align":"center","axis":"h","gap":5,"id":"main/systemBar/0/@battery/=battery","type":"stack"}
+          {"color":"good","glyph":"","id":"main/systemBar/0/@battery/=battery/0","name":"battery-high","size":10,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"main/systemBar/0/@battery/=battery/1","size":12,"text":"82%","type":"text"}
+          {"color":"dim","id":"main/systemBar/0/@battery/=battery/2","size":11,"text":"5h 12m","type":"text"}
+        {"align":"center","axis":"h","gap":5,"id":"main/systemBar/0/@network/=network","type":"stack"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@network/=network/0","name":"arrow-down","size":9,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/1","size":12,"text":"1.2M","type":"text"}
+          {"color":"dim","glyph":"","id":"main/systemBar/0/@network/=network/2","name":"arrow-up","size":9,"type":"icon"}
+          {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/3","size":12,"text":"84K","type":"text"}
+      {"id":"main/systemBar/1","type":"spacer","width":"fill"}
+    {"gap":8,"id":"main/news","type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/news/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/news/0/0","size":11,"text":"HEADLINES","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/news/0/1","type":"divider","width":"fill"}
+      {"gap":6,"id":"main/news/1","type":"stack","width":"fill"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49862809","type":"stack","width":"fill"}
+          {"background":"#ff9e6426","color":"orange","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49862809/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"HN","type":"text","weight":600}
+          {"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49862809/1","lines":1,"text":"What is the size of Yemen? (2024)","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49862809/2","size":11,"text":"14h ago","type":"text"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49859112","type":"stack","width":"fill"}
+          {"background":"#ff9e6426","color":"orange","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49859112/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"HN","type":"text","weight":600}
+          {"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49859112/1","lines":1,"text":"DeepSeek Elastic Compute (DSec)","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49859112/2","size":11,"text":"22h ago","type":"text"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49858513","type":"stack","width":"fill"}
+          {"background":"#ff9e6426","color":"orange","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49858513/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"HN","type":"text","weight":600}
+          {"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49858513/1","lines":1,"text":"Show HN: Reladraw – A diagram language where you decide where to place things","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49858513/2","size":11,"text":"23h ago","type":"text"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49857729","type":"stack","width":"fill"}
+          {"background":"#ff9e6426","color":"orange","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49857729/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"HN","type":"text","weight":600}
+          {"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49857729/1","lines":1,"text":"Drawgent: Coding agent on a live Excalidraw canvas","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49857729/2","size":11,"text":"1d ago","type":"text"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49856988","type":"stack","width":"fill"}
+          {"background":"#ff9e6426","color":"orange","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49856988/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"HN","type":"text","weight":600}
+          {"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49856988/1","lines":1,"text":"Go Concurrency Distilled","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49856988/2","size":11,"text":"1d ago","type":"text"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49854875","type":"stack","width":"fill"}
+          {"background":"#ff9e6426","color":"orange","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49854875/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"HN","type":"text","weight":600}
+          {"id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49854875/1","lines":1,"text":"How to keep enjoying programming in a world of LLMs","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/1/@https:%2F%2Fnews.ycombinator.com%2Fitem?id%3D49854875/2","size":11,"text":"1d ago","type":"text"}
+      {"gap":6,"id":"main/news/2","spaceBefore":10,"type":"stack","width":"fill"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/2/@wpv5ed","type":"stack","width":"fill"}
+          {"background":"#f06b6b26","color":"red","id":"main/news/2/@wpv5ed/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"L","type":"text","weight":600}
+          {"id":"main/news/2/@wpv5ed/1","lines":1,"text":"Infecting the Steam Link with NixOS","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/2/@wpv5ed/2","lines":1,"size":11,"text":"hardware, nix","type":"text"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/2/@uvmajz","type":"stack","width":"fill"}
+          {"background":"#f06b6b26","color":"red","id":"main/news/2/@uvmajz/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"L","type":"text","weight":600}
+          {"id":"main/news/2/@uvmajz/1","lines":1,"text":"Rusty thoughts on \"Parse, don't validate\"","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/2/@uvmajz/2","lines":1,"size":11,"text":"programming, rust","type":"text"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/2/@hq6xj2","type":"stack","width":"fill"}
+          {"background":"#f06b6b26","color":"red","id":"main/news/2/@hq6xj2/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"L","type":"text","weight":600}
+          {"id":"main/news/2/@hq6xj2/1","lines":1,"text":"Valve Introduces Pyrowave Video Codec In Beta For Low Latency Streaming","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/2/@hq6xj2/2","lines":1,"size":11,"text":"graphics","type":"text"}
+        {"action":true,"align":"center","axis":"h","gap":10,"id":"main/news/2/@p3iq7v","type":"stack","width":"fill"}
+          {"background":"#f06b6b26","color":"red","id":"main/news/2/@p3iq7v/0","padding":[2,6,2,6],"radius":4,"size":10,"text":"L","type":"text","weight":600}
+          {"id":"main/news/2/@p3iq7v/1","lines":1,"text":"If we do not stop to help each other, what do we become?","type":"text","width":"fill"}
+          {"color":"dim","id":"main/news/2/@p3iq7v/2","lines":1,"size":11,"text":"culture","type":"text"}
+    {"gap":8,"id":"main/agenda","spaceBefore":24,"type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/agenda/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/agenda/0/0","size":11,"text":"TODAY","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/agenda/0/1","type":"divider","width":"fill"}
+      {"gap":8,"id":"main/agenda/1","type":"stack"}
+        {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","text":"Rent due","type":"text","weight":500}
+          {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":12,"text":"today","type":"text","weight":500}
+        {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
+          {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":12,"text":"18:00","type":"text"}
+          {"id":"main/agenda/1/@Design review%401790532000/1","text":"Design review","type":"text","weight":500}
+          {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":12,"text":"in 56m","type":"text","weight":500}
+        {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@1:1 with Ana%401790537400","type":"stack"}
+          {"color":"subtle","font":"mono","id":"main/agenda/1/@1:1 with Ana%401790537400/0","size":12,"text":"19:30","type":"text"}
+          {"id":"main/agenda/1/@1:1 with Ana%401790537400/1","text":"1:1 with Ana","type":"text","weight":500}
+        {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Dinner with Sam%401790546400","type":"stack"}
+          {"color":"subtle","font":"mono","id":"main/agenda/1/@Dinner with Sam%401790546400/0","size":12,"text":"22:00","type":"text"}
+          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","text":"Dinner with Sam","type":"text","weight":500}
+    {"gap":8,"id":"main/weather","spaceBefore":24,"type":"stack","width":"fill"}
+      {"align":"center","axis":"h","gap":8,"id":"main/weather/0","type":"stack","width":"fill"}
+        {"color":"dim","id":"main/weather/0/0","size":11,"text":"WEATHER","tracking":1.5,"type":"text","weight":700}
+        {"id":"main/weather/0/1","type":"divider","width":"fill"}
+      {"align":"center","axis":"h","gap":12,"id":"main/weather/1","type":"stack"}
+        {"id":"main/weather/1/0","text":"Lisbon, Lisboa","type":"text","weight":500}
+        {"color":"subtle","id":"main/weather/1/1","text":"Partly cloudy","type":"text"}
+        {"font":"mono","id":"main/weather/1/2","text":"18°C","type":"text","weight":600}
+      {"align":"center","axis":"h","gap":16,"id":"main/weather/2","type":"stack"}
+        {"align":"center","axis":"h","gap":4,"id":"main/weather/2/0","type":"stack"}
+          {"color":"warn","glyph":"","id":"main/weather/2/0/0","name":"sunrise","size":10,"type":"icon","weight":"fill"}
+          {"color":"subtle","font":"mono","id":"main/weather/2/0/1","size":12,"text":"7:16","type":"text"}
+        {"align":"center","axis":"h","gap":4,"id":"main/weather/2/1","type":"stack"}
+          {"color":"warn","glyph":"","id":"main/weather/2/1/0","name":"sunset","size":10,"type":"icon","weight":"fill"}
+          {"color":"subtle","font":"mono","id":"main/weather/2/1/1","size":12,"text":"19:24","type":"text"}
+        {"color":"dim","id":"main/weather/2/2","size":12,"text":"sets in 2h 21m","type":"text"}
