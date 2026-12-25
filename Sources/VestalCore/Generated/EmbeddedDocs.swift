@@ -1598,7 +1598,7 @@ These names are reserved: a template parameter or a `vars` entry may not use `va
 - `null` is quiet. A `{{ }}` hole that is `null` inserts nothing. A `value` that is `null` shows the widget's `placeholder` (default `–`) and draws empty bars, rings and sparklines. `when` hides the widget on `null` and `false`.
 - A runtime error (for example `tonumber` on `"n/a"`) never stops rendering: that field behaves as `null`, and the error goes to the render model's `diagnostics`, which `vestal render` prints.
 - A compile error is found when the config loads: that widget is hidden, and `vestal check-config` reports the error with its position.
-- Limits: one evaluation may take at most 100,000 steps and 50 ms of CPU time, and produce at most 4 MiB. Past a limit it fails like any runtime error (`expr-limit`), so `range(1e9)` can't freeze the dashboard.
+- Limits: one evaluation may take at most 100,000 steps and 50 ms of CPU time (a source's `transform`: 1,000,000 steps and 250 ms), and produce at most 4 MiB. Past a limit it fails like any runtime error (`expr-limit`), so `range(1e9)` can't freeze the dashboard.
 - jq's `//` treats `false` like `null`: `.enabled // true` is `true` when `.enabled` is `false`. Use `if .enabled == null then true else .enabled end`.
 
 ## Dot paths
@@ -2266,7 +2266,7 @@ programs.vestal.settings.widgets.ci = { type = "ciStatus"; repos = [ "acme/api" 
 
 Commits per day across your repositories, as GitHub draws its contribution graph: a column per week (the last one the current week), a row per weekday from Sunday, `weeks` columns of cells in five shades of green, then `1,284 commits in 30 weeks`, the current streak (`9d`; a day without a commit yet today does not break it) and a legend.
 
-It runs `git log --branches --since=<weeks>.weeks --format=%cs --author=<email>` in each directory of `paths`, through `sh -c` with the script fixed and the paths, the author and the period passed as arguments (so nothing you configure is ever interpreted as shell). The author is each repository's own `git config user.email` unless you set `author`; a repository with neither, or that is not a repository, adds nothing. One source for all repositories because a template can't loop over a list of sources; the loop is the fixed script's. It needs `sh` and `git` on the daemon's `PATH`. Commits count on any local branch, once each per repository.
+It runs `git log --branches --since=<weeks>.weeks --format=%cs --author=<email>` in each directory of `paths` and counts the lines per day (`sort | uniq -c`), through `sh -c` with the script fixed and the paths, the author and the period passed as arguments (so nothing you configure is ever interpreted as shell). The author is each repository's own `git config user.email` unless you set `author`; a repository with neither, or that is not a repository, adds nothing. One source for all repositories because a template can't loop over a list of sources; the loop is the fixed script's. It needs `sh`, `git`, `sort` and `uniq` on the daemon's `PATH`. Commits count on any local branch, once each per repository.
 
 | Parameter | Default | |
 |---|---|---|
@@ -2277,7 +2277,7 @@ It runs `git log --branches --since=<weeks>.weeks --format=%cs --author=<email>`
 | `cell`, `gap` | `10`, `3` | Cell size and spacing, in points. |
 | `refresh` | `10m` | |
 
-The source's data: `{"days": {"<days since 1970-01-01>": commits}}`, from the lines `git log` printed.
+The source's data: `{"days": {"<days since 1970-01-01>": commits}}`, from lines of a count and a date (`3 2026-09-27`); a date alone counts one commit.
 
 ```json
 { "type": "commitActivity", "paths": ["~/code/api", "~/code/web", "~/config"], "weeks": 30 }

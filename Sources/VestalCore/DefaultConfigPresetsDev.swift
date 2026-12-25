@@ -161,14 +161,14 @@ extension DefaultPresets {
             "type": "command",
             "argv": [
               "sh", "-c",
-              "since=\"$1\"; author=\"$2\"; shift 2; for repo in \"$@\"; do who=\"$author\"; [ -n \"$who\" ] || who=$(git -C \"$repo\" config user.email 2>/dev/null); [ -n \"$who\" ] || continue; git -C \"$repo\" log --branches --since=\"$since\" --format=%cs --author=\"$who\" 2>/dev/null; done; exit 0",
+              "since=\"$1\"; author=\"$2\"; shift 2; for repo in \"$@\"; do who=\"$author\"; [ -n \"$who\" ] || who=$(git -C \"$repo\" config user.email 2>/dev/null); [ -n \"$who\" ] || continue; git -C \"$repo\" log --branches --since=\"$since\" --format=%cs --author=\"$who\" 2>/dev/null; done | sort | uniq -c",
               "vestal", "{{ $weeks + 1 }}.weeks", { "param": "author" }, { "param": "paths" }
             ],
             "parse": "lines",
             "timeout": "30s",
             "when": "visible",
             "refresh": { "param": "refresh" },
-            "transform": "{days: (group_by(.) | map(select(.[0] | type == \"string\" and test(\"^[0-9]{4}-[0-9]{2}-[0-9]{2}$\")) | {key: (.[0] + \"T00:00:00Z\" | to_epoch / 86400 | floor | tostring), value: length}) | from_entries)}"
+            "transform": "{days: (group_by(.) | map(length as $lines | .[0] | capture(\"^(?: *(?<commits>[0-9]+) )?(?<day>[0-9]{4}-[0-9]{2}-[0-9]{2})$\")? | {key: (.day + \"T00:00:00Z\" | to_epoch / 86400 | floor | tostring), value: (.commits // 1 | tonumber * $lines)}) | from_entries)}"
           },
           "vars": {
             "today": "now | fmt_time(\"yyyy-MM-dd\") | . + \"T00:00:00Z\" | to_epoch / 86400 | floor",

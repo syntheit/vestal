@@ -25,7 +25,7 @@ import Foundation
 public struct JQExpression: Sendable {
     /// The expression text as given.
     public let source: String
-    public let limits: JQLimits
+    public var limits: JQLimits
     /// What the expression refers to from outside: `$variables` (with the
     /// static keys applied to them) and builtin or registered functions.
     public let references: JQReferences

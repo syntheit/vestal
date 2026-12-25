@@ -314,6 +314,63 @@ final class DevWidgetsTests: XCTestCase {
         XCTAssertEqual(counts.values.reduce(0) { $0 + Self.number($1) }, 34, "the line that is not a date is skipped")
     }
 
+    /// `git log`'s lines counted by the command, and as the command printed
+    /// them before: a date per commit.
+    func testCommitActivityCountsABusyRepository() throws {
+        let loaded = load(#"{ "w": { "type": "commitActivity", "paths": ["~/code/api"] } }"#)
+        let source = try inlineSource(of: loaded) { $0.type == "command" && $0.argv?.first == "sh" }
+        // 10 commits a day for the 200 days up to 2026-09-27 (day 20723).
+        let days = (0..<200).map { offset in
+            ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Double(20723 - offset) * 86400)).prefix(10)
+        }
+        let dates = AnyJSON.array(days.flatMap { day in (0..<10).map { _ in .string(String(day)) } })
+        let counted = AnyJSON.array(days.map { .string("     10 \($0)") })
+        // Only the steps are limited, so a slow machine passes too.
+        let environment = ExprEnvironment(transformLimits: JQLimits(maxSteps: ExprEnvironment.transformLimits.maxSteps, maxDuration: nil))
+        let model = RenderConfigModel(loaded: loaded)
+        for lines in [dates, counted] {
+            let data = lines.canonicalData()
+            let fetched = try SourceData.transformed(data, source: source, expressions: SourceExpressions(environment: environment))
+            let counts = try XCTUnwrap(fetched.objectValue?["days"]?.objectValue)
+            XCTAssertEqual(counts.count, 200)
+            XCTAssertTrue(counts.values.allSatisfy { $0 == .int(10) })
+            XCTAssertEqual(counts["20723"], .int(10))
+
+            let input = RenderSourceInput(name: source.inlineName, definition: source, data: data, meta: nil)
+            let rendered = RenderTransformCache().data(for: [input], environment: environment, names: model.sourceNames)
+            XCTAssertEqual(rendered.problems, [:])
+            XCTAssertEqual(rendered.sources[source.inlineName]?.anyJSON, fetched)
+        }
+    }
+
+    /// The command itself, on a repository made here.
+    func testCommitActivityCommandCountsPerDay() async throws {
+        let loaded = load(#"{ "w": { "type": "commitActivity", "paths": ["REPO", "/nowhere"], "author": "me@example.com" } }"#)
+        let source = try inlineSource(of: loaded) { $0.type == "command" && $0.argv?.first == "sh" }
+        let repo = try makeTemporaryDirectory().path
+        let environment = ["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "HOME": repo]
+        func git(_ arguments: [String], date: String = "") async throws {
+            let result = try await CommandRunner.run(
+                ["git", "-C", repo, "-c", "user.name=me", "-c", "user.email=me@example.com"] + arguments, timeout: 20,
+                environment: environment.merging(["GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date]) { $1 })
+            XCTAssertEqual(result.status, 0, String(decoding: result.stderr, as: UTF8.self))
+        }
+        do { try await git(["init", "-q"]) } catch { throw XCTSkip("git: \(error)") }
+        let today = Int(Date().timeIntervalSince1970) / 86400
+        for (day, commits) in [(today - 3, 1), (today - 1, 3)] {
+            for _ in 0..<commits {
+                try await git(["commit", "-q", "--allow-empty", "-m", "x"], date: "\(day * 86400 + 43200) +0000")
+            }
+        }
+        let argv = try XCTUnwrap(source.argv).map { $0 == "REPO" ? repo : $0 }
+        let output = try await CommandRunner.run(argv, timeout: 20, environment: environment)
+        XCTAssertEqual(output.status, 0)
+        let lines = String(decoding: output.stdout, as: UTF8.self).split(separator: "\n").map { AnyJSON.string(String($0)) }
+        XCTAssertEqual(lines.count, 2, "a line per day, not per commit")
+        let days = try transformed(.array(lines), by: source).objectValue?["days"]
+        XCTAssertEqual(days, .object([String(today - 3): .int(1), String(today - 1): .int(3)]))
+    }
+
     func testCommitActivityDrawsTheTotalAndTheStreak() throws {
         let loaded = load(#"{ "w": { "type": "commitActivity", "paths": ["~/code/api"] } }"#)
         let source = try inlineSource(of: loaded) { $0.type == "command" && $0.argv?.first == "sh" }
