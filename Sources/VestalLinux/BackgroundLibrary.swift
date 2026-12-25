@@ -120,8 +120,8 @@ final class LibraryPass {
         locations = Locations(
             resolution: location(program, "resolution"), time: location(program, "time"), p: location(program, "p"),
             colours: (0..<4).map { location(program, "c\($0)") },
-            backdrop: locations.backdrop, bgLayer: locations.bgLayer,
-            hasBackdrop: locations.hasBackdrop, tint: locations.tint)
+            backdrop: location(composite, "backdrop"), bgLayer: location(composite, "bgLayer"),
+            hasBackdrop: location(composite, "hasBackdrop"), tint: location(composite, "tint"))
         return nil
     }
 
