@@ -65,6 +65,7 @@ public final class PlayerctlFollower: @unchecked Sendable {
     private let argv: [String]
     private let startProcess: LineStreamStart
     private let delays: [TimeInterval]
+    private let onStarted: @Sendable () -> Void
     private let onLine: @Sendable (String) -> Void
     private let onLost: @Sendable () -> Void
     private let queue = DispatchQueue(label: "vestal.playerctl.follow")
@@ -76,13 +77,16 @@ public final class PlayerctlFollower: @unchecked Sendable {
     private var retry: DispatchWorkItem?
 
     /// - Parameters:
+    ///   - onStarted: the process runs, before its first line.
     ///   - onLine: each output line.
     ///   - onLost: the process ended or could not start; a restart follows.
     public init(argv: [String], start: @escaping LineStreamStart, backoff: [TimeInterval] = PlayerctlFollower.backoff,
-                onLine: @escaping @Sendable (String) -> Void, onLost: @escaping @Sendable () -> Void) {
+                onStarted: @escaping @Sendable () -> Void = {}, onLine: @escaping @Sendable (String) -> Void,
+                onLost: @escaping @Sendable () -> Void) {
         self.argv = argv
         startProcess = start
         delays = backoff.isEmpty ? [1] : backoff
+        self.onStarted = onStarted
         self.onLine = onLine
         self.onLost = onLost
     }
@@ -129,6 +133,7 @@ public final class PlayerctlFollower: @unchecked Sendable {
                 guard let self else { return }
                 self.queue.async { self.ended(generation: mine) }
             })
+            onStarted()
         } catch {
             handle = nil
             lost()
