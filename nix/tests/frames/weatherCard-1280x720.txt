@@ -1,0 +1,17 @@
+main 300 304 680 112
+main/weatherCard 324 328 632 64
+main/weatherCard/0 324 328 632 15
+main/weatherCard/0/0 324 328 65 15
+main/weatherCard/0/1 397 335 559 1
+main/weatherCard/1 324 351 224 17
+main/weatherCard/1/0 324 351 88 17
+main/weatherCard/1/1 424 351 80 17
+main/weatherCard/1/2 516 351 32 17
+main/weatherCard/2 324 376 207 16
+main/weatherCard/2/0 324 376 43 16
+main/weatherCard/2/0/0 324 379 10 10
+main/weatherCard/2/0/1 338 376 29 16
+main/weatherCard/2/1 383 376 51 16
+main/weatherCard/2/1/0 383 379 10 10
+main/weatherCard/2/1/1 397 376 37 16
+main/weatherCard/2/2 450 376 81 16

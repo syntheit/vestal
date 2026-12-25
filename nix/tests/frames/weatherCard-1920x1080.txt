@@ -1,0 +1,17 @@
+main 620 484 680 112
+main/weatherCard 644 508 632 64
+main/weatherCard/0 644 508 632 15
+main/weatherCard/0/0 644 508 65 15
+main/weatherCard/0/1 717 515 559 1
+main/weatherCard/1 644 531 224 17
+main/weatherCard/1/0 644 531 88 17
+main/weatherCard/1/1 744 531 80 17
+main/weatherCard/1/2 836 531 32 17
+main/weatherCard/2 644 556 207 16
+main/weatherCard/2/0 644 556 43 16
+main/weatherCard/2/0/0 644 559 10 10
+main/weatherCard/2/0/1 658 556 29 16
+main/weatherCard/2/1 703 556 51 16
+main/weatherCard/2/1/0 703 559 10 10
+main/weatherCard/2/1/1 717 556 37 16
+main/weatherCard/2/2 770 556 81 16

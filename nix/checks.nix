@@ -6,7 +6,7 @@
 #   site        the website, and the JavaScript tests
 #   tests       (Linux) the VestalCoreTests suite under nixpkgs' Swift
 #   wayland-glue (Linux) Sources/CWaylandCapture matches wayland-scanner's output
-#   backgrounds (Linux) the GTK UI in a headless sway, see tests/drawing.nix
+#   backgrounds, frames (Linux) the GTK UI in a headless sway, see tests/drawing.nix
 {
   pkgs,
   self,

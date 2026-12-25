@@ -1,0 +1,175 @@
+ops 300 0 680 819 clipped
+ops/clock 580 48 120 123
+ops/clock/ring 580 48 120 120
+ops/clock/ring/0 580 48 120 120
+ops/clock/ring/0/0 605 86 70 44
+ops/clock/ring/0/0/0 605 86 70 32
+ops/clock/ring/0/0/0/0 605 86 52 32
+ops/clock/ring/0/0/0/1 660 103 15 11
+ops/clock/ring/0/0/1 616 119 49 11
+ops/clock/2 640 171 0 0
+ops/clock/2/empty 640 171 0 0
+ops/1 348 193 584 200
+ops/1/0 348 193 71 11
+ops/1/1 348 212 584 181
+ops/1/1/0 348 212 584 156
+ops/1/1/0/@claude/=claude 348 212 584 83
+ops/1/1/0/@claude/=claude/0 348 212 83 17
+ops/1/1/0/@claude/=claude/0/0 348 213 42 15
+ops/1/1/0/@claude/=claude/0/1 398 212 33 17
+ops/1/1/0/@claude/=claude/1 348 236 584 59
+ops/1/1/0/@claude/=claude/1/@5 hours 348 236 584 15
+ops/1/1/0/@claude/=claude/1/@5 hours/0 348 237 62 14
+ops/1/1/0/@claude/=claude/1/@5 hours/1 420 240 364 8
+ops/1/1/0/@claude/=claude/1/@5 hours/1/1 420 240 364 8
+ops/1/1/0/@claude/=claude/1/@5 hours/2 794 236 36 15
+ops/1/1/0/@claude/=claude/1/@5 hours/3 840 237 92 14
+ops/1/1/0/@claude/=claude/1/@Week 348 258 584 15
+ops/1/1/0/@claude/=claude/1/@Week/0 348 259 62 14
+ops/1/1/0/@claude/=claude/1/@Week/1 420 262 364 8
+ops/1/1/0/@claude/=claude/1/@Week/1/1 420 262 364 8
+ops/1/1/0/@claude/=claude/1/@Week/2 794 258 36 15
+ops/1/1/0/@claude/=claude/1/@Week/3 840 259 92 14
+ops/1/1/0/@claude/=claude/1/@Opus week 348 280 584 15
+ops/1/1/0/@claude/=claude/1/@Opus week/0 348 281 62 14
+ops/1/1/0/@claude/=claude/1/@Opus week/1 420 284 364 8
+ops/1/1/0/@claude/=claude/1/@Opus week/1/1 420 284 364 8
+ops/1/1/0/@claude/=claude/1/@Opus week/2 794 280 36 15
+ops/1/1/0/@claude/=claude/1/@Opus week/3 840 281 92 14
+ops/1/1/0/@codex/=codex 348 307 584 61
+ops/1/1/0/@codex/=codex/0 348 307 75 17
+ops/1/1/0/@codex/=codex/0/0 348 308 38 15
+ops/1/1/0/@codex/=codex/0/1 394 307 29 17
+ops/1/1/0/@codex/=codex/1 348 331 584 37
+ops/1/1/0/@codex/=codex/1/@5 hours 348 331 584 15
+ops/1/1/0/@codex/=codex/1/@5 hours/0 348 332 62 14
+ops/1/1/0/@codex/=codex/1/@5 hours/1 420 335 364 8
+ops/1/1/0/@codex/=codex/1/@5 hours/1/1 420 335 364 8
+ops/1/1/0/@codex/=codex/1/@5 hours/2 794 331 36 15
+ops/1/1/0/@codex/=codex/1/@5 hours/3 840 332 92 14
+ops/1/1/0/@codex/=codex/1/@Week 348 353 584 15
+ops/1/1/0/@codex/=codex/1/@Week/0 348 354 62 14
+ops/1/1/0/@codex/=codex/1/@Week/1 420 357 364 8
+ops/1/1/0/@codex/=codex/1/@Week/1/1 420 357 364 8
+ops/1/1/0/@codex/=codex/1/@Week/2 794 353 36 15
+ops/1/1/0/@codex/=codex/1/@Week/3 840 354 92 14
+ops/1/1/1 348 380 345 13
+ops/2 348 415 584 135
+ops/2/0 348 415 46 11
+ops/2/1 348 434 584 116
+ops/2/1/@a1 348 434 584 16
+ops/2/1/@a1/0 348 436 14 12
+ops/2/1/@a1/1 372 435 48 15
+ops/2/1/@a1/2 430 434 406 16
+ops/2/1/@a1/3 846 435 40 14
+ops/2/1/@a1/4 896 435 36 15
+ops/2/1/@a2 348 459 584 16
+ops/2/1/@a2/0 348 461 14 12
+ops/2/1/@a2/1 372 460 48 15
+ops/2/1/@a2/2 430 459 367 16
+ops/2/1/@a2/3 807 460 79 14
+ops/2/1/@a2/4 896 460 36 15
+ops/2/1/@a3 348 484 584 16
+ops/2/1/@a3/0 348 486 14 12
+ops/2/1/@a3/1 372 485 48 15
+ops/2/1/@a3/2 430 484 409 16
+ops/2/1/@a3/3 849 485 37 14
+ops/2/1/@a3/4 896 485 36 15
+ops/2/1/@a4 348 509 584 16
+ops/2/1/@a4/0 348 511 14 12
+ops/2/1/@a4/1 372 510 48 15
+ops/2/1/@a4/2 430 509 361 16
+ops/2/1/@a4/3 801 510 85 14
+ops/2/1/@a4/4 896 510 36 15
+ops/2/1/@a5 348 534 584 16
+ops/2/1/@a5/0 348 536 14 12
+ops/2/1/@a5/1 372 535 48 15
+ops/2/1/@a5/2 430 534 388 16
+ops/2/1/@a5/3 828 535 58 14
+ops/2/1/@a5/4 896 535 36 15
+ops/3 348 572 584 59
+ops/3/0 348 572 85 11
+ops/3/1 348 591 554 40
+ops/3/1/0 348 591 460 40
+ops/3/1/1 822 592 80 38
+ops/3/1/1/0 822 592 29 22
+ops/3/1/1/1 822 616 80 14
+ops/4 348 653 584 118 clipped
+ops/4/0 348 653 13 11
+ops/4/1 348 672 584 99 clipped
+ops/4/1/@acme%2Fapi%40main 348 672 584 18
+ops/4/1/@acme%2Fapi%40main/0 348 675 13 13
+ops/4/1/@acme%2Fapi%40main/1 371 672 40 18
+ops/4/1/@acme%2Fapi%40main/2 421 673 92 16
+ops/4/1/@acme%2Fapi%40main/3 523 674 94 14
+ops/4/1/@acme%2Fapi%40main/3/@0 523 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@1 531 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@2 539 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@3 547 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@4 555 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@5 563 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@6 571 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@7 579 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@8 587 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@9 595 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@10 603 674 6 14
+ops/4/1/@acme%2Fapi%40main/3/@11 611 674 6 14
+ops/4/1/@acme%2Fapi%40main/4 627 681 255 0
+ops/4/1/@acme%2Fapi%40main/5 892 674 40 15
+ops/4/1/@acme%2Fweb%40main 348 699 584 18
+ops/4/1/@acme%2Fweb%40main/0 348 702 13 13
+ops/4/1/@acme%2Fweb%40main/1 371 699 40 18
+ops/4/1/@acme%2Fweb%40main/2 421 700 92 16
+ops/4/1/@acme%2Fweb%40main/3 523 701 94 14
+ops/4/1/@acme%2Fweb%40main/3/@0 523 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@1 531 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@2 539 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@3 547 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@4 555 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@5 563 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@6 571 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@7 579 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@8 587 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@9 595 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@10 603 701 6 14
+ops/4/1/@acme%2Fweb%40main/3/@11 611 701 6 14
+ops/4/1/@acme%2Fweb%40main/4 627 708 262 0
+ops/4/1/@acme%2Fweb%40main/5 899 701 33 15
+ops/4/1/@acme%2Finfra%40update-flake 348 726 584 18 clipped
+ops/4/1/@acme%2Finfra%40update-flake/0 348 729 13 13 clipped
+ops/4/1/@acme%2Finfra%40update-flake/1 371 726 40 18 clipped
+ops/4/1/@acme%2Finfra%40update-flake/2 421 727 92 16 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3 523 728 94 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@0 523 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@1 531 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@2 539 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@3 547 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@4 555 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@5 563 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@6 571 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@7 579 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@8 587 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@9 595 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@10 603 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/3/@11 611 728 6 14 clipped
+ops/4/1/@acme%2Finfra%40update-flake/4 627 735 229 0 clipped
+ops/4/1/@acme%2Finfra%40update-flake/5 866 728 66 15 clipped
+ops/4/1/@acme%2Fdocs%40main 348 753 584 18 clipped
+ops/4/1/@acme%2Fdocs%40main/0 348 756 13 13 clipped
+ops/4/1/@acme%2Fdocs%40main/1 371 753 40 18 clipped
+ops/4/1/@acme%2Fdocs%40main/2 421 754 92 16 clipped
+ops/4/1/@acme%2Fdocs%40main/3 523 755 94 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@0 523 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@1 531 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@2 539 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@3 547 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@4 555 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@5 563 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@6 571 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@7 579 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@8 587 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@9 595 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@10 603 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/3/@11 611 755 6 14 clipped
+ops/4/1/@acme%2Fdocs%40main/4 627 762 275 0 clipped
+ops/4/1/@acme%2Fdocs%40main/5 912 755 20 15 clipped

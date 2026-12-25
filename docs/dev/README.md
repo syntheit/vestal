@@ -31,6 +31,7 @@ CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with 
 On Linux `nix flake check` also draws, in a headless sway with Mesa's software renderer ([nix/tests/drawing.nix](../../nix/tests/drawing.nix)). Run one with `nix build -L .#checks.x86_64-linux.<name>`.
 
 - `backgrounds`: every `theme.background` draws, none is blank and no two are the same. The pictures are in the result.
+- `frames`: where every node of the starters and ten samples ends up at 1280x720 and 1920x1080, compared with `nix/tests/frames`. When a change moves something on purpose, copy the new frames over with the command at the top of the file.
 ## Run it without touching your account
 
 `scripts/sandbox.sh COMMAND` runs a vestal binary of any version, or a script that calls one, with its own home, config, cache and runtime folders, without a display or D-Bus, and with stubs for `claude`, `codex`, `gh` and `playerctl`. The top of the script lists its options.
@@ -93,6 +94,7 @@ These are committed. A test fails when one drifts from its source, so rerun the 
 | `Sources/VestalCore/Generated/EmbeddedShaders.swift` | `Resources/shaders` | `python3 nix/gen-shaders.py` |
 | `docs/vestal.schema.json` | the widget and source registries | `vestal schema --out docs/vestal.schema.json` |
 | `Tests/VestalCoreTests/Fixtures/expr-cases.json` | `expr-cases.txt`, run through the real jq | `scripts/gen-expr-fixtures.py` |
+| `nix/tests/frames` | the GTK layout, the samples and starters | see [Checks that draw](#checks-that-draw) |
 
 ## Benchmarks
 
