@@ -49,14 +49,6 @@ public enum AIUsage {
             self.init(percent: rounded, resetsAt: resetsAt.flatMap(AIUsage.int), resetsText: resetsText)
         }
 
-        /// The fields back; nil without a numeric percent.
-        init?(_ value: AnyJSON?) {
-            guard let w = value?.objectValue, let percent = AIUsage.number(w["percent"]).flatMap(AIUsage.int)
-            else { return nil }
-            self.init(percent: percent, resetsAt: AIUsage.number(w["resetsAt"]).flatMap(AIUsage.int),
-                      resetsText: w["resetsText"]?.stringValue)
-        }
-
         var fields: [String: AnyJSON] {
             ["percent": .int(percent), "resetsAt": resetsAt.map(AnyJSON.int) ?? .null,
              "resetsText": resetsText.map(AnyJSON.string) ?? .null]
@@ -110,21 +102,6 @@ public enum AIUsage {
                 "source": .string(source),
                 "plan": plan.map(AnyJSON.string) ?? .null,
             ])
-        }
-
-        /// The data back (the legacy views); nil if it isn't this shape.
-        public init?(_ data: AnyJSON) {
-            guard case .object(let o) = data, let source = o["source"]?.stringValue else { return nil }
-            var extra: [Extra] = []
-            if case .array(let items)? = o["extra"] {
-                for item in items {
-                    guard let label = item.objectValue?["label"]?.stringValue, let window = Window(item) else { continue }
-                    extra.append(Extra(label: label, window: window))
-                }
-            }
-            self.init(session: Window(o["session"]), weekly: Window(o["weekly"]), extra: extra,
-                      updatedAt: AIUsage.number(o["updatedAt"]).flatMap(AIUsage.int) ?? 0,
-                      source: source, plan: o["plan"]?.stringValue)
         }
     }
 

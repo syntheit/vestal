@@ -24,8 +24,7 @@ import Foundation
 //                           local; no instance needed
 //   vestal sources | fetch   the instance if one runs, else local
 //                           (SourceCommands)
-//   vestal claude-statusline a Claude Code statusLine showing the cached usage
-//                           (ClaudeStatusLine)
+//   vestal claude-statusline retired (ClaudeStatusLine)
 //   vestal subscribe        stream the running instance's render model
 //                           (SubscribeCommand)
 //   vestal capabilities     what this machine supports (CapabilitiesCommand)
@@ -243,10 +242,8 @@ public enum CLI {
                                data without fetching, --local fetches in this
                                process, --timeout <duration>. See docs/CONFIG.md
           claude-statusline [--then <command...>]
-                               A Claude Code statusLine command: prints the claude
-                               source's cached usage, "5h 25% · wk 59%" (optional;
-                               the source runs claude -p /usage); --then chains
-                               another statusLine command (vestal docs ai-usage)
+                               Retired: prints a notice, or runs the command
+                               (vestal docs ai-usage)
           version             Print the version and build
           help                 Show this message
 

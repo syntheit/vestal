@@ -94,6 +94,10 @@ in
           rc=0
           vestal toggle now later 2> /dev/null || rc=$?
           [ "$rc" = 2 ]
+          # The retired status line command still runs the one it chains.
+          vestal claude-statusline < /dev/null | grep -q retired
+          [ "$(echo '{"m": 1}' | vestal claude-statusline --then 'tr a-z A-Z' 2> /dev/null)" = '{"M": 1}' ]
+          [ "$(vestal claude-statusline --then printf '%s|' 'x y' z 2> /dev/null)" = 'x y|z|' ]
           # A view the config doesn't have is "not found"; nothing starts.
           rc=0
           vestal toggle nowhere 2> /dev/null || rc=$?

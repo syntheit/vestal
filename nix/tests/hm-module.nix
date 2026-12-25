@@ -282,19 +282,15 @@ let
     extraPackages = [ fakeB ];
   };
   darwinExtra = evaluate "aarch64-darwin" { extraPackages = [ fakeB ]; };
-  # claudeStatusLine on the system the check runs on, so its script runs here.
-  claudeWith =
-    package:
-    evaluate pkgs.stdenv.hostPlatform.system {
-      inherit package;
-      claudeStatusLine.enable = true;
-    };
-  claudeA = claudeWith fake;
-  claudeB = claudeWith fakeB;
-  claudeStep = c: c.home.activation.vestalClaudeStatusLine;
-  # Off (the default): the step that removes vestal's own status line.
-  claudeOff = evaluate pkgs.stdenv.hostPlatform.system { package = fake; };
-  claudeRemoveStep = c: c.home.activation.vestalClaudeStatusLineRemove;
+  # An old build, as far as claude-statusline's --then goes.
+  oldVestal = pkgs.writeShellScriptBin "vestal" ''
+    shift 2
+    if [ $# = 1 ]; then exec /bin/sh -c "$1"; fi
+    exec "$@"
+  '';
+  # On the system the check runs on, so its Claude Code step runs here.
+  native = evaluate pkgs.stdenv.hostPlatform.system { package = fake; };
+  claudeOption = evaluate "x86_64-linux" { claudeStatusLine.enable = false; };
   linuxPkgs = nixpkgs.legacyPackages.x86_64-linux;
   servicePATH =
     c:
@@ -412,7 +408,8 @@ let
   darwinApp = "${self.packages.aarch64-darwin.vestal}/Applications/Vestal.app";
   agent = c: c.launchd.agents.vestal.config;
   plist = c: lib.generators.toPlist { escape = true; } (agent c);
-  passes = c: lib.all (a: a.assertion) c.assertions;
+  passes = c: failedAssertions c == [ ];
+  failedAssertions = c: map (a: a.message) (lib.filter (a: !a.assertion) c.assertions);
   names = c: map (p: p.name) c.home.packages;
 
   expectations = {
@@ -583,19 +580,11 @@ let
         bind = [ { _args = [ "Home" luaToggle ]; } ];
         layer_rule = [ ];
       };
-    "claude: off by default" =
-      !(darwin.home.activation ? vestalClaudeStatusLine) && !(linux.home.activation ? vestalClaudeStatusLine);
-    "claude: after the files are written" = lib.elem "writeBoundary" (claudeStep claudeA).after;
-    "claude: runs this package's claude-statusline" =
-      lib.hasInfix (builtins.unsafeDiscardStringContext "${fake}/bin/vestal claude-statusline") (
-        builtins.unsafeDiscardStringContext (claudeStep claudeA).data
-      );
-    "claude: settings.json is not a managed file" = !(claudeA.xdg.configFile ? "claude/settings.json");
-    "claude: off removes vestal's status line" =
-      darwin.home.activation ? vestalClaudeStatusLineRemove
-      && linux.home.activation ? vestalClaudeStatusLineRemove
-      && !(claudeA.home.activation ? vestalClaudeStatusLineRemove)
-      && lib.elem "writeBoundary" (claudeRemoveStep claudeOff).after;
+    "claude: vestal's status line is removed after the files are written" = lib.all (
+      c: lib.elem "writeBoundary" c.home.activation.vestalClaudeStatusLineRemove.after
+    ) [ darwin linux ];
+    "claude: the removed option stops with a message, even set to false" =
+      lib.any (lib.hasInfix "programs.vestal.claudeStatusLine") (failedAssertions claudeOption);
     "hyprland: off by default" = hyprOff.wayland.windowManager.hyprland.settings == { };
     "hyprland: ignored on macOS" = hyprDarwin.wayland.windowManager.hyprland.settings == { };
   };
@@ -611,9 +600,7 @@ let
     "sign-no-agent.sh" = darwinSignedNoAgent.home.activation.vestalSignApp.data;
     "unsign.sh" = darwin.home.activation.vestalRemoveSignedApp.data;
     "reload.sh" = darwin.home.activation.vestalReload.data;
-    "claude-a.sh" = (claudeStep claudeA).data;
-    "claude-b.sh" = (claudeStep claudeB).data;
-    "claude-off.sh" = (claudeRemoveStep claudeOff).data;
+    "claude.sh" = native.home.activation.vestalClaudeStatusLineRemove.data;
     "linux-service.json" = builtins.toJSON linuxDaemon.systemd.user.services.vestal;
     "linux-hyprland.json" = builtins.toJSON hyprHome.wayland.windowManager.hyprland.settings;
   };
@@ -744,87 +731,64 @@ pkgs.runCommand "vestal-hm-module"
     mkdir -p "$app"; activate unsign
     test -d "$app" || fail "removed an app without a stamp"
 
-    # claudeStatusLine: ~/.claude/settings.json edited in place.
+    # Claude Code: vestal's own statusLine is taken out of ~/.claude/settings.json.
     fail() { echo "hm-module: claude step: $*" >&2; cat err >&2; exit 1; }
-    stub $out/claude-a.sh > claudeA.sh
-    stub $out/claude-b.sh > claudeB.sh
+    stub $out/claude.sh > claude.sh
     jq=${lib.getExe pkgs.jq}
     settings=$home/.claude/settings.json
-    wantA='${fake}/bin/vestal claude-statusline' wantB='${fakeB}/bin/vestal claude-statusline'
+    ours='${oldVestal}/bin/vestal claude-statusline'
     statusCommand() { "$jq" -r '.statusLine.command' "$settings"; }
-
-    activate claudeA
-    [ "$("$jq" -c .statusLine "$settings")" = "{\"type\":\"command\",\"command\":\"$wantA\"}" ] \
-      || fail "no statusLine in a new settings.json"
-    [ "$(stat -c %a "$settings" 2>/dev/null || stat -f %Lp "$settings")" = 600 ] || fail "a new settings.json is not 0600"
-
-    echo '{"model": "opus", "permissions": {"allow": ["Bash(ls)"]}}' > "$settings"; chmod 640 "$settings"
-    activate claudeA
-    [ "$(statusCommand)" = "$wantA" ] || fail "statusLine not merged"
-    [ "$("$jq" -c '[.model, .permissions]' "$settings")" = '["opus",{"allow":["Bash(ls)"]}]' ] || fail "other keys lost"
-    [ "$(stat -c %a "$settings" 2>/dev/null || stat -f %Lp "$settings")" = 640 ] || fail "mode not kept"
-    cp "$settings" before; activate claudeA
-    cmp -s before "$settings" || fail "rewrote an up-to-date settings.json"
-
-    # Ours from another build, chained: the path is updated, the rest kept.
-    "$jq" --arg c "$wantB --then 'my-line'" '.statusLine.command = $c' "$settings" > t && mv t "$settings"
-    activate claudeA
-    [ "$(statusCommand)" = "$wantA --then 'my-line'" ] || fail "our old statusLine not updated: $(statusCommand)"
-
-    # Someone else's: left alone, with a warning.
-    "$jq" '.statusLine.command = "~/bin/line.sh"' "$settings" > t && mv t "$settings"
-    cp "$settings" before; activate claudeA
-    cmp -s before "$settings" || fail "replaced another statusLine"
-    grep -q 'already has a statusLine' err || fail "no warning for another statusLine"
-
-    echo 'not json' > "$settings"
-    activate claudeA
-    [ "$(cat "$settings")" = 'not json' ] || fail "rewrote a settings.json that isn't JSON"
-    grep -q 'not a JSON object' err || fail "no warning for bad JSON"
-
-    rm "$settings"
-    DRY_RUN=1 activate claudeB | grep -q 'Would set' || fail "no dry-run message"
-    test ! -e "$settings" || fail "a dry run wrote settings.json"
-
-    ln -s ${pkgs.writeText "claude-settings.json" "{}"} "$settings"
-    activate claudeA
-    test -L "$settings" || fail "replaced a store link"
-    grep -q 'link Home Manager or Nix owns' err || fail "no warning for a store link"
-
-    # claudeStatusLine off: vestal's own statusLine removed, nothing else.
-    stub $out/claude-off.sh > claudeOff.sh
+    setCommand() {
+      "$jq" -n --arg c "$1" '{model: "opus", statusLine: {type: "command", command: $c, padding: 0}}' > "$settings"
+    }
     mode() { stat -c %a "$settings" 2>/dev/null || stat -f %Lp "$settings"; }
-    rm -f "$settings"
-    activate claudeOff
-    test ! -e "$settings" || fail "removal created a settings.json"
-    "$jq" -n --arg c "$wantB" '{model: "opus", statusLine: {type: "command", command: $c}}' > "$settings"
-    chmod 640 "$settings"
-    DRY_RUN=1 activate claudeOff | grep -q 'Would remove' || fail "no dry-run removal message"
-    [ "$(statusCommand)" = "$wantB" ] || fail "a dry run removed the statusLine"
-    activate claudeOff
-    [ "$("$jq" -c . "$settings")" = '{"model":"opus"}' ] || fail "our statusLine not removed: $(cat "$settings")"
-    [ "$(mode)" = 640 ] || fail "mode not kept on removal"
-    cp "$settings" before; activate claudeOff
-    cmp -s before "$settings" || fail "rewrote a settings.json without our statusLine"
 
-    # Ours chaining another command: left alone, with a warning.
-    "$jq" --arg c "$wantA --then 'my-line'" '.statusLine = {type: "command", command: $c}' "$settings" > t && mv t "$settings"
-    cp "$settings" before; activate claudeOff
-    cmp -s before "$settings" || fail "removed a chained statusLine"
-    grep -q 'chaining another command' err || fail "no warning for a chained statusLine"
+    activate claude
+    test ! -e "$home/.claude" || fail "created a settings.json"
+    mkdir "$home/.claude"
+
+    setCommand "$ours"; chmod 640 "$settings"
+    DRY_RUN=1 activate claude | grep -q 'Would remove' || fail "no dry-run message"
+    [ "$(statusCommand)" = "$ours" ] || fail "a dry run changed settings.json"
+    activate claude
+    [ "$("$jq" -c . "$settings")" = '{"model":"opus"}' ] || fail "not removed: $(cat "$settings")"
+    [ "$(mode)" = 640 ] || fail "mode not kept"
+    [ "$(ls -A "$home/.claude")" = settings.json ] || fail "temporary files left behind"
+
+    # A chained command becomes the statusLine, and prints what it did.
+    unchain() {
+      setCommand "$ours --then $1"
+      before=$(echo '{"m": "opus"}' | sh -c "$(statusCommand)")
+      activate claude
+      [ "$(statusCommand)" = "$2" ] || fail "$1 became $(statusCommand)"
+      [ -n "$before" ] && [ "$(echo '{"m": "opus"}' | sh -c "$2")" = "$before" ] || fail "$2 doesn't print $before"
+      [ "$("$jq" -c '[.model, .statusLine.padding]' "$settings")" = '["opus",0]' ] || fail "other keys lost"
+    }
+    unchain "pwd" "pwd"
+    unchain "'tr a-z A-Z | sed s/M/N/'" "tr a-z A-Z | sed s/M/N/"
+    unchain "'tr '\\'''a-z'\\''' A-Z'" "tr 'a-z' A-Z"
+    unchain '"printf \"%s\" \"\$PWD\" "' 'printf "%s" "$PWD" '
+    unchain '"echo $PWD"' '/bin/sh -c "echo $PWD"'
+    unchain "'echo a b' 2>/dev/null" "/bin/sh -c 'echo a b' 2>/dev/null"
+    unchain "printf '%s-' 'x y' z" "printf '%s-' 'x y' z"
+    unchain "tr a-z A-Z | sed s/M/N/" "tr a-z A-Z | sed s/M/N/"
+    cp "$settings" before; activate claude
+    cmp -s before "$settings" || fail "changed the user's own command"
+
+    # Vestal's, but in no form this knows: left alone, with a warning.
+    setCommand "$ours | cat"; cp "$settings" before; activate claude
+    cmp -s before "$settings" || fail "changed a statusLine it doesn't understand"
+    grep -q 'by hand' err || fail "no warning"
 
     # Someone else's, even one that runs a vestal: not touched, no warning.
-    for c in '~/bin/line.sh' 'vestal claude-statusline' '/usr/local/bin/vestal claude-statusline' "$wantA-x"; do
-      "$jq" --arg c "$c" '.statusLine.command = $c' "$settings" > t && mv t "$settings"
-      cp "$settings" before; activate claudeOff
-      cmp -s before "$settings" || fail "removed another statusLine: $c"
-      [ ! -s err ] || fail "warned about another statusLine: $c"
+    untouched() {
+      cp "$settings" before; activate claude
+      cmp -s before "$settings" || fail "touched $(cat before)"
+      [ ! -s err ] || fail "warned about $(cat before)"
+    }
+    for c in '~/bin/line.sh' 'vestal claude-statusline' '/usr/local/bin/vestal claude-statusline' "$ours-x"; do
+      setCommand "$c"; untouched
     done
-    "$jq" '.statusLine = "text"' "$settings" > t && mv t "$settings"
-    cp "$settings" before; activate claudeOff
-    cmp -s before "$settings" || fail "touched a statusLine that isn't a command"
-    echo 'not json' > "$settings"
-    activate claudeOff
-    [ "$(cat "$settings")" = 'not json' ] || fail "touched a settings.json that isn't JSON"
-    [ ! -s err ] || fail "warned about a settings.json that isn't JSON"
+    echo '{"statusLine": "text"}' > "$settings"; untouched
+    echo 'not json' > "$settings"; untouched
   ''
