@@ -44,9 +44,7 @@ public enum ICSCalendar {
 
         // VEVENTs are not searched for nested components: a VALARM inside
         // one is not an event.
-        // Depth-limited: a hostile document can nest components without end.
-        func collect(_ component: ICSComponent, depth: Int = 0) {
-            guard depth < 32 else { return }
+        func collect(_ component: ICSComponent) {
             switch component.name {
             case "VEVENT":
                 events.append(component)
@@ -58,7 +56,7 @@ public enum ICSCalendar {
                    !name.isEmpty {
                     calendarName = name
                 }
-                for child in component.children { collect(child, depth: depth + 1) }
+                for child in component.children { collect(child) }
             }
         }
         for component in ICSParser.components(text) { collect(component) }
@@ -837,10 +835,12 @@ private struct ICSComponent {
 private enum ICSParser {
     /// The document's top-level components. Tolerant: unknown lines are
     /// skipped, an END closes the nearest open component of that name, and
-    /// components still open at the end are kept.
+    /// components still open at the end are kept. Components nested deeper
+    /// than 32 are left out: a hostile document can nest them without end.
     static func components(_ text: String) -> [ICSComponent] {
         var roots: [ICSComponent] = []
         var stack: [ICSComponent] = []
+        var tooDeep = 0
         func close() {
             let component = stack.removeLast()
             if stack.isEmpty {
@@ -852,6 +852,12 @@ private enum ICSParser {
         for line in unfold(text) {
             guard let property = contentLine(line) else { continue }
             switch property.name {
+            case "BEGIN" where tooDeep > 0 || stack.count == 32:
+                tooDeep += 1
+            case "END" where tooDeep > 0:
+                tooDeep -= 1
+            case _ where tooDeep > 0:
+                continue
             case "BEGIN":
                 stack.append(ICSComponent(name: property.value.trimmingCharacters(in: .whitespaces).uppercased()))
             case "END":
@@ -941,7 +947,8 @@ private enum ICSParser {
     }
 
     /// A DURATION such as "PT1H30M", "P1D", "P1W" or "-PT15M": weeks and
-    /// days (nominal) apart from hours, minutes and seconds (exact).
+    /// days (nominal) apart from hours, minutes and seconds (exact). Nil when
+    /// invalid or over a century, so that sums with it can't overflow.
     static func duration(_ raw: String) -> (days: Int, seconds: Int)? {
         var text = Substring(raw.trimmingCharacters(in: .whitespaces).uppercased())
         var sign = 1
@@ -952,6 +959,7 @@ private enum ICSParser {
             text = text.dropFirst()
         }
         guard text.hasPrefix("P") else { return nil }
+        let centuryDays = 36_525, centurySeconds = centuryDays * 86_400
         var days = 0
         var seconds = 0
         var digits = ""
@@ -965,7 +973,7 @@ private enum ICSParser {
                 inTime = true
                 continue
             }
-            guard let n = Int(digits) else { return nil }
+            guard let n = Int(digits), n <= centurySeconds else { return nil }
             digits = ""
             switch (c, inTime) {
             case ("W", false): days += 7 * n
@@ -975,6 +983,7 @@ private enum ICSParser {
             case ("S", true): seconds += n
             default: return nil
             }
+            guard days <= centuryDays, seconds <= centurySeconds else { return nil }
         }
         guard digits.isEmpty else { return nil }
         return (sign * days, sign * seconds)

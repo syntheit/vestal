@@ -30,10 +30,20 @@ final class DataLayerReviewTests: XCTestCase {
     }
 
     func testDeepNestingIsIgnored() {
-        let depth = 5_000
-        let nested = String(repeating: "BEGIN:X\n", count: depth) + String(repeating: "END:X\n", count: depth)
-        let result = ics(nested + "BEGIN:VEVENT\nUID:b\nDTSTART:20261001T090000Z\nSUMMARY:After\nEND:VEVENT\n")
+        let begins = String(repeating: "BEGIN:X\n", count: 200_000)
+        let ends = String(repeating: "END:X\n", count: 200_000)
+        let result = ics(begins + ends + "BEGIN:VEVENT\nUID:b\nDTSTART:20261001T090000Z\nSUMMARY:After\nEND:VEVENT\n")
         XCTAssertEqual(result.entries.map(\.title), ["After"])
+        XCTAssertEqual(ics(begins).entries, [], "never closed")
+    }
+
+    func testAnAbsurdDurationCountsAsNone() {
+        for duration in ["P9223372036854775807W", "P9223372036854775807D", "PT9223372036854775807S",
+                         "-P9223372036854775807D", "P106751991167300D", "PT" + String(repeating: "3155760000S", count: 2)] {
+            let result = ics("BEGIN:VEVENT\nUID:e\nDTSTART:20261001T090000Z\nDURATION:\(duration)\nSUMMARY:Long\nEND:VEVENT\n")
+            XCTAssertEqual(result.entries.count, 1, duration)
+            XCTAssertEqual(result.entries.first?.start, result.entries.first?.end, duration)
+        }
     }
 
     func testThisAndFutureOverridesLeaveTheSeriesOut() {
