@@ -80,10 +80,46 @@ These are committed. A test fails when one drifts from its source, so rerun the 
 
 ## Benchmarks
 
-Two hidden macOS-only subcommands measure CPU use headlessly (no window opens). They are not in `vestal --help`.
+Hidden subcommands (not in `vestal --help`) measure CPU use without opening a window. The last two are macOS-only.
 
+- `vestal bench-tick --data <dir> [--ticks <n>] [--config <path>] [--view <name>] [--at <time>]` prints the CPU time of the engine alone: a whole render, a tick (the next second), the diff into a patch, and the encoded model. Use it for changes to the expression engine or the render pass.
 - `vestal bench-render --config <path> --data <dir> [--seconds <n>] [--at <time>] [--size <w>x<h>] [--view <name>] [--poll <n>] [--realtime] [--verify]` runs what a shown dashboard does every second (render the tick, diff, apply the patch, lay out in an offscreen view) and prints CPU time per step. `--verify` also checks that patched layouts match a fresh render and exits 1 when they differ.
 - `vestal bench-background [name... | all | burst <name>] [--seconds <n>] [--fps <n>] [--size <w>x<h>] [--scale <x>] [--mode view|texture]` draws backgrounds (default: all, aurora first) and prints the process CPU percentage. `view` drives a real `MTKView`, `texture` encodes into an offscreen texture.
+
+### Baselines (Linux)
+
+`scripts/baseline.sh VESTAL...` measures release builds of vestal side by side: headless and in the GTK UI, shown and hidden, the first show, and the commands. It prints a table with a column per binary: the median of five runs, and the lowest and highest. It needs a graphics card, not a display, and refuses to time the GTK UI when it draws on the CPU, where the aurora hides everything else. Run it on an otherwise idle machine, always on the same render node. A gain counts only when it is larger than the spread. When the machine is busy its clock jumps, and every time with it: compare the counts, the memory and the cycles, which `perf` counts in user space for the daemon and the programs it starts.
+
+On NixOS, measure packages built by Nix, or run `nix develop -c scripts/baseline.sh .build/release/vestal`: outside that shell a `swift build` binary crashes when it formats a time. Keep `TMPDIR` short, because sway's socket is in it and its path has a length limit.
+
+Add a column at the end of each milestone. These two were taken at the same time on a busy machine, whose clock moved between 0.8 and 4 GHz (renderD128, amdgpu), before the script counted cycles. Their times are too rough to judge a gain: take both again with one call on an idle machine before judging M1-17 or M2-06, and until then run the old and the new binary side by side. Before M1-17 is `cleanup` at 43b35be, without M1-01. `bench-tick` for 0.5.0 is 0.5.0 with the command added; its rows were measured separately, the two binaries in turns. For `bench-tick` and the commands (`toggle`, `check-config`, `render`), the value of a run is its lowest.
+
+| | 0.5.0 (70cc196) | Before M1-17 |
+| --- | ---: | ---: |
+| Headless, shown: CPU, ms per s | 16.6 (8 to 21.2) | 17.3 (8.6 to 22.5) |
+| Headless, shown: playerctl started | 20 (20 to 21) | 20 (20 to 21) |
+| Headless, shown: wpctl started | 20 (19 to 20) | 19 (19 to 20) |
+| Headless, shown: other programs started | 2 (2 to 2) | 2 (2 to 2) |
+| `toggle`: CPU, ms | 61 (39 to 264) | 62 (38 to 190) |
+| GTK, hidden before the first show: memory, MB | 72 (72 to 72) | 72 (72 to 72) |
+| GTK, shown: CPU, ms per s | 76.2 (43.1 to 100.5) | 76.6 (49.1 to 104.4) |
+| GTK, shown: playerctl started | 20 (20 to 21) | 20 (20 to 21) |
+| GTK, shown: wpctl started | 20 (19 to 20) | 20 (19 to 20) |
+| GTK, shown: other programs started | 2 (2 to 2) | 2 (2 to 2) |
+| GTK, shown: memory, MB | 180 (180 to 196) | 181 (179 to 196) |
+| GTK, hidden again: wakeups per s | 1.06 (1.06 to 1.12) | 1.06 (1.05 to 1.19) |
+| First show, empty cache: all data, ms | 1127 (170 to 3061) | 676 (186 to 2423) |
+| First show, empty cache: first frame, ms | 1868 (271 to 3013) | 1071 (219 to 2399) |
+| First show, empty cache: complete picture, ms | 1868 (271 to 3633) | 1071 (248 to 3153) |
+| First show, warm cache: all data, ms | 188 (63 to 1155) | 139 (73 to 348) |
+| First show, warm cache: first frame, ms | 1136 (254 to 2396) | 598 (248 to 1404) |
+| First show, warm cache: complete picture, ms | 1136 (254 to 2396) | 598 (248 to 1404) |
+| `check-config`: CPU, ms | 108 (94 to 186) | 106 (100 to 182) |
+| `render`: CPU, ms | 394 (363 to 738) | 419 (379 to 747) |
+| `bench-tick`: render, ms | 2.315 (2.059 to 3.584) | 2.242 (2.042 to 3.577) |
+| `bench-tick`: tick, ms | 1.031 (0.619 to 3.45) | 1.072 (0.704 to 3.568) |
+| `bench-tick`: patch, ms | 0.039 (0.022 to 0.124) | 0.04 (0.027 to 0.133) |
+| `bench-tick`: encode, ms | 1.604 (0.825 to 4.801) | 1.71 (0.91 to 4.873) |
 
 ## More
 
