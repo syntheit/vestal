@@ -22,9 +22,8 @@ enum MacPlatform {
 
     /// What the runtime's built-in sources read: EventKit, the `system`
     /// source's own stats provider (its rates are per instance, apart from
-    /// the dashboard's network ticker) and AppleScript players. One per
-    /// process: the provider keeps its previous sample for the process's
-    /// lifetime.
+    /// `vestal status`'s) and AppleScript players. One per process: the
+    /// provider keeps its previous sample for the process's lifetime.
     static let sources = SourcePlatform(
         calendar: calendar,
         system: SystemSampler(stats: MacSystemStats(), audio: CoreAudioOutput(),
