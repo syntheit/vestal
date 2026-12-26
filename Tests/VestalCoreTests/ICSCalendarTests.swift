@@ -200,6 +200,56 @@ final class ICSCalendarTests: XCTestCase {
             allDay: false, calendar: "inline")])
     }
 
+    func testAFoldMaySplitWhatIsShownAsOneCharacter() {
+        func title(_ lines: [UInt8]) -> String? {
+            let document = Array("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20261001T120000Z\r\n".utf8) + lines
+                + Array("\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n".utf8)
+            return ICSCalendar.events(in: document, defaultCalendar: "c", from: utc("2026-10-01T00:00:00Z"),
+                                      to: utc("2026-10-02T00:00:00Z"), localZone: utcZone).entries.first?.title
+        }
+        XCTAssertEqual(title(Array("SUMMARY:Love \u{2764}\r\n \u{FE0F} lunch with Sam".utf8)), "Love \u{2764}\u{FE0F} lunch with Sam")
+        XCTAssertEqual(title(Array("SUMMARY:cafe\r\n \u{301} meet".utf8)), "cafe\u{301} meet")
+        XCTAssertEqual(title(Array("SUMMARY:\u{E1B}\u{E23}\u{E30}\u{E0A}\r\n\t\u{E38}\u{E21}".utf8)), "\u{E1B}\u{E23}\u{E30}\u{E0A}\u{E38}\u{E21}")
+        XCTAssertEqual(title(Array("SUMMARY:\u{301}x".utf8)), "\u{301}x")
+        XCTAssertEqual(title(Array("SUMMARY:caf".utf8) + [0xC3, 0x0D, 0x0A, 0x20, 0xA9] + Array(" meet".utf8)), "caf\u{E9} meet",
+                       "inside the two bytes of an e with an accent")
+    }
+
+    func testALongSeriesInItsOwnTimeZone() {
+        let zone = """
+            BEGIN:VTIMEZONE
+            TZID:Eastern Standard Time
+            BEGIN:STANDARD
+            DTSTART:16010101T020000
+            TZOFFSETFROM:-0400
+            TZOFFSETTO:-0500
+            RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11
+            END:STANDARD
+            BEGIN:DAYLIGHT
+            DTSTART:16010101T020000
+            TZOFFSETFROM:-0500
+            TZOFFSETTO:-0400
+            RRULE:FREQ=YEARLY;BYDAY=2SU;BYMONTH=3
+            END:DAYLIGHT
+            END:VTIMEZONE
+
+            """
+        let start = "DTSTART;TZID=Eastern Standard Time:20161001T200000"
+        let night = "DURATION:P3DT1H"
+        let text = calendar(
+            zone, event("Daily", start, "RRULE:FREQ=DAILY"),
+            event("Until", start, "RRULE:FREQ=DAILY;UNTIL=20261031T000000Z"),
+            // Instance 3683 is on 31 October 2026.
+            event("Count", start, "RRULE:FREQ=DAILY;COUNT=3683"),
+            event("Long", start, night, "RRULE:FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=28"))
+        let result = events(text, from: "2026-10-30T12:00:00Z", to: "2026-11-02T12:00:00Z", zone: utcZone)
+        func starts(_ title: String) -> [Date] { result.entries.filter { $0.title == title }.map(\.start) }
+        XCTAssertEqual(starts("Daily"), [utc("2026-10-31T00:00:00Z"), utc("2026-11-01T00:00:00Z"), utc("2026-11-02T01:00:00Z")])
+        XCTAssertEqual(starts("Until"), [utc("2026-10-31T00:00:00Z")], "UNTIL is inclusive")
+        XCTAssertEqual(starts("Count"), [utc("2026-10-31T00:00:00Z"), utc("2026-11-01T00:00:00Z")])
+        XCTAssertEqual(starts("Long"), [utc("2026-10-29T00:00:00Z")], "it began before the range")
+    }
+
     func testZeroLengthEventsCountWhenTheyStartInTheRange() {
         let text = calendar(
             event("At start", "DTSTART:20261001T000000Z"),
