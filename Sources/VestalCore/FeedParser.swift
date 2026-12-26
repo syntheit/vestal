@@ -180,23 +180,25 @@ public enum FeedParser {
     /// RSS 0.9x and 2.0: `rss > channel > item`.
     static func rss(_ root: Element) -> AnyJSON {
         let channel = root.child("channel") ?? root
-        return feed(title: (channel.child("title")?.text).map(collapse),
-                    url: channel.linkText,
-                    items: channel.children("item").prefix(maxItems).map(rssItem))
+        return rss(channel, items: channel.children("item"), base: base(of: channel, in: base(of: root, in: nil)))
     }
 
     /// RSS 1.0: `rdf:RDF > channel` and `rdf:RDF > item`, siblings.
     static func rdf(_ root: Element) -> AnyJSON {
-        let channel = root.child("channel")
-        return feed(title: (channel?.child("title")?.text).map(collapse),
-                    url: channel?.linkText,
-                    items: root.children("item").prefix(maxItems).map(rssItem))
+        rss(root.child("channel"), items: root.children("item"), base: base(of: root, in: nil))
     }
 
-    static func rssItem(_ element: Element) -> Item {
+    private static func rss(_ channel: Element?, items: [Element], base: URL?) -> AnyJSON {
+        let url = resolve(channel?.linkText, against: base)
+        let itemBase = base ?? absolute(url)
+        return feed(title: channel?.rssTitle, url: url,
+                    items: items.prefix(maxItems).map { rssItem($0, base: Self.base(of: $0, in: itemBase)) })
+    }
+
+    static func rssItem(_ element: Element, base: URL?) -> Item {
         var item = Item()
-        item.title = (element.child("title")?.text).map(collapse)
-        item.url = element.linkText
+        item.title = element.rssTitle
+        item.url = resolve(element.linkText, against: base) ?? element.permalink
         item.id = nonEmpty(element.child("guid")?.text) ?? nonEmpty(element.attribute("about")) ?? item.url
         item.date = (element.child("pubDate")?.text).flatMap(FeedDate.rfc822)
             ?? (element.child("date")?.text).flatMap(FeedDate.rfc3339)
@@ -211,10 +213,13 @@ public enum FeedParser {
     /// the feed's (RFC 4287 4.2.1).
     static func atom(_ root: Element) -> AnyJSON {
         let feedAuthor = nonEmpty(root.child("author")?.child("name")?.text)
+        let feedBase = base(of: root, in: nil)
+        let url = resolve(root.alternateHref, against: feedBase)
+        let itemBase = feedBase ?? absolute(url)
         let items = root.children("entry").prefix(maxItems).map { entry -> Item in
             var item = Item()
             item.title = entry.child("title").map(atomText)
-            item.url = entry.alternateHref
+            item.url = resolve(entry.alternateHref, against: base(of: entry, in: itemBase))
             item.id = nonEmpty(entry.child("id")?.text) ?? item.url
             item.date = (entry.child("published")?.text).flatMap(FeedDate.rfc3339)
                 ?? (entry.child("updated")?.text).flatMap(FeedDate.rfc3339)
@@ -222,7 +227,25 @@ public enum FeedParser {
             item.summary = entry.child("summary").flatMap(atomSummary) ?? entry.child("content").flatMap(atomSummary)
             return item
         }
-        return feed(title: root.child("title").map(atomText), url: root.alternateHref, items: Array(items))
+        return feed(title: root.child("title").map(atomText), url: url, items: Array(items))
+    }
+
+    // MARK: Relative links
+
+    /// What the links in `element` are relative to: its `xml:base`, which
+    /// may itself be relative to `outer`, else `outer`.
+    static func base(of element: Element, in outer: URL?) -> URL? {
+        absolute(resolve(nonEmpty(element.attribute("base")), against: outer)) ?? outer
+    }
+
+    /// `link` with a scheme: as it is if it has one or there is no `base`.
+    static func resolve(_ link: String?, against base: URL?) -> String? {
+        guard let link, let base, absolute(link) == nil else { return link }
+        return URL(string: link, relativeTo: base)?.absoluteString ?? link
+    }
+
+    static func absolute(_ link: String?) -> URL? {
+        link.flatMap { URL(string: $0) }.flatMap { $0.scheme == nil ? nil : $0 }
     }
 
     /// An Atom text construct as plain text, by its `type`: `text` (the
@@ -334,6 +357,21 @@ public enum FeedParser {
                 }
             }
             return out
+        }
+
+        /// An RSS `title`. Its entities are often escaped twice, or in CDATA;
+        /// a "<" in it is text.
+        var rssTitle: String? {
+            child("title").map { FeedParser.collapse(FeedParser.decodeEntities($0.text)) }
+        }
+
+        /// An RSS `guid` that is the item's address, as it is unless it says
+        /// otherwise.
+        var permalink: String? {
+            guard let guid = child("guid"), guid.attribute("isPermaLink")?.lowercased() != "false",
+                  let text = FeedParser.nonEmpty(guid.text),
+                  text.hasPrefix("http://") || text.hasPrefix("https://") else { return nil }
+            return text
         }
 
         /// RSS `link`: the first one with text, which skips an `atom:link`.
