@@ -175,8 +175,10 @@ struct V04Checker {
                 templateBody(body, path: "\(path).widget", scope: Self.baseScope.adding(data))
             } else if let body = template.source, case .object(let source) = body {
                 sourceFields(source, path: "\(path).source", params: Set(data))
-                for (param, definition) in template.params.sorted(by: { $0.key < $1.key }) {
-                    loadTimeText(definition.defaultValue, path: "\(path).params.\(param).default", scope: Self.loadTimeScope)
+                let (params, variables) = loadTimeFields(of: ["type": .string(name)])
+                for param in params {
+                    loadTimeText(template.params[param]?.defaultValue, path: "\(path).params.\(param).default",
+                                 scope: Self.loadTimeScope.adding(variables))
                 }
             }
         }
@@ -707,8 +709,7 @@ struct V04Checker {
     // MARK: Sources
 
     /// A source definition's expressions: `transform`, history values, and
-    /// the load-time text (only `$secrets`, `$env` and the parameters). In an
-    /// instance of a source template any parameter may end up in that text.
+    /// the load-time text (only `$secrets`, `$env` and the parameters).
     mutating func sourceFields(_ source: [String: AnyJSON], path: String, params: Set<String>) {
         expr(source["transform"], path: "\(path).transform", scope: Scope(variables: params.union(["params"])), checkVariables: true)
         if case .object(let histories)? = source["history"] {
@@ -716,18 +717,49 @@ struct V04Checker {
                 expr(histories[name]?.objectValue?["value"], path: "\(path).history.\(name).value", scope: Scope(variables: []))
             }
         }
-        let type = source["type"]?.stringValue ?? ""
-        let canonical = SourceConfig.canonicalType(type)
-        var fields = ConfigExpansion.loadTimeFields
-        if SourceConfig.keysByType[canonical] == nil, let template = registry.lookup(type), template.isSource {
-            fields = template.params.keys.sorted()
-            builtinSecrets(of: template, path: path)
-        } else if canonical == "flake", (source["behind"] ?? .bool(false)) == .bool(false) {
-            // Not sent without `behind` (SourceConfig.mapLoadTimeText).
-            fields.removeAll { $0 == "headers" }
-        }
-        let scope = Self.loadTimeScope.adding(params)
+        if let template = sourceTemplate(of: source) { builtinSecrets(of: template, path: path) }
+        let (fields, variables) = loadTimeFields(of: source)
+        let scope = Self.loadTimeScope.adding(params).adding(variables)
         for field in fields { loadTimeText(source[field], path: "\(path).\(field)", scope: scope) }
+    }
+
+    private func sourceTemplate(of source: [String: AnyJSON]) -> TemplateDefinition? {
+        guard let type = source["type"]?.stringValue, SourceConfig.keysByType[SourceConfig.canonicalType(type)] == nil,
+              let template = registry.lookup(type), template.isSource else { return nil }
+        return template
+    }
+
+    /// The fields of `source` whose holes are evaluated. In an instance of a
+    /// template these are the parameters that its body puts into load-time
+    /// text with `{"param": …}`, where the template's data parameters
+    /// (`variables`) are in scope; `{{ $name }}` inserts a value as it is.
+    private func loadTimeFields(of source: [String: AnyJSON], depth: Int = 0) -> (names: [String], variables: Set<String>) {
+        if let template = sourceTemplate(of: source) {
+            guard depth < ConfigExpansion.maxDepth, let body = template.source?.objectValue else { return ([], []) }
+            let inner = loadTimeFields(of: body, depth: depth + 1)
+            var used = Set<String>()
+            for field in inner.names { collectParameters(body[field] ?? .null, into: &used) }
+            let data = template.params.filter(\.value.isData).map(\.key)
+            return (used.intersection(template.params.keys).sorted(), inner.variables.union(data))
+        }
+        var names = ConfigExpansion.loadTimeFields
+        if source["type"]?.stringValue.map(SourceConfig.canonicalType) == "flake",
+           (source["behind"] ?? .bool(false)) == .bool(false) {
+            // Not sent without `behind` (SourceConfig.mapLoadTimeText).
+            names.removeAll { $0 == "headers" }
+        }
+        return (names, [])
+    }
+
+    /// The names that `{"param": "name"}` (or `"name.key"`) reads in `value`.
+    private func collectParameters(_ value: AnyJSON, into names: inout Set<String>) {
+        if let reference = Expander.parameterReference(value) {
+            names.insert(String(reference.prefix { $0 != "." }))
+        } else if case .object(let members) = value {
+            for member in members.values { collectParameters(member, into: &names) }
+        } else if case .array(let items) = value {
+            for item in items { collectParameters(item, into: &names) }
+        }
     }
 
     private static let loadTimeScope = Scope(variables: ["secrets", "env", "params"])

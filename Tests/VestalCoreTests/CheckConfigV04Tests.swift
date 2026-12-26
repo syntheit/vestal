@@ -160,6 +160,36 @@ final class CheckConfigV04Tests: XCTestCase {
         XCTAssertTrue(diagnose(#"{"secrets": {"homeAssistant": {"env": "T"}}, "sources": {"ha": {"type": "haStates", "url": "http://ha.example"}}}"#).isEmpty)
     }
 
+    func testSourceTemplateParametersAreCheckedAsTheyAreUsed() {
+        let templates = #"""
+        "templates": {
+          "dps": {"params": {"prog": {"type": "string", "default": "docker"}, "format": {"type": "string", "default": "{{json .}}"}},
+                  "source": {"type": "command", "argv": ["{{ $prog }}", "ps", "--format", "{{ $format }}"]}},
+          "get": {"params": {"host": {"type": "string", "default": "h.example"},
+                             "line": {"type": "text", "default": "http://{{ $host }}/x"}},
+                  "source": {"type": "http", "url": {"param": "line"}}},
+          "outer": {"params": {"at": {"type": "text", "default": "http://{{ $host }}/z"}, "raw": {"type": "string"}},
+                    "source": {"type": "get", "line": {"param": "at"}, "host": {"param": "raw"}}}}
+        """#
+        XCTAssertEqual(diagnose(#"""
+        {\#(templates),
+         "sources": {
+          "a": {"type": "dps"},
+          "b": {"type": "dps", "format": "{{ .Names }} {{ $secrets.x }}"},
+          "c": {"type": "get"},
+          "d": {"type": "get", "line": "ftp://{{ $host }}/y"},
+          "e": {"type": "outer", "raw": "{{json .}}"}}}
+        """#).map { "\($0.pointer) \($0.message)" }, [])
+        XCTAssertEqual(diagnose(#"""
+        {\#(templates),
+         "sources": {
+          "a": {"type": "get", "line": "http://{{ $hots }}/{{ $secrets.nope }}"},
+          "b": {"type": "outer", "at": "{{ $secrets.nope }}", "raw": "x"}}}
+        """#).map { "\($0.pointer) \($0.code ?? "")" }.sorted(), [
+            "/sources/a/line expr-unknown-variable", "/sources/a/line unknown-secret", "/sources/b/at unknown-secret",
+        ])
+    }
+
     func testAFlakesHeadersCountOnlyWithBehind() {
         func codes(_ behind: String) -> [String?] {
             diagnose(#"{"sources": {"f": {"type": "flake", "path": "~/x", \#(behind) "headers": {"Authorization": "{{ $secrets.nope }}"}}}}"#).map(\.code)
