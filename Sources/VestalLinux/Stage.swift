@@ -86,24 +86,18 @@ final class StageView: NodeView {
     }
 
     /// Replaces the view's tree; with `motion`, the old tree leaves while the
-    /// new one comes in.
-    func setRoot(_ node: RenderNode?, motion: PageMotionRequest? = nil) {
-        endMotion(keepDrag: motion != nil)
+    /// new one comes in. Without one, a page change or drag under way goes on
+    /// with the new tree.
+    func setRoot(_ node: RenderNode, motion: PageMotionRequest? = nil) {
+        if motion != nil { endMotion(keepDrag: true) }
         let old = root
         old?.forget()
-        if let node {
-            let view = NodeView(node: node, context: context, parent: nil)
-            // Above the aurora, below the scrim.
-            gtk_widget_insert_after(view.widget, widget, old?.widget ?? aurora.widget)
-            root = view
-        } else {
-            root = nil
-        }
-        guard let old else {
-            dragOffset = 0
-            return
-        }
-        if let motion, root != nil {
+        let view = NodeView(node: node, context: context, parent: nil)
+        // Above the aurora, below the scrim.
+        gtk_widget_insert_after(view.widget, widget, old?.widget ?? aurora.widget)
+        root = view
+        guard let old else { return }
+        if let motion {
             outgoing = old
             gtk_widget_set_can_target(old.widget, 0)
             self.motion = motion

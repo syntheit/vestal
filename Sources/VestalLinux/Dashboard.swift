@@ -176,7 +176,9 @@ public final class LinuxDashboard {
         if themeChanged { setTheme(snapshot.theme) }
         context.nodes = [:]
         stage.pages = snapshot.pages
-        stage.setRoot(snapshot.root, motion: pageMotion(from: previous, to: snapshot))
+        let motion = pageMotion(from: previous, to: snapshot)
+        if motion == nil, previous?.view != snapshot.view { stage.endMotion(keepDrag: false) }
+        stage.setRoot(snapshot.root, motion: motion)
         stage.setPopup(snapshot.popup)
     }
 
