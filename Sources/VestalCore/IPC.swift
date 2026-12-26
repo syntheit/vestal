@@ -427,7 +427,8 @@ public struct IPCResponse: Codable, Equatable, Sendable {
     public var error: String?
     public var status: IPCStatus?
     public var message: String?
-    /// What kind of failure, for the exit status: `not-found` (4).
+    /// What kind of failure: `not-found` (exit 4), `unsupported` (exit 5) or
+    /// `timed-out`.
     public var code: String?
     /// For `sources`: every source.
     public var sources: [IPCSourceInfo]?
@@ -457,6 +458,9 @@ public struct IPCResponse: Codable, Equatable, Sendable {
     /// `code` of a request this instance can't carry out, such as a
     /// screenshot without a UI (exit 5).
     public static let unsupported = "unsupported"
+    /// `code` of the server's own reply when the app took too long: the
+    /// request was dropped if the app had not started on it.
+    public static let timedOut = "timed-out"
 
     /// `{"error":message,"ok":false}`
     public static func failure(_ message: String) -> IPCResponse {
@@ -499,6 +503,8 @@ public enum IPCError: Error, Equatable, CustomStringConvertible {
     case pathUnusable(path: String, reason: String)
     /// The client got no complete reply within its timeout.
     case timedOut(seconds: TimeInterval)
+    /// The instance closed the connection without a reply: it is exiting.
+    case closed
     /// The reply was not a JSON response line.
     case badResponse(String)
     /// A system call failed.
@@ -519,6 +525,8 @@ public enum IPCError: Error, Equatable, CustomStringConvertible {
         case .timedOut(let seconds):
             let whole = seconds.isFinite && seconds == seconds.rounded() && abs(seconds) < 1e15
             return "no reply within \(whole ? String(Int(seconds)) : String(seconds))s"
+        case .closed:
+            return "the connection closed without a reply"
         case .badResponse(let detail):
             return "bad reply: \(detail)"
         case .system(let call, let code):
@@ -1269,7 +1277,8 @@ public final class IPCServer: @unchecked Sendable {
         case .reading:
             respond(connection, .failure("timed out waiting for a request"))
         case .handling:
-            respond(connection, .failure("timed out waiting for vestal to reply"))
+            respond(connection, IPCResponse(ok: false, error: "timed out waiting for vestal to reply",
+                                            code: IPCResponse.timedOut))
         case .writing, .closed:
             finish(connection)
         case .streaming:
@@ -1601,8 +1610,8 @@ public enum IPCClient {
     /// Throws `.notRunning` if none listens (when no path gets through, the
     /// first path's error is thrown, which is `.notRunning` unless that path
     /// itself is unusable), `.timedOut` if the reply doesn't arrive within
-    /// `timeout` seconds (connecting included), and `.badResponse` if it
-    /// can't be decoded.
+    /// `timeout` seconds (connecting included), `.closed` if the instance
+    /// hangs up without one, and `.badResponse` if it can't be decoded.
     public static func send(
         _ command: IPCCommand,
         paths: [String] = IPC.candidateSocketPaths(),
@@ -1687,7 +1696,6 @@ public enum IPCClient {
         // long), its reply may still be waiting to be read: go and look.
         let bytes = [UInt8](request)
         var sent = 0
-        var sendError: Int32 = 0
         while sent < bytes.count {
             let count = bytes.withUnsafeBytes { Posix.sendBytes(fd, $0.baseAddress! + sent, $0.count - sent) }
             if count > 0 {
@@ -1700,7 +1708,6 @@ public enum IPCClient {
                 try Posix.waitUntilReady(fd, for: POLLOUT, until: deadline, timeout: seconds)
                 continue
             }
-            sendError = count < 0 ? code : EPIPE
             break
         }
 
@@ -1720,11 +1727,7 @@ public enum IPCClient {
             }
             let code = errno
             if count == 0 || code == ECONNRESET {
-                guard !reply.isEmpty else {
-                    throw IPCError.badResponse(sendError == 0
-                        ? "connection closed without a reply"
-                        : "connection closed while sending (\(String(cString: strerror(sendError))))")
-                }
+                guard !reply.isEmpty else { throw IPCError.closed }
                 return Data(reply)  // no newline; let the decoder judge it
             }
             if code == EINTR { continue }

@@ -262,8 +262,9 @@ public enum CLI {
     // MARK: Commands for the running instance
 
     /// Sends `request` with `client`. With no instance running, `show` and
-    /// `toggle` call `launch` to start one, hidden, and tell it to show the
-    /// view; the others fail. `json` prints a status as JSON
+    /// `toggle` start one, hidden, and tell it to show the view: with
+    /// `startService`, or with `launch` if that is false or the service
+    /// doesn't answer; the others fail. `json` prints a status as JSON
     /// (`status --json`). A reply's message goes to stderr; it doesn't change
     /// the exit status.
     public static func send(
@@ -271,8 +272,10 @@ public enum CLI {
         json: Bool = false,
         client: (IPCRequest) throws -> IPCResponse,
         checkView: (String) -> Output? = { CLI.checkView($0) },
+        startService: () -> Bool = { false },
         launch: () throws -> Void,
         startTimeout: TimeInterval = 10,
+        uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
         now: Date = Date()
     ) -> Output {
@@ -281,18 +284,28 @@ public enum CLI {
             let response: IPCResponse
             do {
                 response = try client(request)
-            } catch IPCError.notRunning {
+            } catch IPCError.notRunning, IPCError.closed {
                 guard command == .show || command == .toggle else {
                     return Output(status: 1, stderr: "vestal: not running\n")
                 }
                 if let view = request.view, let failure = checkView(view) { return failure }
-                do {
-                    try launch()
-                } catch {
-                    return Output(status: 1, stderr: "vestal: not running, and it could not be started: \(error)\n")
+                let show = IPCRequest(.show, view: request.view)
+                var reply: IPCResponse?
+                if startService() {
+                    reply = try firstReply(to: show, client: client, timeout: serviceTimeout, uptime: uptime, pause: pause)
                 }
-                response = try firstReply(to: IPCRequest(.show, view: request.view), client: client,
-                                          timeout: startTimeout, pause: pause)
+                if reply == nil {
+                    do {
+                        try launch()
+                    } catch {
+                        return Output(status: 1, stderr: "vestal: not running, and it could not be started: \(error)\n")
+                    }
+                    reply = try firstReply(to: show, client: client, timeout: startTimeout, uptime: uptime, pause: pause)
+                }
+                guard let reply else {
+                    return Output(status: 1, stderr: "vestal: started, but nothing answers after \(Int(startTimeout))s\n")
+                }
+                response = reply
             }
             guard response.ok else {
                 return Output(status: response.code == IPCResponse.notFound ? 4 : 1,
@@ -307,28 +320,31 @@ public enum CLI {
                 return Output(status: 0, stdout: jsonText(status), stderr: notes)
             }
             return Output(status: 0, stdout: format(status, now: now), stderr: notes)
-        } catch IPCError.notRunning {
-            return Output(status: 1, stderr: "vestal: started, but nothing answers after \(Int(startTimeout))s\n")
         } catch {
             return Output(status: 1, stderr: "vestal: \(error)\n")
         }
     }
 
-    /// Sends `request` to an instance that is starting, once it listens.
+    /// How long the service has to answer before `launch` is used: its daemon
+    /// exits when the display systemd knows of is an old one, or when the
+    /// compositor takes no clients yet.
+    private static let serviceTimeout: TimeInterval = 3
+
+    /// Sends `request` to an instance that is starting until it answers; nil
+    /// when it doesn't within `timeout`.
     private static func firstReply(
         to request: IPCRequest, client: (IPCRequest) throws -> IPCResponse,
-        timeout: TimeInterval, pause: (TimeInterval) -> Void
-    ) throws -> IPCResponse {
-        let step: TimeInterval = 0.02
-        var waited: TimeInterval = 0
-        while true {
+        timeout: TimeInterval, uptime: () -> TimeInterval, pause: (TimeInterval) -> Void
+    ) throws -> IPCResponse? {
+        let deadline = uptime() + timeout
+        repeat {
             do {
-                return try client(request)
-            } catch IPCError.notRunning where waited < timeout {
-                pause(step)
-                waited += step
-            }
-        }
+                let response = try client(request)
+                if response.code != IPCResponse.timedOut { return response }
+            } catch IPCError.notRunning, IPCError.closed, IPCError.timedOut {}
+            pause(0.02)
+        } while uptime() < deadline
+        return nil
     }
 
     /// Nil when the config vestal loads has a view named `view`; otherwise
@@ -388,7 +404,7 @@ public enum CLI {
                     return response.ok
                         ? .exit(Output(status: 0))
                         : .exit(Output(status: 1, stderr: "vestal: \(response.error ?? "show failed")\n"))
-                } catch IPCError.notRunning {
+                } catch IPCError.notRunning, IPCError.closed {
                     continue
                 } catch {
                     return .exit(Output(status: 1, stderr: "vestal: another instance is running but did not answer: \(error)\n"))
@@ -402,7 +418,7 @@ public enum CLI {
                     return .exit(Output(status: 1, stderr: "vestal: another instance is running but did not report its status\n"))
                 }
                 running = status
-            } catch IPCError.notRunning {
+            } catch IPCError.notRunning, IPCError.closed {
                 continue
             } catch {
                 return .exit(Output(status: 1, stderr: "vestal: another instance is running but did not answer: \(error)\n"))

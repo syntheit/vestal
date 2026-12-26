@@ -467,7 +467,7 @@ final class IPCTests: XCTestCase {
         let server = makeServer(path, replyTimeout: 0.3) { _, _ in }
         try server.start()
         XCTAssertEqual(try IPCClient.send(.reload, path: path),
-                       .failure("timed out waiting for vestal to reply"))
+                       IPCResponse(ok: false, error: "timed out waiting for vestal to reply", code: IPCResponse.timedOut))
     }
 
     // MARK: Single instance
@@ -949,7 +949,7 @@ final class IPCTests: XCTestCase {
         XCTAssertEqual(done.wait(timeout: .now() + 5), .success)
         handlerQueue.sync {}
         XCTAssertEqual(seen.value, [], "a toggle after stop() would only surprise")
-        XCTAssertEqual(result.value, ["bad reply: connection closed without a reply"])
+        XCTAssertEqual(result.value, ["the connection closed without a reply"])
     }
 
     // MARK: Paths

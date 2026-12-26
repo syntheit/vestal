@@ -22,19 +22,25 @@ func emit(_ output: CLI.Output) -> Never {
     exit(output.status)
 }
 
-/// `show`/`toggle` with nothing running: start `vestal daemon`, on Linux as
-/// the systemd service if there is one. With no display to connect to it would
-/// exit at once, so this says so instead.
+/// `show`/`toggle` with nothing running: start `vestal daemon`. On Linux, with
+/// no display to connect to it would exit at once, so this says so instead.
 func launchInstance() throws {
     #if os(macOS)
     try VestalApp.launchInstance()
     #else
-    if CLI.startService() { return }
     let environment = ProcessInfo.processInfo.environment
     guard !(environment["WAYLAND_DISPLAY"] ?? "").isEmpty || !(environment["DISPLAY"] ?? "").isEmpty else {
         throw LaunchError.noDisplay
     }
     try CLI.spawnDaemon(executable: CLI.executablePath)
+    #endif
+}
+
+func startService() -> Bool {
+    #if os(Linux)
+    return CLI.startService()
+    #else
+    return false
     #endif
 }
 
@@ -223,7 +229,7 @@ case .command(.capabilities(let arguments)):
     emit(CapabilitiesCommand.run(arguments, host: capabilitiesHost, client: { try IPCClient.send($0, timeout: $1) }))
 
 case .command(.send(let request)):
-    emit(CLI.send(request, client: { try IPCClient.send($0) }, launch: launchInstance))
+    emit(CLI.send(request, client: { try IPCClient.send($0) }, startService: startService, launch: launchInstance))
 
 case .command(.statusJSON):
     emit(CLI.send(IPCRequest(.status), json: true, client: { try IPCClient.send($0) }, launch: launchInstance))

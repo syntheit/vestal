@@ -80,10 +80,34 @@ final class CLITests: XCTestCase {
             XCTAssertEqual(launched, 1)
             XCTAssertEqual(client.sent, [command, .show, .show])
         }
-        let silent = CLI.send(IPCRequest(.show), client: { _ in throw IPCError.notRunning(path: "/s") }, launch: {}, pause: { _ in })
+        var time: TimeInterval = 0
+        let silent = CLI.send(IPCRequest(.show), client: { _ in throw IPCError.notRunning(path: "/s") }, launch: {},
+                              uptime: { time }, pause: { time += $0 })
         XCTAssertEqual(silent, CLI.Output(status: 1, stderr: "vestal: started, but nothing answers after 10s\n"))
         let failed = CLI.send(IPCRequest(.show), client: ScriptedClient([.notRunning]).send, launch: { throw Failure("no bundle") })
         XCTAssertEqual(failed, CLI.Output(status: 1, stderr: "vestal: not running, and it could not be started: no bundle\n"))
+    }
+
+    /// Its daemon takes the socket, finds no display and exits, or is slow to
+    /// come up: asked again. When it never answers, `launch` starts another.
+    func testAStartingInstanceIsAskedUntilItAnswers() {
+        let late = ScriptedClient.Reply.reply(IPCResponse(ok: false, error: "timed out", code: IPCResponse.timedOut))
+        let client = ScriptedClient([.notRunning, .error(IPCError.closed), late, .error(IPCError.timedOut(seconds: 5)), .ok])
+        let answered = CLI.send(IPCRequest(.toggle), client: client.send, startService: { true },
+                                launch: { XCTFail("the service answers") }, pause: { _ in })
+        XCTAssertEqual(answered, CLI.Output(status: 0))
+        XCTAssertEqual(client.sent, [.toggle, .show, .show, .show, .show])
+
+        var time: TimeInterval = 0
+        var launchedAt: TimeInterval?
+        var sent: [IPCRequest] = []
+        let output = CLI.send(IPCRequest(.toggle, view: "focus"),
+                              client: { sent.append($0); if launchedAt == nil { throw IPCError.closed }; return .ok },
+                              checkView: { _ in nil }, startService: { true }, launch: { launchedAt = time },
+                              uptime: { time }, pause: { time += $0 })
+        XCTAssertEqual(output, CLI.Output(status: 0))
+        XCTAssertEqual(launchedAt ?? 0, 3, accuracy: 0.1)
+        XCTAssertEqual(sent.last, IPCRequest(.show, view: "focus"))
     }
 
     /// The instance knows its own views, whatever this process's config says.

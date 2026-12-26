@@ -46,10 +46,11 @@ public enum VestalApp {
     public static var sourcePlatform: SourcePlatform { MacPlatform.sources }
 
     /// Starts `vestal daemon` for `vestal show` or `toggle` when none runs.
-    /// From an app bundle this goes through LaunchServices, so macOS treats the new process as Vestal itself: the calendar prompt
-    /// names Vestal, not skhd or the terminal that ran the command. Outside a
-    /// bundle (`swift build`) the binary runs itself again. Either way the
-    /// environment carries over ($VESTAL_CONFIG, PATH).
+    /// From an app bundle this goes through LaunchServices, so macOS treats
+    /// the new process as Vestal itself: the calendar prompt names Vestal, not
+    /// skhd or the terminal that ran the command. Outside a bundle (`swift
+    /// build`) the binary runs itself again. Either way the environment
+    /// carries over ($VESTAL_CONFIG, PATH).
     public static func launchInstance() throws {
         let bundle = Bundle.main.bundleURL
         guard bundle.pathExtension == "app" else {
