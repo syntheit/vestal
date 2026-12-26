@@ -518,6 +518,110 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("diagnostic") { h.engine.snapshot?.diagnostics.contains { $0.code == "action-failed" } == true }
     }
 
+    /// The effects of the `run` actions so far, held by the caller.
+    @MainActor
+    private func runs(_ recorder: Recorder) -> [RenderActionEffect] {
+        recorder.effects.filter { if case .run = $0 { return true } else { return false } }
+    }
+
+    @MainActor
+    func testTheDockerRecipeShowsAContainerRestarting() async throws {
+        let recipe = try XCTUnwrap(DocsCommand.recipes.first { $0.name == "docker" })
+        let h = Harness(config: try XCTUnwrap(RecipeTests.jsonBlocks(recipe.text).first).text)
+        h.fetcher.reply("docker ps --all --format json", .data(#"""
+            ["{\"ID\":\"a1\",\"Names\":\"db\",\"Image\":\"postgres\",\"State\":\"running\",\"Status\":\"Up 2 days\"}",
+             "{\"ID\":\"b2\",\"Names\":\"web\",\"Image\":\"caddy\",\"State\":\"running\",\"Status\":\"Up 3 days\"}"]
+            """#))
+        h.fetcher.reply("calendar", .data("[]"))
+        h.holdCommands = true
+        h.resident.start(hidden: false)
+        func texts() -> [String] { h.engine.snapshot?.root.node(withId: "main/docker")?.allTexts ?? [] }
+        await waitUntil("the containers") { texts().contains("Up 3 days") }
+        XCTAssertEqual(texts(), ["CONTAINERS (2 RUNNING)", "db", "postgres", "Up 2 days", "web", "caddy", "Up 3 days"])
+        h.engine.invoke(id: "main/docker/1/@b2")
+        await waitUntil("restarting") { texts().contains("Restarting") }
+        XCTAssertEqual(h.commands, [["docker", "restart", "web"]])
+        XCTAssertEqual(texts(), ["CONTAINERS (1 RUNNING)", "db", "postgres", "Up 2 days", "web", "caddy", "Restarting"])
+        XCTAssertEqual(h.engine.snapshot?.diagnostics, [])
+        h.released = true
+        await waitUntil("the real state") { texts().contains("Up 3 days") }
+    }
+
+    @MainActor
+    func testAnOptimisticTextOfARawSourceIsUsedAsItIs() async {
+        let h = Harness(config: """
+            { "version": 1, "sources": { "t": { "type": "http", "url": "https://t.example", "parse": "raw", "refresh": "1h" } },
+              "widgets": { "w": { "type": "text", "source": "t", "text": "{{ . }}", "key": "f",
+                                  "action": { "run": ["x"], "optimistic": "\\"now \\" + ." } } },
+              "views": { "main": { "children": ["w"] } } }
+            """)
+        h.fetcher.reply("https://t.example", .data("on"))
+        h.holdCommands = true
+        h.resident.start(hidden: false)
+        await waitUntil("on") { h.text("main/w") == "on" }
+        h.engine.key("f")
+        await waitUntil("now on") { h.text("main/w") == "now on" }
+        h.released = true
+        await waitUntil("on again") { h.text("main/w") == "on" }
+    }
+
+    @MainActor
+    func testOverlappingRunsKeepTheOptimisticValueUntilBothEnd() async {
+        let h = Harness()
+        let recorder = Recorder()
+        h.engine.actions = recorder
+        h.fetcher.reply("https://t.example", .data(#"{"on": false, "n": 0}"#))
+        h.reload(Self.config.replacingOccurrences(of: ". + {on: (.on | not)}", with: ". + {on: (.n + 1), n: (.n + 1)}"))
+        h.resident.start(hidden: false)
+        await waitUntil("off") { h.text("main/flag") == "false" }
+        h.engine.key("f")
+        await waitUntil("the first") { h.text("main/flag") == "1" }
+        h.engine.key("f")
+        await waitUntil("the second, on top") { h.text("main/flag") == "2" }
+        let effects = runs(recorder)
+        XCTAssertEqual(effects.count, 2)
+        h.engine.actionFinished(effects[0], error: nil)
+        _ = await h.runtime.fetchNow(.source("t"))
+        await settle()
+        XCTAssertEqual(h.text("main/flag"), "2", "the second still runs")
+        h.engine.actionFinished(effects[1], error: nil)
+        await settle()
+        XCTAssertEqual(h.text("main/flag"), "2", "until the next fetch")
+        _ = await h.runtime.fetchNow(.source("t"))
+        await waitUntil("the real value") { h.text("main/flag") == "false" }
+    }
+
+    @MainActor
+    func testAMediaActionGoesThroughTheTransformOnceAlsoDuringARun() async {
+        // `title` is gone after the transform: twice would fail.
+        let h = Harness(config: """
+            { "version": 1,
+              "sources": { "m": { "type": "media", "player": "Spotify", "refresh": "1h", "transform": "{state, shown: (.title | ascii_upcase)}" } },
+              "widgets": {
+                "w": { "type": "text", "source": "m", "text": "{{ .state }} {{ .shown }}", "key": "x", "action": { "media": "playPause" } },
+                "like": { "type": "text", "source": "m", "text": "like", "key": "f",
+                          "action": { "run": ["like"], "optimistic": ". + {shown: (.shown + \\" LIKED\\")}" } } },
+              "views": { "main": { "children": ["w", "like"] } } }
+            """)
+        let recorder = Recorder()
+        h.engine.actions = recorder
+        h.resident.start(hidden: false)
+        await waitUntil("playing") { h.text("main/w") == "playing T" }
+        h.engine.key("x")
+        await waitUntil("paused") { h.text("main/w") == "paused T" }
+        h.engine.key("f")
+        await waitUntil("liked, on top of the flip") { h.text("main/w") == "paused T LIKED" }
+        h.engine.key("x")
+        await waitUntil("playing, on top of the run") { h.text("main/w") == "playing T LIKED" }
+        XCTAssertEqual(h.engine.snapshot?.diagnostics, [])
+        _ = await h.runtime.fetchNow(.source("m"))
+        await settle()
+        XCTAssertEqual(h.text("main/w"), "playing T LIKED", "the run has not ended")
+        for effect in runs(recorder) { h.engine.actionFinished(effect, error: nil) }
+        _ = await h.runtime.fetchNow(.source("m"))
+        await waitUntil("the real title") { h.text("main/w") == "playing T" }
+    }
+
     @MainActor
     func testCopyOpenAndRefresh() async {
         let h = Harness()

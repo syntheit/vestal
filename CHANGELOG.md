@@ -72,3 +72,4 @@
 - `network.today` no longer jumps by gigabytes when an interface is unplugged or a VPN ends, and no longer starts over after a restart, or after an edit of `disks` or `processes`, in a config with more than one `system` source. Traffic from while vestal was off counts on the same day; the docs said it did not.
 - Two `system` sources with the same `disks`, `interfaces` and `processes`, such as `stats` beside `system` in the CPU gauges recipe, each measure CPU and network rates for themselves. The second one used to show a rate of 0, or a CPU load over a few milliseconds.
 - Linux: `vestal status` lists the root disk of a system on ZFS.
+- A `run` action's `optimistic` data is no longer put through the source's `transform` a second time: a click in the `docker` recipe shows the container as restarting, where the list used to vanish until the command ended. With two such commands running for the same source, the data stays until both have ended.

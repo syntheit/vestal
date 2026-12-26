@@ -308,6 +308,9 @@ public struct RenderSourceInput: Sendable {
     public var definition: SourceConfig?
     /// As fetched, before `transform`.
     public var data: Data?
+    /// The data widgets see, used as it is in place of `data`: what a `run`
+    /// action's `optimistic` returned.
+    public var transformed: JQValue?
     public var meta: AnyJSON?
     public var histories: [String: [HistorySample]]
 
@@ -341,6 +344,10 @@ public final class RenderTransformCache: @unchecked Sendable {
         for input in inputs {
             if let meta = input.meta { metas[input.name] = JQValue(meta) }
             if !input.histories.isEmpty { histories[input.name] = input.histories }
+            if let value = input.transformed {
+                sources[input.name] = value
+                continue
+            }
             guard let data = input.data else { continue }
             switch transformed(input.name, data, input.definition, environment) {
             case .success(let value): sources[input.name] = value

@@ -32,8 +32,8 @@ import Foundation
 // play/pause and a mute or volume step replace their source's data at once.
 // The replacement stays until a fetch that started after the action took
 // effect (the original rule: a poll that began before the click can't undo it):
-// the click for `media` and `audio`, the command's exit for `run` (the
-// handler reports it with `actionFinished`).
+// the click for `media` and `audio`, the exit of the last command still
+// running for `run` (the handler reports it with `actionFinished`).
 
 public enum RenderUpdate: Sendable {
     case snapshot(RenderSnapshot)
@@ -110,10 +110,8 @@ public final class RenderEngine {
     private var seq = 0
     /// Send `visibility` after the next snapshot (a show).
     private var announce = false
-    /// Sources whose data an optimistic action replaced: name →
-    /// (raw data, the last start (`AppRuntime.lastStart`) from before the
-    /// action took effect: data from a later one replaces it).
-    private var optimistic: [String: (data: Data, since: Int)] = [:]
+    /// Sources whose data an optimistic action replaced.
+    private var optimistic: [String: Replacement] = [:]
     /// Actions that failed lately (`run`), shown in `diagnostics`.
     private var failures: [RenderDiagnostic] = []
     public var now: () -> Date = Date.init
@@ -316,19 +314,16 @@ public final class RenderEngine {
                 // The UI owns the clipboard; without one, the handler's fallback.
                 if observers.isEmpty { actions?.perform(effect, engine: self) } else { send(.effect(.copy(text))) }
             case .run(_, _, _, _, let optimistic, let source):
-                if let optimistic, let source, let data = try? JSONEncoder().encode(optimistic) {
-                    setOptimistic(source, data, since: .max)
+                if let optimistic, let source {
+                    replace(source, .transformed(optimistic))
+                    self.optimistic[source]?.runs += 1
                 }
                 actions?.perform(effect, engine: self)
             case .media(let command, let source):
-                if command == "playPause", let source, let flipped = edit(source, { Self.optimisticPlayPause($0) }) {
-                    setOptimistic(source, flipped, since: runtime.lastStart)
-                }
+                if command == "playPause", let source { edit(source, Self.optimisticPlayPause) }
                 actions?.perform(effect, engine: self)
             case .audio(let command, let source):
-                if let source, let changed = edit(source, { Self.optimisticAudio($0, command) }) {
-                    setOptimistic(source, changed, since: runtime.lastStart)
-                }
+                if let source { edit(source) { Self.optimisticAudio($0, command) } }
                 actions?.perform(effect, engine: self)
             default:
                 actions?.perform(effect, engine: self)
@@ -338,18 +333,41 @@ public final class RenderEngine {
 
     // MARK: Optimistic updates
 
-    private func setOptimistic(_ source: String, _ data: Data, since: Int) {
-        optimistic[source] = (data, since)
+    private struct Replacement {
+        enum Contents {
+            /// As fetched: the source's `transform` still applies.
+            case raw(Data)
+            /// As widgets see it.
+            case transformed(JQValue)
+        }
+
+        var contents: Contents
+        /// The last start (`AppRuntime.lastStart`) from before the action took
+        /// effect: data from a later one replaces this, once no run is left.
+        var since: Int
+        /// Commands still running that replaced this source's data.
+        var runs = 0
+    }
+
+    private func replace(_ source: String, _ contents: Replacement.Contents) {
+        optimistic[source] = Replacement(contents: contents, since: runtime.lastStart, runs: optimistic[source]?.runs ?? 0)
         changed.insert(source)
         schedule()
     }
 
-    /// `source`'s raw data (an optimistic replacement first) changed by
-    /// `change`; nil when there is none or nothing changed.
-    private func edit(_ source: String, _ change: (AnyJSON) -> AnyJSON?) -> Data? {
-        guard let data = optimistic[source]?.data ?? runtime.snapshot(SourceListing.key(source))?.data,
-              let json = AnyJSON.decode(data), let changed = change(json), changed != json else { return nil }
-        return try? JSONEncoder().encode(changed)
+    /// Replaces `source`'s data (an earlier replacement first) with what
+    /// `change` makes of it, if anything.
+    private func edit(_ source: String, _ change: (AnyJSON) -> AnyJSON?) {
+        if case .transformed(let value)? = optimistic[source]?.contents {
+            let json = value.anyJSON
+            if let changed = change(json), changed != json { replace(source, .transformed(JQValue(changed))) }
+            return
+        }
+        var data = runtime.snapshot(SourceListing.key(source))?.data
+        if case .raw(let replaced)? = optimistic[source]?.contents { data = replaced }
+        guard let json = data.flatMap(AnyJSON.decode), let changed = change(json), changed != json,
+              let encoded = try? JSONEncoder().encode(changed) else { return }
+        replace(source, .raw(encoded))
     }
 
     /// A `media` reading with `state` flipped between playing and paused.
@@ -387,13 +405,13 @@ public final class RenderEngine {
     }
 
     /// From the actions handler: a command started by a `run` action
-    /// ended (`error` says why it failed). Its optimistic data now stays
-    /// only until the next fetch; a failure is logged, goes to
-    /// `diagnostics` and to the UI as a `notify` effect.
+    /// ended (`error` says why it failed). When it was the source's last one,
+    /// its optimistic data stays only until the next fetch. A failure is
+    /// logged, goes to `diagnostics` and to the UI as a `notify` effect.
     public func actionFinished(_ effect: RenderActionEffect, error: String?) {
-        if case .run(_, _, _, _, let optimistic, let source) = effect, optimistic != nil, let source,
-           let pending = self.optimistic[source] {
-            self.optimistic[source] = (pending.data, min(pending.since, runtime.lastStart))
+        if case .run(_, _, _, _, let optimistic, let source) = effect, optimistic != nil, let source {
+            self.optimistic[source]?.runs -= 1
+            self.optimistic[source]?.since = runtime.lastStart
         }
         guard let raw = error else { return }
         let error = runtime.scrub(raw)
@@ -443,7 +461,7 @@ public final class RenderEngine {
         case .source(let n): name = n
         case .host(let n): name = "host:\(n)"
         }
-        if let replaced = optimistic[name], runtime.dataNumber(key) > replaced.since {
+        if let replaced = optimistic[name], replaced.runs == 0, runtime.dataNumber(key) > replaced.since {
             optimistic[name] = nil
         }
         changed.insert(name)
@@ -581,8 +599,15 @@ public final class RenderEngine {
 
     /// The runtime's state for every source, raw: the worker transforms.
     private func collectInputs() -> [RenderSourceInput] {
-        RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources,
-                             overrides: optimistic.mapValues(\.data))
+        var inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
+        for i in inputs.indices {
+            switch optimistic[inputs[i].name]?.contents {
+            case .raw(let data)?: inputs[i].data = data
+            case .transformed(let value)?: inputs[i].transformed = value
+            case nil: break
+            }
+        }
+        return inputs
     }
 
     /// Owns the session and the transform cache, on the engine's queue.
@@ -614,8 +639,7 @@ extension RenderSources {
     /// Every source's snapshot, metadata and histories from the running
     /// runtime, raw (on the main actor: cheap, no parsing).
     @MainActor
-    public static func inputs(runtime: AppRuntime, names: Set<String>, definitions: [String: SourceConfig],
-                              overrides: [String: Data] = [:]) -> [RenderSourceInput] {
+    public static func inputs(runtime: AppRuntime, names: Set<String>, definitions: [String: SourceConfig]) -> [RenderSourceInput] {
         names.sorted().map { name in
             let key = SourceListing.key(name)
             let snapshot = runtime.snapshot(key)
@@ -624,7 +648,7 @@ extension RenderSources {
                 series[history] = zip(values.times, values.values).map { HistorySample(time: $0, value: $1) }
             }
             return RenderSourceInput(name: name, definition: runtime.source(key) ?? definitions[name],
-                                     data: overrides[name] ?? snapshot?.data, meta: runtime.meta(key)?.json,
+                                     data: snapshot?.data, meta: runtime.meta(key)?.json,
                                      histories: series)
         }
     }

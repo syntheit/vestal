@@ -967,7 +967,7 @@ final class RenderEngineTests: XCTestCase {
         _ = session.render(data: d, now: Self.now)
         XCTAssertEqual(session.invoke("main/p", data: d, now: Self.now),
                        [.run(argv: ["~/bin/toggle", "false"], env: [:], timeout: nil, refreshAfter: ["s"],
-                             optimistic: .object(["exists": .bool(true)]), source: "s")])
+                             optimistic: ["exists": true], source: "s")])
         XCTAssertEqual(session.invoke("main/m", data: d, now: Self.now),
                        [.media("playPause", source: "s"), .refresh(["s"]), .audio("toggleMute", source: "s"), .hide])
         XCTAssertEqual(session.invoke("main/nothing", data: d, now: Self.now), [])

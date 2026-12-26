@@ -128,7 +128,7 @@ final class RenderSnapshotTests: XCTestCase {
                 let (effects, after) = replay(steps + [step])
                 let words = effects.map { effect -> String in
                     var text = PressCommand.describe(effect, session: session, popupBefore: inPopup)
-                    if case .run(_, _, _, _, let value?, _) = effect { text += " with \(value.canonicalText())" }
+                    if case .run(_, _, _, _, let value?, _) = effect { text += " with \(value.anyJSON.canonicalText())" }
                     return text
                 }
                 lines.append(place + step.name + ": " + (words.isEmpty ? "nothing" : words.joined(separator: "; ")))
