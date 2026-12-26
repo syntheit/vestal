@@ -216,54 +216,6 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(AnyJSON.self, from: JSONEncoder().encode(value)), value)
     }
 
-    func testAnyJSONMatchesContainers() throws {
-        let element = try JSONSerialization.jsonObject(with: Data(#"{"l": [1, "a"], "o": {"k": 2.0}}"#.utf8)) as? [String: Any]
-        XCTAssertTrue(AnyJSON.array([.int(1), .string("a")]).matches(element?["l"]))
-        XCTAssertFalse(AnyJSON.array([.int(1)]).matches(element?["l"]))
-        XCTAssertTrue(AnyJSON.object(["k": .int(2)]).matches(element?["o"]))
-        XCTAssertFalse(AnyJSON.object(["k": .int(2), "z": .null]).matches(element?["o"]))
-    }
-
-    func testAnyJSONMatchesStrings() {
-        XCTAssertTrue(AnyJSON.string("blue").matches("blue"))
-        XCTAssertFalse(AnyJSON.string("blue").matches("oficial"))
-        XCTAssertFalse(AnyJSON.string("1").matches(1))
-        XCTAssertFalse(AnyJSON.string("blue").matches(nil))
-    }
-
-    func testAnyJSONMatchesNumbersAcrossIntAndDouble() {
-        XCTAssertTrue(AnyJSON.int(3).matches(3))
-        XCTAssertTrue(AnyJSON.int(3).matches(3.0))
-        XCTAssertFalse(AnyJSON.int(3).matches(4))
-        XCTAssertFalse(AnyJSON.int(3).matches("3"))
-        XCTAssertTrue(AnyJSON.double(2.5).matches(2.5))
-        XCTAssertTrue(AnyJSON.double(2.0).matches(2))
-        XCTAssertFalse(AnyJSON.double(2.5).matches(2))
-        // Only exact equality: 3.5 is not 3, and a huge double doesn't trap.
-        XCTAssertFalse(AnyJSON.int(3).matches(3.5))
-        XCTAssertFalse(AnyJSON.int(3).matches(1e300))
-    }
-
-    func testAnyJSONMatchesBoolsAndNull() {
-        XCTAssertTrue(AnyJSON.bool(true).matches(true))
-        XCTAssertFalse(AnyJSON.bool(true).matches(false))
-        XCTAssertTrue(AnyJSON.null.matches(nil))
-        XCTAssertTrue(AnyJSON.null.matches(NSNull()))
-        XCTAssertFalse(AnyJSON.null.matches("x"))
-    }
-
-    func testAnyJSONMatchesValuesFromJSONSerialization() throws {
-        let element = try XCTUnwrap(
-            JSONSerialization.jsonObject(with: Data(#"{"casa": "blue", "n": 42, "x": 1.5, "z": null}"#.utf8))
-                as? [String: Any])
-        XCTAssertTrue(AnyJSON.string("blue").matches(element["casa"]))
-        XCTAssertTrue(AnyJSON.int(42).matches(element["n"]))
-        XCTAssertTrue(AnyJSON.double(42).matches(element["n"]))
-        XCTAssertTrue(AnyJSON.double(1.5).matches(element["x"]))
-        XCTAssertTrue(AnyJSON.null.matches(element["z"]))
-        XCTAssertTrue(AnyJSON.null.matches(element["missing"]))
-    }
-
     // MARK: Durations
 
     func testDurationUnits() {

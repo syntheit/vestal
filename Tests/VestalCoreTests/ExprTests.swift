@@ -642,16 +642,6 @@ final class ExprTests: XCTestCase {
         XCTAssertEqual(v.anyJSON, config)
     }
 
-    func testConversionFromFoundation() throws {
-        let object = try JSONSerialization.jsonObject(with: Data(#"{"t": true, "f": false, "i": 1, "d": 2.5, "n": null, "a": ["x"]}"#.utf8))
-        let v = JQValue(foundation: object)
-        XCTAssertEqual(v, ["t": true, "f": false, "i": 1, "d": 2.5, "n": .null, "a": ["x"]])
-        let back = v.foundationObject as? [String: Any]
-        XCTAssertEqual(back?["i"] as? Int, 1)
-        XCTAssertEqual(back?["t"] as? Bool, true)
-        XCTAssertTrue(back?["n"] is NSNull)
-    }
-
     // MARK: Deliberate differences from jq 1.7.1
 
     func testNumberLiteralsAreCanonical() throws {
@@ -713,21 +703,18 @@ final class ExprTests: XCTestCase {
         }
     }
 
-    func testNormalizedLegacyPathsReadTheSameValuesAsJSONPath() throws {
+    func testNormalizedLegacyPathsReadRecordedValues() throws {
         let weather = try Fixture.data("wttr-j1.json")
         let rates = try Fixture.data("exchange-rates.json")
-        let paths: [(Data, String)] = [
-            (weather, ".nearest_area[0].areaName[0].value"),
-            (weather, "current_condition[0].temp_C"),
-            (weather, "weather[0].astronomy[0].sunrise"),
-            (rates, "rates.BRL"),
-            (rates, "base"),
+        let paths: [(Data, String, JQValue)] = [
+            (weather, ".nearest_area[0].areaName[0].value", "Lisbon"),
+            (weather, "current_condition[0].temp_C", "18"),
+            (weather, "weather[0].astronomy[0].sunrise", "07:16 AM"),
+            (rates, "rates.BRL", 5.4321),
+            (rates, "base", "USD"),
         ]
-        for (data, path) in paths {
-            let legacy = JSONPath.resolve(path, in: try JSONSerialization.jsonObject(with: data))
-            XCTAssertNotNil(legacy, path)
-            let value = try JQExpression(JQExpression.normalizeLegacyPath(path)).first(try JQValue.parse(data))
-            XCTAssertEqual(value, JQValue(foundation: legacy), path)
+        for (data, path, expected) in paths {
+            XCTAssertEqual(try JQExpression(JQExpression.normalizeLegacyPath(path)).first(try JQValue.parse(data)), expected, path)
         }
     }
 }

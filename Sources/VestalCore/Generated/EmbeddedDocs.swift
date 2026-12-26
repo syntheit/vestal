@@ -1877,7 +1877,7 @@ Numbers are written the American way on every system, whatever its locale (`LC_N
 | `titlecase` | every word capitalized | `"new york"` → `"New York"` |
 | `truncate(n)` | text cut to `n` characters, with `…` when cut | `"Windowlicker" \| truncate(6)` → `"Window…"` |
 
-The `format` field of `text`, table columns and `keyValue` items names these: `int`, `number`, `fixed:N`, `percent`, `percent:N`, `thousands`, `thousands:N`, `compact`, `bytes`, `rate`, `duration`, `duration:N`, `uptime`, `relative`, `startsIn`, `time:<pattern>`, `localized:<skeleton>`, and the older names `integer` and `decimal`.
+The `format` field of `text`, table columns, `keyValue` and `keyValueList` items names these: `int`, `number`, `fixed:N`, `percent`, `percent:N`, `thousands`, `thousands:N`, `compact`, `bytes`, `rate`, `duration`, `duration:N`, `uptime`, `relative`, `startsIn`, `time:<pattern>`, `localized:<skeleton>`, and the older names `integer` and `decimal`.
 
 Arguments see the piped input, not the row: inside `now | fmt_time("HH:mm"; …)` the argument's `.` is `now`. Use `$item.tz`, or bind first: `.tz as $z | now | fmt_time("HH:mm"; $z)`.
 
@@ -1919,7 +1919,7 @@ The original presets use these. New configs don't need them.
 | `weather_legacy(fields; units)` | weather JSON and `fields` dot paths → `{location, condition, temp, sunrise, sunset}` |
 | `foyer_health` | a foyer `/api/health` payload → the `system` data shape (`vestal docs source/system`); missing numbers are `0` |
 | `host_health(host; provider)` | a `systemHealth` host → `{data, ok, seen}` |
-| `fmt_legacy(format)` | the `keyValueList` item formats: `"int"`, `"integer"`, `"decimal"`, `"%.2f"`, or `null` for as is |
+| `fmt_legacy(format)` | the `keyValueList` item formats: `"int"`, `"integer"`, `"decimal"`, `"%.2f"`, the names of the `format` field, or `null` for as is. What it can't format stays as is |
 
 """#,
         "icons": #"""
@@ -2370,7 +2370,7 @@ Hosts under `title` (`Systems`), each a row with CPU and RAM bars, temperature a
 
 ### `keyValueList`
 
-Labeled values picked out of JSON sources with dot paths: `items` of `{label, source, match, pick | picks, format}`. New configs: use `keyValue`, whose values are jq.
+Labeled values picked out of JSON sources with dot paths: `items` of `{label, source, match, pick | picks, format}`, where `format` takes the same names as on `text` (`vestal docs functions`). New configs: use `keyValue`, whose values are jq.
 
 ### `weatherCard`
 
