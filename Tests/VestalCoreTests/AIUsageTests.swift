@@ -354,9 +354,9 @@ final class AIUsageTests: XCTestCase {
     @MainActor
     func testCodexRefreshesOnShowAfterAMinute() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
-        let config = Config(sources: ["codex": SourceConfig(type: "codex")],
-                            widgets: ["bar": WidgetConfig(type: "systemBar", show: ["codexUsage"])],
-                            views: ["main": ViewConfig(order: ["bar"])])
+        let config = expanded(Config(sources: ["codex": SourceConfig(type: "codex")],
+                                     widgets: ["bar": WidgetConfig(type: "systemBar", show: ["codexUsage"])],
+                                     views: ["main": ViewConfig(order: ["bar"])]))
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.start()
         await settle()

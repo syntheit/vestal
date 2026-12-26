@@ -105,7 +105,7 @@ capabilities  fetch --shape   JSON or Nix     check-config  eval            rend
 ```text
 $ vestal capabilities            # this machine: which built-in sources work, missing programs, screenshot support
 $ vestal status                  # the running instance: its config file, warnings, sources
-$ vestal sources                 # every source: type, refresh, when, age, status, the widgets that read it
+$ vestal sources                 # every source: type, refresh, when, age, status, what reads it, in every view
 $ vestal docs                    # the topics; `vestal docs widget/list`, `vestal docs source/system`, `vestal docs preset/stat`
 $ vestal print-config            # the effective config, defaults included (what your file merges over)
 ```
@@ -1101,7 +1101,7 @@ What this machine supports: the OS; for each built-in source type (`system`, `me
 
 `vestal sources [--json] [--config <path>]`
 
-Every source (named, built-in, inline and adapter-made) with its type, refresh, `when`, age, status and the widgets that read it. It asks the running instance, else reads the disk cache (status `cache`).
+Every source (named, built-in, inline and adapter-made) with its type, refresh, `when`, age, status and what reads it, in every view (widgets with their popups, keys, `enabled` expressions, the background). It asks the running instance, else reads the disk cache (status `cache`).
 
 `vestal fetch <name> [--config <path>] [--raw] [--shape] [--json] [--cached] [--local] [--timeout <duration>] [--allow-commands] [--no-network]`
 
@@ -3403,7 +3403,7 @@ A source fetches data on a schedule and keeps the last good result. Widgets read
 
 | Command | What you get |
 |---|---|
-| `vestal sources` | Every source: type, refresh, `when`, age, status and the widgets that read it. |
+| `vestal sources` | Every source: type, refresh, `when`, age, status and what reads it, in every view: widgets (`main/weather`), keys (`keys/w`), `views/<view>/enabled`, `theme.background`. |
 | `vestal fetch <name> --shape` | Every path in the data with its type and a sample value: write your paths against this. |
 | `vestal fetch <name>` | The data as widgets see it (after `transform`), as pretty JSON. |
 | `vestal fetch <name> --raw` | The data before `transform`. |
@@ -3417,7 +3417,7 @@ A source fetches data on a schedule and keeps the last good result. Widgets read
 |---|---|---|
 | `type` | required | `http`, `command`, `file`, `calendar` (alias `eventkit`), `timer`, `system`, `media`, `claude`, `codex`, `astro`, `flake`, or a source template such as `foyer`, `openMeteo` or `github`. |
 | `refresh` | per type | How often to fetch: `"30s"`, `"5m"`, `"4h"`, `"1d"`. |
-| `when` | per type | `always`: fetched whether or not the dashboard is shown. `visible`: only while it is shown and a widget of the view reads it, with an immediate fetch on show when stale. |
+| `when` | per type | `always`: fetched whether or not the dashboard is shown. `visible`: only while it is shown and something in the current view can read it, with an immediate fetch on show when stale. |
 | `transform` | none | A jq expression applied to the data before widgets see it. The cache keeps the untransformed data, so editing a transform needs no refetch. |
 | `history` | none | Named number histories for sparklines (below). |
 | `maxAge` | none | Cached data older than this is not shown at startup. |
@@ -3437,7 +3437,9 @@ A source fetches data on a schedule and keeps the last good result. Widgets read
 | `astro` | `10m` | `visible` | nothing: sun and moon computed from `latitude` and `longitude` |
 | `flake` | `1h` | `visible` | a Nix flake's locked inputs, from `nix flake metadata`, and optionally GitHub |
 
-The defaults define `system`, `media` (`player: "auto"`), `claude`, `codex`, `calendar` and `weather` (wttr.in). A `visible` source that nothing on screen reads is never fetched, so unused ones cost nothing.
+The defaults define `system`, `media` (`player: "auto"`), `claude`, `codex`, `calendar` and `weather` (wttr.in). They cost nothing until something uses them: a `visible` source that nothing in the view can read is not fetched, and `calendar` and `weather`, although `always`, are fetched only when something that can come on screen reads them: a widget of the current view, of the default view, of a page, of a view with a `key` or of one that a `view` action of those opens, a popup or a key of those, a global key, a view's `enabled` expression or the background. An `always` source that your config defines or changes is fetched whether or not anything reads it.
+
+What reads a source is worked out from the config, not from the data. A widget counts also while its `when` hides it, and with its popups, so a popup's sources refresh while the dashboard is shown and are there when it opens. What a preset's `show` list or `"stats": false` leaves out does not count. A computed name (`$sources[$x]`, or `$sources` passed on whole) counts as every source, `claude` and `codex` included: write `$sources.<name>` where you can. `$sources | keys | map(meta(.))` lists the sources without fetching any.
 
 Wherever a widget takes `source`, it may give a definition instead of a name: `"source": {"type": "file", "path": "~/notes/today.md", "parse": "lines"}`. Identical definitions share one fetch. Its name in `vestal sources` and the cache is `inline:<8 hex digits>`.
 

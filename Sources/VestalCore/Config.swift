@@ -32,7 +32,7 @@ public struct Config: Equatable, Sendable {
     /// The config with templates expanded and the legacy adapter applied
     /// (ConfigExpansion), when it came from ConfigLoader: what the render
     /// engine draws, and where template-made sources are read from.
-    public var expanded: AnyJSON?
+    public var expanded: ExpandedConfig?
 
     public init(
         version: Int = 1,
@@ -58,9 +58,9 @@ public struct Config: Equatable, Sendable {
 extension Config {
     /// Takes the expansion's sources (named ones with source templates
     /// expanded, template-made inline ones, the adapter's `host:<name>`)
-    /// and its tree.
+    /// and keeps it.
     public mutating func adopt(_ expansion: ExpandedConfig) {
-        expanded = expansion.tree
+        expanded = expansion
         for (name, source) in expansion.sources { sources[name] = source }
         for (name, secret) in DefaultSecrets.needed(by: sources.values) where secrets[name] == nil { secrets[name] = secret }
     }
@@ -595,15 +595,6 @@ public struct WidgetConfig: Codable, Equatable, Sendable {
         if let title { return title }
         if type == "keyValueList" { return key.prefix(1).uppercased() + key.dropFirst() }
         return Defaults.titles[type]
-    }
-
-    /// Every source this widget reads: its own `source`, its items' and its
-    /// hosts' (`local` is not a source).
-    public var sourceNames: Set<String> {
-        var names = Set([source].compactMap { $0 })
-        names.formUnion((items ?? []).compactMap(\.source))
-        names.formUnion((hosts ?? []).compactMap(\.source).filter { $0 != HostConfig.local })
-        return names
     }
 }
 

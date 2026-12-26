@@ -235,7 +235,10 @@ final class ConfigLoaderTests: XCTestCase {
         let loaded = ConfigLoader.load(data: Data(DefaultConfig.json.utf8))
         XCTAssertEqual(loaded.warnings, [])
         XCTAssertEqual(loaded.merged, DefaultConfig.tree)
-        XCTAssertEqual(loaded.config, DefaultConfig.config)
+        var config = loaded.config
+        XCTAssertEqual(config.expanded?.userViews, ["main"])
+        config.expanded?.userViews = nil
+        XCTAssertEqual(config, DefaultConfig.config)
     }
 
     func testDefaultsAreGeneric() {

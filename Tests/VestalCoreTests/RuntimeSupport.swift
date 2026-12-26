@@ -140,6 +140,24 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
     }
 }
 
+/// Answers `fetchNow` for `system` and records the calls; async fetches go
+/// to a FakeFetcher.
+final class SyncFetcher: SourceFetcher, @unchecked Sendable {
+    let fake = FakeFetcher()
+    private let lock = NSLock()
+    private var syncCalls = 0
+
+    var syncCount: Int { lock.lock(); defer { lock.unlock() }; return syncCalls }
+
+    func fetch(_ source: SourceConfig) async throws -> Data { try await fake.fetch(source) }
+
+    func fetchNow(_ source: SourceConfig) -> Data? {
+        guard source.type == "system" else { return nil }
+        lock.lock(); syncCalls += 1; lock.unlock()
+        return Data(#"{"now": true}"#.utf8)
+    }
+}
+
 /// Collects runtime events.
 @MainActor
 final class EventLog {
@@ -214,6 +232,16 @@ func runtimeConfig(sources: [String: SourceConfig] = [:], hosts: [HostConfig] = 
         sources: sources,
         widgets: ["systems": WidgetConfig(type: "systemHealth", hosts: hosts, provider: provider)],
         views: ["main": ViewConfig(order: ["systems"])])
+}
+
+/// `config` as ConfigLoader hands it over: expanded, so what reads its
+/// sources is known.
+func expanded(_ config: Config) -> Config {
+    guard let data = try? JSONEncoder().encode(config), let tree = AnyJSON.decode(data) else {
+        XCTFail("the config doesn't encode")
+        return config
+    }
+    return ConfigLoader.decode(tree)
 }
 
 func http(_ url: String, refresh: String = "30m") -> SourceConfig {

@@ -161,9 +161,9 @@ final class ViewEnabledExpressionTests: XCTestCase {
 
     func testEnabledSourcesAreReadersInEveryView() {
         let loaded = ConfigLoader.load(data: Data(config(expression).utf8), path: "test.json")
-        for view in ["a", "b", "c"] {
-            XCTAssertTrue(SourceReaders.readers(of: loaded.config, view: view)["cal"]?.contains("views/b/enabled") == true)
-        }
+        let readers = TreeReaders(config: loaded.config)
+        for view in ["a", "b", "c"] { XCTAssertTrue(readers.sources(in: view).contains("cal")) }
+        XCTAssertTrue(readers.readers(of: "cal").contains("views/b/enabled"))
     }
 
     func testAllViewsOffRendersNoWidgetsAndResumes() {

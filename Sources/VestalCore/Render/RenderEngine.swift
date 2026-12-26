@@ -193,9 +193,21 @@ public final class RenderEngine {
     /// Whether the config has a view called `name`.
     public func hasView(_ name: String) -> Bool { model.views[name] != nil }
 
+    /// The view `show(view:)` goes to.
+    private func target(_ view: String?) -> String {
+        view.flatMap { model.views[$0] != nil ? $0 : nil } ?? model.defaultView
+    }
+
+    /// The view `show(view:)` goes to, and the current one if an `enabled`
+    /// expression may keep it there.
+    func views(showing view: String?) -> Set<String> {
+        let target = target(view)
+        return model.enabledExpressions[target] == nil ? [target] : [target, currentView]
+    }
+
     /// Switches to `view` (and shows the dashboard's content for it).
     public func show(view: String?) {
-        let target = view.flatMap { model.views[$0] != nil ? $0 : nil } ?? model.defaultView
+        let target = target(view)
         showRevision += 1
         if target != currentView, model.enabledExpressions[target] != nil {
             let generation = self.generation, revision = showRevision

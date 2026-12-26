@@ -389,16 +389,10 @@ public enum SourceListing {
     /// From the disk cache, when no instance runs: every entry marked
     /// `cache` (or idle when nothing is cached).
     public static func cached(config: Config, cache: SnapshotCache) -> [IPCSourceInfo] {
-        let readers = SourceReaders.readers(of: config)
+        let readers = TreeReaders(config: config)
         return definitions(of: config).sorted { order($0.key) < order($1.key) }.map { name, source in
             let entry = source.cache ? cache.load(name) : nil
-            var used = readers[name] ?? []
-            if name.hasPrefix("host:") {
-                used = DashboardLayout(config: config).entries
-                    .filter { $0.kind == .systemHealth && ($0.widget.hosts ?? []).contains { "host:\($0.name)" == name } }
-                    .map { "main/\($0.key)" }
-            }
-            return info(name, source: source, config: config, usedBy: used, snapshot: entry?.snapshot,
+            return info(name, source: source, config: config, usedBy: readers.readers(of: name), snapshot: entry?.snapshot,
                         status: entry == nil ? "idle" : "cache")
         }
     }

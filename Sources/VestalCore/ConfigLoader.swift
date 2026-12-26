@@ -235,13 +235,11 @@ public enum ConfigLoader {
             }
         }
 
-        var loaded = make(path: path, merged: merged, warnings: warnings)
         var names = Set(user["views"]?.objectValue?.keys.map { $0 } ?? [])
         if let block = user["platform"]?.objectValue?[platform.rawValue]?.objectValue {
             names.formUnion(block["views"]?.objectValue?.keys.map { $0 } ?? [])
         }
-        loaded.expanded.userViews = names.isEmpty ? nil : names
-        return loaded
+        return make(path: path, merged: merged, warnings: warnings, userViews: names.isEmpty ? nil : names)
     }
 
     private static func failed(path: String?, _ warning: ConfigWarning) -> LoadedConfig {
@@ -250,8 +248,10 @@ public enum ConfigLoader {
 
     /// The loaded config for a merged tree: decoded, and expanded
     /// (templates, legacy adapter), with the expansion's findings.
-    static func make(path: String?, merged: AnyJSON, warnings: [ConfigWarning]) -> LoadedConfig {
-        let expanded = ConfigExpansion.expand(merged)
+    static func make(path: String?, merged: AnyJSON, warnings: [ConfigWarning],
+                     userViews: Set<String>? = nil) -> LoadedConfig {
+        var expanded = ConfigExpansion.expand(merged)
+        expanded.userViews = userViews
         var config = decodeMerged(merged)
         config.adopt(expanded)
         // A top-level widget of a legacy type is checked by the validator, with

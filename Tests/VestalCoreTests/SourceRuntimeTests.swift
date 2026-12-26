@@ -10,28 +10,10 @@ import XCTest
 /// A config whose main view shows a system bar (so `system` has a reader),
 /// with `sources` added over the given ones.
 private func configWithBar(_ sources: [String: SourceConfig], secrets: [String: SecretConfig] = [:]) -> Config {
-    Config(sources: sources,
-           widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
-           views: ["main": ViewConfig(order: ["bar"])],
-           secrets: secrets)
-}
-
-/// Answers `fetchNow` for `system` and records the calls; async fetches go
-/// to a FakeFetcher.
-private final class SyncFetcher: SourceFetcher, @unchecked Sendable {
-    let fake = FakeFetcher()
-    private let lock = NSLock()
-    private var syncCalls = 0
-
-    var syncCount: Int { lock.lock(); defer { lock.unlock() }; return syncCalls }
-
-    func fetch(_ source: SourceConfig) async throws -> Data { try await fake.fetch(source) }
-
-    func fetchNow(_ source: SourceConfig) -> Data? {
-        guard source.type == "system" else { return nil }
-        lock.lock(); syncCalls += 1; lock.unlock()
-        return Data(#"{"now": true}"#.utf8)
-    }
+    expanded(Config(sources: sources,
+                    widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
+                    views: ["main": ViewConfig(order: ["bar"])],
+                    secrets: secrets))
 }
 
 /// Every fetch succeeds with a note.
@@ -130,10 +112,10 @@ final class SourceRuntimeTests: XCTestCase {
     func testSwitchingToAViewThatDoesNotReadASourceCancelsItsFetch() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
         fetcher.reply("system", .hold)
-        let config = Config(sources: ["system": SourceConfig(type: "system")],
-                            widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"]),
-                                      "clock": WidgetConfig(type: "clock")],
-                            views: ["main": ViewConfig(order: ["bar"]), "other": ViewConfig(order: ["clock"])])
+        let config = expanded(Config(sources: ["system": SourceConfig(type: "system")],
+                                     widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"]),
+                                               "clock": WidgetConfig(type: "clock")],
+                                     views: ["main": ViewConfig(order: ["bar"]), "other": ViewConfig(order: ["clock"])]))
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.start()
         runtime.setVisible(true)
@@ -167,10 +149,10 @@ final class SourceRuntimeTests: XCTestCase {
         let clock = FakeClock(), fetcher = SyncFetcher()
         let runtime = AppRuntime(config: configWithBar(["system": SourceConfig(type: "system")]),
                                  fetcher: fetcher, cache: nil, now: { clock.now })
-        runtime.readNow([.source("system")])
+        runtime.readNow(for: ["main"])
         XCTAssertEqual(runtime.snapshot(.source("system"))?.data, Data(#"{"now": true}"#.utf8))
         XCTAssertEqual(fetcher.syncCount, 1)
-        runtime.readNow([.source("system")])
+        runtime.readNow(for: ["main"])
         XCTAssertEqual(fetcher.syncCount, 1, "fresh data is not read again")
         runtime.start()
         runtime.setVisible(true)

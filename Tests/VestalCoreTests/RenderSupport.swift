@@ -40,7 +40,14 @@ struct FixtureRender {
                       at: try XCTUnwrap(sample.atDate), zone: "UTC", locale: "en_US@hours=h23")
     }
 
-    func render() -> RenderSnapshot { session.render(data: data, now: now) }
+    /// The render. Whatever it read, the scheduler must have known of.
+    func render(file: StaticString = #filePath, line: UInt = #line) -> RenderSnapshot {
+        let snapshot = session.render(data: data, now: now)
+        let missed = session.sourcesRead.subtracting(TreeReaders(model: session.model).sources(in: session.view))
+            .filter { $0 != "*" && !$0.hasPrefix(ImageCache.sourcePrefix) }
+        XCTAssertEqual(missed, [], "sources drawn but never fetched", file: file, line: line)
+        return snapshot
+    }
 }
 
 extension XCTestCase {
