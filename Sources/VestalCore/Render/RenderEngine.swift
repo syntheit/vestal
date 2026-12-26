@@ -705,14 +705,9 @@ public final class RenderActionRunner: RenderActionHandler {
                 var failure: String?
                 do {
                     let result = try await run(argv, timeout ?? Self.defaultTimeout, env)
-                    if result.status != 0 {
-                        // The first line of stderr says why; the engine scrubs
-                        // secret values from it before it is logged or shown.
-                        let stderr = String(decoding: result.stderr, as: UTF8.self)
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
-                            .split(separator: "\n").first.map(String.init) ?? ""
-                        failure = "\(name) exited with status \(result.status)" + (stderr.isEmpty ? "" : ": \(stderr.prefix(200))")
-                    }
+                    // The engine scrubs secret values from it before it is
+                    // logged or shown.
+                    failure = result.failure(of: name)
                 } catch {
                     failure = "\(name): \(error)"
                 }

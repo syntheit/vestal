@@ -395,7 +395,7 @@ public struct CalDAVClient: Sendable {
             throw SourceError("caldav \(location.display) : \(Self.describe(error))")
         }
         if status == 401 || status == 403 {
-            throw SourceError("caldav \(location.display) : HTTP \(status), check the credentials")
+            throw SourceError("caldav \(location.display) : HTTP \(status), check the credentials", status: status)
         }
         if status >= 400, status != 404 {
             throw SourceError("caldav \(location.display) : \(method) answered HTTP \(status)")

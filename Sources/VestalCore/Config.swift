@@ -440,7 +440,7 @@ public struct HistorySpec: Codable, Equatable, Sendable {
 // MARK: - Secrets
 
 /// One named secret: read from a file, an environment
-/// variable or a command's output, once per load, and usable only in source
+/// variable or a command's output (SecretStore), and usable only in source
 /// definitions as `{{ $secrets.<name> }}`.
 public struct SecretConfig: Codable, Equatable, Sendable {
     public var file: String?

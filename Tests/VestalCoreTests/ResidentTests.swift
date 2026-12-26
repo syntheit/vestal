@@ -229,6 +229,36 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(surface.applied.count, 1, "nothing changed: the dashboard stays as it is")
     }
 
+    /// A reload with an equal config: what `vestal reload` and SIGHUP do
+    /// after a token was rotated.
+    @MainActor
+    func testAReloadReadsTheSecretsAgain() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try "old-token".write(to: file, atomically: true, encoding: .utf8)
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        fetcher.reply("https://b.example/old-token", .error("refused"))
+        var config = runtimeConfig(sources: ["a": http("https://a.example/{{ $secrets.t }}"), "b": http("https://b.example/{{ $secrets.t }}")])
+        config.secrets = ["t": SecretConfig(file: file.path)]
+        let loaded = LoadedConfig(path: "/c.json", config: config, merged: .object([:]), warnings: [])
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
+        let surface = FakeSurface()
+        let resident = Resident(loaded: loaded, runtime: runtime, surface: surface, load: { loaded }, watchedPath: { "/c.json" })
+        surface.keep(resident)
+        resident.start(hidden: true)
+        await waitUntil { runtime.snapshot(.source("a"))?.data != nil && runtime.snapshot(.source("b"))?.lastError != nil }
+
+        try "new-token".write(to: file, atomically: true, encoding: .utf8)
+        clock.advance(1)
+        XCTAssertEqual(resident.reload(), .ok)
+        await waitUntil { runtime.snapshot(.source("b"))?.lastError == nil }
+        XCTAssertEqual(fetcher.count("https://b.example/new-token"), 1, "a failed source tries the new token at once")
+        XCTAssertEqual(fetcher.calls.filter { $0.contains("//a.") }, ["https://a.example/old-token"], "one that worked waits")
+        XCTAssertEqual(runtime.scrub("old-token new-token"), "<secret> <secret>")
+        clock.advance(1800)
+        runtime.startDueJobs()
+        await waitUntil { fetcher.count("https://a.example/new-token") == 1 }
+    }
+
     @MainActor
     func testAFileThatDoesNotParseKeepsTheRunningConfig() async {
         let loader = Loader(loaded())

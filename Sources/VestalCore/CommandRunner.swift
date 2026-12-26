@@ -38,6 +38,14 @@ public struct CommandResult: Sendable {
 
     public var stdoutString: String { String(decoding: stdout, as: UTF8.self) }
     public var stderrString: String { String(decoding: stderr, as: UTF8.self) }
+
+    /// Why `program` failed: its status and the start of the first line of
+    /// its stderr. Nil if it didn't.
+    func failure(of program: String) -> String? {
+        guard status != 0 else { return nil }
+        let line = stderrString.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isNewline).first ?? ""
+        return "\(program) exited with status \(status)" + (line.isEmpty ? "" : ": \(line.prefix(200))")
+    }
 }
 
 public enum CommandError: Error, Equatable, CustomStringConvertible {

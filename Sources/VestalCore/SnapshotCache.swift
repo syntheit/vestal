@@ -14,9 +14,9 @@ import Glibc
 // (`media:<player>`) are kept here too, and source histories under
 // `history/` (HistoryStore).
 //
-// A file records the hash of the source definition its data came from
-// (SourceConfig.definitionHash: the definition as written, so secret values
-// never reach the disk). AppRuntime serves the data either way, but
+// A file records the hash of the source definition its data came from and of
+// the definitions of the secrets it reads (`fingerprint`: both as written, so
+// secret values never reach the disk). AppRuntime serves the data either way, but
 // refetches at once when the definition changed.
 //
 // Privacy: the directory is 0700 and every file 0600.
@@ -82,12 +82,12 @@ public struct SnapshotCache: Sendable {
     }
 
     /// Stores `snapshot`'s data and time (never its error) as the result of
-    /// `source`, in the background. Nothing is written for a source with
+    /// `source` in a config with `secrets`, in the background. Nothing is written for a source with
     /// `"cache": false`.
-    public func save(_ snapshot: SourceSnapshot, source: SourceConfig, as name: String) {
+    public func save(_ snapshot: SourceSnapshot, source: SourceConfig, secrets: [String: SecretConfig] = [:], as name: String) {
         guard source.cache else { return }
         let file = File(data: snapshot.data, fetchedAt: snapshot.fetchedAt, lastFetch: nil,
-                        source: nil, definition: Self.fingerprint(source))
+                        source: nil, definition: Self.fingerprint(source, secrets: secrets))
         Self.writes.async {
             makeDirectory()
             guard let raw = try? JSONEncoder().encode(file) else { return }
@@ -142,9 +142,14 @@ public struct SnapshotCache: Sendable {
         if !ok || rename(temporary, path) != 0 { unlink(temporary) }
     }
 
-    /// The definition hash a file records for `source`.
-    public static func fingerprint(_ source: SourceConfig) -> String {
-        source.definitionHash
+    /// The definition hash a file records for `source` in a config with
+    /// `secrets`.
+    public static func fingerprint(_ source: SourceConfig, secrets: [String: SecretConfig] = [:]) -> String {
+        let read = LoadTimeText.definitions(for: source, in: secrets)
+        guard !read.isEmpty else { return source.definitionHash }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return SHA256.hex(source.canonicalJSON + String(decoding: (try? encoder.encode(read)) ?? Data(), as: UTF8.self))
     }
 
     // MARK: Trimming

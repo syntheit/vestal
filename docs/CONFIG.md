@@ -404,7 +404,7 @@ A template with a `source` body (see [templates](#templates)) is a source type o
 
 ## Secrets
 
-`secrets` names values a source definition can use as `{{ $secrets.<name> }}` without writing them into the config (which, under Home Manager, ends up in the world-readable Nix store). Each is read once after the config loads, the first time a source needs it, and trimmed of surrounding whitespace. Secret values are removed from every error vestal logs or shows, and `print-config`, `render` and `status` never show them.
+`secrets` names values a source definition can use as `{{ $secrets.<name> }}` without writing them into the config (which, under Home Manager, ends up in the world-readable Nix store). Each is read the first time a source needs it after the config loads, and trimmed of surrounding whitespace. It is read again after `vestal reload` and when a server answers HTTP 401 or 403 (a `command` secret then at most every 5 minutes), so a rotated token needs no restart. Secret values are removed from every error vestal logs or shows, and `print-config`, `render` and `status` never show them.
 
 ```json
 {

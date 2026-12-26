@@ -74,3 +74,7 @@
 - Linux: `vestal status` lists the root disk of a system on ZFS.
 - A `run` action's `optimistic` data is no longer put through the source's `transform` a second time: a click in the `docker` recipe shows the container as restarting, where the list used to vanish until the command ended. With two such commands running for the same source, the data stays until both have ended.
 - The built-in `github` secret is also found when a source reads it in `also`, in a JSON `body` or inside a longer expression (`{{ "Bearer " + $secrets.github }}`). Those fetches used to fail with `no secret named "github"`. `vestal check-config --commands` lists `gh auth token` for them too.
+- `vestal reload`, SIGHUP and saving the config read the secrets again, also when the config is the same, and a source that failed tries again at once. A rotated token used to need an edit or a restart.
+- When a server answers HTTP 401 or 403, vestal reads the secrets that source uses again and, if one changed, repeats the request. A `command` secret runs at most every 5 minutes for this. So tokens that expire keep working.
+- A `command` secret runs once however many sources wait for it, and an error of it quotes the first line the command wrote to stderr (`gh exited with status 1: ...`).
+- Changing where a secret comes from (`secrets.<name>`) fetches the sources that use it again, at once or at the next start. After this update each source that uses a secret is therefore fetched once at the start.

@@ -30,7 +30,8 @@ import Foundation
 // One timer sleeps until the next job is due. A finished job, `setVisible`
 // and `apply` re-plan at once.
 //
-// Before a fetch, the source's load-time text is evaluated (SecretStore);
+// Before a fetch, the source's load-time text is evaluated (SecretStore),
+// again with fresh secrets if the server refuses the first ones;
 // every error is scrubbed of secret values. After a successful fetch its
 // histories are sampled (HistoryStore, through SourceExpressions).
 //
@@ -332,11 +333,14 @@ public final class AppRuntime {
     /// Switches to `config` (a reload). Unchanged sources and hosts keep their
     /// snapshot and schedule. Changed ones keep their data for now and fetch
     /// again at once. Removed ones are canceled and dropped.
-    /// Secrets are read again when next needed.
+    /// Secrets are read again when next needed, which is at once for a
+    /// source that failed with the old ones.
     public func apply(_ config: Config) {
         self.config = config
         readers = TreeReaders(config: config)
+        let oldSecrets = secrets
         secrets = makeSecrets(config)
+        secrets.follow(oldSecrets)
         expressions = SourceExpressions(config: config)
         let plans = Self.plans(for: config, readers: readers, view: view)
         var changed: [RuntimeKey] = []
@@ -347,8 +351,12 @@ public final class AppRuntime {
                 changed.append(key)
                 continue
             }
+            if job.snapshot.lastError != nil, !plan.secrets.isEmpty {
+                job.lastStart = nil
+                job.lastEnd = nil
+            }
             guard plan != job.plan else { continue }
-            if plan.source == job.plan.source, plan.problem == nil, job.problem == nil {
+            if plan.fetchesSame(as: job.plan), plan.problem == nil, job.problem == nil {
                 // Only its readers or scheduling changed: keep its state.
                 job.plan = plan
                 continue
@@ -408,7 +416,7 @@ public final class AppRuntime {
         if let timeout, work.isCancelled, case .failed = outcome {
             return .failure(SourceError("timed out after \(CLI.age(timeout))"))
         }
-        if !stopped, let current = self.job(key), current.plan.source == plan.source {
+        if !stopped, let current = self.job(key), current.plan.fetchesSame(as: plan) {
             land(key, current, start, outcome)
         }
         switch outcome {
@@ -564,7 +572,7 @@ public final class AppRuntime {
         _ source: SourceConfig, name: String, fetcher: SourceFetcher, secrets: SecretStore, expressions: SourceExpressions
     ) async -> Outcome {
         do {
-            let result = try await fetcher.fetchResult(try await secrets.resolve(source), name: name)
+            let result = try await secrets.fetch(source, name: name, with: fetcher)
             return .fetched(result.data, info: result.info.map(secrets.scrub),
                             samples: samples(result.data, source: source, expressions: expressions))
         } catch {
@@ -630,7 +638,7 @@ public final class AppRuntime {
         // A negative age: the clock went back.
         if job.plan.interval < Self.minCacheInterval, let last = job.lastCached,
            (0..<Self.minCacheInterval).contains(time.timeIntervalSince(last)) { return }
-        cache.save(job.snapshot, source: job.plan.source, as: name)
+        cache.save(job.snapshot, source: job.plan.source, secrets: job.plan.secrets, as: name)
         job.lastCached = time
         job.lastCachedData = job.snapshot.data
     }
@@ -682,6 +690,8 @@ public final class AppRuntime {
     /// A source or host job as the config describes it; `apply` compares them.
     private struct Plan: Equatable {
         var source: SourceConfig
+        /// The definitions of the secrets the source reads.
+        var secrets: [String: SecretConfig] = [:]
         var interval: TimeInterval
         var visibleOnly: Bool
         /// The disk cache entry.
@@ -696,6 +706,8 @@ public final class AppRuntime {
         /// `always` source, and not a built-in one that nothing can bring on
         /// screen.
         var wanted = true
+
+        func fetchesSame(as other: Plan) -> Bool { source == other.source && secrets == other.secrets }
     }
 
     private enum Outcome: Sendable {
@@ -738,7 +750,8 @@ public final class AppRuntime {
             let visibleOnly = source.isVisibleOnly
             let runsUnread = !visibleOnly && (readers.reachable.contains(name) || config.origin(ofSource: name) != "builtin")
             plans[.source(name)] = Plan(
-                source: source, interval: source.refreshSeconds, visibleOnly: visibleOnly,
+                source: source, secrets: LoadTimeText.definitions(for: source, in: config.secrets),
+                interval: source.refreshSeconds, visibleOnly: visibleOnly,
                 cacheName: name, maxCacheAge: source.maxAge.flatMap(ConfigDuration.seconds),
                 fromEnd: visibleOnly, wanted: shown.contains(name) || runsUnread)
         }
@@ -793,7 +806,7 @@ public final class AppRuntime {
             // Data from another definition of the source shows until the new
             // fetch lands, which runs at once. A file from before definitions
             // were recorded (nil) counts as this one.
-            if entry.source == nil || entry.source == SnapshotCache.fingerprint(plan.source) {
+            if entry.source == nil || entry.source == SnapshotCache.fingerprint(plan.source, secrets: plan.secrets) {
                 job.lastStart = entry.snapshot.fetchedAt
                 job.lastEnd = entry.snapshot.fetchedAt
                 job.lastCached = entry.snapshot.fetchedAt
