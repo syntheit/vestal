@@ -408,19 +408,17 @@ public final class AppRuntime {
         let plan = job.plan
         if let problem = job.problem { return .failure(SourceError(problem)) }
         let start = nextStart()
-        let work = fetchTask(plan.source, name: key.description)
+        let fetch = fetching(plan.source, name: key.description)
         let outcome: Outcome
         if let timeout {
             do {
-                outcome = try await withTimeout(timeout) {
-                    await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
-                }
+                outcome = try await withTimeout(timeout) { await fetch() }
             } catch {
                 // The caller's limit says nothing about the source.
                 return .failure(SourceError(Self.describe(error)))
             }
         } else {
-            outcome = await work.value
+            outcome = await fetch()
         }
         if !stopped, let current = self.job(key), current.plan.fetchesSame(as: plan) {
             land(key, current, start, outcome)
@@ -554,7 +552,7 @@ public final class AppRuntime {
         let start = nextStart(at: now)
         job.lastStart = now
         job.running = start.number
-        let work = fetchTask(job.plan.source, name: key.description)
+        let work = Task(operation: fetching(job.plan.source, name: key.description))
         tasks[key] = work
         Task { [weak self] in
             let outcome = await work.value
@@ -574,9 +572,9 @@ public final class AppRuntime {
         return Start(number: lastStart, time: time ?? now())
     }
 
-    private func fetchTask(_ source: SourceConfig, name: String) -> Task<Outcome, Never> {
+    private func fetching(_ source: SourceConfig, name: String) -> @Sendable () async -> Outcome {
         let fetcher = self.fetcher, secrets = self.secrets, expressions = self.expressions
-        return Task { await Self.fetch(source, name: name, fetcher: fetcher, secrets: secrets, expressions: expressions) }
+        return { await Self.fetch(source, name: name, fetcher: fetcher, secrets: secrets, expressions: expressions) }
     }
 
     /// Off the main actor: load-time text, the fetch and the history values.
