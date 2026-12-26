@@ -560,34 +560,90 @@ final class LinuxCommandProviderTests: XCTestCase {
         XCTAssertEqual(offToo, .off)
     }
 
-    func testWirePlumberAudio() async {
-        // wpctl fails until `ready`, so the reading volume() starts in the
-        // background can't land before the "nothing read yet" check.
-        let ready = Flag()
-        let log = CommandLog { argv in
-            argv[1] == "get-volume" && ready.isSet ? CommandResult(status: 0, stdout: Data("Volume: 0.62 [MUTED]\n".utf8), stderr: Data()) : nil
+    /// A sink that wpctl reads and mutes. While `stuck`, no wpctl ends.
+    private final class Sink: @unchecked Sendable {
+        let stuck = Flag()
+        let muted = Flag()
+        nonisolated(unsafe) var time: TimeInterval = 100
+        lazy var log = CommandLog { [muted] argv in
+            if argv[1] == "set-mute" { muted.set() }
+            return CommandResult(status: 0, stdout: Data("Volume: 0.62\(muted.isSet ? " [MUTED]" : "")\n".utf8), stderr: Data())
         }
-        let audio = WirePlumberAudio(run: log.run)
-        XCTAssertNil(audio.lastKnown)
-        XCTAssertEqual(audio.volume(), VolumeInfo(level: 0, muted: false), "nothing read yet")
-        ready.set()
-        let read = await audio.readVolume()
-        XCTAssertEqual(read, VolumeInfo(level: 62, muted: true))
-        XCTAssertEqual(log.calls.first, ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"])
-        // A background reading lands shortly. refresh() is a no-op while one
-        // is running, so keep asking until one starts after `ready`.
-        let deadline = Date().addingTimeInterval(5)
-        while audio.lastKnown == nil && Date() < deadline {
-            audio.refresh()
-            try? await Task.sleep(nanoseconds: 10_000_000)
-        }
-        XCTAssertEqual(audio.lastKnown, VolumeInfo(level: 62, muted: true))
+        lazy var audio = WirePlumberAudio(run: { [stuck, log] argv, timeout in
+            let result = try await log.run(argv, timeout)
+            while stuck.isSet { try? await Task.sleep(nanoseconds: 5_000_000) }
+            return result
+        }, clock: { [unowned self] in time })
+        var calls: [String] { log.calls.map { $0[1] } }
+    }
 
+    func testVolumeIsReadOnceForAllAndAgainAfterFiveSeconds() async {
+        let sink = Sink(), audio = sink.audio
+        XCTAssertNil(audio.lastKnown)
+        async let one = audio.readVolume(), two = audio.readVolume()
+        let first = await [one, two]
+        XCTAssertEqual(first, [VolumeInfo(level: 62, muted: false), VolumeInfo(level: 62, muted: false)])
+        XCTAssertEqual(sink.log.calls, [["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]])
+        sink.muted.set()  // outside vestal
+        sink.time += 4.9
+        let recent = await audio.readVolume()
+        XCTAssertEqual(recent, VolumeInfo(level: 62, muted: false))
+        XCTAssertEqual(sink.calls.count, 1)
+        sink.time += 0.1
+        audio.refresh()
+        await waitForCalls(sink.log, 2)
+        let deadline = Date().addingTimeInterval(5)
+        while audio.lastKnown?.muted != true && Date() < deadline { try? await Task.sleep(nanoseconds: 5_000_000) }
+        XCTAssertEqual(audio.volume(), VolumeInfo(level: 62, muted: true))
+        XCTAssertEqual(sink.calls.count, 2)
+    }
+
+    func testAStuckWpctlDoesNotHoldTheNumbersBack() async {
+        let sink = Sink(), audio = sink.audio
+        _ = await audio.readVolume()
+        sink.stuck.set()
+        sink.time += 60
+        for _ in 0..<3 {
+            let volume = await audio.readVolume()
+            XCTAssertEqual(volume, VolumeInfo(level: 62, muted: false))
+        }
+        XCTAssertEqual(sink.calls.count, 2, "one at a time")
+        sink.stuck.set(false)
+    }
+
+    func testAVolumeReadAfterAMuteIsNeverTheOneFromBefore() async {
+        let sink = Sink(), audio = sink.audio
+        _ = await audio.readVolume()
+        // A reading from before the mute still runs when it comes.
+        sink.stuck.set()
+        sink.time += 60
+        audio.refresh()
+        await waitForCalls(sink.log, 2)
+        audio.toggleMute()
+        await waitForCalls(sink.log, 3)
+        XCTAssertNil(audio.lastKnown)
+        async let after = audio.readVolume()
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(sink.calls, ["get-volume", "get-volume", "set-mute"], "the next reading waits for the mute")
+        sink.stuck.set(false)
+        let volume = await after
+        XCTAssertEqual(volume, VolumeInfo(level: 62, muted: true))
+        XCTAssertEqual(audio.lastKnown, VolumeInfo(level: 62, muted: true))
+        XCTAssertEqual(sink.calls, ["get-volume", "get-volume", "set-mute", "get-volume"])
+    }
+
+    func testNoVolumeWithoutWpctl() async {
         let missing: CommandRun = { argv, _ in throw CommandError.notFound(argv[0]) }
         let none = await WirePlumberAudio(run: missing).readVolume()
         XCTAssertNil(none)
-        let failing = await WirePlumberAudio(run: CommandLog { _ in nil }.run).readVolume()
-        XCTAssertNil(failing)
+        let log = CommandLog { _ in nil }
+        let failing = WirePlumberAudio(run: log.run)
+        for _ in 0..<2 {
+            let volume = await failing.readVolume()
+            XCTAssertNil(volume)
+        }
+        XCTAssertEqual(log.calls.count, 1, "a failure is not asked again at once")
+        XCTAssertEqual(failing.volume(), VolumeInfo(level: 0, muted: false))
     }
 
     func testWirePlumberVolumeSteps() async {
@@ -916,7 +972,7 @@ final class CountingFiles: LinuxFiles, @unchecked Sendable {
 }
 
 /// Records every argv; `answer` gives a result, or nil for "failed" (exit 1).
-/// A thread-safe one-way switch for gating fake commands.
+/// A thread-safe switch for gating fake commands.
 final class Flag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
@@ -927,9 +983,9 @@ final class Flag: @unchecked Sendable {
         return value
     }
 
-    func set() {
+    func set(_ on: Bool = true) {
         lock.lock()
-        value = true
+        value = on
         lock.unlock()
     }
 }
