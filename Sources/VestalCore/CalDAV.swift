@@ -45,7 +45,6 @@ struct DAVResponse: Equatable {
 enum DAV {
     static let dav = "DAV:"
     static let caldav = "urn:ietf:params:xml:ns:caldav"
-    static let apple = "http://apple.com/ns/ical/"
 
     static func key(_ namespace: String, _ name: String) -> String { "{\(namespace)}\(name)" }
 
@@ -157,8 +156,6 @@ private final class MultiStatusParser: NSObject, XMLParserDelegate {
 public struct CalDAVCalendar: Equatable, Sendable {
     public var url: URL
     public var name: String
-    /// `calendar-color` (Apple's namespace) as the server gave it; the agenda does not draw it yet.
-    public var color: String?
 }
 
 /// Discovered calendar lists, kept in memory per entry for the life of the
@@ -291,7 +288,6 @@ public struct CalDAVClient: Sendable {
         let all = Self.propfindBody([
             (DAV.dav, "resourcetype"), (DAV.dav, "displayname"), (DAV.dav, "current-user-principal"),
             (DAV.caldav, "calendar-home-set"), (DAV.caldav, "supported-calendar-component-set"),
-            (DAV.apple, "calendar-color"),
         ])
         let first = try await propfind(base, depth: "0", body: all, step: "PROPFIND on the URL")
         guard let root = first else {
@@ -336,7 +332,7 @@ public struct CalDAVClient: Sendable {
         }
         let listing = Self.propfindBody([
             (DAV.dav, "resourcetype"), (DAV.dav, "displayname"),
-            (DAV.caldav, "supported-calendar-component-set"), (DAV.apple, "calendar-color"),
+            (DAV.caldav, "supported-calendar-component-set"),
         ])
         let (data, status) = try await send("PROPFIND", homeURL, depth: "1", body: listing)
         let responses = try multiStatus(data, status: status, step: "listing the calendars")
@@ -464,9 +460,7 @@ public struct CalDAVClient: Sendable {
         let display = response.properties[DAV.key(DAV.dav, "displayname")]?.text
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let fallback = url.pathComponents.last(where: { $0 != "/" }) ?? url.host ?? "calendar"
-        let color = response.properties[DAV.key(DAV.apple, "calendar-color")]?.text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return CalDAVCalendar(url: url, name: display.isEmpty ? fallback : display, color: color?.isEmpty == false ? color : nil)
+        return CalDAVCalendar(url: url, name: display.isEmpty ? fallback : display)
     }
 
     // MARK: Request bodies

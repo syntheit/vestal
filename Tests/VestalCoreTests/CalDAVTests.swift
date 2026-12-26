@@ -144,8 +144,6 @@ final class CalDAVTests: XCTestCase {
         let calendars = try await dav.discover()
         XCTAssertEqual(calendars.map(\.name), ["Personal", "Contact birthdays"], "inbox and the VTODO-only calendar are dropped")
         XCTAssertEqual(calendars[0].url.absoluteString, "https://cloud.example\(home)personal/")
-        XCTAssertEqual(calendars[0].color, "#0082c9")
-        XCTAssertNil(calendars[1].color, "a 404 propstat is no value")
 
         let result = try await events(dav, calendars: ["Personal"])
         XCTAssertEqual(result.entries.map(\.title), ["Lunch & learn"], "CDATA, and the 404 response is skipped")
@@ -166,7 +164,6 @@ final class CalDAVTests: XCTestCase {
         XCTAssertEqual(calendars.map(\.name), ["Home", "Work"])
         XCTAssertEqual(calendars[0].url.absoluteString, "https://p01-caldav.icloud.com:443/1234567890/calendars/home/",
                        "an absolute href is kept as it is")
-        XCTAssertEqual(calendars[1].color, "#CC73E1FF")
 
         let result = try await events(dav)
         XCTAssertEqual(result.entries.map(\.title), ["Dinner"])
