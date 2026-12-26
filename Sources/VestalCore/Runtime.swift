@@ -338,8 +338,8 @@ public final class AppRuntime {
     /// Switches to `config` (a reload). Unchanged sources and hosts keep their
     /// snapshot and schedule. Changed ones keep their data for now and fetch
     /// again at once. Removed ones are canceled and dropped.
-    /// Secrets are read again when next needed, which is at once for a
-    /// source that failed with the old ones.
+    /// Secrets are read again when next needed. A source that failed is due
+    /// at once, unless the server said to wait.
     public func apply(_ config: Config) {
         self.config = config
         readers = TreeReaders(config: config)
@@ -356,7 +356,7 @@ public final class AppRuntime {
                 changed.append(key)
                 continue
             }
-            if job.refused || job.snapshot.lastError != nil, !plan.secrets.isEmpty {
+            if job.refused || job.snapshot.lastError != nil, job.retryAfter ?? .distantPast <= now() {
                 job.lastStart = nil
                 job.lastEnd = nil
             }

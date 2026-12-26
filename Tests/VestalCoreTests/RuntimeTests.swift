@@ -205,6 +205,28 @@ final class RuntimeTests: XCTestCase {
         await expectRetry(runtime, fetcher, clock, busy, after: 110)
     }
 
+    @MainActor
+    func testAReloadRetriesAtOnceUnlessTheServerSaidToWait() async throws {
+        let clock = FakeClock(), fetcher = FakeFetcher(), down = "https://down.example", busy = "https://busy.example"
+        let answer = try XCTUnwrap(HTTPURLResponse(url: URL(string: busy)!, statusCode: 429, httpVersion: nil,
+                                                   headerFields: ["Retry-After": "120"]))
+        fetcher.reply(down, .error("down"))
+        fetcher.reply(busy, .failure(SourceError("HTTP 429", response: answer)))
+        let config = runtimeConfig(sources: ["a": http(down), "b": http(busy, refresh: "1m"), "c": http("https://ok.example")])
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now }, jitter: { 1 })
+        runtime.start()
+        await waitUntil { ["a", "b"].allSatisfy { runtime.snapshot(.source($0))?.lastError != nil } && runtime.snapshot(.source("c"))?.data != nil }
+        await settle()
+        clock.advance(10)
+        runtime.apply(config)
+        await waitUntil { fetcher.count(down) == 2 }
+        await settle()
+        XCTAssertEqual(fetcher.count(down), 2, "once per reload")
+        XCTAssertEqual(fetcher.count(busy), 1)
+        XCTAssertEqual(fetcher.count("https://ok.example"), 1, "it had not failed")
+        await expectRetry(runtime, fetcher, clock, busy, after: 110)
+    }
+
     func testRetryAfterIsSecondsOrADate() async throws {
         func seconds(_ header: String, status: Int = 429) throws -> TimeInterval? {
             let response = try XCTUnwrap(HTTPURLResponse(url: URL(string: "https://a.example")!, statusCode: status,
