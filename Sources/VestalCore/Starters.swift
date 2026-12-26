@@ -185,12 +185,14 @@ public enum InitCommand {
         return String(format: "%04d%02d%02d-%02d%02d%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0, c.second ?? 0)
     }
 
+    /// `reload` tells a running instance that its config was written.
     public static func run(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: String = CommandRunner.homeDirectory(),
         platform: ConfigPlatform = .current,
-        now: Date = Date()
+        now: Date = Date(),
+        reload: () -> Void = {}
     ) -> Output {
         let options: Options
         switch parse(arguments) {
@@ -265,6 +267,7 @@ public enum InitCommand {
         } catch {
             return Output(status: 1, stderr: "vestal: can't write \(target): \(error.localizedDescription)\n")
         }
+        if options.path == nil { reload() }
 
         var out = "Wrote the \(starter.title) starter to \(target)\n"
         if let backup { out += "The file it replaced is at \(backup)\n" }

@@ -94,3 +94,4 @@
 - A `POST` (and a CalDAV request) is no longer sent on to another host or port, or from `http://` to `https://`, as its body may hold a token: the fetch fails with `HTTP 308`, for example. Put the final address in `url`.
 - A source that keeps failing is tried again after 1, 2, 4, 8 and then every 15 minutes (or every `refresh`, if that is shorter) instead of every minute, and at once when you show the dashboard or reload the config. A server's `Retry-After` with HTTP 429 or 503 is respected.
 - A finished HTTP request frees its memory and connection at once, not when its `timeout` would have passed.
+- `vestal init` takes effect at once on a running vestal.

@@ -193,7 +193,7 @@ case .command(.gallery(let arguments)):
     #endif
 
 case .command(.initConfig(let arguments)):
-    emit(InitCommand.run(arguments))
+    emit(InitCommand.run(arguments, reload: { _ = try? IPCClient.send(.reload) }))
 
 case .command(.loginItem(let action)):
     #if os(macOS)
