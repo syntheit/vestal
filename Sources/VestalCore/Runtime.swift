@@ -7,16 +7,18 @@ import Foundation
 //
 //   - a source: every source in the config, the inline
 //     ones and those the legacy widgets read (`Config.runtimeSources`). An
-//     `always` source runs whether or not the dashboard is visible, every
-//     `refresh`, counted from the start of its last run so its cadence
-//     doesn't drift. A `visible` source (`system`, `media` and `claude` by
-//     default) runs only while the dashboard is shown and something in the
-//     current view can read it (TreeReaders), counted from the end of its
-//     last run, so a hanging AppleScript or command never runs back to back;
-//     showing the dashboard fetches it at once when it is stale. Hiding the
-//     dashboard and reloading the config cancel its fetch in flight. Its last
-//     good result is kept on disk (SnapshotCache) unless `cache` is false,
-//     and served on the next start unless it is older than `maxAge`.
+//     `always` source runs whether or not the dashboard is visible (an
+//     unchanged built-in one only when something that can come on screen
+//     reads it: `TreeReaders.reachable`), every `refresh`, counted from the
+//     start of its last run so its cadence doesn't drift. A `visible` source
+//     (`system`, `media` and `claude` by default) runs only while the
+//     dashboard is shown and something in the current view can read it
+//     (TreeReaders), counted from the end of its last run, so a hanging
+//     AppleScript or command never runs back to back; showing the dashboard
+//     fetches it at once when it is stale. Hiding the dashboard and reloading
+//     the config cancel its fetch in flight. Its last good result is kept on
+//     disk (SnapshotCache) unless `cache` is false, and served on the next
+//     start unless it is older than `maxAge`.
 //   - a host's health (`host:<name>`), for each foyer host the main view
 //     shows: the command `foyer-api --host <url> /api/health`, every
 //     `interval`, visible-only as above, served from the cache on the next
@@ -381,14 +383,16 @@ public final class AppRuntime {
 
     // MARK: Fetching on demand
 
-    /// Reads the sources whose type allows it synchronously (`system`,
-    /// `file`), are read and have no data younger than their interval, so the
-    /// first frame is complete. `keys` nil means every such source. Their
-    /// schedules count from now.
-    public func readNow(_ keys: [RuntimeKey]? = nil) {
+    /// Reads the sources that `views` read, or that run unread, whose type
+    /// allows it synchronously (`system`, `file`, `timer`) and that have no data
+    /// younger than their interval, for the first frame of a view about to be
+    /// shown. Their schedules count from now.
+    public func readNow(for views: Set<String>) {
         let now = self.now()
-        for key in keys ?? self.keys {
-            guard let job = jobs[key], job.problem == nil, job.plan.wanted, tasks[key] == nil,
+        let read = views.reduce(into: Set<String>()) { $0.formUnion(readers.sources(in: $1)) }
+        for key in keys {
+            guard let job = jobs[key], job.problem == nil, tasks[key] == nil,
+                  read.contains(key.description) || (job.plan.wanted && !job.plan.visibleOnly),
                   !LoadTimeText.hasHoles(job.plan.source.canonicalJSON)
             else { continue }
             if let fetchedAt = job.snapshot.fetchedAt, now.timeIntervalSince(fetchedAt) < job.plan.interval,

@@ -342,10 +342,11 @@ public final class Resident {
     private func beginShowing(view: String?) -> Bool {
         guard !stopped else { return false }
         isVisible = true
-        // Whatever went stale while hidden refreshes at once; `system` and
-        // `file` sources are read now, so the first frame is complete.
+        // Whatever went stale while hidden refreshes at once. The `system` and
+        // `file` sources of the view to come that aren't being fetched yet
+        // are read now, for its first frame.
         runtime.setVisible(true)
-        runtime.readNow()
+        runtime.readNow(for: engine.views(showing: view))
         engine.show(view: view)
         return true
     }

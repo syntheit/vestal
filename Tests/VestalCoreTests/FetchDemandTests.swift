@@ -118,13 +118,40 @@ final class FetchDemandTests: XCTestCase {
             #"{ "views": { "main": { "children": [{ "type": "text", "text": "x", "action": \#(popup) }] } } }"#,
             #"{ "views": { \#(main) }, "theme": { "background": "weather" } }"#,
             #"{ "views": { \#(main), "two": { "enabled": "$sources.weather != null", "children": [] } } }"#,
+            // The default view, which the next show opens.
+            #"{ "defaultView": "two", "views": { \#(main), "two": { "children": ["weather"] } }, "pages": { "order": ["main"] } }"#,
         ] {
-            await check(config, hidden: ["weather"], shown: [])
+            await check(config, view: "main", hidden: ["weather"], shown: [])
         }
         // No page, no key: only once it is the view.
         let named = #"{ "views": { \#(main), "two": { "children": ["weather"] } }, "pages": { "order": ["main"] } }"#
         await check(named, shown: [])
         await check(named, view: "two", hidden: ["weather"], shown: [])
+    }
+
+    /// A view that is no page and has no key, opened by an action.
+    @MainActor
+    func testWeatherInAViewThatAnActionOpens() async {
+        func click(_ action: String) -> String { #"{ "type": "text", "text": "x", "action": \#(action) }"# }
+        func config(_ main: String, keys: String = "{}", three: String = "[]") -> String {
+            """
+            { "views": { "main": \(main), "two": { "children": ["weather"] }, "three": { "children": \(three) } },
+              "keys": \(keys), "pages": { "order": ["main"] } }
+            """
+        }
+        let two = #"{ "view": "two" }"#, clock = #"{ "children": ["clock"] }"#
+        for config in [
+            config(clock, keys: #"{ "w": \#(two) }"#),
+            config(#"{ "children": ["clock"], "keys": { "w": \#(two) } }"#),
+            config(#"{ "children": [\#(click(two))] }"#),
+            config(#"{ "children": [\#(click(#"{ "popup": \#(click(two)) }"#))] }"#),
+            config(#"{ "children": [\#(click(#"{ "view": "{{ .name }}" }"#))] }"#),
+            config(clock, keys: #"{ "w": { "view": "three" } }"#, three: "[\(click(two))]"),
+        ] {
+            await check(config, hidden: ["weather"], shown: [])
+        }
+        // Only the view nobody can open links to it.
+        await check(config(clock, three: "[\(click(two))]"), shown: [])
     }
 
     @MainActor
@@ -184,6 +211,65 @@ final class FetchDemandTests: XCTestCase {
     }
 
     @MainActor
+    func testAPopupsComputedSourceMayBeAnySource() async {
+        for from in [#""{{ .which }}""#, #"{ "expr": ".which" }"#] {
+            // check-config takes both for a wrong name, but the popup draws.
+            await check(ConfigLoader.load(data: Data(#"""
+                { "templates": { "card": { "params": { "from": { "type": "source" } },
+                    "widget": { "type": "text", "source": { "param": "from" }, "text": "x" } } },
+                  "keys": { "w": { "popup": { "type": "card", "from": \#(from) } } }, "views": { "main": { "children": ["clock"] } } }
+                """#.utf8)), hidden: ["weather", "calendar"], shown: ["system", "media", "inline media", "claude", "codex"])
+        }
+    }
+
+    /// Popups that never end, or whose paths are too many to walk one by one.
+    func testPopupsThatOpenPopups() {
+        func readers(_ templates: String, _ popup: String) -> TreeReaders {
+            let loaded = ConfigLoader.load(data: Data("""
+                { "sources": { "a": { "type": "command", "argv": ["a"] }, "b": { "type": "command", "argv": ["b"] } },
+                  "templates": { \(templates) }, "keys": { "o": { "popup": \(popup) } }, "views": { "main": { "children": ["clock"] } } }
+                """.utf8))
+            XCTAssertEqual(loaded.warnings.map(\.description), [])
+            return TreeReaders(config: loaded.config)
+        }
+        // Every popup holds the one before in one more stack.
+        let growing = readers("""
+            "card": { "params": { "child": { "type": "widget" } }, "widget": { "type": "stack", "children": [{ "param": "child" }],
+              "action": { "popup": { "type": "card", "child": { "type": "stack", "children": [{ "param": "child" }] } } } } }
+            """, #"{ "type": "card", "child": { "type": "text", "source": "a", "text": "x" } }"#)
+        XCTAssertEqual(growing.readers(of: "a"), ["keys/o"])
+        // Twenty popups that each open all the others.
+        let names = (0..<20).map { "card\($0)" }
+        let linked = readers(names.map { name in
+            let links = names.map { #"{ "type": "text", "text": "x", "action": { "popup": { "type": "\#($0)", "\#($0)": 1 } } }"# }
+            return """
+                "\(name)": { "params": { "\(name)": { "type": "number" } },
+                  "widget": { "type": "stack", "source": "\(name == "card19" ? "b" : "a")", "children": [\(links.joined(separator: ", "))] } }
+                """
+        }.joined(separator: ", "), #"{ "type": "card0" }"#)
+        XCTAssertEqual(linked.readers(of: "a"), ["keys/o"])
+        XCTAssertEqual(linked.readers(of: "b"), ["keys/o"])
+        XCTAssertEqual(linked.readers(of: "claude"), [], "each was scanned, so nothing is guessed")
+    }
+
+    @MainActor
+    func testAParameterThatTurnsAPartOff() async {
+        func card(_ part: String) -> String {
+            """
+            "templates": { "card": { "params": { "off": { "type": "boolean", "default": false } },
+              "widget": { "type": "stack", "children": [\(part)] } } },
+            """
+        }
+        let unless = card(#"{ "type": "text", "source": "a", "text": "x", "when": "$off | not" }"#)
+        await check(reading: ["a"], #"{ "type": "card" }"#, more: unless)
+        await check(reading: [], #"{ "type": "card", "off": true }"#, more: unless)
+        await check(reading: [], #"{ "type": "card" }"#, more: card(#"{ "type": "text", "source": "a", "text": "x", "when": "$off" }"#))
+        // A variable of the same name is not the parameter.
+        await check(reading: ["a"], #"{ "type": "card" }"#, more: card(
+            #"{ "type": "text", "source": "a", "text": "x", "vars": { "off": "true" }, "when": "$off" }"#))
+    }
+
+    @MainActor
     func testCombinedHeadlinesFetchEverySource() async {
         await check(reading: ["a", "b"], #"{ "type": "headlines", "source": "a", "also": ["b"] }"#)
     }
@@ -199,20 +285,65 @@ final class FetchDemandTests: XCTestCase {
 
     /// `vestal render` loads what a popup reads only when keys are pressed.
     func testRenderLoadsAPopupsSourceWithPress() throws {
-        let directory = try makeTemporaryDirectory()
+        let directory = try makeTemporaryDirectory(), config = directory.appendingPathComponent("config.json")
         try Data("{\"x\": 7}".utf8).write(to: directory.appendingPathComponent("a.json"))
-        let loaded = ConfigLoader.load(data: Data("""
+        try Data("""
             { "sources": { "a": { "type": "file", "path": "\(directory.path)/a.json", "when": "visible" } },
-              "keys": { "o": { "popup": { "type": "text", "source": "a", "text": "{{ .x }}" } } },
+              "keys": { "o": { "popup": { "type": "text", "source": "a", "text": "seven {{ .x }}" } } },
               "views": { "main": { "children": [\(text("1"))] } } }
-            """.utf8))
-        for pressing in [false, true] {
-            let data = RenderSources.load(
-                model: RenderConfigModel(loaded: loaded), view: "main", mode: .fetch, platform: SourcePlatform(),
-                cache: SnapshotCache(directory: directory.path), allowCommands: false, allowNetwork: false, timeout: 5,
-                now: Date(), pressing: pressing)
-            XCTAssertEqual(data.sources["a"] != nil, pressing)
+            """.utf8).write(to: config)
+        let output = RenderCommands.render(
+            ["--config", config.path, "--press", "o"], platform: SourcePlatform(),
+            client: { _, _ in throw IPCError.notRunning(path: "") }, cache: SnapshotCache(directory: directory.path))
+        XCTAssertTrue(output.stdout.contains("seven 7"), output.stdout + output.stderr)
+        let model = RenderConfigModel(loaded: ConfigLoader.load(path: config.path))
+        XCTAssertEqual(TreeReaders(model: model, actions: false).sources(in: "main"), [])
+    }
+
+    // MARK: Showing and reloading
+
+    /// The first frame of a view named by hand has its data, and one that
+    /// needs none reads none.
+    @MainActor
+    func testShowReadsWhatTheViewNeedsAtOnce() async {
+        for enabled in ["", #""enabled": "true", "#] {
+            let loaded = ConfigLoader.load(data: Data("""
+                { "views": { "main": { "children": ["clock"] }, "two": { \(enabled)"children": ["systemBar"] } } }
+                """.utf8))
+            let fetcher = SyncFetcher(), surface = NoSurface()
+            let runtime = AppRuntime(config: loaded.config, fetcher: fetcher, cache: nil)
+            let resident = Resident(loaded: loaded, runtime: runtime, surface: surface)
+            defer { runtime.shutdown() }
+            runtime.start()
+            resident.show()
+            XCTAssertEqual(fetcher.syncCount, 0, "a clock reads nothing")
+            resident.hide()
+            resident.show(view: "two")
+            XCTAssertNotNil(runtime.snapshot(.source("system"))?.data, enabled)
+            XCTAssertEqual(fetcher.syncCount, 1)
         }
+    }
+
+    @MainActor
+    func testAReloadChangesWhatIsFetched() async {
+        func config(_ children: String) -> Config {
+            ConfigLoader.load(data: Data(#"{ "views": { "main": { "children": [\#(children)] } } }"#.utf8)).config
+        }
+        let fetcher = FakeFetcher(), clock = FakeClock()
+        let runtime = AppRuntime(config: config(#""clock""#), fetcher: fetcher, cache: nil, now: { clock.now })
+        defer { runtime.shutdown() }
+        runtime.start()
+        runtime.setVisible(true)
+        await settle()
+        XCTAssertEqual(fetcher.calls, [])
+        runtime.apply(config(#""clock", { "type": "aiUsage", "show": ["codex"] }"#))
+        await waitUntil { runtime.snapshot(.source("codex"))?.data != nil }
+        XCTAssertEqual(fetcher.calls, ["codex"])
+        runtime.apply(config(#""clock""#))
+        clock.advance(86_400)
+        runtime.startDueJobs()
+        await settle()
+        XCTAssertEqual(fetcher.calls, ["codex"])
     }
 
     // MARK: vestal sources
@@ -232,4 +363,14 @@ final class FetchDemandTests: XCTestCase {
         XCTAssertEqual(usedBy["weather"], ["keys/w"])
         XCTAssertEqual(usedBy["claude"], [])
     }
+}
+
+@MainActor
+private final class NoSurface: ResidentSurface {
+    func beginInteractiveShow() {}
+    func setInteractiveAlpha(_ alpha: Double) {}
+    func show() {}
+    func hide() {}
+    func apply(_ loaded: LoadedConfig) {}
+    func quit() {}
 }

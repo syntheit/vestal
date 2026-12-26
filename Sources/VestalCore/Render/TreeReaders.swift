@@ -19,7 +19,8 @@ public struct TreeReaders: Sendable {
     /// expressions, the global keys and the background.
     private var shared: [String: [String]] = [:]
     /// The sources that can come on screen without a view named by hand: read
-    /// in the default view, a page or a view with a key, or in `shared`.
+    /// in the default view, a page, a view with a key or one that an action
+    /// of those opens, or in `shared`.
     public private(set) var reachable: Set<String> = []
 
     private init() {}
@@ -28,38 +29,48 @@ public struct TreeReaders: Sendable {
     /// and `keys`.
     public init(model: RenderConfigModel, actions: Bool = true) {
         var scan = SourceScan(model: model, popups: actions)
-        func add(_ reader: String, _ names: Set<String>, to readers: inout [String: [String]]) {
-            for name in names where readers[name]?.contains(reader) != true { readers[name, default: []].append(reader) }
+        func add(_ reader: String, _ value: AnyJSON, to readers: inout [String: [String]]) {
+            for name in scan.names(in: value) where readers[name]?.contains(reader) != true { readers[name, default: []].append(reader) }
         }
+        /// View → the views its actions open.
+        var links: [String: Set<String>] = [:]
         for (name, view) in model.views {
             var readers: [String: [String]] = [:]
+            scan.opened = []
             for (index, entry) in view.children.enumerated() {
                 if case .string(let key) = entry {
-                    add("\(name)/\(key)", scan.names(in: model.widgets[key] ?? .null), to: &readers)
+                    add("\(name)/\(key)", model.widgets[key] ?? .null, to: &readers)
                 } else {
-                    add("\(name)/\(index)", scan.names(in: entry), to: &readers)
+                    add("\(name)/\(index)", entry, to: &readers)
                 }
             }
             if actions {
                 for (key, action) in view.keys.sorted(by: { $0.key < $1.key }) {
-                    add("views/\(name)/keys/\(key)", scan.names(in: action), to: &readers)
+                    add("views/\(name)/keys/\(key)", action, to: &readers)
                 }
             }
             views[name] = readers
+            links[name] = scan.opened
         }
         for (name, expression) in model.enabledExpressions {
-            add("views/\(name)/enabled", scan.names(in: .string(expression)), to: &shared)
+            add("views/\(name)/enabled", .string(expression), to: &shared)
         }
+        scan.opened = []
         if actions {
-            for (key, action) in model.keys { add("keys/\(key)", scan.names(in: action), to: &shared) }
+            for (key, action) in model.keys { add("keys/\(key)", action, to: &shared) }
         }
         if let background = model.backgroundSpec, background.isDynamic {
-            let fields = [background.value, background.condition, background.artwork].compactMap { $0 }
-            add("theme.background", scan.names(in: .array(fields)).union(background.source.map { [$0] } ?? []), to: &shared)
+            let source = background.source.map { AnyJSON.object(["source": .string($0)]) }
+            let fields = [background.value, background.condition, background.artwork, source].compactMap { $0 }
+            add("theme.background", .array(fields), to: &shared)
         }
         reachable = Set(shared.keys)
         let keyed = model.views.values.filter { $0.key != nil }.map(\.name)
-        for name in [model.defaultView] + model.pageOrder + keyed { reachable.formUnion(sources(in: name)) }
+        var left = scan.opened.union([model.defaultView] + model.pageOrder + keyed)
+        while let name = left.popFirst() {
+            reachable.formUnion(sources(in: name))
+            left.formUnion(links.removeValue(forKey: name) ?? [])
+        }
     }
 
     /// The readers of a loaded config; none for a `Config` made by hand.
@@ -89,7 +100,7 @@ public struct TreeReaders: Sendable {
     }
 }
 
-/// Collects the sources a widget or action can read.
+/// Collects the sources a widget or action can read, and the views it opens.
 private struct SourceScan {
     /// What the templates around a value settled.
     struct Scope {
@@ -103,10 +114,20 @@ private struct SourceScan {
     let popups: Bool
     let environment: ExprEnvironment
     let functionNames: [String]
-    /// The popups around the current value: one may hold a widget that opens
-    /// it again.
-    var open: [AnyJSON] = []
+    /// A popup, with the `hosts` of the widget that opens it (`addHosts`).
+    /// The popup sees nothing else of that widget.
+    private struct Popup: Equatable {
+        var widget: AnyJSON
+        var hosts: AnyJSON?
+    }
+    /// Popups may open each other, and a template may make a new one at every
+    /// step: each is scanned once, and past these limits any source counts.
+    private static let maxPopups = 500, maxClicks = 8
+    private var popupsSeen: [Popup] = []
+    private var inPopup = false
     var found: Set<String> = []
+    /// The views that the actions seen so far open, until it is emptied.
+    var opened: Set<String> = []
     /// Something reads a source by a computed name.
     var readsAll = false
 
@@ -121,7 +142,17 @@ private struct SourceScan {
     mutating func names(in value: AnyJSON) -> Set<String> {
         found = []
         readsAll = false
+        inPopup = false
+        popupsSeen = []
         collect(value, Scope())
+        inPopup = true
+        var scanned = 0
+        for _ in 0..<Self.maxClicks {
+            let next = popupsSeen[scanned...]
+            scanned = popupsSeen.count
+            for popup in next { collect(popup) }
+        }
+        if scanned < popupsSeen.count { readsAll = true }
         return readsAll ? found.union(model.sourceNames) : found
     }
 
@@ -137,11 +168,16 @@ private struct SourceScan {
             if isOff(members["when"], scope) { return }
             for (key, member) in members {
                 if key == "popup", case .object = member {
-                    if popups { collectPopup(member, scope) }
+                    let popup = Popup(widget: member, hosts: scope.params["hosts"])
+                    guard popups, !popupsSeen.contains(popup) else { continue }
+                    if popupsSeen.count < Self.maxPopups { popupsSeen.append(popup) } else { readsAll = true }
+                } else if key == "source", inPopup, Self.isComputed(member) {
+                    readsAll = true
                 } else if key == "source", case .string(let name) = member {
                     found.insert(name)
-                } else if key == "source", !open.isEmpty, member.objectValue?["expr"] != nil {
-                    readsAll = true
+                } else if key == "view", case .string(let name) = member {
+                    opened.formUnion(TextTemplate.hasHoles(name) ? Set(model.views.keys) : [name])
+                    collect(member, scope)
                 } else if key == "cases", members["on"]?.stringValue == ".", case .object(let cases) = member {
                     for (name, widget) in cases where !scope.hidden.contains(name) { collect(widget, scope) }
                 } else {
@@ -158,14 +194,17 @@ private struct SourceScan {
     }
 
     /// A popup is expanded when it opens, so here too.
-    private mutating func collectPopup(_ popup: AnyJSON, _ scope: Scope) {
-        guard !open.contains(popup) else { return }
-        open.append(popup)
+    private mutating func collect(_ popup: Popup) {
         var expander = Expander(registry: model.expanded.registry, raw: model.widgets)
-        let widget = expander.widget(popup, path: "popup", depth: 0, chain: [])
+        let widget = expander.widget(popup.widget, path: "popup", depth: 0, chain: [])
         let named = ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": widget])]))
-        collect(named.objectValue?["widgets"]?.objectValue?["popup"] ?? .null, scope)
-        open.removeLast()
+        collect(named.objectValue?["widgets"]?.objectValue?["popup"] ?? .null,
+                Scope(params: popup.hosts.map { ["hosts": $0] } ?? [:]))
+    }
+
+    /// Whether a popup works the value out when it opens.
+    private static func isComputed(_ value: AnyJSON) -> Bool {
+        value.stringValue.map(TextTemplate.hasHoles) ?? (value.objectValue?["expr"] != nil)
     }
 
     /// The items a literal `show` leaves out of the built-in presets that
@@ -198,11 +237,9 @@ private struct SourceScan {
 
     /// `$sources | keys`: the names, not the data.
     private static let nameList = try! NSRegularExpression(pattern: #"\$sources\s*\|\s*keys(_unsorted)?\b"#)
-    /// `$also[] | $sources[.]` and `$sources[$name]`: names a parameter holds.
-    private static let parameterNames = [
-        #"\$([A-Za-z_]\w*)\[\]\s*\|\s*\$sources\[\s*\.\s*\]"#,
-        #"\$sources\[\s*\$([A-Za-z_]\w*)\s*\]"#,
-    ].map { try! NSRegularExpression(pattern: $0) }
+    /// `$also[] | $sources[.]`: names a parameter holds.
+    private static let parameterNames = try! NSRegularExpression(
+        pattern: #"\$([A-Za-z_]\w*)\[\]\s*\|\s*\$sources\[\s*\.\s*\]"#)
 
     static func withoutNameLists(_ text: String) -> String {
         guard text.contains("$sources") else { return text }
@@ -245,16 +282,11 @@ private struct SourceScan {
     private mutating func resolveNames(_ text: String, _ scope: Scope) -> String {
         guard text.contains("$sources[") else { return text }
         var text = text
-        for pattern in Self.parameterNames {
-            for match in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
-                guard let whole = Range(match.range, in: text), let name = Range(match.range(at: 1), in: text) else { continue }
-                switch scope.params[String(text[name])] {
-                case .array(let names)?: found.formUnion(names.compactMap(\.stringValue))
-                case .string(let source)?: found.insert(source)
-                default: continue
-                }
-                text.replaceSubrange(whole, with: "(null)")
-            }
+        for match in Self.parameterNames.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let whole = Range(match.range, in: text), let name = Range(match.range(at: 1), in: text),
+                  case .array(let names)? = scope.params[String(text[name])] else { continue }
+            found.formUnion(names.compactMap(\.stringValue))
+            text.replaceSubrange(whole, with: "(null)")
         }
         return text
     }
