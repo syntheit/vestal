@@ -409,17 +409,18 @@ public final class AppRuntime {
         if let problem = job.problem { return .failure(SourceError(problem)) }
         let start = nextStart()
         let work = fetchTask(plan.source, name: key.description)
-        let limit = timeout.map { seconds in
-            Task {
-                try await Task.sleep(nanoseconds: UInt64(max(seconds, 0.001) * 1_000_000_000))
-                work.cancel()
+        let outcome: Outcome
+        if let timeout {
+            do {
+                outcome = try await withTimeout(timeout) {
+                    await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+                }
+            } catch {
+                // The caller's limit says nothing about the source.
+                return .failure(SourceError(Self.describe(error)))
             }
-        }
-        let outcome = await work.value
-        limit?.cancel()
-        // The caller's limit says nothing about the source.
-        if let timeout, work.isCancelled, case .failed = outcome {
-            return .failure(SourceError("timed out after \(CLI.age(timeout))"))
+        } else {
+            outcome = await work.value
         }
         if !stopped, let current = self.job(key), current.plan.fetchesSame(as: plan) {
             land(key, current, start, outcome)

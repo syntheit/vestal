@@ -281,17 +281,9 @@ public enum RenderSources {
                     await withTaskGroup(of: (String, Result<SourceSnapshot, SourceError>).self) { group in
                         for (name, definition) in definitions {
                             group.addTask {
-                                let result = await SourceCommands.withTimeout(timeout) { () -> SourceSnapshot in
-                                    let resolved = try await secrets.resolve(definition)
-                                    if let problem = fetcher.problem(with: resolved) { throw SourceError(problem) }
-                                    if definition.type == "system" {
-                                        _ = try await fetcher.fetchResult(resolved, name: name)
-                                        try await Task.sleep(nanoseconds: 500_000_000)
-                                    }
-                                    let result = try await fetcher.fetchResult(resolved, name: name)
-                                    return SourceSnapshot(data: result.data, fetchedAt: Date(), info: result.info)
-                                }
-                                return (name, result.mapError { SourceError(secrets.scrub($0.description)) })
+                                let result = await SourceCommands.fetchOnce(definition, name: name, fetcher: fetcher,
+                                                                            secrets: secrets, timeout: timeout)
+                                return (name, result.map { SourceSnapshot(data: $0.data, fetchedAt: Date(), info: $0.info) })
                             }
                         }
                         var all: [String: Result<SourceSnapshot, SourceError>] = [:]
