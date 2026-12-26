@@ -83,6 +83,12 @@ final class ViewsKeysActionsTests: XCTestCase {
                 }
                 return await MainActor.run { log.result }
             }
+            runner.launch = { argv in
+                await MainActor.run {
+                    log.commands.append(argv)
+                    return log.launchResult
+                }
+            }
             if observe {
                 resident.engine.observe { [weak self] update in self?.updates.append(update) }
             }
@@ -111,6 +117,8 @@ final class ViewsKeysActionsTests: XCTestCase {
     final class CommandLog {
         var commands: [[String]] = []
         var result = CommandResult(status: 0, stdout: Data(), stderr: Data())
+        /// What an opened program did in its first seconds; nil: still open.
+        var launchResult: CommandResult?
         var hold = false
         var released = false
     }
@@ -510,6 +518,21 @@ final class ViewsKeysActionsTests: XCTestCase {
             await waitUntil("notify") { h.effects.count > before }
             XCTAssertEqual(h.effects.last, .notify(level: "error", text: text))
         }
+    }
+
+    @MainActor
+    func testAFailedOpenIsReported() async {
+        let h = Harness()
+        h.resident.start(hidden: false)
+        h.log.launchResult = CommandResult(status: 3, stdout: Data(), stderr: Data())
+        h.engine.key("o")
+        await waitUntil("notify") { !h.effects.isEmpty }
+        #if os(macOS)
+        let program = "open"
+        #else
+        let program = "xdg-open"
+        #endif
+        XCTAssertEqual(h.effects, [.notify(level: "error", text: "\(program) https://example.com/main exited with status 3")])
     }
 
     @MainActor

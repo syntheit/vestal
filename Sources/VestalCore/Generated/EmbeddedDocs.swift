@@ -11,8 +11,8 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 
 | Action | Fields | What happens | Hides the dashboard |
 |---|---|---|---|
-| `run` | The value **is** the argv, a list of text: `{"run": ["gh", "pr", "view", "--web", "{{ .url }}"]}`. Siblings: `timeout` (`"30s"`), `env` (object of text), `optimistic` (expr), `refreshAfter` | Runs the program without a shell, in the background. A leading `~/` expands. When it exits, the widget's source is fetched again (`refreshAfter`: `false`, a name, or a list of names instead). `optimistic` computes data that replaces the source's at once, until its next fetch: `. + {exists: (.exists \| not)}`. A failure is logged. | no |
-| `open` | text: a URL or a path | `open` on macOS, `xdg-open` on Linux. A target written with a `{{ }}` hole may carry fetched data, so it opens only `http:`, `https:` and `mailto:` links (lowercase, no spaces); anything else is refused with an error. A literal target is not restricted. | yes |
+| `run` | The value **is** the argv, a list of text: `{"run": ["gh", "pr", "view", "--web", "{{ .url }}"]}`. Siblings: `timeout` (`"30s"`), `env` (object of text), `optimistic` (expr), `refreshAfter` | Runs the program without a shell, in the background, and kills it if it is still running after `timeout` (30 seconds by default). To start a program that stays open, let a shell put it in the background: `["sh", "-c", "kitty &"]`. A leading `~/` expands. When the program exits, the widget's source is fetched again (`refreshAfter`: `false`, a name, or a list of names instead). `optimistic` computes data that replaces the source's at once, until its next fetch: `. + {exists: (.exists \| not)}`. A failure is logged. | no |
+| `open` | text: a URL or a path | `open` on macOS, `xdg-open` on Linux, with no time limit. When vestal runs as a systemd service, the program gets a scope of its own, so it stays open when vestal stops. A target written with a `{{ }}` hole may carry fetched data, so it opens only `http:`, `https:` and `mailto:` links (lowercase, no spaces); anything else is refused with an error. A literal target is not restricted. | yes |
 | `copy` | text | Puts the text on the clipboard (the UI does it). | no |
 | `refresh` | a source name, a list of names, `"*"` (all), or `true` (the widget's source) | Fetches now. | no |
 | `view` | a view name | Switches to that view. | no |
@@ -3446,7 +3446,7 @@ Wherever a widget takes `source`, it may give a definition instead of a name: `"
 
 `url`, `also`, `argv`, `env`, `headers`, `path`, `ics`, `caldav`, a text `body` and the strings of a JSON `body` are text fields evaluated before each fetch, with only `$env` (the environment), `$secrets` and template parameters in scope: `"url": "https://api.example.com/v1?key={{ $secrets.apiKey }}"`. A variable that is not set is `null`: `{{ $env.X }}` inserts nothing and `{{ $env.X // "default" }}` the default, but text functions fail on it and `@uri` and `\(…)` write the word `null`, so give those `($env.X // "")`. check-config notes each variable that is not set where it runs (`unset-variable`). There is no data and no `now` there, so one source can't depend on another's data: to chain fetches, write a `command` source. Keep secrets out of `argv`: while a program runs, every user of the machine can read its arguments. Give a `command` source its secret in `env`; use `argv` only for a program that takes it no other way, on a machine you share with nobody. In `argv` and `path`, a leading `~/` expands to the home directory.
 
-A failed fetch keeps the last good data on screen and retries after `refresh` or 60 seconds, whichever is shorter. `$meta` (`vestal docs expressions`) tells a widget whether its data is current: `{{ if $meta.stale then "(old)" else "" end }}`.
+A failed fetch keeps the last good data on screen and is tried again after a minute, then after 2, 4, 8 and at most 15 minutes until one works, but never later than `refresh`. Showing the dashboard or reloading the config tries it again at once. When a server answers HTTP 429 or 503 with `Retry-After`, vestal waits at least that long (at most a day). `$meta` (`vestal docs expressions`) tells a widget whether its data is current: `{{ if $meta.stale then "(old)" else "" end }}`.
 
 An HTTP body or command output over 10 MiB fails the fetch. A feed keeps its first 500 items. Transformed data over 4 MiB fails. The cache directory is trimmed to 256 MiB, oldest first, and is private (`0700`, files `0600`).
 
@@ -3506,7 +3506,7 @@ Fetches a URL; the answer must have a 2xx status.
 |---|---|---|
 | `url` | required | `http://` or `https://`. Text: may use `{{ $secrets.x }}` and `{{ $env.X }}`. |
 | `also` | none | More URLs (a list, or one), fetched at the same time as `url` with the same method, headers and body. The data is then a list of the answers, `url`'s first, in order (each read with `parse`); if any fails, the fetch fails (`HTTP 404 from also[0]`). For an API that spreads what one widget needs over two endpoints: join them with `transform` (`.[0]`, `.[1]`). |
-| `method` | `GET` | `GET` or `POST`. |
+| `method` | `GET` | `GET` or `POST`. A `POST` is not sent on when a redirect changes the scheme, host or port (the fetch fails with `HTTP 308`, for example), as its body may hold a secret: give the final address. |
 | `headers` | none | Object of text: `{"Authorization": "Bearer {{ $secrets.token }}"}`. |
 | `body` | none | The POST body: text (may use `{{ $secrets.x }}`), or a JSON value sent as `application/json`. Every string inside a JSON value is load-time text too (`{"auth": "token:{{ $secrets.x }}"}`); `{{{{` writes a literal `{{`. |
 | `timeout` | `10s` | |

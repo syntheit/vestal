@@ -62,6 +62,7 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
     enum Reply {
         case data(String)
         case error(String)
+        case failure(SourceError)
         /// Waits for `release`, or for cancellation.
         case hold
     }
@@ -115,6 +116,8 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
             return Data(text.utf8)
         case .error(let message):
             throw SourceError(message)
+        case .failure(let error):
+            throw error
         case .hold:
             do {
                 while !isReleased(key) { try await Task.sleep(nanoseconds: 2_000_000) }
@@ -246,6 +249,18 @@ func expanded(_ config: Config) -> Config {
 func http(_ url: String, refresh: String = "30m") -> SourceConfig {
     SourceConfig(type: "http", url: url, refresh: refresh)
 }
+
+#if os(Linux)
+/// This process's open pipes and sockets. The run loops corelibs creates on
+/// dispatch worker threads (eventpoll, eventfd, timerfd) don't count: they
+/// live as long as their thread, and more threads appear under load.
+func openPipesAndSockets() throws -> Int {
+    try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").filter { fd in
+        let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\(fd)")) ?? ""
+        return target.hasPrefix("pipe:") || target.hasPrefix("socket:")
+    }.count
+}
+#endif
 
 /// An HTTP server on 127.0.0.1. `answer` runs on a thread of its own for each
 /// request and writes the whole response; writing returns false once the

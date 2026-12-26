@@ -70,12 +70,31 @@ public struct SourceError: Error, Equatable, CustomStringConvertible {
     public var description: String
     /// The server wants other credentials (HTTP 401 or 403).
     var refused = false
+    /// The seconds a server asked to wait (HTTP 429 or 503).
+    var retryAfter: TimeInterval?
 
-    /// `status` is the HTTP status that made the fetch fail, if one did.
-    public init(_ description: String, status: Int? = nil) {
+    public init(_ description: String) {
         self.description = description
-        refused = status == 401 || status == 403
     }
+
+    /// `response` is the HTTP answer that made the fetch fail.
+    init(_ description: String, response: HTTPURLResponse) {
+        self.description = description
+        refused = [401, 403].contains(response.statusCode)
+        if [429, 503].contains(response.statusCode) { retryAfter = response.retryAfter }
+    }
+}
+
+extension HTTPURLResponse {
+    /// The seconds from now that a Retry-After header names, as a number or a
+    /// date, at most a day.
+    var retryAfter: TimeInterval? {
+        guard let text = value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespaces) else { return nil }
+        let seconds = TimeInterval(text) ?? FeedParser.FeedDate.rfc822(text).map { TimeInterval($0) - Date().timeIntervalSince1970 }
+        return seconds.flatMap { $0.isFinite ? min(max($0, 0), 86_400) : nil }
+    }
+
+    var isSuccess: Bool { (200..<300).contains(statusCode) }
 }
 
 /// What the platform gives the built-in source types. Missing pieces make
@@ -225,8 +244,8 @@ public struct LiveFetcher: SourceFetcher {
         guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
         guard let url = Self.httpURL(source.url) else { throw SourceError("needs an http(s) \"url\"") }
         guard let also = source.also, !also.isEmpty else {
-            let (data, status) = try await Self.download(url, source: source)
-            if let status, !(200..<300).contains(status) { throw SourceError("HTTP \(status)", status: status) }
+            let (data, response) = try await Self.download(url, source: source)
+            if let response, !response.isSuccess { throw SourceError("HTTP \(response.statusCode)", response: response) }
             return try Self.parsed(data, parse: source.parse)
         }
         // `also`: every URL at once; the data is the list of the answers.
@@ -239,9 +258,10 @@ public struct LiveFetcher: SourceFetcher {
         try await withThrowingTaskGroup(of: (Int, Data).self) { group in
             for (index, target) in urls.enumerated() {
                 group.addTask {
-                    let (data, status) = try await Self.download(target, source: source)
-                    if let status, !(200..<300).contains(status) {
-                        throw SourceError(index == 0 ? "HTTP \(status)" : "HTTP \(status) from also[\(index - 1)]", status: status)
+                    let (data, response) = try await Self.download(target, source: source)
+                    if let response, !response.isSuccess {
+                        let status = response.statusCode
+                        throw SourceError(index == 0 ? "HTTP \(status)" : "HTTP \(status) from also[\(index - 1)]", response: response)
                     }
                     return (index, data)
                 }
@@ -263,10 +283,10 @@ public struct LiveFetcher: SourceFetcher {
     }
 
     /// One HTTP request with `source`'s method, headers, body and timeout.
-    /// Returns the body (at most `maxBytes`) and the status.
+    /// Returns the body (at most `maxBytes`) and the response.
     /// `authorization`, when given, is sent as the Authorization header
     /// before the source's own `headers`, which can override it.
-    static func download(_ url: URL, source: SourceConfig, authorization: String? = nil) async throws -> (Data, Int?) {
+    static func download(_ url: URL, source: SourceConfig, authorization: String? = nil) async throws -> (Data, HTTPURLResponse?) {
         var request = URLRequest(url: url, timeoutInterval: source.timeoutSeconds)
         // wttr.in rejects an empty User-Agent. A stable one also helps with
         // upstream rate limits.
@@ -283,7 +303,7 @@ public struct LiveFetcher: SourceFetcher {
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
         for (name, value) in source.headers ?? [:] { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await URLSession.vestalData(for: request, limit: maxBytes)
-        return (data, (response as? HTTPURLResponse)?.statusCode)
+        return (data, response as? HTTPURLResponse)
     }
 
     static func httpURL(_ text: String?) -> URL? {
@@ -343,13 +363,14 @@ public struct LiveFetcher: SourceFetcher {
         var headers = source.headers ?? [:]
         if !headers.keys.contains(where: { $0.lowercased() == "content-type" }) { headers["Content-Type"] = "application/json" }
         request.headers = headers
-        let (data, status) = try await Self.download(url, source: request)
-        if let status, !(200..<300).contains(status) {
-            throw SourceError(status == 401 ? "HTTP 401: GitHub needs a token (set headers.Authorization)" : "HTTP \(status)", status: status)
+        let (data, response) = try await Self.download(url, source: request)
+        if let response, !response.isSuccess {
+            throw SourceError(response.statusCode == 401 ? "HTTP 401: GitHub needs a token (set headers.Authorization)"
+                                  : "HTTP \(response.statusCode)", response: response)
         }
-        guard case .success(let response) = AnyJSON.parse(data) else { throw SourceError("GitHub did not answer with JSON") }
-        let updated = FlakeInputs.applyBehind(response, to: inputs)
-        if updated.allSatisfy({ $0.behind == nil }), let message = FlakeInputs.firstError(response) { throw SourceError(message) }
+        guard case .success(let answer) = AnyJSON.parse(data) else { throw SourceError("GitHub did not answer with JSON") }
+        let updated = FlakeInputs.applyBehind(answer, to: inputs)
+        if updated.allSatisfy({ $0.behind == nil }), let message = FlakeInputs.firstError(answer) { throw SourceError(message) }
         return updated
     }
 
@@ -458,8 +479,10 @@ public struct LiveFetcher: SourceFetcher {
             var documents: [(text: String, name: String)] = []
             if let remote = ICSLocation(location) {
                 guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
-                let (data, status) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
-                if let status, !(200..<300).contains(status) { throw SourceError(remote.failure(status: status), status: status) }
+                let (data, response) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
+                if let response, !response.isSuccess {
+                    throw SourceError(remote.failure(status: response.statusCode), response: response)
+                }
                 documents.append((String(decoding: data, as: UTF8.self), Self.baseName(remote.url.lastPathComponent)))
             } else if location.lowercased().hasPrefix("http://") || location.lowercased().hasPrefix("https://") {
                 // Not a usable URL; it may still hold a password, so say no more.
@@ -623,7 +646,9 @@ extension URLSession {
         let session = URLSession(configuration: .ephemeral, delegate: receiver, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let pending = PendingDataTask()
-        let deadline = DispatchWorkItem { receiver.expire(); pending.cancel() }
+        // Weak: a cancelled item stays in the queue until its time, and would
+        // keep the body and the session until then.
+        let deadline = DispatchWorkItem { [weak receiver, weak pending] in receiver?.expire(); pending?.cancel() }
         DispatchQueue.global().asyncAfter(deadline: .now() + max(request.timeoutInterval, 0.001), execute: deadline)
         defer { deadline.cancel() }
         return try await withTaskCancellationHandler {
@@ -642,7 +667,8 @@ public enum RedirectPolicy {
     /// The request to send for a redirect from `old` to `new`, or nil to
     /// refuse it: only `http` and `https` targets, never `https` to `http`.
     /// When the scheme, host or port changes, every header `old` carried
-    /// (credentials, tokens, cookies) is removed from `new`.
+    /// (credentials, tokens, cookies) is removed from `new`, and a `new` that
+    /// isn't a GET is refused: its body may hold a token too.
     public static func follow(from old: URLRequest, to new: URLRequest) -> URLRequest? {
         guard let a = old.url, let b = new.url,
               let from = a.scheme?.lowercased(), let to = b.scheme?.lowercased(),
@@ -650,6 +676,7 @@ public enum RedirectPolicy {
         if from == "https" && to == "http" { return nil }
         func port(_ url: URL, _ scheme: String) -> Int { url.port ?? (scheme == "https" ? 443 : 80) }
         if from == to, a.host?.lowercased() == toHost, port(a, from) == port(b, to) { return new }
+        guard (new.httpMethod ?? "GET") == "GET" else { return nil }
         var stripped = new
         let carried = Set((old.allHTTPHeaderFields ?? [:]).keys.map { $0.lowercased() } + ["authorization", "cookie", "proxy-authorization"])
         for name in (new.allHTTPHeaderFields ?? [:]).keys where carried.contains(name.lowercased()) {
@@ -724,12 +751,21 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
     }
 
     /// Redirects follow `RedirectPolicy`: a downgrade or a non-web target ends
-    /// the request (the 3xx response is the result); a new host loses the
-    /// headers the request carried. With `refusing`, a target it refuses
-    /// (a private host for a data-derived picture) ends the request too.
+    /// the request (the 3xx response is the result), and so does a POST to a
+    /// new host; a GET to one loses the headers the request carried. With
+    /// `refusing`, a target it refuses (a private host for a data-derived
+    /// picture) ends the request too.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         let from = task.currentRequest ?? task.originalRequest
+        #if !canImport(Darwin)
+        var request = request
+        // corelibs loses the last slash and the directory of a relative one.
+        if let location = response.value(forHTTPHeaderField: "Location"), let url = response.url,
+           let target = URL(string: location, relativeTo: url)?.absoluteURL {
+            request.url = target
+        }
+        #endif
         guard let next = from.flatMap({ RedirectPolicy.follow(from: $0, to: request) }) else {
             completionHandler(nil)
             return

@@ -3,3 +3,4 @@
 CI compiles the macOS app, runs its tests and compares pictures with the base of each pull request. What is listed here needs a person at a Mac. Remove a line once someone has looked.
 
 - [ ] A wide moon: `vestal gallery --only moon-wide flip-wide sunMoon --out /tmp/gallery`. The disc is in the middle of its box, lit on the right; the flip tiles are in the middle too; the sun is on its arc.
+- [ ] Links: with the browser closed, click a link on the dashboard. It opens, and no error shows, also after 10 seconds.

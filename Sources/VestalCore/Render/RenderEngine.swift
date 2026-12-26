@@ -668,7 +668,8 @@ public protocol RenderActionHandler: AnyObject {
 ///   actor, killed after `timeout`, 30 s by default), then the sources in
 ///   `refreshAfter` are fetched. A launch failure or a non-zero exit goes
 ///   back to the engine (`actionFinished`), which reports it.
-/// - `open`: `open` on macOS, `xdg-open` elsewhere.
+/// - `open`: `open` on macOS, `xdg-open` elsewhere, detached and without a
+///   time limit; it may have to start the browser itself.
 /// - `copy`, reached only when no UI observes the engine: `wl-copy` on
 ///   Linux (a UI puts it on its clipboard itself).
 /// - `refresh`: through the runtime.
@@ -687,11 +688,14 @@ public final class RenderActionRunner: RenderActionHandler {
     public var audio: AudioProvider?
     /// Runs an argv; tests replace it. The default is CommandRunner.
     public var runCommand: @Sendable ([String], TimeInterval, [String: String]) async throws -> CommandResult
+    /// Starts an argv for `open`; tests replace it. The default is CommandRunner.
+    public var launch: @Sendable ([String]) async throws -> CommandResult?
 
     public init(media: MediaBackend? = nil, audio: AudioProvider? = nil) {
         self.media = media
         self.audio = audio
         runCommand = { argv, timeout, env in try await CommandRunner.run(argv, timeout: timeout, environment: env) }
+        launch = { try await CommandRunner.launch($0) }
     }
 
     public func perform(_ effect: RenderActionEffect, engine: RenderEngine) {
@@ -723,11 +727,12 @@ public final class RenderActionRunner: RenderActionHandler {
             #else
             let argv = ["xdg-open", operand]
             #endif
-            let run = runCommand
+            let launch = self.launch
             Task { @MainActor [weak engine] in
                 do {
-                    let result = try await run(argv, 10, [:])
-                    if result.status != 0 { engine?.actionFinished(effect, error: "\(argv[0]) \(target) exited with status \(result.status)") }
+                    if let failure = try await launch(argv)?.failure(of: "\(argv[0]) \(target)") {
+                        engine?.actionFinished(effect, error: failure)
+                    }
                 } catch {
                     engine?.actionFinished(effect, error: "\(argv[0]): \(error)")
                 }

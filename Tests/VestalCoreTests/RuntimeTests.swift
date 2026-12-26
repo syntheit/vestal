@@ -1,6 +1,9 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// The scheduler, with a fake clock and a fake fetcher. A runtime that isn't
 /// started only runs what `startDueJobs()` starts, so these tests drive it by
@@ -146,6 +149,112 @@ final class RuntimeTests: XCTestCase {
         clock.advance(10)
         runtime.startDueJobs()
         await waitUntil { fetcher.count("https://a.example") == 2 }
+    }
+
+    /// Fails, then waits `seconds` for the next run: not a second less.
+    @MainActor
+    private func expectRetry(_ runtime: AppRuntime, _ fetcher: FakeFetcher, _ clock: FakeClock, _ key: String,
+                             after seconds: TimeInterval, line: UInt = #line) async {
+        await settle()
+        let runs = fetcher.count(key)
+        clock.advance(seconds - 1)
+        runtime.startDueJobs()
+        await settle()
+        XCTAssertEqual(fetcher.count(key), runs, "earlier than after \(seconds) s", line: line)
+        clock.advance(1)
+        runtime.startDueJobs()
+        await waitUntil { fetcher.count(key) == runs + 1 }
+        await settle()
+    }
+
+    @MainActor
+    func testRetriesBackOffUntilASuccess() async {
+        let clock = FakeClock(), fetcher = FakeFetcher(), key = "https://a.example"
+        fetcher.reply(key, .error("down"))
+        let runtime = AppRuntime(config: runtimeConfig(sources: ["a": http(key, refresh: "20m")]),
+                                 fetcher: fetcher, cache: nil, now: { clock.now }, jitter: { 1 })
+        runtime.startDueJobs()
+        for wait in [60, 120, 240, 480, 900, 900] as [TimeInterval] {
+            await expectRetry(runtime, fetcher, clock, key, after: wait)
+        }
+        fetcher.reply(key, .data("{}"))
+        await expectRetry(runtime, fetcher, clock, key, after: 900)
+        XCTAssertNil(runtime.snapshot(.source("a"))?.lastError)
+        fetcher.reply(key, .error("down"))
+        await expectRetry(runtime, fetcher, clock, key, after: 1200)
+        await expectRetry(runtime, fetcher, clock, key, after: 60)
+    }
+
+    @MainActor
+    func testAShowRetriesAtOnceUnlessTheServerSaidToWait() async throws {
+        let clock = FakeClock(), fetcher = FakeFetcher(), down = "https://down.example", busy = "https://busy.example"
+        let answer = try XCTUnwrap(HTTPURLResponse(url: URL(string: busy)!, statusCode: 429, httpVersion: nil,
+                                                   headerFields: ["Retry-After": "120"]))
+        fetcher.reply(down, .error("down"))
+        fetcher.reply(busy, .failure(SourceError("HTTP 429", response: answer)))
+        let runtime = AppRuntime(config: runtimeConfig(sources: ["a": http(down, refresh: "5m"), "b": http(busy, refresh: "1m")]),
+                                 fetcher: fetcher, cache: nil, now: { clock.now }, jitter: { 1 })
+        runtime.start()
+        await waitUntil { runtime.snapshot(.source("a"))?.lastError != nil && runtime.snapshot(.source("b"))?.lastError != nil }
+        clock.advance(10)
+        runtime.setVisible(true)
+        await waitUntil { fetcher.count(down) == 2 }
+        await settle()
+        XCTAssertEqual(fetcher.count(down), 2, "once per show")
+        XCTAssertEqual(fetcher.count(busy), 1)
+        await expectRetry(runtime, fetcher, clock, busy, after: 110)
+    }
+
+    @MainActor
+    func testAReloadRetriesAtOnceUnlessTheServerSaidToWait() async throws {
+        let clock = FakeClock(), fetcher = FakeFetcher(), down = "https://down.example", busy = "https://busy.example"
+        let answer = try XCTUnwrap(HTTPURLResponse(url: URL(string: busy)!, statusCode: 429, httpVersion: nil,
+                                                   headerFields: ["Retry-After": "120"]))
+        fetcher.reply(down, .error("down"))
+        fetcher.reply(busy, .failure(SourceError("HTTP 429", response: answer)))
+        let config = runtimeConfig(sources: ["a": http(down), "b": http(busy, refresh: "1m"), "c": http("https://ok.example")])
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now }, jitter: { 1 })
+        runtime.start()
+        await waitUntil { ["a", "b"].allSatisfy { runtime.snapshot(.source($0))?.lastError != nil } && runtime.snapshot(.source("c"))?.data != nil }
+        await settle()
+        clock.advance(10)
+        runtime.apply(config)
+        await waitUntil { fetcher.count(down) == 2 }
+        await settle()
+        XCTAssertEqual(fetcher.count(down), 2, "once per reload")
+        XCTAssertEqual(fetcher.count(busy), 1)
+        XCTAssertEqual(fetcher.count("https://ok.example"), 1, "it had not failed")
+        await expectRetry(runtime, fetcher, clock, busy, after: 110)
+    }
+
+    func testRetryAfterIsSecondsOrADate() async throws {
+        func seconds(_ header: String, status: Int = 429) throws -> TimeInterval? {
+            let response = try XCTUnwrap(HTTPURLResponse(url: URL(string: "https://a.example")!, statusCode: status,
+                                                         httpVersion: nil, headerFields: ["Retry-After": header]))
+            return SourceError("", response: response).retryAfter
+        }
+        XCTAssertEqual(try seconds(" 120 "), 120)
+        XCTAssertEqual(try seconds("120", status: 503), 120)
+        XCTAssertNil(try seconds("120", status: 500))
+        XCTAssertEqual(try seconds("999999999"), 86_400)
+        XCTAssertEqual(try seconds("-5"), 0)
+        XCTAssertNil(try seconds("nan"))
+        XCTAssertNil(try seconds("soon"))
+        XCTAssertEqual(try seconds("Sat, 01 Jan 2000 00:00:00 GMT"), 0)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "GMT")
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss 'GMT'"
+        XCTAssertEqual(try XCTUnwrap(seconds(formatter.string(from: Date() + 300))), 300, accuracy: 5)
+
+        let server = try LocalHTTPServer { _, write in
+            _ = write("HTTP/1.1 503 Busy\r\nRetry-After: 120\r\nContent-Length: 0\r\n\r\n")
+        }
+        defer { server.stop() }
+        do {
+            _ = try await LiveFetcher().fetch(http("http://127.0.0.1:\(server.port)/"))
+            XCTFail("a 503 is a failure")
+        } catch { XCTAssertEqual((error as? SourceError)?.retryAfter, 120) }
     }
 
     // MARK: Visibility
@@ -547,8 +656,7 @@ final class RuntimeTests: XCTestCase {
         let child = Set(CommandRunner.runningProcessIDs).subtracting(before)
         let started = Date()
         runtime.shutdown()
-        // Gone well before the SIGKILL that follows a canceled run's SIGTERM
-        // (on Linux the child may block SIGTERM; see CommandRunner).
+        // Gone well before the SIGKILL that follows a canceled run's SIGTERM.
         await waitUntil { Set(CommandRunner.runningProcessIDs).isDisjoint(with: child) }
         // The bound only has to prove the kill is not waiting out the child's
         // `sleep 30`; it stays loose so a loaded CI machine doesn't flake.
