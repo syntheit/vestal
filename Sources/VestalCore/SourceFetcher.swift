@@ -479,14 +479,14 @@ public struct LiveFetcher: SourceFetcher {
         var entries: [CalendarEntry] = []
         var skipped: [String] = []
         for location in locations {
-            var documents: [(text: String, name: String)] = []
+            var documents: [(data: Data, name: String)] = []
             if let remote = ICSLocation(location) {
                 guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
                 let (data, response) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
                 if let response, !response.isSuccess {
                     throw SourceError(remote.failure(status: response.statusCode), response: response)
                 }
-                documents.append((String(decoding: data, as: UTF8.self), Self.baseName(remote.url.lastPathComponent)))
+                documents.append((data, Self.baseName(remote.url.lastPathComponent)))
             } else if location.lowercased().hasPrefix("http://") || location.lowercased().hasPrefix("https://") {
                 // Not a usable URL; it may still hold a password, so say no more.
                 throw SourceError("ics URL is not valid")
@@ -495,7 +495,7 @@ public struct LiveFetcher: SourceFetcher {
                 documents = try await BlockingRead.run(path, timeout: source.timeoutSeconds) { try Self.readCalendarFiles(path) }
             }
             for document in documents {
-                let result = ICSCalendar.events(in: document.text, defaultCalendar: document.name,
+                let result = ICSCalendar.events(in: [UInt8](document.data), defaultCalendar: document.name,
                                                 from: range.start, to: range.end)
                 entries += result.entries
                 skipped += result.skipped
@@ -514,26 +514,18 @@ public struct LiveFetcher: SourceFetcher {
         return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(entries)), info: info)
     }
 
-    /// The text of the `.ics` file at `path`, or of each one in that
+    /// The bytes of the `.ics` file at `path`, or of each one in that
     /// directory, with its default calendar name.
-    private static func readCalendarFiles(_ path: String) throws -> [(text: String, name: String)] {
+    private static func readCalendarFiles(_ path: String) throws -> [(data: Data, name: String)] {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
             throw SourceError("no such file or directory: \(path)")
         }
         let name = (path as NSString).lastPathComponent
-        guard isDirectory.boolValue else { return [(try readText(path), baseName(name))] }
+        guard isDirectory.boolValue else { return [(try readLimited(path), baseName(name))] }
         let files = ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [])
             .filter { $0.lowercased().hasSuffix(".ics") }.sorted()
-        return files.compactMap { file in (try? readText("\(path)/\(file)")).map { ($0, name) } }
-    }
-
-    private static func readText(_ path: String) throws -> String {
-        if let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber,
-           size.intValue > maxBytes {
-            throw SourceError("\(path) is larger than 10 MiB")
-        }
-        return String(decoding: try readLimited(path), as: UTF8.self)
+        return files.compactMap { file in (try? readLimited("\(path)/\(file)")).map { ($0, name) } }
     }
 
     private static func baseName(_ file: String) -> String {
