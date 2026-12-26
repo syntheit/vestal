@@ -6,10 +6,12 @@ import Foundation
 // hours. macOS: `Locale.current` follows the user's settings, the 24-hour
 // switch of System Settings included. Linux: Foundation reads LANG; the
 // time conventions come from LC_TIME (LC_ALL over it), so those win.
+// $VESTAL_LOCALE wins over all of them, for reproducible output.
 
 public enum SystemLocale {
     /// The locale to format dates and times with.
     public static func time(environment: [String: String] = ProcessInfo.processInfo.environment) -> Locale {
+        if let locale = environment["VESTAL_LOCALE"], !locale.isEmpty { return Locale(identifier: locale) }
         #if os(Linux)
         for name in ["LC_ALL", "LC_TIME", "LANG"] {
             if let identifier = identifier(posix: environment[name]) { return Locale(identifier: identifier) }

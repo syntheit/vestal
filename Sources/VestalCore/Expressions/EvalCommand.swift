@@ -10,8 +10,9 @@ import Foundation
 // `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the
 // source's data, or the input file. Prints each output as compact JSON on
 // its own line; `--template` reads the argument as a text field and prints
-// the string. Exit: 0; 3 for a compile or runtime error; 4 for an unknown
-// source; 2 for usage.
+// the string. A source without data is noted on stderr, as its null looks
+// like an answer. Exit: 0; 1 for a config that can't be read; 3 for a compile
+// or runtime error; 4 for an unknown source; 2 for usage.
 
 public enum EvalCommand {
     public typealias Output = ConfigCommands.Output
@@ -105,8 +106,10 @@ public enum EvalCommand {
             options = parsed
         }
         let expression = options.expression!
-        guard let loaded = SourceCommands.load(options.configPath, environment: environment, home: home) else {
-            return Output(status: 1, stderr: "vestal: can't read \(options.configPath ?? "-")\n")
+        let loaded: LoadedConfig
+        switch SourceCommands.load(options.configPath, environment: environment, home: home) {
+        case .failure(let error): return failure(error.description, kind: "config", status: 1, options: options)
+        case .success(let config): loaded = config
         }
         let model = RenderConfigModel(loaded: loaded)
         let now = options.at ?? Date()
@@ -120,14 +123,14 @@ public enum EvalCommand {
             }
             names.insert(source)
         }
-        let draft = options.configPath != nil
-            && !SourceCommands.isRunningConfig(options.configPath, environment: environment, home: home, client: client)
-        if !draft, options.mode == .auto, options.input == nil, options.variables.isEmpty,
+        let target = SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
+        if target.instance, options.mode == .auto, options.input == nil, options.variables.isEmpty,
+           environment["VESTAL_LOCALE", default: ""].isEmpty,
            let result = remote(options, client: client) {
             return present(result, expression: expression, options: options)
         }
         let data = loadData(model: model, names: names, options: options, platform: platform, cache: cache,
-                            allowCommands: !draft || options.allowCommands, now: now,
+                            allowCommands: !target.draft || options.allowCommands, now: now,
                             secrets: loaded.config.secrets, environment: environment, home: home)
 
         var input: JQValue = .null
@@ -140,8 +143,9 @@ public enum EvalCommand {
             input = value
         }
         let result = evaluate(expression, template: options.template, input: input, meta: options.source.flatMap { data.meta($0) },
-                              extra: options.variables, model: model, data: data, now: now)
-        return present(result, expression: expression, options: options)
+                              extra: options.variables, model: model, data: data, now: now,
+                              locale: SystemLocale.time(environment: environment))
+        return present(noting(names, in: data, model: model, result), expression: expression, options: options)
     }
 
     /// Asks the running instance (its data, its permissions); nil when none
@@ -161,16 +165,35 @@ public enum EvalCommand {
     }
 
     /// The outputs as `{"ok": true, "outputs": [...]}`, or `{"ok": false,
-    /// "error": {"kind", "code", "message", "offset", "suggestion"}}`
+    /// "error": {"kind", "code", "message", "offset", "suggestion"}}`, with
+    /// `warnings` when a source it reads has no data.
     /// With `template`, the text's one output is the string.
     public static func evaluate(_ expression: String, template: Bool, source: String?, model: RenderConfigModel,
                                 data: RenderData, now: Date) -> AnyJSON {
-        evaluate(expression, template: template, input: source.flatMap { data.data($0) } ?? .null,
-                 meta: source.flatMap { data.meta($0) }, extra: [:], model: model, data: data, now: now)
+        let result = evaluate(expression, template: template, input: source.flatMap { data.data($0) } ?? .null,
+                              meta: source.flatMap { data.meta($0) }, extra: [:], model: model, data: data, now: now,
+                              locale: SystemLocale.time())
+        return noting(TreeReaders.named(in: expression, model: model).union(source.map { [$0] } ?? []), in: data,
+                      model: model, result)
+    }
+
+    /// `result` with a `warnings` line for each of `names` that has no data:
+    /// `zpool: not loaded (draft: pass --allow-commands)`.
+    private static func noting(_ names: Set<String>, in data: RenderData, model: RenderConfigModel, _ result: AnyJSON) -> AnyJSON {
+        let missing = names.filter { data.sources[$0] == nil }.sorted()
+        guard !missing.isEmpty, case .object(var object) = result else { return result }
+        object["warnings"] = .array(missing.map { name in
+            guard model.sourceNames.contains(name) else {
+                return .string(SourceCommands.unknownSourceMessage(name, among: Array(model.sourceNames)))
+            }
+            let error = data.metas[name]?.anyJSON.objectValue?["error"]?.stringValue
+            return .string("\(name): \(data.problems[name]?.message ?? error ?? "no data yet")")
+        })
+        return .object(object)
     }
 
     static func evaluate(_ expression: String, template: Bool, input: JQValue, meta: JQValue?, extra: [String: JQValue],
-                         model: RenderConfigModel, data: RenderData, now: Date) -> AnyJSON {
+                         model: RenderConfigModel, data: RenderData, now: Date, locale: Locale) -> AnyJSON {
         var variables: [String: JQValue] = [
             "sources": data.sourcesValue, "history": data.historyValue, "tz": .string(TimeZone.current.identifier),
             "os": .string(RenderPass.currentOS), "view": .string(model.defaultView), "widget": .string(""),
@@ -179,7 +202,7 @@ public enum EvalCommand {
         variables.merge(extra) { _, new in new }
         func context() -> JQEvalContext {
             JQEvalContext(now: now, userInfo: [
-                VestalFunctions.dataKey: data, VestalFunctions.localeKey: Locale.current,
+                VestalFunctions.dataKey: data, VestalFunctions.localeKey: locale,
                 VestalFunctions.paletteKey: model.palette.colors,
             ])
         }
@@ -221,27 +244,25 @@ public enum EvalCommand {
         }
     }
 
-    /// Prints an `evaluate` result.
+    /// Prints an `evaluate` result, its `warnings` on stderr.
     static func present(_ result: AnyJSON, expression: String, options: Options) -> Output {
         let object = result.objectValue ?? [:]
-        if object["ok"] == .bool(true) {
+        let error = object["ok"] == .bool(true) ? nil : object["error"]?.objectValue ?? [:]
+        let kind = error?["kind"]?.stringValue
+        let status: Int32 = error == nil ? 0 : kind == "not-found" ? 4 : 3
+        if options.json { return Output(status: status, stdout: result.canonicalText() + "\n") }
+        let notes = (object["warnings"]?.arrayValue ?? []).compactMap(\.stringValue).map { "vestal: \($0)\n" }.joined()
+        guard let error else {
             let outputs = object["outputs"]?.arrayValue ?? []
-            if options.json { return Output(status: 0, stdout: result.canonicalText() + "\n") }
-            if options.template, case .string(let text)? = outputs.first { return Output(status: 0, stdout: text + "\n") }
-            return Output(status: 0, stdout: outputs.map { JQValue($0).jsonText() + "\n" }.joined())
+            if options.template, case .string(let text)? = outputs.first { return Output(status: 0, stdout: text + "\n", stderr: notes) }
+            return Output(status: 0, stdout: outputs.map { JQValue($0).jsonText() + "\n" }.joined(), stderr: notes)
         }
-        let error = object["error"]?.objectValue ?? [:]
-        let kind = error["kind"]?.stringValue ?? "runtime"
         let message = error["message"]?.stringValue ?? "error"
-        if kind == "not-found" { return failure(message, kind: kind, status: 4, options: options) }
-        if kind == "compile" {
-            let offset: Int?
-            if case .int(let n)? = error["offset"] { offset = n } else { offset = nil }
-            let e = ExprError(kind: .compile, code: error["code"]?.stringValue ?? "expr-syntax", message: message,
-                              offset: offset, suggestion: error["suggestion"]?.stringValue)
-            return compileFailure(e, source: expression, options: options)
-        }
-        return failure(message, kind: kind, status: 3, options: options)
+        guard kind == "compile" else { return Output(status: status, stderr: notes + "vestal: \(message)\n") }
+        var offset: Int?
+        if case .int(let n)? = error["offset"] { offset = n }
+        return Output(status: status, stderr: compileError(message, offset: offset, suggestion: error["suggestion"]?.stringValue,
+                                                           source: expression))
     }
 
     static func loadData(model: RenderConfigModel, names: Set<String>, options: Options, platform: SourcePlatform,
@@ -257,24 +278,17 @@ public enum EvalCommand {
 
     /// `vestal: expression error at 1:16: unknown function 'rond'; did you
     /// mean 'round'?` with the expression and a caret.
-    static func compileFailure(_ error: ExprError, source: String, options: Options) -> Output {
-        if options.json {
-            var object: [String: AnyJSON] = ["kind": .string("compile"), "code": .string(error.code), "message": .string(error.message)]
-            if let offset = error.offset { object["offset"] = .int(offset) }
-            if let suggestion = error.suggestion { object["suggestion"] = .string(suggestion) }
-            return Output(status: 3, stdout: AnyJSON.object(["ok": .bool(false), "error": .object(object)]).canonicalText() + "\n")
-        }
-        var message = error.message
-        if let suggestion = error.suggestion { message += "; did you mean '\(suggestion)'?" }
-        guard let offset = error.offset else { return Output(status: 3, stderr: "vestal: expression error: \(message)\n") }
+    static func compileError(_ text: String, offset: Int?, suggestion: String?, source: String) -> String {
+        let message = text + (suggestion.map { "; did you mean '\($0)'?" } ?? "")
+        guard let offset else { return "vestal: expression error: \(message)\n" }
         let bytes = Array(source.utf8)
         let prefix = bytes.prefix(min(offset, bytes.count))
         let line = prefix.filter { $0 == UInt8(ascii: "\n") }.count + 1
         let lineStart = prefix.lastIndex(of: UInt8(ascii: "\n")).map { $0 + 1 } ?? 0
         let column = String(decoding: prefix[lineStart...], as: UTF8.self).count + 1
         let lineText = source.split(separator: "\n", omittingEmptySubsequences: false)[line - 1]
-        return Output(status: 3, stderr: "vestal: expression error at \(line):\(column): \(message)\n"
-            + "  \(lineText)\n  " + String(repeating: " ", count: column - 1) + "^\n")
+        return "vestal: expression error at \(line):\(column): \(message)\n"
+            + "  \(lineText)\n  " + String(repeating: " ", count: column - 1) + "^\n"
     }
 
     static func failure(_ message: String, kind: String, status: Int32, options: Options) -> Output {

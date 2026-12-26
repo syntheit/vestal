@@ -73,7 +73,7 @@ public enum HeadlessApp {
         let loaded = ConfigLoader.load()
         let config = loaded.config
         vestalLog("config \(loaded.path ?? "(built-in defaults)"): \(config.sources.count) sources, \(config.widgets.count) widgets, \(config.views.count) views, \(loaded.warnings.count) warnings")
-        for warning in loaded.warnings { vestalLog("config warning: \(warning)") }
+        for warning in loaded.runtimeWarnings { vestalLog("config warning: \(warning)") }
         vestalLog("running headless; pid \(ProcessInfo.processInfo.processIdentifier), socket \(server.path)")
 
         // Called from main.swift's top-level code, on the main thread.

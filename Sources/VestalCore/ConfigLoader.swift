@@ -127,6 +127,11 @@ public struct LoadedConfig: Equatable, Sendable {
 
     /// The file couldn't be read or parsed; the defaults are in effect.
     public var hasErrors: Bool { warnings.contains { $0.isError } }
+
+    /// The warnings as a running vestal reports them (its log, `status`).
+    public var runtimeWarnings: [String] {
+        warnings.map { $0.isError ? "\($0); using the built-in defaults" : $0.description }
+    }
 }
 
 public enum ConfigLoader {
@@ -184,8 +189,8 @@ public enum ConfigLoader {
             data = try Data(contentsOf: URL(fileURLWithPath: path))
         } catch {
             let message = FileManager.default.fileExists(atPath: path)
-                ? "can't read the file (\(error.localizedDescription)); using the built-in defaults"
-                : "no such file; using the built-in defaults"
+                ? "can't read the file (\(error.localizedDescription))"
+                : "no such file"
             return failed(path: path, ConfigWarning(kind: .unreadable, message: message))
         }
         return load(data: data, path: path, platform: platform)
@@ -199,13 +204,12 @@ public enum ConfigLoader {
         switch AnyJSON.parse(data) {
         case .failure(let error):
             return failed(path: path, ConfigWarning(
-                kind: .invalidJSON, message: "invalid JSON: \(error.message); using the built-in defaults",
+                kind: .invalidJSON, message: "invalid JSON: \(error.message)",
                 line: error.line, column: error.column))
         case .success(let tree):
             guard case .object(let object) = tree else {
                 return failed(path: path, ConfigWarning(
-                    kind: .invalidJSON,
-                    message: "the top level must be an object, not \(tree.kindDescription); using the built-in defaults"))
+                    kind: .invalidJSON, message: "the top level must be an object, not \(tree.kindDescription)"))
             }
             user = object
         }

@@ -55,3 +55,9 @@
 - Sources read only by a popup, a key, the background, a function of the config or the `also` of `headlines` are now fetched, so those fill in. A popup's sources also refresh while the dashboard is shown and the popup is closed. `vestal render --press` loads them too.
 - A computed source name (`$sources[$x]`) now counts as reading every source, `claude` and `codex` included. `$sources | keys | map(meta(.))` reads none.
 - `vestal sources` lists what reads each source in every view, with keys and the background, not only the widgets of one view.
+- `vestal explain` and `vestal eval` fail when the config is missing or not JSON (exit 1), and `explain` when the view doesn't exist (exit 4). They used to answer from the built-in defaults, or the default view. `explain` takes `--press` and refuses `--strict` and `--format`, which it ignored.
+- A command that can't read the config names the file and says what is wrong with it, and no longer claims to use the built-in defaults. Only `vestal status` and the log of a running vestal say that, where it is true.
+- `vestal show`, `toggle` and `subscribe --view` accept the running vestal's views while the config file is broken. They looked for them in the built-in defaults.
+- When `$VESTAL_CONFIG` names another file than the running vestal loaded, `sources`, `fetch`, `render`, `eval` and `screenshot` read that file instead of asking the running vestal.
+- `vestal eval` says on stderr (`warnings` with `--json`) which sources it read had no data, and why. It printed only `null`.
+- `eval` and `explain` format in the same locale as `render`: `VESTAL_LOCALE`, else on Linux `LC_ALL`, `LC_TIME` and `LANG`. With `VESTAL_LOCALE` set, a running vestal is not asked, as it answers in its own locale. A vestal started with `VESTAL_LOCALE` uses it too.

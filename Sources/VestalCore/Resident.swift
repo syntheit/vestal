@@ -449,9 +449,7 @@ public final class Resident {
         watch()
         if fresh.hasErrors {
             // The loader falls back to the defaults; a reload keeps what runs.
-            let problems = fresh.warnings.filter(\.isError)
-                .map { $0.description.replacingOccurrences(of: "; using the built-in defaults", with: "") }
-                .joined(separator: "; ")
+            let problems = fresh.warnings.filter(\.isError).map(\.description).joined(separator: "; ")
             let file = fresh.path ?? "the config"
             reloadProblem = "reload: \(file): \(problems); the previous config stays in effect"
             vestalLog(reloadProblem ?? "")
@@ -539,7 +537,7 @@ public final class Resident {
                                                fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError))
             }
         }
-        var warnings = loaded.warnings.map(\.description)
+        var warnings = loaded.runtimeWarnings
         if let reloadProblem { warnings.append(reloadProblem) }
         if let hotkeyProblem { warnings.append(hotkeyProblem) }
         if let gestureProblem { warnings.append(gestureProblem) }

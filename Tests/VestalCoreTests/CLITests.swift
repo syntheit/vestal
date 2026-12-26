@@ -102,6 +102,21 @@ final class CLITests: XCTestCase {
                        CLI.Output(status: 4, stderr: "vestal: no view named 'focsu'; did you mean \"focus\"? (the config has: focus, main)\n"))
     }
 
+    /// A file being edited says nothing about the views of the instance that
+    /// runs on the last good one: that one checks the name.
+    func testABrokenConfigLeavesTheViewToTheInstance() throws {
+        let dir = try makeTemporaryDirectory()
+        let path = dir.appendingPathComponent("c.json").path
+        try Data(#"{"views": {"focus": {"#.utf8).write(to: URL(fileURLWithPath: path))
+        for path in [path, dir.path + "/missing.json"] {
+            XCTAssertNil(CLI.checkView("focus", environment: ["VESTAL_CONFIG": path], home: dir.path))
+        }
+        XCTAssertEqual(CLI.send(IPCRequest(.show, view: "focsu"),
+                                client: { _ in IPCResponse(ok: false, error: "no view named \"focsu\"", code: IPCResponse.notFound) },
+                                launch: { XCTFail("no launch") }),
+                       CLI.Output(status: 4, stderr: "vestal: no view named \"focsu\"\n"))
+    }
+
     func testTheOthersNeverStartOne() {
         for command in [IPCCommand.hide, .reload, .status, .quit] {
             let output = CLI.send(command, client: ScriptedClient([.notRunning]).send,

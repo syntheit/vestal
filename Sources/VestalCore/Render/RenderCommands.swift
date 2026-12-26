@@ -166,11 +166,10 @@ public enum RenderCommands {
         client: Client,
         cache: SnapshotCache = SnapshotCache()
     ) -> Result<Prepared, Failure> {
-        guard let loaded = SourceCommands.load(options.configPath, environment: environment, home: home) else {
-            return .failure(Failure(output: Output(status: 1, stderr: "vestal: can't read \(options.configPath ?? "-")\n")))
-        }
-        if loaded.hasErrors {
-            return .failure(Failure(output: Output(status: 1, stderr: loaded.warnings.filter(\.isError).map { "vestal: \($0)\n" }.joined())))
+        let loaded: LoadedConfig
+        switch SourceCommands.load(options.configPath, environment: environment, home: home) {
+        case .failure(let error): return .failure(Failure(output: Output(status: 1, stderr: "vestal: \(error)\n")))
+        case .success(let config): loaded = config
         }
         let model = RenderConfigModel(loaded: loaded)
         if let view = options.view, model.views[view] == nil {
@@ -180,16 +179,16 @@ public enum RenderCommands {
         }
         let configErrors = loaded.warnings.filter { ConfigDiagnostics.severity(of: $0) == .error }
         let session = RenderSession(model: model, view: options.view)
-        // For reproducible output: TZ picks the zone, VESTAL_LOCALE the locale.
-        if let locale = environment["VESTAL_LOCALE"], !locale.isEmpty { session.locale = Locale(identifier: locale) }
+        session.locale = SystemLocale.time(environment: environment)
         let now = options.at ?? Date()
         // Fixture data runs nothing and asks no instance.
         var fixtures = false
         if case .fixtures = options.mode { fixtures = true }
-        let draft = fixtures || options.configPath != nil
-            && !SourceCommands.isRunningConfig(options.configPath, environment: environment, home: home, client: client)
-        // The running instance's live data, when this is its config.
-        if !local, !draft, options.mode == .auto {
+        let target = fixtures ? (instance: false, draft: true)
+            : SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
+        // The running instance's live data, when this is its config. It
+        // formats in its own locale.
+        if !local, target.instance, options.mode == .auto, environment["VESTAL_LOCALE", default: ""].isEmpty {
             var request = IPCRequest(.render, view: options.view)
             request.press = options.press.isEmpty ? nil : options.press
             request.at = options.at?.timeIntervalSince1970
@@ -202,7 +201,7 @@ public enum RenderCommands {
         }
         let data = RenderSources.load(
             model: model, view: session.view, mode: options.mode, platform: platform, cache: cache,
-            allowCommands: !runsNothing && (!draft || options.allowCommands), allowNetwork: !options.noNetwork,
+            allowCommands: !runsNothing && (!target.draft || options.allowCommands), allowNetwork: !options.noNetwork,
             timeout: options.timeout, now: now, secrets: loaded.config.secrets, environment: environment, home: home,
             pressing: !options.press.isEmpty)
         var snapshot = session.render(data: data, now: now)

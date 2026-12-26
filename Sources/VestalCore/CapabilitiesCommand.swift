@@ -75,8 +75,10 @@ public enum CapabilitiesCommand {
             default: return Output(status: 2, stderr: "vestal: unknown argument '\(argument)'\n\(usage)\n")
             }
         }
-        guard let loaded = SourceCommands.load(configPath, environment: environment, home: home), !loaded.hasErrors else {
-            return Output(status: 1, stderr: "vestal: can't read \(configPath ?? "the config")\n")
+        let loaded: LoadedConfig
+        switch SourceCommands.load(configPath, environment: environment, home: home) {
+        case .failure(let error): return Output(status: 1, stderr: "vestal: \(error)\n")
+        case .success(let config): loaded = config
         }
         let report = gather(loaded: loaded, host: host, environment: environment, home: home, client: client,
                             executable: executable)
