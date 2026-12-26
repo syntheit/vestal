@@ -646,7 +646,9 @@ extension URLSession {
         let session = URLSession(configuration: .ephemeral, delegate: receiver, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let pending = PendingDataTask()
-        let deadline = DispatchWorkItem { receiver.expire(); pending.cancel() }
+        // Weak: a cancelled item stays in the queue until its time, and would
+        // keep the body and the session until then.
+        let deadline = DispatchWorkItem { [weak receiver, weak pending] in receiver?.expire(); pending?.cancel() }
         DispatchQueue.global().asyncAfter(deadline: .now() + max(request.timeoutInterval, 0.001), execute: deadline)
         defer { deadline.cancel() }
         return try await withTaskCancellationHandler {
