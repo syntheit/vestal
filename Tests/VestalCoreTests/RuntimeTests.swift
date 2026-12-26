@@ -656,8 +656,7 @@ final class RuntimeTests: XCTestCase {
         let child = Set(CommandRunner.runningProcessIDs).subtracting(before)
         let started = Date()
         runtime.shutdown()
-        // Gone well before the SIGKILL that follows a canceled run's SIGTERM
-        // (on Linux the child may block SIGTERM; see CommandRunner).
+        // Gone well before the SIGKILL that follows a canceled run's SIGTERM.
         await waitUntil { Set(CommandRunner.runningProcessIDs).isDisjoint(with: child) }
         // The bound only has to prove the kill is not waiting out the child's
         // `sleep 30`; it stays loose so a loaded CI machine doesn't flake.

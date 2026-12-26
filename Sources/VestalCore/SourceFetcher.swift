@@ -758,8 +758,8 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         let from = task.currentRequest ?? task.originalRequest
-        var request = request
         #if !canImport(Darwin)
+        var request = request
         // corelibs loses the last slash and the directory of a relative one.
         if let location = response.value(forHTTPHeaderField: "Location"), let url = response.url,
            let target = URL(string: location, relativeTo: url)?.absoluteURL {
