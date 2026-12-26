@@ -26,7 +26,10 @@ import Foundation
 //     start if it is less than 30 minutes old.
 //
 // A job is due when it isn't running, it may run now and its interval has
-// passed; after an error it retries after min(interval, 60s), ±10% jitter.
+// passed. After an error it waits 60 s, twice as long after each further one
+// up to 15 minutes, but never longer than the interval, ±10% jitter; showing
+// the dashboard tries again at once. It never asks before a server's
+// Retry-After.
 // One timer sleeps until the next job is due. A finished job, `setVisible`
 // and `apply` re-plan at once.
 //
@@ -133,8 +136,10 @@ public struct RuntimeObservation: Hashable, Sendable {
 
 @MainActor
 public final class AppRuntime {
-    /// A failed job retries after its interval or this, whichever is shorter.
-    static let maxRetryDelay: TimeInterval = 60
+    /// The wait after a job's first failure; it doubles up to
+    /// `maxRetryDelay`. The job's interval, if shorter, wins.
+    static let firstRetryDelay: TimeInterval = 60
+    static let maxRetryDelay: TimeInterval = 900
     /// How long one foyer health request may take.
     static let hostTimeout = "10s"
     /// A host's health from the disk cache shows at startup only if it is
@@ -422,7 +427,7 @@ public final class AppRuntime {
         switch outcome {
         case .fetched(let data, let info, _, _):
             return .success(SourceSnapshot(data: data, fetchedAt: start.time, info: info))
-        case .failed(let message):
+        case .failed(let message, _):
             return .failure(SourceError(message))
         }
     }
@@ -512,14 +517,20 @@ public final class AppRuntime {
         guard job.problem == nil, tasks[key] == nil, isVisible || !plan.visibleOnly, plan.wanted else { return nil }
         // Never ran, or the clock went back: due now.
         guard let last = plan.fromEnd ? job.lastEnd : job.lastStart, last <= now else { return now }
+        if job.failures > 0 {
+            var retry = last.addingTimeInterval(
+                min(plan.interval, Self.maxRetryDelay, Self.firstRetryDelay * pow(2, Double(job.failures - 1))) * job.retryJitter)
+            // Shown since it failed: due now.
+            if isVisible, let shownAt, let ended = job.lastEnd, ended < shownAt { retry = min(retry, shownAt) }
+            return max(retry, job.retryAfter ?? retry)
+        }
         // Shown with data older than the source's show threshold, and not
         // run since: due now, once per show.
         if plan.visibleOnly, let threshold = plan.source.showRefreshSeconds, let shownAt,
            last < shownAt, shownAt.timeIntervalSince(last) >= threshold {
             return min(shownAt, now)
         }
-        let wait = job.failed ? min(plan.interval, Self.maxRetryDelay) * job.retryJitter : plan.interval
-        return last.addingTimeInterval(wait)
+        return last.addingTimeInterval(plan.interval)
     }
 
     private func setTimer(now: Date) {
@@ -576,7 +587,7 @@ public final class AppRuntime {
             return .fetched(result.data, info: result.info.map(secrets.scrub),
                             samples: samples(result.data, source: source, expressions: expressions), refused: result.refused)
         } catch {
-            return .failed(secrets.scrub(describe(error)))
+            return .failed(secrets.scrub(describe(error)), retryAfter: (error as? SourceError)?.retryAfter)
         }
     }
 
@@ -596,11 +607,13 @@ public final class AppRuntime {
         // or removed since, is dropped.
         guard let job = jobs[key], job.running == start.number else { return }
         tasks[key] = nil
-        job.lastEnd = now()
+        let ended = now()
+        job.lastEnd = ended
         land(key, job, start, outcome)
         // Unless newer data landed meanwhile.
-        if case .failed = outcome, start.number > job.dataNumber {
-            job.failed = true
+        if case .failed(_, let retryAfter) = outcome, start.number > job.dataNumber {
+            job.failures += 1
+            job.retryAfter = retryAfter.map(ended.addingTimeInterval)
             job.retryJitter = jitter()
         }
         replan()
@@ -616,12 +629,12 @@ public final class AppRuntime {
         case .fetched(let data, let info, let samples, let refused) where start.number > job.dataNumber:
             job.dataNumber = start.number
             job.refused = refused
-            job.failed = false
+            job.failures = 0
             job.snapshot = SourceSnapshot(data: data, fetchedAt: start.time,
                                           lastError: latest ? nil : job.snapshot.lastError, info: info)
             record(samples, source: key, at: start.time)
             store(job)
-        case .failed(let message) where latest:
+        case .failed(let message, _) where latest:
             // Once per new error, not on every retry.
             if message != job.snapshot.lastError { vestalLog("\(key.logName): \(message)") }
             job.snapshot.lastError = message
@@ -713,7 +726,7 @@ public final class AppRuntime {
 
     private enum Outcome: Sendable {
         case fetched(Data, info: String?, samples: [String: Double], refused: Bool)
-        case failed(String)
+        case failed(String, retryAfter: TimeInterval?)
     }
 
     private final class Job {
@@ -723,7 +736,10 @@ public final class AppRuntime {
         var snapshot = SourceSnapshot()
         var lastStart: Date?
         var lastEnd: Date?
-        var failed = false
+        /// The failed runs since the last success.
+        var failures = 0
+        /// The server asked for no request before this, when the last run failed.
+        var retryAfter: Date?
         /// The data came, but a server refused the credentials for part of it.
         var refused = false
         /// The current retry's jitter factor.

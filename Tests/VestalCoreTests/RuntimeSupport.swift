@@ -62,6 +62,7 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
     enum Reply {
         case data(String)
         case error(String)
+        case failure(SourceError)
         /// Waits for `release`, or for cancellation.
         case hold
     }
@@ -115,6 +116,8 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
             return Data(text.utf8)
         case .error(let message):
             throw SourceError(message)
+        case .failure(let error):
+            throw error
         case .hold:
             do {
                 while !isReleased(key) { try await Task.sleep(nanoseconds: 2_000_000) }

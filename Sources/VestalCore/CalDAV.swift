@@ -193,8 +193,8 @@ public final class CalDAVDiscoveryCache: @unchecked Sendable {
 
 /// One `caldav` entry: discovery, then the events of each calendar.
 public struct CalDAVClient: Sendable {
-    /// One request in, the body and status out. Tests replace it.
-    public typealias Transport = @Sendable (URLRequest) async throws -> (Data, Int)
+    /// One request in, the body and response out. Tests replace it.
+    public typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     public var location: ICSLocation
     public var timeout: TimeInterval
@@ -205,8 +205,7 @@ public struct CalDAVClient: Sendable {
     public var now: @Sendable () -> Date
 
     public static let liveTransport: Transport = { request in
-        let (data, response) = try await URLSession.vestalData(for: request, limit: LiveFetcher.maxBytes)
-        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        try await URLSession.vestalData(for: request, limit: LiveFetcher.maxBytes)
     }
 
     public init(location: ICSLocation, timeout: TimeInterval = 10, headers: [String: String] = [:],
@@ -386,19 +385,21 @@ public struct CalDAVClient: Sendable {
         }
         if let authorization = location.authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
         for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
-        let data: Data, status: Int
-        do { (data, status) = try await transport(request) } catch let error as SourceError {
+        let data: Data, answer: URLResponse
+        do { (data, answer) = try await transport(request) } catch let error as SourceError {
             throw error
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             throw SourceError("caldav \(location.display) : \(Self.describe(error))")
         }
+        guard let response = answer as? HTTPURLResponse else { return (data, 0) }
+        let status = response.statusCode
         if status == 401 || status == 403 {
-            throw SourceError("caldav \(location.display) : HTTP \(status), check the credentials", status: status)
+            throw SourceError("caldav \(location.display) : HTTP \(status), check the credentials", response: response)
         }
         if status >= 400, status != 404 {
-            throw SourceError("caldav \(location.display) : \(method) answered HTTP \(status)")
+            throw SourceError("caldav \(location.display) : \(method) answered HTTP \(status)", response: response)
         }
         return (data, status)
     }

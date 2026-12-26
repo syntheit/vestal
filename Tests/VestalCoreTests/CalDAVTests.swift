@@ -1,5 +1,8 @@
 import XCTest
 import VestalCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// The `caldav` calendar key against recorded server answers (Fixtures/caldav):
 /// Radicale (default namespace, relative hrefs), Nextcloud/SabreDAV (`d:` and
@@ -36,12 +39,15 @@ final class CalDAVTests: XCTestCase {
                 onRequest?(entry)
                 let path = request.url.flatMap { Server.path($0.absoluteString) } ?? ""
                 let key = "\(entry.method) \(path.isEmpty ? "/" : path) \(entry.depth ?? "-")"
+                func answer(_ code: Int) -> URLResponse {
+                    HTTPURLResponse(url: request.url!, statusCode: code, httpVersion: nil, headerFields: nil)!
+                }
                 switch routes[key] {
-                case .fixture(let name)?: return (try Fixture.data("caldav/\(name).xml"), 207)
-                case .status(let code)?: return (Data(), code)
-                case .body(let text)?: return (Data(text.utf8), 207)
+                case .fixture(let name)?: return (try Fixture.data("caldav/\(name).xml"), answer(207))
+                case .status(let code)?: return (Data(), answer(code))
+                case .body(let text)?: return (Data(text.utf8), answer(207))
                 case .failure(let error)?: throw error
-                case nil: return (Data("no route for \(key)".utf8), 500)
+                case nil: return (Data("no route for \(key)".utf8), answer(500))
                 }
             }
         }

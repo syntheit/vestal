@@ -92,3 +92,4 @@
 - Linux: a browser that `open` starts keeps running when vestal's systemd service stops or restarts: it gets a systemd scope of its own (systemd 254 or later).
 - Linux: a redirect to a relative address goes where it says. It lost the slash at its end, so `/feed` to `/feed/` failed with `too many HTTP redirects`, and `../` and names without a folder went to the wrong place.
 - A `POST` (and a CalDAV request) is no longer sent on to another host or port, or from `http://` to `https://`, as its body may hold a token: the fetch fails with `HTTP 308`, for example. Put the final address in `url`.
+- A source that keeps failing is tried again after 1, 2, 4, 8 and then every 15 minutes (or every `refresh`, if that is shorter) instead of every minute, and at once when you show the dashboard. A server's `Retry-After` with HTTP 429 or 503 is respected.
