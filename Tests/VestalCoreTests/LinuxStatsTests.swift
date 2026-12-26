@@ -242,6 +242,16 @@ final class LinuxStatsTests: XCTestCase {
         ])
     }
 
+    func testStorageMountsZFSRoot() {
+        let mounts = LinuxProc.mounts("""
+        rpool/root/nixos / zfs rw 0 0
+        rpool/home /home zfs rw 0 0
+        /dev/nvme0n1p1 /boot vfat rw 0 0
+
+        """)
+        XCTAssertEqual(LinuxProc.storageMounts(mounts).map(\.mountpoint), ["/", "/boot"])
+    }
+
     func testMountFieldEscapes() {
         let mounts = LinuxProc.mounts("/dev/sdb1 /mnt/My\\040Disk ext4 rw 0 0\n")
         XCTAssertEqual(mounts, [LinuxProc.Mount(device: "/dev/sdb1", mountpoint: "/mnt/My Disk", fsType: "ext4")])
