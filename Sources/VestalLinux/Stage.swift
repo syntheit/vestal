@@ -45,6 +45,44 @@ final class StageView: NodeView {
         gtk_widget_set_parent(aurora.widget, widget)
         // The window clips anyway; this keeps an overflowing root inside.
         gtk_widget_set_overflow(widget, GTK_OVERFLOW_HIDDEN)
+        installClicks()
+    }
+
+    // MARK: Clicks
+
+    /// What the button went down on. The stage has the only click gesture
+    /// and remembers ids: a patch may replace the widget under the pointer
+    /// before the release. (A list without `rowId` numbers its rows, so there
+    /// it is the row now in that place.)
+    private var pressed: RenderInput?
+
+    private func installClicks() {
+        let gesture = gtk_gesture_click_new()!
+        let handler: @convention(c) (UnsafeMutableRawPointer?, Int32, Double, Double, gpointer?) -> Void = { _, _, x, y, data in
+            Box<(Double, Double) -> Void>.from(data)(x, y)
+        }
+        let press: (Double, Double) -> Void = { [weak self] x, y in self?.pressed = self?.target(x, y) }
+        let release: (Double, Double) -> Void = { [weak self] x, y in
+            guard let self, let pressed = self.pressed, pressed == self.target(x, y) else { return }
+            self.context.send(pressed)
+        }
+        connectSignal(UnsafeMutableRawPointer(gesture), "pressed", handler, data: Box(press).retained())
+        connectSignal(UnsafeMutableRawPointer(gesture), "released", handler, data: Box(release).retained())
+        gtk_widget_add_controller(widget, gesture)
+    }
+
+    /// What a click at a point does: the innermost `action` node there, or
+    /// Esc on the scrim.
+    private func target(_ x: Double, _ y: Double) -> RenderInput? {
+        var picked = gtk_widget_pick(widget, x, y, GTK_PICK_DEFAULT)
+        while let current = picked, current != widget {
+            if let view = NodeWidget.view(of: current) {
+                if view === scrim { return .key("escape") }
+                if view.node.action { return .invoke(id: view.node.id) }
+            }
+            picked = gtk_widget_get_parent(current)
+        }
+        return nil
     }
 
     /// Replaces the view's tree; with `motion`, the old tree leaves while the
@@ -259,14 +297,6 @@ final class StageView: NodeView {
 final class ScrimView: NodeView {
     init(context: RenderContext) {
         super.init(chrome: "scrim", context: context)
-        let gesture = gtk_gesture_click_new()!
-        let handler: @convention(c) (UnsafeMutableRawPointer?, Int32, Double, Double, gpointer?) -> Void = { gesture, _, _, _, data in
-            gtk_gesture_set_state(OpaquePointer(gesture), GTK_EVENT_SEQUENCE_CLAIMED)
-            Box<() -> RenderContext?>.from(data)()?.send(.key("escape"))
-        }
-        let weakContext: () -> RenderContext? = { [weak context] in context }
-        connectSignal(UnsafeMutableRawPointer(gesture), "released", handler, data: Box(weakContext).retained())
-        gtk_widget_add_controller(widget, gesture)
     }
 
     override func measure(horizontal: Bool, forSize: Double) -> Measure { Measure(minimum: 0, natural: 0) }
@@ -292,8 +322,6 @@ final class CardView: NodeView {
         super.init(chrome: popup.id, context: context)
         content.parent = self
         children = [content]
-        // The card sits above the scrim, so a click inside it never reaches
-        // the scrim's gesture.
         gtk_widget_set_parent(content.widget, widget)
     }
 

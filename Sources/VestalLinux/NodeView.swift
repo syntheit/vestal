@@ -86,7 +86,7 @@ class NodeView {
             context.nodes[node.id] = self
         }
         if node.opacity < 1 { gtk_widget_set_opacity(widget, max(0, node.opacity)) }
-        if node.action { makeClickable() }
+        if node.action { gtk_widget_set_cursor_from_name(widget, "pointer") }
 
         switch node.content {
         case .text(let text):
@@ -160,23 +160,6 @@ class NodeView {
             pango_attr_list_insert(attrs, pango_attr_letter_spacing_new(pixels(text.tracking * Double(PANGO_SCALE))))
         }
         return attrs
-    }
-
-    private func makeClickable() {
-        let gesture = gtk_gesture_click_new()!
-        let handler: @convention(c) (UnsafeMutableRawPointer?, Int32, Double, Double, gpointer?) -> Void = { gesture, _, x, y, data in
-            // A release outside the node (a drag off it) is no click.
-            let view = Box<() -> NodeView?>.from(data)()
-            guard let view, let gesture else { return }
-            let w = Double(gtk_widget_get_width(view.widget)), h = Double(gtk_widget_get_height(view.widget))
-            guard x >= 0, y >= 0, x <= w, y <= h else { return }
-            gtk_gesture_set_state(OpaquePointer(gesture), GTK_EVENT_SEQUENCE_CLAIMED)
-            view.context.send(.invoke(id: view.node.id))
-        }
-        let weakSelf: () -> NodeView? = { [weak self] in self }
-        connectSignal(UnsafeMutableRawPointer(gesture), "released", handler, data: Box(weakSelf).retained())
-        gtk_widget_add_controller(widget, gesture)
-        gtk_widget_set_cursor_from_name(widget, "pointer")
     }
 
     /// Unregisters this subtree's ids (before it is dropped).
