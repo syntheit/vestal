@@ -277,7 +277,7 @@ public enum ConfigCommands {
         // anywhere in widgets, views, keys and templates.
         for (name, value) in (top["secrets"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
             if let argv = strings(value.objectValue?["command"]), !argv.isEmpty {
-                add(["secrets", name, "command"], "secret \"\(name)\", once when the config loads", argv)
+                add(["secrets", name, "command"], "secret \"\(name)\", when a source first needs it after a load, and after an HTTP 401 or 403", argv)
             }
         }
         // The built-in default of a secret some source reads and the config
@@ -285,7 +285,7 @@ public enum ConfigCommands {
         for (name, secret) in DefaultSecrets.needed(by: expanded.sources.values).sorted(by: { $0.key < $1.key })
         where top["secrets"]?.objectValue?[name] == nil {
             if let argv = secret.command {
-                add(["secrets", name, "command"], "secret \"\(name)\" (built-in default), once when the config loads", argv)
+                add(["secrets", name, "command"], "secret \"\(name)\" (built-in default), when a source first needs it after a load, and after an HTTP 401 or 403", argv)
             }
         }
         func owner(_ segments: [String]) -> String {

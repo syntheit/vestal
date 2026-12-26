@@ -19,6 +19,7 @@ struct V04Checker {
     /// Inline source objects found under widgets, for the legacy walker's
     /// source checks: (definition, path).
     var inlineSources: [(AnyJSON, String)] = []
+    private var unsetVariables: Set<String> = []
 
     let top: [String: AnyJSON]
     let platform: ConfigPlatform
@@ -174,6 +175,11 @@ struct V04Checker {
                 templateBody(body, path: "\(path).widget", scope: Self.baseScope.adding(data))
             } else if let body = template.source, case .object(let source) = body {
                 sourceFields(source, path: "\(path).source", params: Set(data))
+                let (params, variables) = loadTimeFields(of: ["type": .string(name)])
+                for param in params {
+                    loadTimeText(template.params[param]?.defaultValue, path: "\(path).params.\(param).default",
+                                 scope: Self.loadTimeScope.adding(variables))
+                }
             }
         }
     }
@@ -445,6 +451,8 @@ struct V04Checker {
             }
         }
         common(commons, path: path, scope: outer.adding(data).adding(bodyVars), inTemplate: inTemplate)
+        // Its own `source` replaces the body's.
+        if w["source"] == nil { builtinSecrets(of: template, path: path) }
         for key in WidgetTypes.styleShorthands where template.params[key] == nil {
             if key == "color" { color(w[key], path: "\(path).color", scope: outer, inTemplate: inTemplate) }
             else { literal(w[key], path: "\(path).\(key)", scope: outer, inTemplate: inTemplate) }
@@ -709,21 +717,86 @@ struct V04Checker {
                 expr(histories[name]?.objectValue?["value"], path: "\(path).history.\(name).value", scope: Scope(variables: []))
             }
         }
-        let scope = Scope(variables: params.union(["secrets", "env", "params"]))
-        for field in ConfigExpansion.loadTimeFields { text(source[field], path: "\(path).\(field)", scope: scope) }
-        if case .string? = source["body"] {} else { jsonText(source["body"], path: "\(path).body", scope: scope) }
-        for field in ConfigExpansion.loadTimeLists {
-            if case .array(let items)? = source[field] {
-                for (i, item) in items.enumerated() { text(item, path: "\(path).\(field)[\(i)]", scope: scope) }
-            } else {
-                text(source[field], path: "\(path).\(field)", scope: scope)
+        if let template = sourceTemplate(of: source) { builtinSecrets(of: template, path: path) }
+        let (fields, variables) = loadTimeFields(of: source)
+        let scope = Self.loadTimeScope.adding(params).adding(variables)
+        for field in fields { loadTimeText(source[field], path: "\(path).\(field)", scope: scope) }
+    }
+
+    private func sourceTemplate(of source: [String: AnyJSON]) -> TemplateDefinition? {
+        guard let type = source["type"]?.stringValue, SourceConfig.keysByType[SourceConfig.canonicalType(type)] == nil,
+              let template = registry.lookup(type), template.isSource else { return nil }
+        return template
+    }
+
+    /// The fields of `source` whose holes are evaluated. In an instance of a
+    /// template these are the parameters that its body puts into load-time
+    /// text with `{"param": …}`, where the template's data parameters
+    /// (`variables`) are in scope; `{{ $name }}` inserts a value as it is.
+    private func loadTimeFields(of source: [String: AnyJSON], depth: Int = 0) -> (names: [String], variables: Set<String>) {
+        if let template = sourceTemplate(of: source) {
+            guard depth < ConfigExpansion.maxDepth, let body = template.source?.objectValue else { return ([], []) }
+            let inner = loadTimeFields(of: body, depth: depth + 1)
+            var used = Set<String>()
+            for field in inner.names { collectParameters(body[field] ?? .null, into: &used) }
+            let data = template.params.filter(\.value.isData).map(\.key)
+            return (used.intersection(template.params.keys).sorted(), inner.variables.union(data))
+        }
+        var names = ConfigExpansion.loadTimeFields
+        if source["type"]?.stringValue.map(SourceConfig.canonicalType) == "flake",
+           (source["behind"] ?? .bool(false)) == .bool(false) {
+            // Not sent without `behind` (SourceConfig.mapLoadTimeText).
+            names.removeAll { $0 == "headers" }
+        }
+        return (names, [])
+    }
+
+    /// The names that `{"param": "name"}` (or `"name.key"`) reads in `value`.
+    private func collectParameters(_ value: AnyJSON, into names: inout Set<String>) {
+        if let reference = Expander.parameterReference(value) {
+            names.insert(String(reference.prefix { $0 != "." }))
+        } else if case .object(let members) = value {
+            for member in members.values { collectParameters(member, into: &names) }
+        } else if case .array(let items) = value {
+            for item in items { collectParameters(item, into: &names) }
+        }
+    }
+
+    private static let loadTimeScope = Scope(variables: ["secrets", "env", "params"])
+
+    /// Reports the undefined secrets that a built-in template reads by itself,
+    /// at the instance: `haStates`, or `homeAssistant`, whose source it is.
+    /// (A user's template is checked where it is written.)
+    private mutating func builtinSecrets(of template: TemplateDefinition, path: String) {
+        guard template.builtin else { return }
+        var names = Set<String>()
+        func walk(_ value: AnyJSON) {
+            switch value {
+            case .string(let text):
+                guard text.contains("$secrets."), case .success(let parsed) = TextTemplate.parse(text) else { return }
+                for case .success(let compiled) in parsed.holes.map({ environment.compile($0.0) }) {
+                    names.formUnion(compiled.references.variables.filter { $0.name == "secrets" }.compactMap(\.path.first))
+                }
+            case .array(let items):
+                items.forEach(walk)
+            case .object(let members):
+                if let used = members["type"]?.stringValue.flatMap(registry.lookup), used.builtin, let source = used.source {
+                    walk(source)
+                }
+                members.values.forEach(walk)
+            default:
+                break
             }
         }
-        for field in ConfigExpansion.loadTimeMaps {
-            if case .object(let map)? = source[field] {
-                for key in map.keys.sorted() { text(map[key], path: "\(path).\(field).\(key)", scope: scope) }
-            }
-        }
+        if let body = template.source ?? template.widget { walk(body) }
+        for name in names.sorted() { undefinedSecret(name, path: path) }
+    }
+
+    private mutating func undefinedSecret(_ name: String, path: String) {
+        let defined = Set(top["secrets"]?.objectValue?.keys.map { $0 } ?? []).union(DefaultSecrets.definitions.keys)
+        guard !defined.contains(name) else { return }
+        add(.missingReference, path, "no secret named \"\(name)\" (define it under \"secrets\")", code: "unknown-secret",
+            suggestions: DidYouMean.suggestions(for: name, among: Array(defined)))
     }
 
     // MARK: Expressions
@@ -734,15 +807,15 @@ struct V04Checker {
         compile(source, path: path, offset: 0, scope: scope, checkVariables: checkVariables, legacyHint: true)
     }
 
-    /// The strings inside a JSON `body` (a plain-text body is a text field).
-    mutating func jsonText(_ value: AnyJSON?, path: String, scope: Scope) {
+    /// Every string in a load-time field: a text, a list, a map or a JSON `body`.
+    private mutating func loadTimeText(_ value: AnyJSON?, path: String, scope: Scope) {
         switch value {
         case .string?:
             text(value, path: path, scope: scope)
         case .array(let items)?:
-            for (i, item) in items.enumerated() { jsonText(item, path: "\(path)[\(i)]", scope: scope) }
+            for (i, item) in items.enumerated() { loadTimeText(item, path: "\(path)[\(i)]", scope: scope) }
         case .object(let members)?:
-            for key in members.keys.sorted() { jsonText(members[key], path: "\(path).\(key)", scope: scope) }
+            for key in members.keys.sorted() { loadTimeText(members[key], path: "\(path).\(key)", scope: scope) }
         default:
             break
         }
@@ -778,6 +851,7 @@ struct V04Checker {
         case .success(let compiled):
             guard checkVariables else { return }
             let known = scope.all
+            if known.contains("secrets") { loadTimeNames(compiled, path: path) }
             for use in compiled.references.variables where !known.contains(use.name) {
                 let message: String
                 if Self.rowVariables.contains(use.name) {
@@ -793,6 +867,21 @@ struct V04Checker {
                 warning.exprOffset = offset + (Self.variableOffset(use.name, in: source) ?? 0)
                 warnings.append(warning)
             }
+        }
+    }
+
+    /// Load-time text that names a secret which neither the config nor
+    /// `DefaultSecrets` defines, or an environment variable that is not set
+    /// (a note, once each: the daemon's environment may differ).
+    private mutating func loadTimeNames(_ compiled: JQExpression, path: String) {
+        for use in compiled.references.variables where use.name == "secrets" {
+            if let name = use.path.first { undefinedSecret(name, path: path) }
+        }
+        for use in compiled.references.variables where use.name == "env" {
+            guard let name = use.path.first, ProcessInfo.processInfo.environment[name] == nil,
+                  unsetVariables.insert(name).inserted else { continue }
+            add(.missingReference, path, "$env.\(name) is not set here, so it is null (text functions, @uri and \"\\(…)\" need ($env.\(name) // \"\"))",
+                code: "unset-variable", severity: .info)
         }
     }
 
@@ -823,7 +912,9 @@ struct V04Checker {
 public enum ConfigChecks {
     /// Problems in the built-in templates' bodies (none, or a bug here).
     public static func builtinTemplateProblems() -> [ConfigWarning] {
-        var checker = V04Checker(top: ["widgets": .object([:]), "sources": .object([:])], platform: .linux)
+        // The secret that `haStates` leaves to the config.
+        let secrets = AnyJSON.object(["homeAssistant": .object([:])])
+        var checker = V04Checker(top: ["widgets": .object([:]), "sources": .object([:]), "secrets": secrets], platform: .linux)
         for (name, template) in TemplateRegistry.standard.builtins.sorted(by: { $0.key < $1.key }) {
             let data = template.params.filter(\.value.isData).map(\.key)
             if let body = template.widget {

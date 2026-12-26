@@ -268,7 +268,7 @@ public enum RenderSources {
             for name in names.sorted() {
                 guard let definition = model.sources[name] else { continue }
                 let entry = mode == .fetch ? nil : cache.load(name)
-                let matches = entry.map { $0.source == nil || $0.source == SnapshotCache.fingerprint(definition) } ?? false
+                let matches = entry.map { $0.source == nil || $0.source == SnapshotCache.fingerprint(definition, secrets: secrets) } ?? false
                 if let entry, entry.snapshot.data != nil, mode == .cached || matches {
                     fetched[name] = .success(entry.snapshot)
                 } else if mode != .cached, needed.contains(name) {

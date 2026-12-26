@@ -451,8 +451,10 @@ public final class Resident {
         }
         reloadProblem = nil
         guard fresh != loaded else {
-            // Nothing changed, but a previously refused hotkey still
-            // deserves another try (the other app may have let go).
+            // Nothing changed, but the secrets may have, and a previously
+            // refused hotkey still deserves another try (the other app may
+            // have let go).
+            runtime.apply(fresh.config)
             if hotkeyProblem != nil { registerHotkey() }
             if gestureProblem != nil { registerGesture() }
             return .ok

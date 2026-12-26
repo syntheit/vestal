@@ -328,6 +328,60 @@ final class SourceRuntimeTests: XCTestCase {
                        "the definition keeps the name, never the value")
     }
 
+    @MainActor
+    func testAReloadRetriesASourceWhoseTokenWasRefusedAlthoughItHasData() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try "one".write(to: file, atomically: true, encoding: .utf8)
+        var source = SourceConfig(type: "flake", headers: ["Authorization": "{{ $secrets.t }}"], path: "x", behind: true)
+        source.when = "always"
+        let config = configWithBar(["f": source],
+                                   secrets: ["t": SecretConfig(file: file.path)])
+        let fetcher = RefusingFetcher(accepted: "two")
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil)
+        runtime.start()
+        await waitUntil { runtime.snapshot(.source("f"))?.data != nil }
+        try "two".write(to: file, atomically: true, encoding: .utf8)
+        runtime.apply(config)
+        await waitUntil { fetcher.sent.value == ["one", "two"] }
+        await settle()
+        runtime.apply(config)
+        await settle()
+        XCTAssertEqual(fetcher.sent.value, ["one", "two"], "an accepted one waits for its refresh")
+        runtime.shutdown()
+    }
+
+    @MainActor
+    func testAChangedSecretDefinitionFetchesAgain() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        func config(_ variable: String) -> Config {
+            configWithBar(["a": http("https://a.example/{{ $secrets.t }}")], secrets: ["t": SecretConfig(env: variable)])
+        }
+        func runtime(_ variable: String) -> AppRuntime {
+            AppRuntime(config: config(variable), fetcher: fetcher, cache: cache,
+                       secrets: { SecretStore($0.secrets, environment: ["ONE": "one", "TWO": "two", "THREE": "three"]) },
+                       now: { clock.now })
+        }
+        let first = runtime("ONE")
+        first.start()
+        await waitUntil { first.snapshot(.source("a"))?.data != nil }
+        first.apply(config("TWO"))
+        await waitUntil { fetcher.count("https://a.example/two") == 1 }
+        await waitUntil { first.snapshot(.source("a"))?.data == Data(#"{"n": 2}"#.utf8) }
+        first.shutdown()
+
+        let same = runtime("TWO")
+        same.start()
+        await settle()
+        XCTAssertEqual(fetcher.calls.count, 2, "the same definition: the cached result counts")
+        same.shutdown()
+        let changed = runtime("THREE")
+        XCTAssertNotNil(changed.snapshot(.source("a"))?.data, "shown until the new one is there")
+        changed.start()
+        await waitUntil { fetcher.count("https://a.example/three") == 1 }
+        changed.shutdown()
+    }
+
     func testATextBodyAndTheStringsOfAJSONBodyGetTheirSecrets() async throws {
         let store = SecretStore(["token": SecretConfig(env: "TOKEN")], environment: ["TOKEN": "hunter22"])
         var source = http("https://a.example")

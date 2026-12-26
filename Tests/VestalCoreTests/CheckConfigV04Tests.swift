@@ -112,6 +112,104 @@ final class CheckConfigV04Tests: XCTestCase {
         XCTAssertEqual(find(all, "/sources/b/history/p/value")?.code, "expr-syntax")
     }
 
+    func testUndefinedSecrets() throws {
+        let all = diagnose(#"""
+        {"secrets": {"token": {"env": "T"}},
+         "templates": {"api": {"params": {"q": {"type": "text"}},
+                               "source": {"type": "http", "url": "https://x.example/{{ $q }}/{{ $secrets.tokne }}"}}},
+         "sources": {
+          "a": {"type": "http", "url": "https://x.example/{{ $secrets.toekn | @uri }}", "headers": {"X": "{{ $secrets.token }}"}},
+          "b": {"type": "http", "url": "https://x.example", "method": "POST", "body": {"auth": ["{{ $secrets.gihtub }}"]}},
+          "c": {"type": "command", "argv": ["x"], "env": {"T": "{{ \"a\" + $secrets.github }}"}}},
+         "widgets": {"w": {"type": "text", "text": "x", "source": {"type": "file", "path": "{{ $secrets.zzzzzz }}"}}}}
+        """#).filter { $0.code == "unknown-secret" }
+        XCTAssertEqual(Set(all.map(\.pointer)), ["/sources/a/url", "/sources/b/body/auth/0", "/templates/api/source/url", "/widgets/w/source/path"])
+        XCTAssertTrue(all.allSatisfy { $0.severity == .error })
+        XCTAssertEqual(find(all, "/sources/a/url")?.message, "no secret named \"toekn\" (define it under \"secrets\")")
+        XCTAssertEqual(find(all, "/sources/a/url")?.suggestions, ["token"])
+        XCTAssertEqual(find(all, "/sources/b/body/auth/0")?.suggestions, ["github"], "the built-in one too")
+    }
+
+    func testUndefinedSecretsOfTemplateInstances() {
+        let all = diagnose(#"""
+        {"secrets": {"healthchecks": {"env": "T"}},
+         "templates": {
+          "lab": {"params": {"key": {"type": "text", "default": "{{ $secrets.dflt }}"}, "base": {"type": "string"}},
+                  "source": {"type": "http", "url": "{{ $base }}", "headers": {"X": {"param": "key"}}}},
+          "house": {"params": {"url": {"type": "string"}},
+                    "widget": {"type": "text", "text": "x", "source": {"type": "haStates", "url": {"param": "url"}}}}},
+         "sources": {
+          "ha": {"type": "haStates", "url": "http://ha.example:8123"},
+          "hc": {"type": "healthchecks", "key": "{{ $secrets.helthchecks }}"},
+          "ok": {"type": "healthchecks", "key": "{{ $secrets.healthchecks }}"},
+          "down": {"type": "aria2", "auth": "token:{{ $secrets.aira2 }}"},
+          "mine": {"type": "lab", "base": "https://x.example", "key": "{{ $secrets.mine }}"}},
+         "widgets": {
+          "inline": {"type": "text", "text": "x", "source": {"type": "healthchecks", "key": "{{ $secrets.inlin }}"}},
+          "home": {"type": "homeAssistant", "entities": []},
+          "homeToo": {"type": "homeAssistant", "entities": [], "source": "ok"},
+          "reviews": {"type": "reviewQueue"}},
+         "views": {"main": {"children": ["inline", "home", "homeToo", "reviews"]}}}
+        """#).filter { $0.code == "unknown-secret" }
+        XCTAssertEqual(all.map(\.pointer).sorted(), [
+            "/sources/down/auth", "/sources/ha", "/sources/hc/key", "/sources/mine/key", "/templates/house/widget/source",
+            "/templates/lab/params/key/default", "/widgets/home", "/widgets/inline/source/key",
+        ], "each once")
+        XCTAssertEqual(find(all, "/sources/ha")?.message, "no secret named \"homeAssistant\" (define it under \"secrets\")")
+        XCTAssertEqual(find(all, "/sources/hc/key")?.suggestions, ["healthchecks"])
+        XCTAssertTrue(diagnose(#"{"secrets": {"homeAssistant": {"env": "T"}}, "sources": {"ha": {"type": "haStates", "url": "http://ha.example"}}}"#).isEmpty)
+    }
+
+    func testSourceTemplateParametersAreCheckedAsTheyAreUsed() {
+        let templates = #"""
+        "templates": {
+          "dps": {"params": {"prog": {"type": "string", "default": "docker"}, "format": {"type": "string", "default": "{{json .}}"}},
+                  "source": {"type": "command", "argv": ["{{ $prog }}", "ps", "--format", "{{ $format }}"]}},
+          "get": {"params": {"host": {"type": "string", "default": "h.example"},
+                             "line": {"type": "text", "default": "http://{{ $host }}/x"}},
+                  "source": {"type": "http", "url": {"param": "line"}}},
+          "outer": {"params": {"at": {"type": "text", "default": "http://{{ $host }}/z"}, "raw": {"type": "string"}},
+                    "source": {"type": "get", "line": {"param": "at"}, "host": {"param": "raw"}}}}
+        """#
+        XCTAssertEqual(diagnose(#"""
+        {\#(templates),
+         "sources": {
+          "a": {"type": "dps"},
+          "b": {"type": "dps", "format": "{{ .Names }} {{ $secrets.x }}"},
+          "c": {"type": "get"},
+          "d": {"type": "get", "line": "ftp://{{ $host }}/y"},
+          "e": {"type": "outer", "raw": "{{json .}}"}}}
+        """#).map { "\($0.pointer) \($0.message)" }, [])
+        XCTAssertEqual(diagnose(#"""
+        {\#(templates),
+         "sources": {
+          "a": {"type": "get", "line": "http://{{ $hots }}/{{ $secrets.nope }}"},
+          "b": {"type": "outer", "at": "{{ $secrets.nope }}", "raw": "x"}}}
+        """#).map { "\($0.pointer) \($0.code ?? "")" }.sorted(), [
+            "/sources/a/line expr-unknown-variable", "/sources/a/line unknown-secret", "/sources/b/at unknown-secret",
+        ])
+    }
+
+    func testAFlakesHeadersCountOnlyWithBehind() {
+        func codes(_ behind: String) -> [String?] {
+            diagnose(#"{"sources": {"f": {"type": "flake", "path": "~/x", \#(behind) "headers": {"Authorization": "{{ $secrets.nope }}"}}}}"#).map(\.code)
+        }
+        XCTAssertEqual(codes(""), [])
+        XCTAssertEqual(codes(#""behind": false,"#), [])
+        XCTAssertEqual(codes(#""behind": true,"#), ["unknown-secret"])
+    }
+
+    func testUnsetVariablesAreNotedOnce() {
+        let all = diagnose(#"""
+        {"sources": {
+          "a": {"type": "http", "url": "https://x.example/{{ $env.VESTAL_TEST_UNSET }}/{{ $env.PATH | @uri }}"},
+          "b": {"type": "http", "url": "https://y.example/{{ $env.VESTAL_TEST_UNSET }}"}}}
+        """#)
+        XCTAssertEqual(all.map(\.code), ["unset-variable"])
+        XCTAssertEqual(all.map(\.severity), [.info])
+        XCTAssertEqual(all.map(\.pointer), ["/sources/a/url"])
+    }
+
     func testUserTemplateBodies() {
         let all = diagnose(#"""
         {"templates": {"metric": {

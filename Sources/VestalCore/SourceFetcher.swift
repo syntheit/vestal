@@ -55,6 +55,9 @@ public struct FetchResult: Equatable, Sendable {
     public var data: Data
     /// Something worth saying although it worked; nil usually.
     public var info: String?
+    /// A part that `info` names is missing because the server wants other
+    /// credentials (`SourceError.refused`).
+    var refused = false
 
     public init(data: Data, info: String? = nil) {
         self.data = data
@@ -65,9 +68,13 @@ public struct FetchResult: Equatable, Sendable {
 /// A failed fetch, worded for logs and `vestal status`.
 public struct SourceError: Error, Equatable, CustomStringConvertible {
     public var description: String
+    /// The server wants other credentials (HTTP 401 or 403).
+    var refused = false
 
-    public init(_ description: String) {
+    /// `status` is the HTTP status that made the fetch fail, if one did.
+    public init(_ description: String, status: Int? = nil) {
         self.description = description
+        refused = status == 401 || status == 403
     }
 }
 
@@ -219,7 +226,7 @@ public struct LiveFetcher: SourceFetcher {
         guard let url = Self.httpURL(source.url) else { throw SourceError("needs an http(s) \"url\"") }
         guard let also = source.also, !also.isEmpty else {
             let (data, status) = try await Self.download(url, source: source)
-            if let status, !(200..<300).contains(status) { throw SourceError("HTTP \(status)") }
+            if let status, !(200..<300).contains(status) { throw SourceError("HTTP \(status)", status: status) }
             return try Self.parsed(data, parse: source.parse)
         }
         // `also`: every URL at once; the data is the list of the answers.
@@ -234,7 +241,7 @@ public struct LiveFetcher: SourceFetcher {
                 group.addTask {
                     let (data, status) = try await Self.download(target, source: source)
                     if let status, !(200..<300).contains(status) {
-                        throw SourceError(index == 0 ? "HTTP \(status)" : "HTTP \(status) from also[\(index - 1)]")
+                        throw SourceError(index == 0 ? "HTTP \(status)" : "HTTP \(status) from also[\(index - 1)]", status: status)
                     }
                     return (index, data)
                 }
@@ -291,11 +298,7 @@ public struct LiveFetcher: SourceFetcher {
         let argv = source.argv ?? []
         let result = try await CommandRunner.run(argv, timeout: source.timeoutSeconds, environment: source.env ?? [:],
                                                  maxStdout: Self.maxBytes, maxStderr: Self.maxStderr)
-        guard result.status == 0 else {
-            let firstLine = result.stderrString.split(whereSeparator: \.isNewline).first
-                .map { ": " + $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            throw SourceError("\(argv[0]) exited with status \(result.status)\(firstLine)")
-        }
+        if let failure = result.failure(of: argv[0]) { throw SourceError(failure) }
         return try Self.parsed(result.stdout, parse: source.parse)
     }
 
@@ -311,24 +314,24 @@ public struct LiveFetcher: SourceFetcher {
         let argv = (source.argv ?? FlakeInputs.defaultArgv) + [path]
         let result = try await CommandRunner.run(argv, timeout: source.timeoutSeconds,
                                                  maxStdout: Self.maxBytes, maxStderr: Self.maxStderr)
-        guard result.status == 0 else {
-            let firstLine = result.stderrString.split(whereSeparator: \.isNewline).first
-                .map { ": " + $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            throw SourceError("\(argv[0]) exited with status \(result.status)\(firstLine)")
-        }
+        if let failure = result.failure(of: argv[0]) { throw SourceError(failure) }
         guard case .success(let metadata) = AnyJSON.parse(result.stdout) else {
             throw SourceError("\(argv[0]) did not print JSON")
         }
         var inputs = FlakeInputs.parse(metadata)
         var note: String?
+        var refused = false
         if source.behind == true, let body = FlakeInputs.behindRequest(inputs) {
             do {
                 inputs = try await behind(inputs, body: body, source: source)
             } catch {
                 note = "behind: \((error as? SourceError)?.description ?? error.localizedDescription)"
+                refused = (error as? SourceError)?.refused ?? false
             }
         }
-        return FetchResult(data: FlakeInputs.shape(path: path, inputs: inputs).canonicalData(), info: note)
+        var fetched = FetchResult(data: FlakeInputs.shape(path: path, inputs: inputs).canonicalData(), info: note)
+        fetched.refused = refused
+        return fetched
     }
 
     private func behind(_ inputs: [FlakeInputs.Input], body: Data, source: SourceConfig) async throws -> [FlakeInputs.Input] {
@@ -342,7 +345,7 @@ public struct LiveFetcher: SourceFetcher {
         request.headers = headers
         let (data, status) = try await Self.download(url, source: request)
         if let status, !(200..<300).contains(status) {
-            throw SourceError(status == 401 ? "HTTP 401: GitHub needs a token (set headers.Authorization)" : "HTTP \(status)")
+            throw SourceError(status == 401 ? "HTTP 401: GitHub needs a token (set headers.Authorization)" : "HTTP \(status)", status: status)
         }
         guard case .success(let response) = AnyJSON.parse(data) else { throw SourceError("GitHub did not answer with JSON") }
         let updated = FlakeInputs.applyBehind(response, to: inputs)
@@ -456,7 +459,7 @@ public struct LiveFetcher: SourceFetcher {
             if let remote = ICSLocation(location) {
                 guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
                 let (data, status) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
-                if let status, !(200..<300).contains(status) { throw SourceError(remote.failure(status: status)) }
+                if let status, !(200..<300).contains(status) { throw SourceError(remote.failure(status: status), status: status) }
                 documents.append((String(decoding: data, as: UTF8.self), Self.baseName(remote.url.lastPathComponent)))
             } else if location.lowercased().hasPrefix("http://") || location.lowercased().hasPrefix("https://") {
                 // Not a usable URL; it may still hold a password, so say no more.

@@ -414,7 +414,8 @@ public final class RenderEngine {
             self.optimistic[source]?.since = runtime.lastStart
         }
         guard let raw = error else { return }
-        let error = runtime.scrub(raw)
+        let scrubbed = runtime.scrub(raw)
+        let error = scrubbed.count > 300 ? scrubbed.prefix(300) + "..." : scrubbed
         vestalLog("action: \(error)")
         failures.append(RenderDiagnostic(id: nil, field: "action", severity: "error", code: "action-failed", message: error))
         if failures.count > 5 { failures.removeFirst(failures.count - 5) }
@@ -705,14 +706,9 @@ public final class RenderActionRunner: RenderActionHandler {
                 var failure: String?
                 do {
                     let result = try await run(argv, timeout ?? Self.defaultTimeout, env)
-                    if result.status != 0 {
-                        // The first line of stderr says why; the engine scrubs
-                        // secret values from it before it is logged or shown.
-                        let stderr = String(decoding: result.stderr, as: UTF8.self)
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
-                            .split(separator: "\n").first.map(String.init) ?? ""
-                        failure = "\(name) exited with status \(result.status)" + (stderr.isEmpty ? "" : ": \(stderr.prefix(200))")
-                    }
+                    // The engine scrubs secret values from it before it is
+                    // logged or shown.
+                    failure = result.failure(of: name)
                 } catch {
                     failure = "\(name): \(error)"
                 }

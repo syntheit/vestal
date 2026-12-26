@@ -243,7 +243,7 @@ Every source takes:
 
 Histories keep past values for sparklines: `"history": {"price": {"value": ".bitcoin.usd", "size": 288, "every": "5m"}}`. Each successful fetch evaluates `value` (jq, against the transformed data) and appends the number, at most one sample per `every` (default: `refresh`), keeping the last `size` (default 120, at most 10000); a non-number is skipped. Widgets read them as `$history.<source>.<name>`. They are kept in the cache's `history/` directory across restarts, and start over when `value` changes. A visible-only source samples only while the dashboard is shown; to keep a CPU history while hidden, define a named copy of `system` with `"when": "always"`. A `sparkline` with `value` and `history` sets one up by itself.
 
-Text in a source definition (`url`, `also`, `argv`, `env`, `headers`, `path`, `ics`, `caldav`, and `body`, as text or as the strings of a JSON value) may use `{{ $secrets.<name> }}` (see [secrets](#secrets); keep them out of `argv`, which other local users can read, and pass them in `env`) and `{{ $env.<NAME> }}`, and a source template's parameters. It is filled in before the source is fetched; there is no data and no `now` in scope, so a source can't depend on another source's data (use a `command` source to chain fetches). `{{{{` writes a literal `{{`.
+Text in a source definition (`url`, `also`, `argv`, `env`, `headers`, `path`, `ics`, `caldav`, and `body`, as text or as the strings of a JSON value) may use `{{ $secrets.<name> }}` (see [secrets](#secrets); keep them out of `argv`, which other local users can read, and pass them in `env`) and `{{ $env.<NAME> }}` (`null` when the variable is not set: `{{ $env.X // "default" }}`), and a source template's parameters. It is filled in before the source is fetched; there is no data and no `now` in scope, so a source can't depend on another source's data (use a `command` source to chain fetches). `{{{{` writes a literal `{{`.
 
 ```json
 {
@@ -404,7 +404,7 @@ A template with a `source` body (see [templates](#templates)) is a source type o
 
 ## Secrets
 
-`secrets` names values a source definition can use as `{{ $secrets.<name> }}` without writing them into the config (which, under Home Manager, ends up in the world-readable Nix store). Each is read once after the config loads, the first time a source needs it, and trimmed of surrounding whitespace. Secret values are removed from every error vestal logs or shows, and `print-config`, `render` and `status` never show them.
+`secrets` names values a source definition can use as `{{ $secrets.<name> }}` without writing them into the config (which, under Home Manager, ends up in the world-readable Nix store). Each is read the first time a source needs it after the config loads, and trimmed of surrounding whitespace. It is read again after `vestal reload` and when a server answers HTTP 401 or 403 (a `command` secret then at most every 5 minutes), so a rotated token needs no restart. Secret values are removed from every error vestal logs or shows, and `print-config`, `render` and `status` never show them.
 
 ```json
 {
