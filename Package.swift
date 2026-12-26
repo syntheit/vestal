@@ -36,10 +36,8 @@ let linuxTargets: [Target] = [
     // don't load GTK. `vestal` looks for it in its own directory.
     .executableTarget(name: "vestal-ui", dependencies: ["VestalCore", "VestalLinux"]),
 ]
-let linuxProducts: [Product] = [.executable(name: "vestal-ui", targets: ["vestal-ui"])]
 #else
 let linuxTargets: [Target] = []
-let linuxProducts: [Product] = []
 #endif
 
 let package = Package(
@@ -48,7 +46,7 @@ let package = Package(
     products: [
         .executable(name: "vestal", targets: ["vestal"]),
         .library(name: "VestalCore", targets: ["VestalCore"]),
-    ] + linuxProducts,
+    ],
     targets: [
         .target(
             name: "VestalCore",
