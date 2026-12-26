@@ -135,7 +135,6 @@ final class TimerStateTests: XCTestCase {
         XCTAssertEqual(object["length"], .int(600))
         XCTAssertEqual(object["rounds"], .int(3))
         XCTAssertEqual(object["endsAt"], .int(1_790_000_600))
-        XCTAssertEqual(fetcher.fetchNow(source), data, "the first frame reads the same")
     }
 
     func testTimerSourceDefaults() throws {

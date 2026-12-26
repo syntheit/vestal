@@ -33,7 +33,7 @@ import Foundation
 // The replacement stays until a fetch that started after the action took
 // effect (the original rule: a poll that began before the click can't undo it):
 // the click for `media` and `audio`, the command's exit for `run` (the
-// handler reports it with `actionFinished`; its timeout at the latest).
+// handler reports it with `actionFinished`).
 
 public enum RenderUpdate: Sendable {
     case snapshot(RenderSnapshot)
@@ -105,12 +105,15 @@ public final class RenderEngine {
     /// Counts `show(view:)` calls, so that an older view from the queue
     /// doesn't replace the one asked for since.
     private var showRevision = 0
+    /// The view asked for while the queue still evaluates its `enabled`.
+    private var pendingView: String?
     private var seq = 0
     /// Send `visibility` after the next snapshot (a show).
     private var announce = false
     /// Sources whose data an optimistic action replaced: name →
-    /// (raw data, the earliest start of a fetch that replaces it).
-    private var optimistic: [String: (data: Data, since: Date)] = [:]
+    /// (raw data, the last start (`AppRuntime.lastStart`) from before the
+    /// action took effect: data from a later one replaces it).
+    private var optimistic: [String: (data: Data, since: Int)] = [:]
     /// Actions that failed lately (`run`), shown in `diagnostics`.
     private var failures: [RenderDiagnostic] = []
     public var now: () -> Date = Date.init
@@ -167,11 +170,18 @@ public final class RenderEngine {
     // MARK: Visibility and views
 
     /// Shown: evaluate everything and send a snapshot, then visibility.
-    /// Hidden: stop evaluating (and the tick). Opens `defaultView` on show
-    /// unless `show(view:)` named one.
+    /// Hidden: stop evaluating (and the tick), and forget a `show(view:)`
+    /// that is still pending. The runtime's visible-only sources follow.
+    /// Opens `defaultView` on show unless `show(view:)` named one.
     public func setVisible(_ visible: Bool) {
+        if !visible {
+            showRevision += 1
+            pendingView = nil
+            announce = false
+        }
         guard visible != isVisible else { return }
         isVisible = visible
+        runtime.setVisible(visible)
         if visible {
             fullPending = true
             announce = true
@@ -193,23 +203,13 @@ public final class RenderEngine {
     /// Whether the config has a view called `name`.
     public func hasView(_ name: String) -> Bool { model.views[name] != nil }
 
-    /// The view `show(view:)` goes to.
-    private func target(_ view: String?) -> String {
-        view.flatMap { model.views[$0] != nil ? $0 : nil } ?? model.defaultView
-    }
-
-    /// The view `show(view:)` goes to, and the current one if an `enabled`
-    /// expression may keep it there.
-    func views(showing view: String?) -> Set<String> {
-        let target = target(view)
-        return model.enabledExpressions[target] == nil ? [target] : [target, currentView]
-    }
-
     /// Switches to `view` (and shows the dashboard's content for it).
     public func show(view: String?) {
-        let target = target(view)
+        let target = view.flatMap { model.views[$0] != nil ? $0 : nil } ?? model.defaultView
         showRevision += 1
+        pendingView = nil
         if target != currentView, model.enabledExpressions[target] != nil {
+            pendingView = target
             let generation = self.generation, revision = showRevision
             let inputs = collectInputs(), now = self.now()
             queue.async { [worker, weak self] in
@@ -219,6 +219,7 @@ public final class RenderEngine {
                 if enabled { worker.session.setView(target); worker.session.closePopup() }
                 Task { @MainActor [weak self] in
                     guard let self, self.generation == generation, self.showRevision == revision else { return }
+                    self.pendingView = nil
                     if enabled {
                         self.currentView = target
                         self.fullPending = true
@@ -242,7 +243,8 @@ public final class RenderEngine {
         if isVisible { schedule() } else { setVisible(true) }
     }
 
-    /// A new config (reload): same visibility, the model rebuilt.
+    /// A new config (reload): same visibility, the model rebuilt. A pending
+    /// `show(view:)` starts over with it.
     public func apply(_ fresh: LoadedConfig) {
         generation += 1
         showRevision += 1
@@ -253,6 +255,7 @@ public final class RenderEngine {
         queue.async { [worker] in worker.reset(model: model, view: view) }
         fullPending = true
         if isEvaluating { schedule() }
+        if let pendingView { show(view: pendingView) }
     }
 
     // MARK: Input
@@ -312,19 +315,19 @@ public final class RenderEngine {
             case .copy(let text):
                 // The UI owns the clipboard; without one, the handler's fallback.
                 if observers.isEmpty { actions?.perform(effect, engine: self) } else { send(.effect(.copy(text))) }
-            case .run(_, _, let timeout, _, let optimistic, let source):
+            case .run(_, _, _, _, let optimistic, let source):
                 if let optimistic, let source, let data = try? JSONEncoder().encode(optimistic) {
-                    setOptimistic(source, data, since: now().addingTimeInterval((timeout ?? RenderActionRunner.defaultTimeout) + 1))
+                    setOptimistic(source, data, since: .max)
                 }
                 actions?.perform(effect, engine: self)
             case .media(let command, let source):
                 if command == "playPause", let source, let flipped = edit(source, { Self.optimisticPlayPause($0) }) {
-                    setOptimistic(source, flipped, since: now())
+                    setOptimistic(source, flipped, since: runtime.lastStart)
                 }
                 actions?.perform(effect, engine: self)
             case .audio(let command, let source):
                 if let source, let changed = edit(source, { Self.optimisticAudio($0, command) }) {
-                    setOptimistic(source, changed, since: now())
+                    setOptimistic(source, changed, since: runtime.lastStart)
                 }
                 actions?.perform(effect, engine: self)
             default:
@@ -335,7 +338,7 @@ public final class RenderEngine {
 
     // MARK: Optimistic updates
 
-    private func setOptimistic(_ source: String, _ data: Data, since: Date) {
+    private func setOptimistic(_ source: String, _ data: Data, since: Int) {
         optimistic[source] = (data, since)
         changed.insert(source)
         schedule()
@@ -390,7 +393,7 @@ public final class RenderEngine {
     public func actionFinished(_ effect: RenderActionEffect, error: String?) {
         if case .run(_, _, _, _, let optimistic, let source) = effect, optimistic != nil, let source,
            let pending = self.optimistic[source] {
-            self.optimistic[source] = (pending.data, min(pending.since, now()))
+            self.optimistic[source] = (pending.data, min(pending.since, runtime.lastStart))
         }
         guard let raw = error else { return }
         let error = runtime.scrub(raw)
@@ -440,7 +443,7 @@ public final class RenderEngine {
         case .source(let n): name = n
         case .host(let n): name = "host:\(n)"
         }
-        if let replaced = optimistic[name], let fetchedAt = runtime.snapshot(key)?.fetchedAt, fetchedAt >= replaced.since {
+        if let replaced = optimistic[name], runtime.dataNumber(key) > replaced.since {
             optimistic[name] = nil
         }
         changed.insert(name)

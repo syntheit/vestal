@@ -9,10 +9,10 @@ import Foundation
 // happens, so it is tested with fakes. The SwiftUI and GTK apps and the
 // headless `vestal daemon` all run on it.
 //
-// Visibility drives the runtime: host health, stats and media polling run
-// only while the dashboard is shown (`AppRuntime.setVisible`), and the
-// render engine (`engine`), which evaluates only while shown. The resident
-// owns the engine: `show`/`toggle` with a view switch it, `press`
+// Visibility drives the render engine (`engine`), which evaluates only while
+// shown, and through it the runtime: host health, stats and media polling
+// run only while the dashboard is shown (`AppRuntime.setVisible`). The
+// resident owns the engine: `show`/`toggle` with a view switch it, `press`
 // sends it a key, a reload hands it the new config, and its `hide` actions
 // and Escape come back here. A UI observes `engine` and sends it clicks and
 // keys; its actions run through `actions` (RenderActionRunner by default).
@@ -342,11 +342,6 @@ public final class Resident {
     private func beginShowing(view: String?) -> Bool {
         guard !stopped else { return false }
         isVisible = true
-        // Whatever went stale while hidden refreshes at once. The `system` and
-        // `file` sources of the view to come that aren't being fetched yet
-        // are read now, for its first frame.
-        runtime.setVisible(true)
-        runtime.readNow(for: engine.views(showing: view))
         engine.show(view: view)
         return true
     }
@@ -355,9 +350,8 @@ public final class Resident {
     public func hide() {
         guard !stopped else { return }
         isVisible = false
-        engine.setVisible(false)
         // Nothing polls during the fade-out.
-        runtime.setVisible(false)
+        engine.setVisible(false)
         surface?.hide()
     }
 

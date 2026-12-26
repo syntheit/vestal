@@ -71,18 +71,18 @@ public final class HistoryStore {
     }
 
     /// Appends `value` at `time` unless the last sample is less than `every`
-    /// ago (or in the future: the clock went back). Returns whether it did;
-    /// then call `save`. Not-a-number and infinities are skipped.
+    /// ago. Samples from after `time` go first: the clock went back. Returns
+    /// whether it appended; then call `save`. Not-a-number and infinities are
+    /// skipped.
     @discardableResult
     public func append(source: String, name: String, value: Double, at time: Date) -> Bool {
         guard value.isFinite, var entry = series[source]?[name] else { return false }
         let t = time.timeIntervalSince1970
-        if let last = entry.times.last, t - last < entry.every * 0.999 {
-            // A clock that went back starts over rather than going quiet.
-            guard t < last else { return false }
-            entry.times.removeAll()
-            entry.values.removeAll()
+        while let last = entry.times.last, last > t {
+            entry.times.removeLast()
+            entry.values.removeLast()
         }
+        if let last = entry.times.last, t - last < entry.every * 0.999 { return false }
         entry.times.append(t)
         entry.values.append(value)
         trim(&entry)

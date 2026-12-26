@@ -2,9 +2,8 @@ import Foundation
 import VestalCore
 import XCTest
 
-// The data layer in the runtime: visible-only scheduling, cancellation
-// on hide and reload, jitter, synchronous first reads, fetching on demand,
-// secrets, histories, maxAge and `cache: false`; and the live fetcher's new
+// The data layer in the runtime: visible-only scheduling, fetches that
+// outlast what is on screen, jitter, fetching on demand, secrets, histories, maxAge and `cache: false`; and the live fetcher's new
 // types and parse modes.
 
 /// A config whose main view shows a system bar (so `system` has a reader),
@@ -87,42 +86,79 @@ final class SourceRuntimeTests: XCTestCase {
         await waitUntil { fetches() == 2 }
     }
 
+    /// A glance: hidden before the usage is there.
     @MainActor
-    func testHidingAndReloadingCancelVisibleOnlyFetches() async {
+    func testTheClaudeUsageWidgetKeepsAFetchThatEndsAfterHiding() async {
+        let config = ConfigLoader.load(data: Data("""
+            { "version": 1, "widgets": { "usage": { "type": "aiUsage", "show": ["claude"] } },
+              "views": { "main": { "children": ["usage"] } } }
+            """.utf8)).config
         let clock = FakeClock(), fetcher = FakeFetcher()
-        fetcher.reply("system", .hold)
-        let config = configWithBar(["system": SourceConfig(type: "system")])
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
+        let key = config.sources["claude"].map(FakeFetcher.key) ?? ""
+        fetcher.reply(key, .hold)
         runtime.start()
         runtime.setVisible(true)
-        await waitUntil { fetcher.count("system") == 1 }
+        await waitUntil { fetcher.count(key) == 1 }
+        clock.advance(2)
         runtime.setVisible(false)
-        await waitUntil { fetcher.cancelledKeys == ["system"] }
-        XCTAssertNil(runtime.snapshot(.source("system"))?.data)
-
+        await settle()
+        fetcher.release(key)
+        await waitUntil { runtime.snapshot(.source("claude"))?.data != nil }
+        clock.advance(50)
         runtime.setVisible(true)
-        await waitUntil { fetcher.count("system") == 2 }
-        runtime.apply(config)
-        await waitUntil { fetcher.cancelledKeys.count == 2 }
-        await waitUntil { fetcher.count("system") == 3 }
-        XCTAssertEqual(fetcher.cancelledKeys, ["system", "system"], "a reload cancels, then fetches again")
+        await settle()
+        XCTAssertEqual(fetcher.count(key), 1, "less than a minute old")
     }
 
+    /// A slow fetch, four quick flips to a page without it and back, a hide
+    /// and a reload: one run, and its result stays.
     @MainActor
-    func testSwitchingToAViewThatDoesNotReadASourceCancelsItsFetch() async {
+    func testAFetchOutlastsFlipsHidingAndAReload() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
-        fetcher.reply("system", .hold)
-        let config = expanded(Config(sources: ["system": SourceConfig(type: "system")],
+        let config = expanded(Config(sources: ["system": SourceConfig(type: "system", refresh: "5m")],
                                      widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"]),
                                                "clock": WidgetConfig(type: "clock")],
                                      views: ["main": ViewConfig(order: ["bar"]), "other": ViewConfig(order: ["clock"])]))
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
+        fetcher.reply("system", .hold)
         runtime.start()
         runtime.setVisible(true)
         await waitUntil { fetcher.count("system") == 1 }
+        for _ in 1...4 {
+            for view in ["other", "main"] {
+                clock.advance(0.2)
+                runtime.setView(view)
+                await settle()
+            }
+        }
+        runtime.apply(config)
         runtime.setView("other")
-        await waitUntil { fetcher.cancelledKeys == ["system"] }
-        XCTAssertNil(runtime.snapshot(.source("system"))?.data)
+        runtime.setVisible(false)
+        await settle()
+        fetcher.release("system")
+        await waitUntil { runtime.snapshot(.source("system"))?.data != nil }
+        runtime.setView("main")
+        runtime.setVisible(true)
+        await settle()
+        XCTAssertEqual(fetcher.count("system"), 1)
+        XCTAssertEqual(fetcher.cancelledKeys, [])
+    }
+
+    @MainActor
+    func testAFreshCachedResultIsNotFetchedAgainOnTheFirstShow() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let clock = FakeClock(), fetcher = FakeFetcher(), source = SourceConfig(type: "system", refresh: "1h")
+        cache.save(SourceSnapshot(data: Data("{}".utf8), fetchedAt: clock.now - 60), source: source, as: "system")
+        let runtime = AppRuntime(config: configWithBar(["system": source]), fetcher: fetcher, cache: cache,
+                                 now: { clock.now })
+        runtime.start()
+        runtime.setVisible(true)
+        await settle()
+        XCTAssertEqual(fetcher.calls, [])
+        clock.advance(3540)
+        runtime.startDueJobs()
+        await waitUntil { fetcher.count("system") == 1 }
     }
 
     @MainActor
@@ -145,25 +181,6 @@ final class SourceRuntimeTests: XCTestCase {
     // MARK: On demand
 
     @MainActor
-    func testReadNowFillsTheFirstFrameSynchronously() async {
-        let clock = FakeClock(), fetcher = SyncFetcher()
-        let runtime = AppRuntime(config: configWithBar(["system": SourceConfig(type: "system")]),
-                                 fetcher: fetcher, cache: nil, now: { clock.now })
-        runtime.readNow(for: ["main"])
-        XCTAssertEqual(runtime.snapshot(.source("system"))?.data, Data(#"{"now": true}"#.utf8))
-        XCTAssertEqual(fetcher.syncCount, 1)
-        runtime.readNow(for: ["main"])
-        XCTAssertEqual(fetcher.syncCount, 1, "fresh data is not read again")
-        runtime.start()
-        runtime.setVisible(true)
-        await settle()
-        XCTAssertEqual(fetcher.fake.count("system"), 0, "the schedule counts from the synchronous read")
-        clock.advance(3)
-        runtime.startDueJobs()
-        await waitUntil { fetcher.fake.count("system") == 1 }
-    }
-
-    @MainActor
     func testFetchNowRunsAnySourceAndTimesOut() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
         let runtime = AppRuntime(config: configWithBar(["media": SourceConfig(type: "media")]),
@@ -175,8 +192,123 @@ final class SourceRuntimeTests: XCTestCase {
         fetcher.reply("media", .hold)
         guard case .failure(let error) = await runtime.fetchNow(.source("media"), timeout: 0.05) else { return XCTFail() }
         XCTAssertTrue(error.description.hasPrefix("timed out"), error.description)
+        XCTAssertNil(runtime.snapshot(.source("media"))?.lastError, "the caller's limit is not the source's error")
         guard case .failure(let missing) = await runtime.fetchNow(.source("nope")) else { return XCTFail() }
         XCTAssertEqual(missing.description, "no source named \"nope\"")
+    }
+
+    @MainActor
+    func testAFailedOnDemandFetchIsTheSourcesErrorAndLeavesItsScheduleAlone() async {
+        let clock = FakeClock(), fetcher = FakeFetcher(), key = "https://a.example"
+        let runtime = AppRuntime(config: configWithBar(["a": http(key, refresh: "5m")]),
+                                 fetcher: fetcher, cache: nil, now: { clock.now })
+        runtime.startDueJobs()
+        await waitUntil { runtime.snapshot(.source("a"))?.data != nil }
+        let log = EventLog(runtime)
+        fetcher.reply(key, .error("down"))
+        clock.advance(10)
+        guard case .failure = await runtime.fetchNow(.source("a")) else { return XCTFail() }
+        XCTAssertEqual(runtime.snapshot(.source("a"))?.lastError, "down")
+        XCTAssertNotNil(runtime.snapshot(.source("a"))?.data)
+        XCTAssertEqual(log.count(.source("a")), 1)
+        clock.advance(100)
+        runtime.startDueJobs()
+        await settle()
+        XCTAssertEqual(fetcher.count(key), 2, "no early retry")
+    }
+
+    /// Two fetches that end in the other order: the one that started later
+    /// stays, in memory, in the history and on disk.
+    @MainActor
+    func testAnOlderFetchThatEndsLastChangesNothing() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let clock = FakeClock(), fetcher = FakeFetcher(), key = "https://a.example"
+        var source = http(key)
+        source.history = ["n": HistorySpec(value: ".n // 99", size: 5, every: "1s")]
+        let runtime = AppRuntime(config: configWithBar(["a": source]), fetcher: fetcher, cache: cache,
+                                 now: { clock.now })
+        for n in 1...2 {
+            fetcher.reply(key, .data(#"{"n": \#(n)}"#))
+            _ = await runtime.fetchNow(.source("a"))
+            clock.advance(10)
+        }
+        for fails in [false, true] {
+            let before = fetcher.count(key), snapshot = runtime.snapshot(.source("a"))
+            fetcher.reply(key, .hold)
+            let older = Task { await runtime.fetchNow(.source("a")) }
+            await waitUntil { fetcher.count(key) == before + 1 }
+            clock.advance(10)
+            // Never joins the one running.
+            fetcher.reply(key, fails ? .error("down") : .data(#"{"n": 3}"#))
+            _ = await runtime.fetchNow(.source("a"))
+            XCTAssertEqual(fetcher.count(key), before + 2)
+            if fails {
+                XCTAssertEqual(runtime.snapshot(.source("a"))?.lastError, "down")
+                fetcher.reply(key, .hold)
+            }
+            fetcher.release(key)
+            guard case .success(let old) = await older.value else { return XCTFail() }
+            XCTAssertEqual(old.data, Data(#"{"released": true}"#.utf8), "its caller still gets it")
+            let after = try XCTUnwrap(runtime.snapshot(.source("a")))
+            if fails {
+                XCTAssertEqual(after.data, old.data, "newer than what there was")
+                XCTAssertEqual(after.lastError, "down", "the newer error stays")
+            } else {
+                XCTAssertNotEqual(after, snapshot)
+                XCTAssertEqual(after.data, Data(#"{"n": 3}"#.utf8))
+                XCTAssertEqual(runtime.histories.values(source: "a", name: "n"), [1, 2, 3])
+                XCTAssertEqual(cache.load("a")?.snapshot, after)
+            }
+            clock.advance(10)
+        }
+    }
+
+    // MARK: A clock that steps back
+
+    @MainActor
+    func testAClockSteppedBackKeepsFetchingWithoutALoop() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        fetcher.reply("claude", .data("{}"))
+        var always = http("https://a.example", refresh: "10s")
+        always.history = ["n": HistorySpec(value: ".n", size: 50)]
+        let config = configWithBar(["a": always, "system": SourceConfig(type: "claude", refresh: "5m")])
+        // As if cached before an earlier step.
+        cache.save(SourceSnapshot(data: Data("[]".utf8), fetchedAt: clock.now + 7200), source: always, as: "a")
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: cache, now: { clock.now })
+        runtime.start()
+        defer { runtime.shutdown() }
+        func value(_ n: Int) -> Bool { runtime.snapshot(.source("a"))?.data == Data(#"{"n": \#(n)}"#.utf8) }
+        func times() -> [Double] { runtime.histories.times(source: "a", name: "n") }
+
+        fetcher.reply("https://a.example", .data(#"{"n": 1}"#))
+        await waitUntil("the future cache is replaced") { value(1) }
+        XCTAssertEqual(cache.load("a")?.snapshot.fetchedAt, clock.now)
+        let first = clock.now.timeIntervalSince1970
+        clock.advance(4000)
+        runtime.setVisible(true)
+        fetcher.reply("https://a.example", .data(#"{"n": 2}"#))
+        await waitUntil { value(2) && fetcher.count("claude") == 1 }
+        XCTAssertEqual(times(), [first, first + 4000])
+
+        // A step while one runs, and the next run after it.
+        clock.advance(10)
+        fetcher.reply("https://a.example", .hold)
+        runtime.startDueJobs()
+        await waitUntil { fetcher.count("https://a.example") == 3 }
+        clock.advance(-3600)
+        fetcher.release("https://a.example")
+        await waitUntil("the run at the new time is on disk") {
+            cache.load("a")?.snapshot == SourceSnapshot(data: Data(#"{"released": true}"#.utf8), fetchedAt: clock.now)
+        }
+        fetcher.reply("https://a.example", .data(#"{"n": 3}"#))
+        clock.advance(10)
+        runtime.startDueJobs()
+        await waitUntil { value(3) }
+        await settle()
+        XCTAssertEqual(times(), [first, first + 420], "only the samples from after the new time go")
+        XCTAssertEqual(fetcher.count("claude"), 2, "one more, not one after another")
+        XCTAssertEqual(fetcher.count("https://a.example"), 5)
     }
 
     // MARK: Secrets, histories, notes
@@ -330,6 +462,26 @@ final class SourceRuntimeTests: XCTestCase {
     }
 
     @MainActor
+    func testReloadingToCacheFalseRemovesTheFileForGood() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let fetcher = FakeFetcher(), key = "https://a.example"
+        var source = http(key)
+        let runtime = AppRuntime(config: configWithBar(["a": source]), fetcher: fetcher, cache: cache)
+        _ = await runtime.fetchNow(.source("a"))
+        XCTAssertNotNil(cache.load("a"))
+        fetcher.reply(key, .hold)
+        let running = Task { await runtime.fetchNow(.source("a")) }
+        await waitUntil { fetcher.count(key) == 2 }
+        source.cache = false
+        runtime.apply(configWithBar(["a": source]))
+        XCTAssertNil(cache.load("a"))
+        XCTAssertNotNil(runtime.snapshot(.source("a"))?.data, "still shown")
+        fetcher.release(key)
+        _ = await running.value
+        XCTAssertNil(cache.load("a"), "a fetch from before the reload does not write it again")
+    }
+
+    @MainActor
     func testTheV03WidgetsGetTheirSources() async {
         let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
         let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
@@ -460,7 +612,5 @@ final class LiveFetcherSourceTests: XCTestCase {
         let system = LiveFetcher(platform: SourcePlatform(system: SystemSampler(stats: FixedStats(), audio: nil, os: "linux")))
         let data = try await system.fetch(SourceConfig(type: "system"))
         XCTAssertEqual(AnyJSON.decode(data)?.objectValue?["os"], .string("linux"))
-        XCTAssertNotNil(system.fetchNow(SourceConfig(type: "system")))
-        XCTAssertNil(system.fetchNow(SourceConfig(type: "media")))
     }
 }

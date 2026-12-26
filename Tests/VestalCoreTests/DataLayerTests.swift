@@ -206,6 +206,17 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.values(source: "btc", name: "price"), [], "a new value expression starts over")
         XCTAssertFalse(reloaded.append(source: "btc", name: "other", value: 1, at: t0), "only configured histories")
     }
+
+    func testAClockSetBackLosesOnlyTheSamplesFromAfterTheNewTime() {
+        let store = HistoryStore(directory: nil), t0 = Date(timeIntervalSince1970: 1_790_000_000)
+        store.configure(source: "s", specs: ["v": HistorySpec(value: ".")], refresh: 60)
+        for (value, minute) in [(1.0, 0.0), (2, 1), (3, 61), (4, 62)] {
+            XCTAssertTrue(store.append(source: "s", name: "v", value: value, at: t0 + minute * 60))
+        }
+        XCTAssertTrue(store.append(source: "s", name: "v", value: 5, at: t0 + 120))
+        XCTAssertEqual(store.values(source: "s", name: "v"), [1, 2, 5])
+        XCTAssertFalse(store.append(source: "s", name: "v", value: 6, at: t0 + 90), "still `every` apart")
+    }
 }
 
 final class CachePrivacyTests: XCTestCase {
@@ -214,6 +225,7 @@ final class CachePrivacyTests: XCTestCase {
         let cache = SnapshotCache(directory: dir)
         let source = SourceConfig(type: "file", path: "/x")
         cache.save(SourceSnapshot(data: Data("[1]".utf8), fetchedAt: Date()), source: source, as: "a")
+        SnapshotCache.flush()
         let manager = FileManager.default
         XCTAssertEqual((try manager.attributesOfItem(atPath: dir)[.posixPermissions] as? NSNumber)?.intValue, 0o700)
         XCTAssertEqual((try manager.attributesOfItem(atPath: cache.path(for: "a"))[.posixPermissions] as? NSNumber)?.intValue, 0o600)
