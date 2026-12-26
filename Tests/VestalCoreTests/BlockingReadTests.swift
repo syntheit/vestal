@@ -129,6 +129,20 @@ final class BlockingReadTests: XCTestCase {
         XCTAssertEqual(calendar, "still reading \(path)")
     }
 
+    /// The second read is given up while the first one is stuck, and skipped.
+    func testAReadNobodyWaitsForIsSkipped() async throws {
+        let hold = DispatchSemaphore(value: 0), ran = expectation(description: "read")
+        ran.expectedFulfillmentCount = 2
+        for _ in 0..<2 {
+            let error = await message { try await BlockingRead.run("skipped", timeout: 0.05) { ran.fulfill(); hold.wait() } }
+            XCTAssertEqual(error, "still reading skipped")
+        }
+        hold.signal()
+        // The queue reads in order, so this one ends after the second would have.
+        try await BlockingRead.run("skipped", timeout: 10) { ran.fulfill() }
+        await fulfillment(of: [ran], timeout: 5)
+    }
+
     func testOnlyTheTimerSaysTimedOut() async {
         let late = await message { try await withTimeout(0.02) { try await Task.sleep(nanoseconds: 60_000_000_000) } }
         XCTAssertEqual(late?.hasPrefix("timed out after"), true, late ?? "")
