@@ -55,16 +55,12 @@ public enum ThunderbirdCalendar {
     // MARK: Reading
 
     /// The occurrences in `range` of every enabled calendar of the profile
-    /// named by `setting` (empty: the default profile). Runs off the calling
-    /// actor.
+    /// named by `setting` (empty: the default profile).
     public static func events(profile setting: String, home: String, from start: Date, to end: Date,
-                              localZone: TimeZone = .current) async throws -> ICSCalendar.Result {
-        try await withCheckedThrowingContinuation { continuation in
-            DispatchQueue.global(qos: .utility).async {
-                continuation.resume(with: Result {
-                    try eventsSync(profile: setting, home: home, from: start, to: end, localZone: localZone)
-                })
-            }
+                              localZone: TimeZone = .current, timeout: TimeInterval = 10) async throws -> ICSCalendar.Result {
+        let path = setting.isEmpty ? "the Thunderbird profile" : CommandRunner.expandTilde(setting, home: home)
+        return try await BlockingRead.run(path, timeout: timeout) {
+            try eventsSync(profile: setting, home: home, from: start, to: end, localZone: localZone)
         }
     }
 

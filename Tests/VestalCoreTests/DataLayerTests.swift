@@ -434,10 +434,10 @@ final class BuiltinShapeTests: XCTestCase {
         return members.keys.sorted().flatMap { key in [prefix + key] + keys(members[key]!, prefix: prefix + key + ".") }
     }
 
-    func testSystemShapeIsTheSameOnBothOperatingSystems() async {
-        let mac = await SystemSampler(stats: FixedStats(), audio: FixedAudio(VolumeInfo(level: 42, muted: false)),
+    func testSystemShapeIsTheSameOnBothOperatingSystems() async throws {
+        let mac = try await SystemSampler(stats: FixedStats(), audio: FixedAudio(VolumeInfo(level: 42, muted: false)),
                                       host: "atlas", os: "macos").read(SourceConfig(type: "system"))
-        let linux = await SystemSampler(stats: FixedStats(), audio: FixedAudio(nil), host: "mantle", os: "linux")
+        let linux = try await SystemSampler(stats: FixedStats(), audio: FixedAudio(nil), host: "mantle", os: "linux")
             .read(SourceConfig(type: "system"))
         XCTAssertEqual(keys(mac), keys(linux))
         XCTAssertEqual(keys(mac), [
@@ -475,13 +475,13 @@ final class BuiltinShapeTests: XCTestCase {
         XCTAssertEqual(l["audio"], .object(["volume": .null, "muted": .null]), "audio is always an object")
     }
 
-    func testUnknownValuesAreNullNeverZero() async {
+    func testUnknownValuesAreNullNeverZero() async throws {
         var stats = FixedStats()
         stats.bytes = nil
         stats.psi = nil
         stats.batteryInfo = nil
         stats.temperatureValue = 0
-        guard case .object(let o) = await SystemSampler(stats: stats, audio: nil, os: "linux").read(SourceConfig(type: "system"))
+        guard case .object(let o) = try await SystemSampler(stats: stats, audio: nil, os: "linux").read(SourceConfig(type: "system"))
         else { return XCTFail() }
         XCTAssertEqual(o["battery"], .null)
         XCTAssertEqual(o["temperature"], .object(["cpu": .null]))

@@ -15,9 +15,8 @@ import Foundation
 /// sample (CPU ticks, network counters) for as long as this object lives,
 /// which is the process's lifetime, so a read on show is a delta against the
 /// last read however old it is; only the very first read has nothing to
-/// compare with (CPU is then the average since boot, rates 0). Reads are
-/// serialized by a lock: the runtime's fetch tasks and the dashboard's
-/// synchronous first read may come from different threads.
+/// compare with (CPU is then the average since boot, rates 0). One reading is
+/// taken at a time, on `BlockingRead`'s queue for them.
 ///
 /// Each source has a provider of its own, so the CPU and network deltas of
 /// one are not cut short by a read of another. Today's traffic is kept once
@@ -30,7 +29,6 @@ public final class SystemSampler: @unchecked Sendable {
     private let stateDirectory: String?
     private var providers: [String: SystemStatsProvider] = [:]
     private var days: [[String]?: NetworkDay] = [:]
-    private let lock = NSLock()
 
     /// - Parameters:
     ///   - stats: a provider, evaluated for each source (its rates are per
@@ -50,27 +48,33 @@ public final class SystemSampler: @unchecked Sendable {
     }
 
     /// One reading for the source called `name` (its `disks` and
-    /// `interfaces`). The volume is read first, off the lock, since on Linux
-    /// it is a process.
-    public func read(_ source: SourceConfig, name: String = "") async -> AnyJSON {
+    /// `interfaces`). The disks are read apart from the rest: one on a dead
+    /// mount stops only the sources that list it.
+    public func read(_ source: SourceConfig, name: String = "") async throws -> AnyJSON {
         let volume = await audio?.readVolume()
-        return withLock { build(source, name: name, volume: volume) }
+        let paths = source.disks ?? SourceConfig.defaultDisks
+        let disks = try await BlockingRead.run(paths.joined(separator: ", "), timeout: source.timeoutSeconds) { [self] in
+            makeStats().disks(paths)
+        }
+        return try await BlockingRead.run("the system's stats", timeout: source.timeoutSeconds) { [self] in
+            build(source, name: name, volume: volume, disks: disks)
+        }
     }
 
-    private func build(_ source: SourceConfig, name: String, volume: VolumeInfo?) -> AnyJSON {
+    private func build(_ source: SourceConfig, name: String, volume: VolumeInfo?, disks: [MountUsage]) -> AnyJSON {
         let stats = providers[name] ?? makeStats()
         providers[name] = stats
         let day = days[source.interfaces] ?? NetworkDay(directory: stateDirectory, interfaces: source.interfaces)
         days[source.interfaces] = day
         return Self.shape(stats: stats, volume: volume, audioKnown: audio != nil,
-                          disks: source.disks ?? SourceConfig.defaultDisks, interfaces: source.interfaces,
+                          disks: disks, interfaces: source.interfaces,
                           processes: source.processes ?? 0, day: day, host: host, os: os)
     }
 
     /// The `system` shape from one read of each of `stats`' values.
     static func shape(
         stats: SystemStatsProvider, volume: VolumeInfo?, audioKnown: Bool,
-        disks: [String], interfaces: [String]?, processes: Int = 0, day: NetworkDay? = nil,
+        disks: [MountUsage], interfaces: [String]?, processes: Int = 0, day: NetworkDay? = nil,
         host: String, os: String
     ) -> AnyJSON {
         let memory = stats.memory()
@@ -155,7 +159,7 @@ public final class SystemSampler: @unchecked Sendable {
             ]),
             "temperature": .object(["cpu": temperature > 0 ? .int(temperature) : .null]),
             "battery": battery,
-            "disks": .array(stats.disks(disks).map(Self.disk)),
+            "disks": .array(disks.map(Self.disk)),
             "network": network,
             "audio": .object([
                 "volume": volume.map { .int($0.level) } ?? .null,
@@ -186,11 +190,6 @@ public final class SystemSampler: @unchecked Sendable {
 
     private static func round1(_ value: Double) -> Double {
         (value * 10).rounded() / 10
-    }
-
-    private func withLock<T>(_ body: () -> T) -> T {
-        lock.lock(); defer { lock.unlock() }
-        return body()
     }
 }
 

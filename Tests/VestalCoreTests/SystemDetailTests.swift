@@ -292,7 +292,7 @@ final class SystemDetailTests: XCTestCase {
     func testSystemShapeCarriesTheDetailFields() async throws {
         let stats = DetailStats()
         let sampler = SystemSampler(stats: stats, audio: nil, host: "h", os: "macos")
-        let offData = await sampler.read(SourceConfig(type: "system"))
+        let offData = try await sampler.read(SourceConfig(type: "system"))
         let off = try XCTUnwrap(offData.objectValue)
         XCTAssertEqual(off["processes"], .array([]))
         XCTAssertEqual(stats.counted.count, 0, "no process is read unless the source asks for processes")
@@ -311,7 +311,7 @@ final class SystemDetailTests: XCTestCase {
                        "the first reading has nothing to compare with; the total is kept in memory without a state directory")
         XCTAssertEqual(off["disks"]?.arrayValue?.first?.objectValue?["name"], .string("Macintosh HD"))
 
-        let onData = await sampler.read(SourceConfig(type: "system", processes: 2))
+        let onData = try await sampler.read(SourceConfig(type: "system", processes: 2))
         let on = try XCTUnwrap(onData.objectValue)
         XCTAssertEqual(on["processes"], .array([
             .object(["pid": .int(7), "name": .string("node"), "cpu": .double(41.3), "memory": .int(1000)]),
@@ -352,21 +352,21 @@ final class SystemDetailTests: XCTestCase {
         func sampler() -> SystemSampler {
             SystemSampler(stats: LinuxSystemStats(files: files), audio: nil, os: "linux", stateDirectory: directory)
         }
-        func today(_ sampler: SystemSampler, _ source: SourceConfig, _ name: String) async -> AnyJSON? {
-            await sampler.read(source, name: name).objectValue?["network"]?.objectValue?["today"]?.objectValue?["rx"]
+        func today(_ sampler: SystemSampler, _ source: SourceConfig, _ name: String) async throws -> AnyJSON? {
+            try await sampler.read(source, name: name).objectValue?["network"]?.objectValue?["today"]?.objectValue?["rx"]
         }
         let all = SourceConfig(type: "system"), loopback = SourceConfig(type: "system", interfaces: ["lo"])
         let first = sampler()
-        var readings = [await today(first, all, "system"), await today(first, loopback, "lan")]
+        var readings = [try await today(first, all, "system"), try await today(first, loopback, "lan")]
         XCTAssertEqual(readings, [.int(0), .int(0)])
         // Restarted, read the other way around.
         files.files = machine(busy: 0, en0: 1500, lo: 107)
         let second = sampler()
-        readings = [await today(second, loopback, "lan"), await today(second, all, "system")]
+        readings = [try await today(second, loopback, "lan"), try await today(second, all, "system")]
         XCTAssertEqual(readings, [.int(7), .int(500)])
         // Other options, or a second source: the same total.
         let more = SourceConfig(type: "system", disks: ["/", "/home"], processes: 3)
-        readings = [await today(second, more, "system"), await today(second, more, "stats")]
+        readings = [try await today(second, more, "system"), try await today(second, more, "stats")]
         XCTAssertEqual(readings, [.int(500), .int(500)])
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory).sorted(),
                        ["network-today-lo.json", "network-today.json"])
