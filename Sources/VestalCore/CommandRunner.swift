@@ -39,12 +39,13 @@ public struct CommandResult: Sendable {
     public var stdoutString: String { String(decoding: stdout, as: UTF8.self) }
     public var stderrString: String { String(decoding: stderr, as: UTF8.self) }
 
-    /// Why `program` failed: its status and the start of the first line of
-    /// its stderr. Nil if it didn't.
+    /// Why `program` failed: its status and the first line of its stderr. Nil
+    /// if it didn't. The line may hold a secret, and is whole because
+    /// `SecretStore.scrub` doesn't know half of one: shorten it after that.
     func failure(of program: String) -> String? {
         guard status != 0 else { return nil }
         let line = stderrString.trimmingCharacters(in: .whitespacesAndNewlines).split(whereSeparator: \.isNewline).first ?? ""
-        return "\(program) exited with status \(status)" + (line.isEmpty ? "" : ": \(line.prefix(200))")
+        return "\(program) exited with status \(status)" + (line.isEmpty ? "" : ": \(line)")
     }
 }
 

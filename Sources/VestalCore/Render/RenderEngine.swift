@@ -414,7 +414,8 @@ public final class RenderEngine {
             self.optimistic[source]?.since = runtime.lastStart
         }
         guard let raw = error else { return }
-        let error = runtime.scrub(raw)
+        let scrubbed = runtime.scrub(raw)
+        let error = scrubbed.count > 300 ? scrubbed.prefix(300) + "..." : scrubbed
         vestalLog("action: \(error)")
         failures.append(RenderDiagnostic(id: nil, field: "action", severity: "error", code: "action-failed", message: error))
         if failures.count > 5 { failures.removeFirst(failures.count - 5) }

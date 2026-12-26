@@ -494,6 +494,25 @@ final class ViewsKeysActionsTests: XCTestCase {
     }
 
     @MainActor
+    func testAFailedRunIsScrubbedBeforeItIsShortened() async throws {
+        let token = String(repeating: "0123456789abcdef", count: 25)
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try token.write(to: file, atomically: true, encoding: .utf8)
+        let h = Harness(config: """
+        {"version": 1, "secrets": {"t": {"file": "\(file.path)"}}, "keys": {"x": {"run": ["deploy"]}}}
+        """)
+        h.resident.start(hidden: false)
+        let shown = "deploy exited with status 1: bad credentials: Bearer <secret>"
+        for (end, text) in [("", shown), (String(repeating: "x", count: 900), shown + String(repeating: "x", count: 300 - shown.count) + "...")] {
+            h.commandResult = CommandResult(status: 1, stdout: Data(), stderr: Data("bad credentials: Bearer \(token)\(end)\n".utf8))
+            let before = h.effects.count
+            h.engine.key("x")
+            await waitUntil("notify") { h.effects.count > before }
+            XCTAssertEqual(h.effects.last, .notify(level: "error", text: text))
+        }
+    }
+
+    @MainActor
     func testRunIsOptimisticUntilTheNextFetchAndReportsFailures() async {
         let h = Harness()
         h.holdCommands = true

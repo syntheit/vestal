@@ -230,7 +230,7 @@ public final class SecretStore: @unchecked Sendable {
         lastRun[name] = now
         let run = Task {
             defer { withLock { runs[name] = nil } }
-            let result = try await CommandRunner.run(argv, timeout: Self.commandTimeout)
+            let result = try await CommandRunner.run(argv, timeout: Self.commandTimeout, maxStderr: LiveFetcher.maxStderr)
             if let failure = result.failure(of: argv[0]) { throw SourceError("secret \"\(name)\": \(failure)") }
             let value = Self.trimmed(result.stdout)
             withLock { keep(value, as: name) }
