@@ -338,6 +338,36 @@ final class ICSCalendarTests: XCTestCase {
         XCTAssertEqual(result.entries.last?.end, utc("2026-10-11T00:00:00Z"), "an all-day override lasts a day")
     }
 
+    /// Dates written as times, as some programs do: the day in UTC, or its
+    /// midnight in the event's own zone.
+    func testAllDaySeriesEndAndSkipOnTheRightDayInEveryZone() {
+        let tokyo = TimeZone(identifier: "Asia/Tokyo")!
+        /// The days of December 2026 that are left of a daily series from the 26th.
+        func days(_ lines: String..., rule: String, in zone: TimeZone) -> [Int] {
+            let text = calendar("BEGIN:VEVENT\nUID:s\nDTSTART;VALUE=DATE:20261226\nRRULE:FREQ=DAILY;\(rule)\n"
+                                + lines.map { $0 + "\n" }.joined() + "END:VEVENT\n")
+            var local = Calendar(identifier: .gregorian)
+            local.timeZone = zone
+            return events(text, from: "2026-12-20T00:00:00Z", to: "2027-01-10T00:00:00Z", zone: zone).entries.map {
+                XCTAssertEqual(local.startOfDay(for: $0.start), $0.start)
+                return local.component(.day, from: $0.start)
+            }
+        }
+        for zone in [newYork, tokyo, utcZone] {
+            let name = zone.identifier
+            for until in ["20261228", "20261228T000000Z", "20261228T235959Z", "20261228T000000"] {
+                XCTAssertEqual(days(rule: "UNTIL=\(until)", in: zone), [26, 27, 28], "\(until) in \(name)")
+            }
+            for property in ["EXDATE;VALUE=DATE:20261227", "EXDATE:20261227T000000Z", "EXDATE:20261227T000000",
+                             "EXDATE;TZID=Europe/Lisbon:20261227T000000"] {
+                XCTAssertEqual(days(property, rule: "COUNT=3", in: zone), [26, 28], "\(property) in \(name)")
+            }
+            XCTAssertEqual(days("RDATE:20261231T000000Z", rule: "COUNT=1", in: zone), [26, 31], name)
+        }
+        XCTAssertEqual(days("EXDATE:20261226T150000Z", rule: "UNTIL=20261227T150000Z", in: tokyo), [26, 28])
+        XCTAssertEqual(days("EXDATE:20261227T050000Z", rule: "UNTIL=20261228T050000Z", in: newYork), [26, 28])
+    }
+
     // MARK: Helpers
 
     private func load(_ name: String) throws -> String {

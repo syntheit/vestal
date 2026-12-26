@@ -237,7 +237,12 @@ private struct ICSExpander {
         if event.first("EXRULE") != nil { throw ICSUnsupported("unsupported EXRULE") }
         let rules = event.all("RRULE")
         guard rules.count <= 1 else { throw ICSUnsupported("more than one RRULE") }
-        var walls = try rules.first.map { try expand(ICSRule.parse($0.value), t) } ?? [t.wall]
+        var walls = [t.wall]
+        if let property = rules.first {
+            var rule = try ICSRule.parse(property.value)
+            if t.allDay, let until = rule.until { rule.until = ICSTime(day: day(of: until)) }
+            walls = try expand(rule, t)
+        }
 
         let timeOfDay = floorMod(t.wall, 86_400)
         let rdates = event.all("RDATE")
@@ -245,26 +250,26 @@ private struct ICSExpander {
             throw ICSUnsupported("more than 10000 RDATE values")
         }
         if rdates.contains(where: { $0.value.contains("/") }) { throw ICSUnsupported("unsupported RDATE PERIOD value") }
-        for property in rdates {
-            for time in times(property) {
-                if time.isDate {
-                    walls.append(time.day * 86_400 + (t.allDay ? 0 : timeOfDay))
-                } else {
-                    let wall = t.zone.wall(fromUTC: time.utc(floatingIn: t.zone))
-                    walls.append(t.allDay ? floorDiv(wall, 86_400) * 86_400 : wall)
-                }
+        for time in rdates.flatMap(times) {
+            if t.allDay {
+                walls.append(day(of: time) * 86_400)
+            } else if time.isDate {
+                walls.append(time.day * 86_400 + timeOfDay)
+            } else {
+                walls.append(t.zone.wall(fromUTC: time.utc(floatingIn: t.zone)))
             }
         }
 
-        // An EXDATE or RECURRENCE-ID that is a date removes that whole day;
-        // a date-time removes the instance starting at that instant.
+        // An EXDATE or RECURRENCE-ID of an all-day event, or one that is a
+        // date, removes that whole day; another removes the instance
+        // starting at that instant.
         var removedDays = Set<Int>()
         var removedInstants = Set<Int>()
         let removed = event.all("EXDATE").flatMap(times)
             + overrides.compactMap { $0.first("RECURRENCE-ID").flatMap { times($0).first } }
         for time in removed {
-            if time.isDate {
-                removedDays.insert(time.day)
+            if t.allDay || time.isDate {
+                removedDays.insert(day(of: time))
             } else {
                 removedInstants.insert(time.utc(floatingIn: t.zone))
             }
@@ -272,6 +277,14 @@ private struct ICSExpander {
         return Set(walls).sorted().filter { wall in
             !removedDays.contains(floorDiv(wall, 86_400)) && !removedInstants.contains(t.zone.utc(fromWall: wall))
         }
+    }
+
+    /// The day an UNTIL, EXDATE, RDATE or RECURRENCE-ID of an all-day event
+    /// means. RFC 5545 wants a date there, but some programs write a time:
+    /// the day in UTC (its first or last second), or local midnight as UTC.
+    func day(of time: ICSTime) -> Int {
+        guard case .utc? = time.zone, ![0, 86_399].contains(floorMod(time.wall, 86_400)) else { return time.day }
+        return floorDiv(local.wall(fromUTC: time.wall), 86_400)
     }
 
     /// DTSTART, which always counts as the first instance (RFC 5545 3.8.5.3),
@@ -703,6 +716,11 @@ private struct ICSTime {
     var zone: ICSZone?
 
     var day: Int { floorDiv(wall, 86_400) }
+
+    init(day: Int) {
+        wall = day * 86_400
+        isDate = true
+    }
 
     /// "20260927", "20260927T090000" or "20260927T090000Z". A trailing Z
     /// wins over `zone`.
