@@ -1166,7 +1166,7 @@ The same render as `vestal render`, drawn by the dashboard's own renderer. macOS
 
 `vestal gallery [--out <dir>] [--only <name>...] [--scale <n>] [--samples <dir>] [--json]`
 
-Draws every sample (`vestal docs samples`) as `vestal screenshot` would, from the sample's own config and data at its time, in UTC: `<dir>/<name>.png` (default `<dir>` is `vestal-gallery`, `--scale` 2), `index.json` (each sample's metadata, image, and counts of config errors, diagnostics, clipped and truncated nodes) and `README.md`. Where nothing can be drawn (Linux without Wayland) the samples are still checked and `index.json` has `"image": null`; exit 0. Exit 1 when a sample has config errors or diagnostics, 4 for an unknown name. See `vestal docs samples`.
+Draws every sample (`vestal docs samples`) as `vestal screenshot` would, from the sample's own config and data at its time, in UTC: `<dir>/<name>.png` (default `<dir>` is `vestal-gallery`, `--scale` 2; macOS-only, exit 2 on Linux), `index.json` (each sample's metadata, image, and counts of config errors, diagnostics, clipped and truncated nodes) and `README.md`. Where nothing can be drawn (Linux without Wayland) the samples are still checked and `index.json` has `"image": null`; exit 0. Exit 1 when a sample has config errors or diagnostics, 4 for an unknown name. See `vestal docs samples`.
 
 ## Starting a config
 
@@ -3330,10 +3330,11 @@ Every preset ships a sample: a small config, the source data it needs and the si
 vestal docs samples                        # lists them
 vestal gallery --out /tmp/gallery          # draws all, writes index.json and README.md
 vestal gallery --only clock aiUsage        # just these
-vestal gallery --scale 1 --json            # smaller images, the index on stdout
+vestal gallery --json                      # the index on stdout too
+vestal gallery --scale 1                   # smaller images (macOS)
 ```
 
-`vestal gallery [--out DIR] [--only NAME...] [--scale N] [--samples DIR] [--json]` renders each sample as `vestal screenshot` does (offscreen, no window; macOS and Linux with a Wayland session), in UTC with a 24-hour locale so the images do not depend on the machine. `DIR` defaults to `vestal-gallery`; `--scale` defaults to 2. It writes:
+`vestal gallery [--out DIR] [--only NAME...] [--scale N] [--samples DIR] [--json]` renders each sample as `vestal screenshot` does (offscreen, no window; macOS and Linux with a Wayland session), in UTC with a 24-hour locale so the images do not depend on the machine. `DIR` defaults to `vestal-gallery`; `--scale` defaults to 2 and is macOS-only (exit 2): on Linux a sample is drawn on the screen as it is, and `scale` is 1. It writes:
 
 - `DIR/<name>.png` for each sample.
 - `DIR/index.json`: `samples`, each with `name`, `kind`, `title`, `description`, `preset`, `size`, `at`, `tags`, `image` (the file name in `DIR`, or `null`), `configErrors`, `diagnostics`, `clipped` and `truncated` (nodes the renderer cut off; `null` when nothing was drawn), and `error` when drawing failed. Also `count`, `images`, `screenshots` (whether images could be drawn) and `scale`.

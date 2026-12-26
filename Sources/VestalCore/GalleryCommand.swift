@@ -120,6 +120,9 @@ public enum GalleryCommand {
         case .failure(let error): return Output(status: 2, stderr: "vestal: \(error.description)\n\(usage)\n")
         case .success(let parsed): options = parsed
         }
+        if !fixedSize, options.scale != nil {
+            return Output(status: 2, stderr: "vestal: --scale is macOS-only: on Linux a sample is drawn as the GTK UI draws it on the screen\n")
+        }
         guard let directory = options.samples ?? SampleLibrary.locate(environment: environment) else {
             return Output(status: 4, stderr: "vestal: no samples directory found; set VESTAL_SAMPLES_DIR or pass --samples\n")
         }
@@ -184,7 +187,7 @@ public enum GalleryCommand {
             "count": .int(entries.count),
             "images": .int(drawn),
             "screenshots": .bool(canDraw),
-            "scale": .double(options.scale ?? 2),
+            "scale": .double(fixedSize ? options.scale ?? 2 : 1),
         ])
         do {
             try Data((index.prettyPrinted() + "\n").utf8).write(to: URL(fileURLWithPath: out + "/index.json"))

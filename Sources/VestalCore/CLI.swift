@@ -209,8 +209,9 @@ public enum CLI {
                                clipped and truncated flags
           gallery [--out <dir>] [--only <name>...] [--scale <n>] [--json]
                                Render every sample (`docs samples`) to <dir>/<name>.png
-                               with index.json and README.md; without a screen, only
-                               validate them and write index.json with "image": null
+                               with index.json and README.md (--scale is macOS only);
+                               without a screen, only validate them and write
+                               index.json with "image": null
           init [--starter <id>] [--list] [--print] [--force] [--path <file>]
                                Write a starter dashboard's config to the config path
                                (default starter: default); --list shows them, --print

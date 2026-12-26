@@ -107,6 +107,7 @@ final class SampleTests: XCTestCase {
 
     func testGalleryUsageAndUnknownSample() throws {
         XCTAssertEqual(GalleryCommand.run(["--scale", "0"], platform: SourcePlatform(), shoot: nil).status, 2)
+        XCTAssertEqual(GalleryCommand.run(["--scale", "3"], platform: SourcePlatform(), shoot: nil, fixedSize: false).status, 2)
         XCTAssertEqual(GalleryCommand.run(["--only"], platform: SourcePlatform(), shoot: nil).status, 2)
         let unknown = GalleryCommand.run(["--only", "clok", "--samples", Self.directory, "--out", try makeTemporaryDirectory().path],
                                          platform: SourcePlatform(), shoot: nil)
