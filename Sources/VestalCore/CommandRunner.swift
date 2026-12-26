@@ -182,8 +182,30 @@ public enum CommandRunner {
     /// Starts `argv` like `run` does and leaves it alone: its output goes
     /// nowhere, it has no time limit and it outlives vestal. Returns what came
     /// of it if it ends within `watch` seconds, else nil.
-    public static func launch(_ argv: [String], watch: TimeInterval = 5) async throws -> CommandResult? {
-        let process = try self.process(argv)
+    ///
+    /// When vestal is a systemd service, systemd ends everything in the
+    /// service with it, so `argv` gets a scope of its own.
+    public static func launch(_ argv: [String], watch: TimeInterval = 5,
+                              environment: [String: String] = [:]) async throws -> CommandResult? {
+        // systemd sets it for a service's main process; what that starts
+        // inherits it.
+        let service = environment["SYSTEMD_EXEC_PID"] ?? ProcessInfo.processInfo.environment["SYSTEMD_EXEC_PID"]
+        if service == String(getpid()) {
+            // Without the last option, `${NAME}` in a link would become that
+            // variable's value.
+            let scope = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "--expand-environment=no", "--"]
+            do {
+                let result = try await start(scope + argv, watch: watch, environment: environment)
+                // 1 is also what systemd-run gives when it can't make a scope.
+                if result?.status != 1 { return result }
+            } catch {}
+        }
+        return try await start(argv, watch: watch, environment: environment)
+    }
+
+    private static func start(_ argv: [String], watch: TimeInterval,
+                              environment: [String: String]) async throws -> CommandResult? {
+        let process = try self.process(argv, environment: environment)
         return try await withCheckedThrowingContinuation { continuation in
             let queue = DispatchQueue(label: "vestal.launch")
             queue.async {

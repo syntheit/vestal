@@ -254,6 +254,36 @@ final class CommandRunnerTests: XCTestCase {
         } catch { XCTAssertEqual(error as? CommandError, .notFound("vestal-no-such-command")) }
     }
 
+    /// In a systemd service (`SYSTEMD_EXEC_PID` is this process) a program
+    /// starts through `systemd-run`, a stub here, and without it when that
+    /// fails.
+    func testAServiceLaunchesInAScopeOfItsOwn() async throws {
+        let stub = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$CALLS\"\n"
+        let works = "while [ \"$1\" != -- ]; do shift; done\nshift\nexec \"$@\"\n"
+        let own = String(getpid())
+        for (name, systemdRun, pid, scoped) in [
+            ("service", stub + works, own, true),
+            ("child of a service", stub + works, "1", false),
+            ("systemd-run fails", stub + "exit 1\n", own, true),
+            ("systemd-run doesn't start", "#!/nonexistent\n", own, false),
+        ] {
+            let directory = try makeTemporaryDirectory()
+            let file = directory.appendingPathComponent("systemd-run")
+            try Data(systemdRun.utf8).write(to: file)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+            let calls = directory.appendingPathComponent("calls").path, opened = directory.appendingPathComponent("opened").path
+            let path = directory.path + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")
+            let argv = ["sh", "-c", "echo \"$1\" >> \"$0\"; exit 3", opened, "https://example.com/?a=${HOME}"]
+            let result = try await CommandRunner.launch(
+                argv, environment: ["PATH": path, "CALLS": calls, "SYSTEMD_EXEC_PID": pid])
+            XCTAssertEqual(result?.status, 3, name)
+            XCTAssertEqual(try String(contentsOfFile: opened, encoding: .utf8), "https://example.com/?a=${HOME}\n", name)
+            let arguments = try? String(contentsOfFile: calls, encoding: .utf8)
+            let expected = ["--user", "--scope", "--quiet", "--collect", "--expand-environment=no", "--"] + argv
+            XCTAssertEqual(arguments, scoped ? expected.joined(separator: "\n") + "\n" : nil, name)
+        }
+    }
+
     // MARK: Resources
 
     /// corelibs Foundation leaks two fds per run without `waitUntilExit()` (6.3.3 still does).
