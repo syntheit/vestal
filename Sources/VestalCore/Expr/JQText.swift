@@ -331,11 +331,15 @@ enum JQRegex {
         var results: [JQValue] = []
         var found = false
         var failure: Error?
+        // With progress, Foundation also calls the block, without a match, at
+        // each position it tries and every fraction of a millisecond inside
+        // one: every 16th such call reads the clock. That takes most of the
+        // time of a simple search, and a short pattern that can't backtrack
+        // ends without it.
+        let canRunAway = pattern.utf8.count > 64 || pattern.utf8.contains { "*+?{|".utf8.contains($0) }
         // One pass over the whole string, so that `^`, `\b` and lookbehind see
-        // what is before a match. Foundation also calls the block, without a
-        // match, at each position it tries and every fraction of a millisecond
-        // inside one: every 16th such call reads the clock.
-        compiled.regex.enumerateMatches(in: str, options: .reportProgress, range: NSRange(location: 0, length: length)) { m, _, stop in
+        // what is before a match.
+        compiled.regex.enumerateMatches(in: str, options: canRunAway ? .reportProgress : [], range: NSRange(location: 0, length: length)) { m, _, stop in
             do {
                 if m == nil { try interp.charge(256) } else { try interp.tick() }
             } catch {

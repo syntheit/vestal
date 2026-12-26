@@ -50,3 +50,4 @@
 - `keyValueList`: an item's `format` also takes the names that `text` does, such as `fixed:1`, `thousands`, `percent` and `bytes`.
 - Expressions: `^`, `\b` and lookbehind work in `gsub`, `scan`, `splits` and `match` with `g`, as in jq. They matched as if the text began anew after each match, so `"aaa" | gsub("^a"; "b")` gave `bbb` instead of `baa`. An expression that relied on that now replaces less.
 - Expressions: a regex that would backtrack for seconds, and could then wrongly say "no match", ends at the time limit with `expr-limit`. `gsub`, `scan` and `splits` over hundreds of matches no longer hit that limit.
+- Expressions: a regex with `*`, `+`, `?`, `{` or `|`, or one longer than 64 bytes, is several times slower on a large text, so on several hundred KB it can now reach a widget's 50 ms limit. Shorten such a text in the source's `transform`, which has 250 ms. Searches for plain words and classes, such as `test("ERROR")`, are as fast as before.

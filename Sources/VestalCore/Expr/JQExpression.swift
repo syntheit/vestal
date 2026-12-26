@@ -233,8 +233,8 @@ public struct JQLimits: Sendable, Equatable {
     /// operator or builtin may produce. The time is only checked every 256
     /// steps, so this bounds what one step can allocate.
     public var maxValueSize: Int
-    /// Longest string (UTF-8 bytes) a regex may be run against. ICU cannot
-    /// be interrupted, so the subject is capped before matching.
+    /// Longest string (UTF-8 bytes) a regex may be run against. It bounds
+    /// the copy of the text and the cost of a search.
     public var maxRegexSubject: Int
     /// Longest regex pattern (UTF-8 bytes).
     public var maxRegexPattern: Int
