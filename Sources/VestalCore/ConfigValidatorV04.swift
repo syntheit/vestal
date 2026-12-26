@@ -175,6 +175,9 @@ struct V04Checker {
                 templateBody(body, path: "\(path).widget", scope: Self.baseScope.adding(data))
             } else if let body = template.source, case .object(let source) = body {
                 sourceFields(source, path: "\(path).source", params: Set(data))
+                for (param, definition) in template.params.sorted(by: { $0.key < $1.key }) {
+                    loadTimeText(definition.defaultValue, path: "\(path).params.\(param).default", scope: Self.loadTimeScope)
+                }
             }
         }
     }
@@ -446,6 +449,8 @@ struct V04Checker {
             }
         }
         common(commons, path: path, scope: outer.adding(data).adding(bodyVars), inTemplate: inTemplate)
+        // Its own `source` replaces the body's.
+        if w["source"] == nil { builtinSecrets(of: template, path: path) }
         for key in WidgetTypes.styleShorthands where template.params[key] == nil {
             if key == "color" { color(w[key], path: "\(path).color", scope: outer, inTemplate: inTemplate) }
             else { literal(w[key], path: "\(path).\(key)", scope: outer, inTemplate: inTemplate) }
@@ -702,7 +707,8 @@ struct V04Checker {
     // MARK: Sources
 
     /// A source definition's expressions: `transform`, history values, and
-    /// the load-time text (only `$secrets`, `$env` and the parameters).
+    /// the load-time text (only `$secrets`, `$env` and the parameters). In an
+    /// instance of a source template any parameter may end up in that text.
     mutating func sourceFields(_ source: [String: AnyJSON], path: String, params: Set<String>) {
         expr(source["transform"], path: "\(path).transform", scope: Scope(variables: params.union(["params"])), checkVariables: true)
         if case .object(let histories)? = source["history"] {
@@ -710,8 +716,55 @@ struct V04Checker {
                 expr(histories[name]?.objectValue?["value"], path: "\(path).history.\(name).value", scope: Scope(variables: []))
             }
         }
-        let scope = Scope(variables: params.union(["secrets", "env", "params"]))
-        for field in ConfigExpansion.loadTimeFields { loadTimeText(source[field], path: "\(path).\(field)", scope: scope) }
+        let type = source["type"]?.stringValue ?? ""
+        let canonical = SourceConfig.canonicalType(type)
+        var fields = ConfigExpansion.loadTimeFields
+        if SourceConfig.keysByType[canonical] == nil, let template = registry.lookup(type), template.isSource {
+            fields = template.params.keys.sorted()
+            builtinSecrets(of: template, path: path)
+        } else if canonical == "flake", (source["behind"] ?? .bool(false)) == .bool(false) {
+            // Not sent without `behind` (SourceConfig.mapLoadTimeText).
+            fields.removeAll { $0 == "headers" }
+        }
+        let scope = Self.loadTimeScope.adding(params)
+        for field in fields { loadTimeText(source[field], path: "\(path).\(field)", scope: scope) }
+    }
+
+    private static let loadTimeScope = Scope(variables: ["secrets", "env", "params"])
+
+    /// Reports the undefined secrets that a built-in template reads by itself,
+    /// at the instance: `haStates`, or `homeAssistant`, whose source it is.
+    /// (A user's template is checked where it is written.)
+    private mutating func builtinSecrets(of template: TemplateDefinition, path: String) {
+        guard template.builtin else { return }
+        var names = Set<String>()
+        func walk(_ value: AnyJSON) {
+            switch value {
+            case .string(let text):
+                guard text.contains("$secrets."), case .success(let parsed) = TextTemplate.parse(text) else { return }
+                for case .success(let compiled) in parsed.holes.map({ environment.compile($0.0) }) {
+                    names.formUnion(compiled.references.variables.filter { $0.name == "secrets" }.compactMap(\.path.first))
+                }
+            case .array(let items):
+                items.forEach(walk)
+            case .object(let members):
+                if let used = members["type"]?.stringValue.flatMap(registry.lookup), used.builtin, let source = used.source {
+                    walk(source)
+                }
+                members.values.forEach(walk)
+            default:
+                break
+            }
+        }
+        if let body = template.source ?? template.widget { walk(body) }
+        for name in names.sorted() { undefinedSecret(name, path: path) }
+    }
+
+    private mutating func undefinedSecret(_ name: String, path: String) {
+        let defined = Set(top["secrets"]?.objectValue?.keys.map { $0 } ?? []).union(DefaultSecrets.definitions.keys)
+        guard !defined.contains(name) else { return }
+        add(.missingReference, path, "no secret named \"\(name)\" (define it under \"secrets\")", code: "unknown-secret",
+            suggestions: DidYouMean.suggestions(for: name, among: Array(defined)))
     }
 
     // MARK: Expressions
@@ -789,16 +842,13 @@ struct V04Checker {
     /// `DefaultSecrets` defines, or an environment variable that is not set
     /// (a note, once each: the daemon's environment may differ).
     private mutating func loadTimeNames(_ compiled: JQExpression, path: String) {
-        let defined = Set(top["secrets"]?.objectValue?.keys.map { $0 } ?? []).union(DefaultSecrets.definitions.keys)
         for use in compiled.references.variables where use.name == "secrets" {
-            guard let name = use.path.first, !defined.contains(name) else { continue }
-            add(.missingReference, path, "no secret named \"\(name)\" (define it under \"secrets\")", code: "unknown-secret",
-                suggestions: DidYouMean.suggestions(for: name, among: Array(defined)))
+            if let name = use.path.first { undefinedSecret(name, path: path) }
         }
         for use in compiled.references.variables where use.name == "env" {
             guard let name = use.path.first, ProcessInfo.processInfo.environment[name] == nil,
                   unsetVariables.insert(name).inserted else { continue }
-            add(.missingReference, path, "$env.\(name) is not set here, so it is null; write ($env.\(name) // \"\") for an empty text",
+            add(.missingReference, path, "$env.\(name) is not set here, so it is null (text functions, @uri and \"\\(…)\" need ($env.\(name) // \"\"))",
                 code: "unset-variable", severity: .info)
         }
     }

@@ -126,7 +126,8 @@ private struct Walker {
         }
         // Inline sources inside the engine's widgets get the source checks.
         for (definition, path) in v04.inlineSources { _ = source(definition, path) }
-        warnings += v04.warnings
+        // An inline source was looked at as a field and as a source.
+        for warning in v04.warnings where !warnings.contains(warning) { warnings.append(warning) }
     }
 
     /// A hotkey that doesn't parse registers nothing.

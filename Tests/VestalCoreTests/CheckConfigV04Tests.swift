@@ -130,6 +130,45 @@ final class CheckConfigV04Tests: XCTestCase {
         XCTAssertEqual(find(all, "/sources/b/body/auth/0")?.suggestions, ["github"], "the built-in one too")
     }
 
+    func testUndefinedSecretsOfTemplateInstances() {
+        let all = diagnose(#"""
+        {"secrets": {"healthchecks": {"env": "T"}},
+         "templates": {
+          "lab": {"params": {"key": {"type": "text", "default": "{{ $secrets.dflt }}"}, "base": {"type": "string"}},
+                  "source": {"type": "http", "url": "{{ $base }}", "headers": {"X": {"param": "key"}}}},
+          "house": {"params": {"url": {"type": "string"}},
+                    "widget": {"type": "text", "text": "x", "source": {"type": "haStates", "url": {"param": "url"}}}}},
+         "sources": {
+          "ha": {"type": "haStates", "url": "http://ha.example:8123"},
+          "hc": {"type": "healthchecks", "key": "{{ $secrets.helthchecks }}"},
+          "ok": {"type": "healthchecks", "key": "{{ $secrets.healthchecks }}"},
+          "down": {"type": "aria2", "auth": "token:{{ $secrets.aira2 }}"},
+          "mine": {"type": "lab", "base": "https://x.example", "key": "{{ $secrets.mine }}"}},
+         "widgets": {
+          "inline": {"type": "text", "text": "x", "source": {"type": "healthchecks", "key": "{{ $secrets.inlin }}"}},
+          "home": {"type": "homeAssistant", "entities": []},
+          "homeToo": {"type": "homeAssistant", "entities": [], "source": "ok"},
+          "reviews": {"type": "reviewQueue"}},
+         "views": {"main": {"children": ["inline", "home", "homeToo", "reviews"]}}}
+        """#).filter { $0.code == "unknown-secret" }
+        XCTAssertEqual(all.map(\.pointer).sorted(), [
+            "/sources/down/auth", "/sources/ha", "/sources/hc/key", "/sources/mine/key", "/templates/house/widget/source",
+            "/templates/lab/params/key/default", "/widgets/home", "/widgets/inline/source/key",
+        ], "each once")
+        XCTAssertEqual(find(all, "/sources/ha")?.message, "no secret named \"homeAssistant\" (define it under \"secrets\")")
+        XCTAssertEqual(find(all, "/sources/hc/key")?.suggestions, ["healthchecks"])
+        XCTAssertTrue(diagnose(#"{"secrets": {"homeAssistant": {"env": "T"}}, "sources": {"ha": {"type": "haStates", "url": "http://ha.example"}}}"#).isEmpty)
+    }
+
+    func testAFlakesHeadersCountOnlyWithBehind() {
+        func codes(_ behind: String) -> [String?] {
+            diagnose(#"{"sources": {"f": {"type": "flake", "path": "~/x", \#(behind) "headers": {"Authorization": "{{ $secrets.nope }}"}}}}"#).map(\.code)
+        }
+        XCTAssertEqual(codes(""), [])
+        XCTAssertEqual(codes(#""behind": false,"#), [])
+        XCTAssertEqual(codes(#""behind": true,"#), ["unknown-secret"])
+    }
+
     func testUnsetVariablesAreNotedOnce() {
         let all = diagnose(#"""
         {"sources": {
