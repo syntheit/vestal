@@ -162,11 +162,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         window.isReleasedWhenClosed = false
         self.window = window
 
-        // Temp cleaners may run while the Mac sleeps.
+        // Temp cleaners may run while the Mac sleeps, and the sources' timer
+        // may stand still.
         let server = self.server
         _ = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { _ in server.checkSocket() }
+        ) { [weak runtime = app.runtime] _ in
+            server.checkSocket()
+            MainActor.assumeIsolated { runtime?.startDueJobs() }
+        }
 
         attach(app.resident.engine)
         buildDashboard(loaded)
