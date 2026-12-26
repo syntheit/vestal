@@ -325,7 +325,7 @@ The sun and moon for a place, computed offline (no network, no key) from `latitu
 | `latitude` | required | Degrees north, -90 to 90. |
 | `longitude` | required | Degrees east, -180 to 180 (west is negative). |
 
-`refresh` defaults to `10m` and `when` to `visible`; a dashboard shown with data older than a minute recomputes at once. `sunMoon` draws it.
+`refresh` defaults to `10m` and `when` to `visible`; a dashboard shown with data older than a minute recomputes at once, and an open one also at local midnight. `sunMoon` draws it.
 
 ### `flake`
 
