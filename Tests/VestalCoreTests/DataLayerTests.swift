@@ -246,6 +246,53 @@ final class SecretsTests: XCTestCase {
         XCTAssertEqual(server.requests.map(\.path), ["/one", "/one", "/two"])
     }
 
+    func testEverySourceTypeSendsARefusedSecretAgain() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        let server = try server(accepting: Locked("two"))
+        let base = "http://127.0.0.1:\(server.port)/", url = base + "{{ $secrets.f }}"
+        var also = http(base + "two")
+        also.also = [url]
+        let sources = ["also": also, "ics": SourceConfig(type: "calendar", ics: [url]), "caldav": SourceConfig(type: "calendar", caldav: [url])]
+        for (name, source) in sources {
+            try "one".write(to: file, atomically: true, encoding: .utf8)
+            let store = SecretStore(["f": SecretConfig(file: file.path)])
+            try "two".write(to: file, atomically: true, encoding: .utf8)
+            let before = server.requests.count
+            // What the server then answers is no calendar.
+            _ = try? await store.fetch(source, with: LiveFetcher())
+            let paths = server.requests.dropFirst(before).map(\.path)
+            XCTAssertTrue(paths.contains("/one"), "\(name): \(paths)")
+            // `also` has one from the first round too.
+            XCTAssertGreaterThanOrEqual(paths.filter { $0 == "/two" }.count, name == "also" ? 2 : 1, "\(name): \(paths)")
+        }
+    }
+
+    /// A `flake`'s refused token leaves data and a note, not an error.
+    func testARefusalThatStillGaveDataReadsTheSecretAgain() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try "one".write(to: file, atomically: true, encoding: .utf8)
+        let store = SecretStore(["f": SecretConfig(file: file.path)])
+        try "two".write(to: file, atomically: true, encoding: .utf8)
+        let fetcher = RefusingFetcher(accepted: "two")
+        let result = try await store.fetch(SourceConfig(type: "flake", headers: ["Authorization": "{{ $secrets.f }}"], path: "x", behind: true),
+                                           with: fetcher)
+        XCTAssertEqual(fetcher.sent.value, ["one", "two"])
+        XCTAssertFalse(result.refused)
+    }
+
+    func testALongSecretInACommandsErrorIsScrubbedWhole() async throws {
+        let token = String(repeating: "0123456789abcdef", count: 25)
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try token.write(to: file, atomically: true, encoding: .utf8)
+        let source = SourceConfig(type: "command", argv: ["sh", "-c", "echo \"bad credentials: Bearer $T\" >&2; exit 1"],
+                                  env: ["T": "{{ $secrets.f }}"])
+        let store = SecretStore(["f": SecretConfig(file: file.path)])
+        do {
+            _ = try await store.fetch(source, with: LiveFetcher())
+            XCTFail("the command fails")
+        } catch { XCTAssertEqual(store.scrub("\(error)"), "sh exited with status 1: bad credentials: Bearer <secret>") }
+    }
+
     func testDraftsDontRunCommandSecretsAndUnknownSecretsFail() async {
         let store = SecretStore(["c": SecretConfig(command: ["echo", "x"])], environment: [:], allowCommands: false)
         do {

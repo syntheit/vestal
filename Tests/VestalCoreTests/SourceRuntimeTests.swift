@@ -329,6 +329,28 @@ final class SourceRuntimeTests: XCTestCase {
     }
 
     @MainActor
+    func testAReloadRetriesASourceWhoseTokenWasRefusedAlthoughItHasData() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try "one".write(to: file, atomically: true, encoding: .utf8)
+        var source = SourceConfig(type: "flake", headers: ["Authorization": "{{ $secrets.t }}"], path: "x", behind: true)
+        source.when = "always"
+        let config = configWithBar(["f": source],
+                                   secrets: ["t": SecretConfig(file: file.path)])
+        let fetcher = RefusingFetcher(accepted: "two")
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil)
+        runtime.start()
+        await waitUntil { runtime.snapshot(.source("f"))?.data != nil }
+        try "two".write(to: file, atomically: true, encoding: .utf8)
+        runtime.apply(config)
+        await waitUntil { fetcher.sent.value == ["one", "two"] }
+        await settle()
+        runtime.apply(config)
+        await settle()
+        XCTAssertEqual(fetcher.sent.value, ["one", "two"], "an accepted one waits for its refresh")
+        runtime.shutdown()
+    }
+
+    @MainActor
     func testAChangedSecretDefinitionFetchesAgain() async throws {
         let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
         let clock = FakeClock(), fetcher = FakeFetcher()

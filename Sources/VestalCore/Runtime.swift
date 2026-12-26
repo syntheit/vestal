@@ -351,7 +351,7 @@ public final class AppRuntime {
                 changed.append(key)
                 continue
             }
-            if job.snapshot.lastError != nil, !plan.secrets.isEmpty {
+            if job.refused || job.snapshot.lastError != nil, !plan.secrets.isEmpty {
                 job.lastStart = nil
                 job.lastEnd = nil
             }
@@ -420,7 +420,7 @@ public final class AppRuntime {
             land(key, current, start, outcome)
         }
         switch outcome {
-        case .fetched(let data, let info, _):
+        case .fetched(let data, let info, _, _):
             return .success(SourceSnapshot(data: data, fetchedAt: start.time, info: info))
         case .failed(let message):
             return .failure(SourceError(message))
@@ -574,7 +574,7 @@ public final class AppRuntime {
         do {
             let result = try await secrets.fetch(source, name: name, with: fetcher)
             return .fetched(result.data, info: result.info.map(secrets.scrub),
-                            samples: samples(result.data, source: source, expressions: expressions))
+                            samples: samples(result.data, source: source, expressions: expressions), refused: result.refused)
         } catch {
             return .failed(secrets.scrub(describe(error)))
         }
@@ -613,8 +613,9 @@ public final class AppRuntime {
         let latest = start.number > job.lastLanded
         if latest { job.lastLanded = start.number }
         switch outcome {
-        case .fetched(let data, let info, let samples) where start.number > job.dataNumber:
+        case .fetched(let data, let info, let samples, let refused) where start.number > job.dataNumber:
             job.dataNumber = start.number
+            job.refused = refused
             job.failed = false
             job.snapshot = SourceSnapshot(data: data, fetchedAt: start.time,
                                           lastError: latest ? nil : job.snapshot.lastError, info: info)
@@ -711,7 +712,7 @@ public final class AppRuntime {
     }
 
     private enum Outcome: Sendable {
-        case fetched(Data, info: String?, samples: [String: Double])
+        case fetched(Data, info: String?, samples: [String: Double], refused: Bool)
         case failed(String)
     }
 
@@ -723,6 +724,8 @@ public final class AppRuntime {
         var lastStart: Date?
         var lastEnd: Date?
         var failed = false
+        /// The data came, but a server refused the credentials for part of it.
+        var refused = false
         /// The current retry's jitter factor.
         var retryJitter: Double = 1
         /// When and what the cache last got from this job.

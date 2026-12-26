@@ -140,6 +140,23 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
     }
 }
 
+/// Answers as a `flake` whose `behind` request sent another token than
+/// `accepted`: with data, but refused.
+struct RefusingFetcher: SourceFetcher {
+    let accepted: String
+    let sent = Locked<[String]>([])
+
+    func fetch(_ source: SourceConfig) async throws -> Data { try await fetchResult(source, name: "").data }
+
+    func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult {
+        let token = source.headers?["Authorization"] ?? ""
+        sent.mutate { $0.append(token) }
+        var result = FetchResult(data: Data("{}".utf8))
+        result.refused = token != accepted
+        return result
+    }
+}
+
 /// Collects runtime events.
 @MainActor
 final class EventLog {
