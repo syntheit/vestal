@@ -124,3 +124,4 @@
 - Linux: `vestal screenshot --frames` marks what a popup's card cuts off as `clipped`.
 - `vestal render --format text --at <time>` draws `analog` clocks at that time. They showed the time of the run.
 - Linux: `vestal screenshot --strict` exits 3 when the render has diagnostics or the config errors, as on macOS. It exited 0.
+- Linux: `vestal screenshot` on a screen with a fractional scale such as 1.5 is the size of the screen in pixels. It was larger.

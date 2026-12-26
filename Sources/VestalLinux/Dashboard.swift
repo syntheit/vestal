@@ -594,6 +594,9 @@ public final class LinuxDashboard {
 
     // MARK: Screenshot and frames
 
+    /// The mapped window's scale, 1.5 for example (the widget's own is rounded up).
+    private var scale: Double { gdk_surface_get_scale(gtk_native_get_surface(OpaquePointer(window))) }
+
     private enum Picture { case saved, noBackground, failed }
 
     /// Renders the window's content offscreen to a PNG at the window's scale,
@@ -603,7 +606,7 @@ public final class LinuxDashboard {
     private func screenshot(to path: String, backgroundTime: Double) -> Picture {
         let width = Double(gtk_widget_get_width(window)), height = Double(gtk_widget_get_height(window))
         guard width > 0, height > 0, let renderer = gtk_native_get_renderer(OpaquePointer(window)) else { return .failed }
-        let scale = Double(gtk_widget_get_scale_factor(window))
+        let scale = self.scale
         let snap = gtk_snapshot_new()
         gtk_snapshot_scale(snap, Float(scale), Float(scale))
         fillRounded(snap!, Rect(x: 0, y: 0, width: width, height: height), radius: 0,
@@ -615,7 +618,7 @@ public final class LinuxDashboard {
         guard let node = gtk_snapshot_free_to_node(snap) else { return .failed }
         defer { gsk_render_node_unref(node) }
         guard complete else { return .noBackground }
-        var viewport = Rect(x: 0, y: 0, width: width * scale, height: height * scale).graphene
+        var viewport = Rect(x: 0, y: 0, width: (width * scale).rounded(), height: (height * scale).rounded()).graphene
         guard let texture = gsk_renderer_render_texture(renderer, node, &viewport) else { return .failed }
         defer { g_object_unref(UnsafeMutableRawPointer(texture)) }
         return gdk_texture_save_to_png(texture, path) != 0 ? .saved : .failed
@@ -711,7 +714,7 @@ public final class LinuxDashboard {
             case .saved:
                 result = .success(Capture(width: Double(gtk_widget_get_width(self.window)),
                                           height: Double(gtk_widget_get_height(self.window)),
-                                          scale: Double(gtk_widget_get_scale_factor(self.window)),
+                                          scale: self.scale,
                                           frames: self.frames()))
             }
             if offscreen, !self.isVisible {
