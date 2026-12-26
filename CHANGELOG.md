@@ -112,3 +112,4 @@
 - Feeds: an RSS title in CDATA reads `It’s here & now`, not `It&#8217;s here &amp; now`. An RSS item with only a `guid` address, and an Atom or RSS link relative to `xml:base` or to the feed's own link, now open. A feed of whole articles takes less CPU.
 - `meeting_link` (and so `nextMeeting`) no longer takes a link to a Slack channel for the call when there is a real one: only a huddle is a call. A link in HTML notes loses its `&amp;`.
 - `parse: "checklist"`: a heading such as `# C#` keeps its `#`. A widget that names that section as `C` now needs `C#`.
+- The `astro` source gives the right sun times when the system uses another calendar than the Gregorian one, such as the Buddhist one on macOS in Thailand.
