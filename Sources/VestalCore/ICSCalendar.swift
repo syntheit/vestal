@@ -10,10 +10,10 @@ import Foundation
 // Supported: VEVENT with DTSTART and DTEND or DURATION (dates, UTC, TZID and
 // floating times), SUMMARY, LOCATION and STATUS:CANCELLED; RRULE with FREQ
 // DAILY, WEEKLY, MONTHLY or YEARLY and INTERVAL, COUNT, UNTIL, BYDAY,
-// BYMONTHDAY, BYMONTH and WKST; EXDATE, RDATE and RECURRENCE-ID overrides.
-// A TZID is looked up in the system's zone database first, then built from
-// the document's VTIMEZONE. An event whose rule uses anything else (BYSETPOS,
-// BYWEEKNO, FREQ=HOURLY, ...) is left out with a line in `skipped` rather
+// BYMONTHDAY, BYMONTH, BYSETPOS and WKST; EXDATE, RDATE and RECURRENCE-ID
+// overrides. A TZID is looked up in the system's zone database first, then
+// built from the document's VTIMEZONE. An event whose rule uses anything else
+// (BYWEEKNO, FREQ=HOURLY, ...) is left out with a line in `skipped` rather
 // than expanded wrongly.
 //
 // Recurrence is expanded on wall-clock time in the event's own zone, so a
@@ -27,7 +27,7 @@ public enum ICSCalendar {
     public struct Result: Equatable, Sendable {
         /// Occurrences overlapping the range, sorted by (start, title).
         public var entries: [CalendarEntry]
-        /// One line per event left out, e.g. "Team sync: unsupported RRULE part BYSETPOS".
+        /// One line per event left out, e.g. "Team sync: unsupported RRULE part BYWEEKNO".
         public var skipped: [String]
     }
 
@@ -382,6 +382,8 @@ private struct ICSRule {
     var byDay: [(ordinal: Int, weekday: Int)] = []
     var byMonthDay: [Int] = []
     var byMonth: [Int] = []
+    /// BYSETPOS: which of a period's days count; 1 the first, -1 the last.
+    var bySetPosition: [Int] = []
     var weekStart = 1
 
     static let weekdays = ["SU": 0, "MO": 1, "TU": 2, "WE": 3, "TH": 4, "FR": 5, "SA": 6]
@@ -431,6 +433,8 @@ private struct ICSRule {
                 rule.byMonthDay = try integers(text, in: -31...31, part)
             case "BYMONTH":
                 rule.byMonth = Array(Set(try integers(text, in: 1...12, part))).sorted()
+            case "BYSETPOS":
+                rule.bySetPosition = try integers(text, in: -366...366, part)
             case "WKST":
                 guard let weekday = weekdays[text] else { throw invalid(part) }
                 rule.weekStart = weekday
@@ -465,6 +469,15 @@ private struct ICSRule {
     /// week, month or year, `interval` apart), in order, and the period's
     /// first day. Candidates before DTSTART are the caller's to drop.
     func period(_ step: Int, _ seed: ICSSeed) -> (first: Int, days: [Int]) {
+        let (first, days) = wholePeriod(step, seed)
+        if bySetPosition.isEmpty { return (first, days) }
+        return (first, days.enumerated().filter { index, _ in
+            bySetPosition.contains(index + 1) || bySetPosition.contains(index - days.count)
+        }.map(\.element))
+    }
+
+    /// `period` without BYSETPOS.
+    private func wholePeriod(_ step: Int, _ seed: ICSSeed) -> (first: Int, days: [Int]) {
         switch frequency {
         case .daily:
             let day = seed.day + step * interval
@@ -688,7 +701,7 @@ private struct ICSVTimeZone {
             let year = ICSCivil.date(floorDiv(utc + observance.from, 86_400)).year
             let years = Set([year - 1, year].map { min($0, observance.lastYear ?? .max) })
             for candidate in years.sorted() where candidate >= observance.seed.year {
-                for day in rule.yearDays(candidate, observance.seed) {
+                for day in rule.period(candidate - observance.seed.year, observance.seed).days {
                     let wall = day * 86_400 + observance.seed.second
                     guard wall >= observance.start,
                           rule.allows(wall: wall, utc: { $0 - observance.from })

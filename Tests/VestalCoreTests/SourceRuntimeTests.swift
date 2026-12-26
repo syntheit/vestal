@@ -638,6 +638,12 @@ final class LiveFetcherSourceTests: XCTestCase {
         SUMMARY:Dentist
         LOCATION:Main St
         END:VEVENT
+        BEGIN:VEVENT
+        UID:b
+        DTSTART:20260513T150000Z
+        RRULE:FREQ=YEARLY;BYWEEKNO=20
+        SUMMARY:Fair
+        END:VEVENT
         END:VCALENDAR
         """.write(to: calendarDir.appendingPathComponent("a.ics"), atomically: true, encoding: .utf8)
         let now = utc("2026-10-15T12:00:00Z")
@@ -652,7 +658,7 @@ final class LiveFetcherSourceTests: XCTestCase {
         XCTAssertEqual(sync.calendar, "Work")
         XCTAssertEqual(sync.start, utc("2026-10-15T13:00:00Z"))
         XCTAssertEqual(entries.map(\.start), entries.map(\.start).sorted())
-        XCTAssertNotNil(result.info, "work.ics has an unsupported rule: counted")
+        XCTAssertEqual(result.info, "1 event left out: Fair: unsupported RRULE part BYWEEKNO")
 
         let onlyFamily = try await fetcher.fetch(SourceConfig(type: "calendar", calendars: ["Family"],
                                                               ics: [calendarDir.path, Fixture.url("ics/work.ics").path]))

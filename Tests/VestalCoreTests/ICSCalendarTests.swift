@@ -59,17 +59,21 @@ final class ICSCalendarTests: XCTestCase {
         XCTAssertEqual(retro.map(\.start), [utc("2026-10-30T20:00:00Z"), utc("2026-11-27T21:00:00Z")])
     }
 
-    func testUnsupportedRuleIsLeftOutAndCancelledEventIsNotCounted() throws {
+    func testLastWeekdayOfTheMonth() throws {
+        let planning = try work().entries.filter { $0.title == "Planning" }
+        XCTAssertEqual(planning.map(\.start), [utc("2026-10-30T18:00:00Z"), utc("2026-11-30T19:00:00Z")])
+    }
+
+    func testTasksAndCancelledEventsAreLeftOut() throws {
         let result = try work()
-        XCTAssertFalse(result.entries.contains { $0.title == "Planning" })
         XCTAssertFalse(result.entries.contains { $0.title == "Offsite" }, "STATUS:CANCELLED")
         XCTAssertFalse(result.entries.contains { $0.title == "File expenses" }, "a VTODO is not an event")
-        XCTAssertEqual(result.skipped, ["Planning: unsupported RRULE part BYSETPOS"])
+        XCTAssertEqual(result.skipped, [])
     }
 
     func testEntriesAreSortedByStartThenTitle() throws {
         let entries = try work().entries
-        XCTAssertEqual(entries.count, 7 + 9 + 1 + 2)
+        XCTAssertEqual(entries.count, 7 + 9 + 1 + 2 + 2)
         for (a, b) in zip(entries, entries.dropFirst()) {
             XCTAssertTrue(a.start < b.start || (a.start == b.start && a.title <= b.title))
         }
@@ -268,7 +272,7 @@ final class ICSCalendarTests: XCTestCase {
             event("Year day", "DTSTART:20261001T090000Z", "RRULE:FREQ=YEARLY;BYYEARDAY=100"),
             event("Chinese", "DTSTART:20261001T090000Z", "RRULE:RSCALE=CHINESE;FREQ=YEARLY"),
             event("Nth weekly", "DTSTART:20261001T090000Z", "RRULE:FREQ=WEEKLY;BYDAY=2TH"),
-            event("", "DTSTART:20261001T090000Z", "RRULE:FREQ=MONTHLY;BYSETPOS=1;BYDAY=TH"),
+            event("", "DTSTART:20261001T090000Z", "RRULE:FREQ=MONTHLY;BYSETPOS=0;BYDAY=TH"),
             event("No start"),
             event("Fine", "DTSTART:20261001T090000Z", "RRULE:FREQ=DAILY"))
         let result = events(text, from: "2026-10-01T00:00:00Z", to: "2026-10-03T00:00:00Z")
@@ -279,7 +283,7 @@ final class ICSCalendarTests: XCTestCase {
             "Year day: unsupported RRULE part BYYEARDAY",
             "Chinese: unsupported RRULE part RSCALE",
             "Nth weekly: unsupported RRULE BYDAY ordinal with FREQ=WEEKLY",
-            "Untitled event: unsupported RRULE part BYSETPOS",
+            "Untitled event: invalid RRULE part BYSETPOS=0",
             "No start: missing or invalid DTSTART",
         ])
     }
@@ -323,6 +327,51 @@ final class ICSCalendarTests: XCTestCase {
         XCTAssertEqual(starts("Month end"), [utc("2026-11-30T00:00:00Z")])
         XCTAssertEqual(starts("Weekdays"), ["23", "24", "25", "26", "27", "30"].map { utc("2026-11-\($0)T08:00:00Z") })
         XCTAssertEqual(starts("Friday 13th"), [utc("2026-11-13T20:00:00Z")])
+    }
+
+    func testSetPositions() {
+        let text = calendar(
+            event("First Monday", "DTSTART;VALUE=DATE:20260907", "RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=1"),
+            event("Second to last weekday", "DTSTART;VALUE=DATE:20260929", "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-2"),
+            // The third weekday of the month, from a DTSTART after it.
+            event("Counted from the 1st", "DTSTART;VALUE=DATE:20261010", "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=3"),
+            event("Ends of the week", "DTSTART;VALUE=DATE:20261116", "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;BYSETPOS=1,-1;COUNT=4"),
+            event("Last Sunday of the year", "DTSTART;VALUE=DATE:20251228", "RRULE:FREQ=YEARLY;BYDAY=SU;BYSETPOS=-1"),
+            event("Never", "DTSTART;VALUE=DATE:20200101", "RRULE:FREQ=MONTHLY;BYDAY=MO;BYSETPOS=6"))
+        let result = events(text, from: "2026-10-01T00:00:00Z", to: "2027-01-01T00:00:00Z", zone: utcZone)
+        func starts(_ title: String) -> [Date] { result.entries.filter { $0.title == title }.map(\.start) }
+        func days(_ days: String...) -> [Date] { days.map { utc("2026-\($0)T00:00:00Z") } }
+        XCTAssertEqual(starts("First Monday"), days("10-05", "11-02", "12-07"))
+        XCTAssertEqual(starts("Second to last weekday"), days("10-29", "11-27", "12-30"))
+        XCTAssertEqual(starts("Counted from the 1st"), days("10-10", "11-04", "12-03"))
+        XCTAssertEqual(starts("Ends of the week"), days("11-16", "11-20", "11-23", "11-27"))
+        XCTAssertEqual(starts("Last Sunday of the year"), days("12-27"))
+        XCTAssertEqual(starts("Never"), [])
+        XCTAssertEqual(result.skipped, [])
+    }
+
+    func testATimeZoneThatChangesBySetPosition() {
+        let zone = """
+            BEGIN:VTIMEZONE
+            TZID:Own
+            BEGIN:STANDARD
+            DTSTART:20001105T020000
+            TZOFFSETFROM:-0400
+            TZOFFSETTO:-0500
+            RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=SU;BYSETPOS=1
+            END:STANDARD
+            BEGIN:DAYLIGHT
+            DTSTART:20000312T020000
+            TZOFFSETFROM:-0500
+            TZOFFSETTO:-0400
+            RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=SU;BYSETPOS=2
+            END:DAYLIGHT
+            END:VTIMEZONE
+
+            """
+        let text = calendar(zone, event("Noon", "DTSTART;TZID=Own:20260301T120000", "RRULE:FREQ=WEEKLY;COUNT=4"))
+        XCTAssertEqual(events(text, from: "2026-03-01T00:00:00Z", to: "2026-04-01T00:00:00Z").entries.map(\.start),
+                       ["01T17", "08T16", "15T16", "22T16"].map { utc("2026-03-\($0):00:00Z") })
     }
 
     func testOverrideMovesAnInstanceIntoTheRangeAndAllDayExdate() {
