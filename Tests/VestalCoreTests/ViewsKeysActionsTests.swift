@@ -410,8 +410,12 @@ final class ViewsKeysActionsTests: XCTestCase {
         var press = IPCRequest(.press)
         press.key = "2"
         h.resident.handle(press) { replies.append($0) }
-        XCTAssertEqual(replies.value.last, .ok)
         await waitUntil("press 2") { h.engine.snapshot?.view == "focus" }
+        XCTAssertEqual(replies.value, [.ok])
+        press.key = "Q"
+        h.resident.handle(press) { replies.append($0) }
+        await waitUntil("press q") { replies.value.count == 2 }
+        XCTAssertEqual(replies.value.last, .failure("key q: not bound in view focus"))
         h.resident.hide()
         h.resident.handle(press) { replies.append($0) }
         XCTAssertEqual(replies.value.last?.ok, false)

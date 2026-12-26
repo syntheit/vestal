@@ -415,8 +415,9 @@ public final class Resident {
     private func press(_ key: String?, reply: @escaping IPCReply) {
         guard let key, !key.isEmpty else { return reply(.failure("press needs a key")) }
         guard isVisible else { return reply(.failure("the dashboard is hidden; run `vestal show` first")) }
-        engine.key(key)
-        reply(.ok)
+        engine.key(key) { [engine] bound in
+            reply(bound ? .ok : .failure("key \(RenderKeyMap.normalize(key)): not bound in view \(engine.view)"))
+        }
     }
 
     /// A failure reply for a view the config doesn't have (exit 4), or nil.

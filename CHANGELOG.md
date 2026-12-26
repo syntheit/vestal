@@ -101,3 +101,4 @@
 - `vestal show <view>` and `toggle <view>` ask the running vestal whether it has the view. They read the config themselves before, which made a key bound to them slow and could refuse a view that vestal had. An unknown or disabled view exits 4 and names the views there are.
 - `vestal show <view>` and `toggle <view>` open that view also when they have to start vestal. They opened the default view.
 - Linux: `vestal toggle` and `show` with nothing running start the systemd service when there is one. After a crash they started a copy outside it, which had another `PATH` and was not started again after the next crash.
+- `vestal press <key>` exits 1 and says so when the running dashboard has nothing bound to the key. It exited 0.

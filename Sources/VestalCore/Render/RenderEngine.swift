@@ -281,8 +281,15 @@ public final class RenderEngine {
         interact { session, data, now in session.invoke(id, data: data, now: now) }
     }
 
-    public func key(_ key: String) {
-        interact { session, data, now in session.key(key, data: data, now: now) }
+    /// `bound` gets whether the key is bound to anything, before its action runs.
+    public func key(_ key: String, bound: (@MainActor @Sendable (Bool) -> Void)? = nil) {
+        interact { session, data, now in
+            if let bound {
+                let isBound = session.binding(for: key) != nil
+                Task { @MainActor in bound(isBound) }
+            }
+            return session.key(key, data: data, now: now)
+        }
     }
 
     private func interact(_ body: @escaping (RenderSession, RenderData, Date) -> [RenderActionEffect]) {
