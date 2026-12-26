@@ -25,7 +25,7 @@ public enum VestalApp {
             NSLog("%@", "[vestal] config warning: \(warning)")
         }
 
-        // Called from main.swift's top-level code, which Swift 5.10 treats as
+        // Called from main.swift's top-level code, which Swift 5 mode treats as
         // nonisolated; it does run on the main thread, so claim the main actor.
         MainActor.assumeIsolated {
             let app = NSApplication.shared
@@ -110,7 +110,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     /// A show waits for the engine's first snapshot before it fades in, so
     /// the first frame is complete (no rows appearing a moment later).
     private var fadeInPending = false
-    /// Fetches sources and host health, and runs the dashboard's tickers.
+    /// Fetches sources and host health.
     private var runtime: AppRuntime?
     private var resident: Resident?
     private let cache = SnapshotCache()
@@ -180,8 +180,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         ) { _ in server.checkSocket() }
 
         // `vestal status` reports stats from a provider of its own: CPU and
-        // network are rates since the previous reading, and the dashboard's
-        // tickers keep theirs. Read once now, so the first status has rates
+        // network are rates since the previous reading, and the `system`
+        // source keeps its own. Read once now, so the first status has rates
         // since the start.
         let statusStats = MacSystemStats()
         _ = statusStats.cpuPercent()
@@ -275,8 +275,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
 
     /// Popups close, the dashboard fades out, the window goes and the app
     /// hides, which gives the focus back to the app that had it before.
-    /// Nothing draws while hidden (the runtime stops the tickers; the aurora
-    /// pauses).
+    /// Nothing draws while hidden (the runtime stops visible-only fetches; the
+    /// aurora pauses).
     func hide() {
         fadeInPending = false
         store?.pagesLive = false

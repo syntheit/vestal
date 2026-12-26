@@ -1,17 +1,9 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// Resolution, layering, merge and parse errors.
 final class ConfigLoaderTests: XCTestCase {
-    private func json(_ text: String) -> AnyJSON {
-        guard case .success(let value) = AnyJSON.parse(Data(text.utf8)) else {
-            XCTFail("bad JSON literal: \(text)")
-            return .null
-        }
-        return value
-    }
-
     private func object(_ text: String) -> [String: AnyJSON] {
         json(text).objectValue ?? [:]
     }
@@ -262,15 +254,6 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(Set(config.sources.keys.filter { !$0.hasPrefix("inline:") }),
                        ["weather", "calendar", "system", "media", "claude", "codex"])
         XCTAssertEqual(config.sources[LegacySources.media(player: "Spotify").inlineName], LegacySources.media(player: "Spotify"))
-    }
-
-    func testFullExampleLoadsWithoutWarnings() throws {
-        let path = Fixture.example("full.json").path
-        for platform in ConfigPlatform.allCases {
-            let loaded = ConfigLoader.load(path: path, platform: platform)
-            XCTAssertEqual(loaded.warnings, [], "\(platform)")
-            XCTAssertEqual(loaded.path, path)
-        }
     }
 
     /// `examples/full.json` is 9c17bfc's DefaultConfig, value for value, plus

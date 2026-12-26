@@ -268,27 +268,20 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(stats.networkRate(), NetworkRate(bytesIn: 1498841, bytesOut: 95322))
     }
 
-    func testSampleAndLocalHostDetail() throws {
+    func testSample() throws {
         let stats = LinuxSystemStats(files: try dump("mantle-1.txt"), fileSystemUsage: { path in
             path == "/" ? DiskUsage(totalBytes: 2000, freeBytes: 500) : DiskUsage(totalBytes: 1000, freeBytes: 900)
         })
         let sample = SystemStatsSample.read(stats, volume: VolumeInfo(level: 40, muted: true))
+        XCTAssertEqual(sample.memory, MemoryInfo(ramPercent: 71, pressurePercent: 7))
         XCTAssertEqual(sample.temperature, 52)
+        XCTAssertEqual(sample.uptime, 545431, accuracy: 1)
         XCTAssertNil(sample.battery)
-        XCTAssertEqual(sample.mounts.map(\.mountpoint), ["/", "/boot"])
-        XCTAssertEqual(sample.volume, VolumeInfo(level: 40, muted: true))
-
-        let detail = AsyncData.ServerDetail.local(name: "mantle", sample: sample)
-        XCTAssertEqual(detail.name, "mantle")
-        XCTAssertTrue(detail.ok)
-        XCTAssertEqual(detail.ramPercent, 71)
-        XCTAssertEqual(detail.memCompressed, 7)
-        XCTAssertEqual(detail.cpuTemp, 52)
-        XCTAssertEqual(detail.uptimeSecs, 545431)
-        XCTAssertEqual(detail.mounts, [
-            AsyncData.MountDetail(mountpoint: "/", usagePercent: 75, totalBytes: 2000, usedBytes: 1500),
-            AsyncData.MountDetail(mountpoint: "/boot", usagePercent: 10, totalBytes: 1000, usedBytes: 100),
+        XCTAssertEqual(sample.mounts, [
+            MountUsage(mountpoint: "/", totalBytes: 2000, freeBytes: 500),
+            MountUsage(mountpoint: "/boot", totalBytes: 1000, freeBytes: 900),
         ])
+        XCTAssertEqual(sample.volume, VolumeInfo(level: 40, muted: true))
 
         // The status payload round-trips.
         let encoded = try JSONEncoder().encode(sample)
@@ -400,6 +393,15 @@ final class LinuxStatsTests: XCTestCase {
         // told apart from a plain directory.
         let bare = LinuxSystemStats(files: DumpFiles([:]), fileSystemUsage: { _ in DiskUsage(totalBytes: 10, freeBytes: 4) })
         XCTAssertEqual(bare.disks(["/boot", "/"]), [MountUsage(mountpoint: "/", totalBytes: 10, freeBytes: 4)])
+    }
+
+    func testDisksReadTheMountTableOnlyForOtherPaths() throws {
+        let files = CountingFiles(try dump("harbor-1.txt"))
+        let stats = LinuxSystemStats(files: files, fileSystemUsage: { _ in DiskUsage(totalBytes: 10, freeBytes: 4) })
+        XCTAssertEqual(stats.disks(["/", "//"]).map(\.mountpoint), ["/"])
+        XCTAssertEqual(files.reads, [])
+        XCTAssertEqual(stats.disks(["/", "/boot", "/tmp"]).map(\.mountpoint), ["/", "/boot", "/tmp"])
+        XCTAssertEqual(files.reads, ["/proc/self/mounts"])
     }
 
     func testInterfaceRatesBetweenCaptures() throws {
@@ -790,30 +792,26 @@ final class InotifyTests: XCTestCase {
         defer { watcher.stop() }
         watcher.watch(config) { changes += 1 }
 
-        func settle() async throws { try await Task.sleep(nanoseconds: 200_000_000) }
-
         // A file next to it: nothing.
         try "x".write(toFile: dir.appendingPathComponent("notes.txt").path, atomically: false, encoding: .utf8)
-        try await settle()
+        try await Task.sleep(nanoseconds: 200_000_000)
         XCTAssertEqual(changes, 0)
 
         // ln -sfn: a new link under a temporary name, renamed over the old.
         let temporary = dir.appendingPathComponent(".config.json.tmp").path
         try FileManager.default.createSymbolicLink(atPath: temporary, withDestinationPath: generation2)
         XCTAssertEqual(rename(temporary, config), 0)
-        try await settle()
-        XCTAssertGreaterThan(changes, 0, "the symlink swap was missed")
+        await waitUntil("the symlink swap") { changes > 0 }
 
         // A write in place, through the link (an out-of-store config); the
         // app watches again after each reload.
-        watcher.watch(config) { changes += 1 }
-        let before = changes
+        var writes = 0
+        watcher.watch(config) { writes += 1 }
         let handle = try XCTUnwrap(FileHandle(forWritingAtPath: generation2))
         handle.seekToEndOfFile()
         handle.write(Data(" ".utf8))
         try handle.close()
-        try await settle()
-        XCTAssertGreaterThan(changes, before, "the write through the symlink was missed")
+        await waitUntil("the write through the symlink") { writes > 0 }
     }
     #endif
 }
@@ -888,6 +886,23 @@ final class SwitchableFiles: LinuxFiles, @unchecked Sendable {
 
     func read(_ path: String) -> String? { DumpFiles(files).read(path) }
     func list(_ directory: String) -> [String] { DumpFiles(files).list(directory) }
+}
+
+/// Records every path read.
+final class CountingFiles: LinuxFiles, @unchecked Sendable {
+    private let dump: DumpFiles
+    private(set) var reads: [String] = []
+
+    init(_ dump: DumpFiles) {
+        self.dump = dump
+    }
+
+    func read(_ path: String) -> String? {
+        reads.append(path)
+        return dump.read(path)
+    }
+
+    func list(_ directory: String) -> [String] { dump.list(directory) }
 }
 
 /// Records every argv; `answer` gives a result, or nil for "failed" (exit 1).

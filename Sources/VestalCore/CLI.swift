@@ -24,8 +24,7 @@ import Foundation
 //                           local; no instance needed
 //   vestal sources | fetch   the instance if one runs, else local
 //                           (SourceCommands)
-//   vestal claude-statusline a Claude Code statusLine showing the cached usage
-//                           (ClaudeStatusLine)
+//   vestal claude-statusline retired (ClaudeStatusLine)
 //   vestal subscribe        stream the running instance's render model
 //                           (SubscribeCommand)
 //   vestal capabilities     what this machine supports (CapabilitiesCommand)
@@ -173,8 +172,8 @@ public enum CLI {
           check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]
                                Check a config file (default: the one vestal loads;
                                - reads stdin): each finding with its JSON pointer,
-                               line and a did-you-mean. --commands lists every
-                               program the config can run
+                               line and a did-you-mean. --commands lists the
+                               programs it finds
           print-config [path|-] [--origins | --expanded | --templates]
                                Print the effective config as JSON, defaults merged
                                in; --origins shows which layer set each value,
@@ -201,7 +200,8 @@ public enum CLI {
                                (NDJSON: hello, snapshot, patch, visibility, effect)
           screenshot <out.png> [--view <name>] [--press <key>]... [--at <time>]
                      [--cached|--fetch|--data <dir>] [--size <w>x<h>] [--scale <n>]
-                     [--background solid|transparent] [--frames <file.json>] [--json]
+                     [--background solid|transparent] [--background-time <seconds>]
+                     [--frames <file.json>] [--json]
                                Draw a view offscreen to a PNG with the dashboard's own
                                renderer: macOS with no window or running instance;
                                Linux through the running dashboard (nothing appears
@@ -242,10 +242,8 @@ public enum CLI {
                                data without fetching, --local fetches in this
                                process, --timeout <duration>. See docs/CONFIG.md
           claude-statusline [--then <command...>]
-                               A Claude Code statusLine command: prints the claude
-                               source's cached usage, "5h 25% · wk 59%" (optional;
-                               the source runs claude -p /usage); --then chains
-                               another statusLine command (vestal docs ai-usage)
+                               Retired: prints a notice, or runs the command
+                               (vestal docs ai-usage)
           version             Print the version and build
           help                 Show this message
 
@@ -322,7 +320,7 @@ public enum CLI {
     public static func checkView(
         _ view: String,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory()
+        home: String = CommandRunner.homeDirectory()
     ) -> Output? {
         let views = ConfigLoader.load(environment: environment, home: home).config.views.keys.sorted()
         guard !views.contains(view) else { return nil }

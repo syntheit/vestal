@@ -8,8 +8,7 @@ final class TypefaceTests: XCTestCase {
     static let at = Date(timeIntervalSince1970: 1_790_527_598)  // 2026-09-27T16:46:38Z
 
     private func snapshot(_ config: String, locale: String = "en_US@hours=h23", now: Date = TypefaceTests.at) throws -> RenderSnapshot {
-        guard case .success(let tree) = AnyJSON.parse(Data(config.utf8)) else { throw XCTSkip("bad JSON") }
-        let model = RenderConfigModel(expanded: ConfigExpansion.expand(tree))
+        let model = RenderConfigModel(expanded: ConfigExpansion.expand(json(config)))
         let session = RenderSession(model: model)
         session.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Argentina/Buenos_Aires"))
         session.locale = Locale(identifier: locale)

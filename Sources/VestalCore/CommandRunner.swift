@@ -71,7 +71,7 @@ public enum CommandError: Error, Equatable, CustomStringConvertible {
 public enum CommandRunner {
     /// Searched after $PATH, in this order.
     public static func extraSearchDirectories(environment: [String: String]) -> [String] {
-        let home = environment["HOME"] ?? NSHomeDirectory()
+        let home = homeDirectory(environment: environment)
         let user = environment["USER"] ?? NSUserName()
         return [
             "\(home)/.nix-profile/bin",
@@ -94,8 +94,15 @@ public enum CommandRunner {
             .filter { seen.insert($0).inserted }
     }
 
+    /// `$HOME` when it is an absolute path, else the account's home: where
+    /// `~` and every default path start.
+    public static func homeDirectory(environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
+        if let home = environment["HOME"], home.hasPrefix("/") { return home }
+        return NSHomeDirectory()
+    }
+
     /// `~` and `~/x` expand to the home directory; anything else is unchanged.
-    public static func expandTilde(_ path: String, home: String = NSHomeDirectory()) -> String {
+    public static func expandTilde(_ path: String, home: String = homeDirectory()) -> String {
         if path == "~" { return home }
         if path.hasPrefix("~/") { return home + path.dropFirst(1) }
         return path
@@ -105,7 +112,7 @@ public enum CommandRunner {
     /// name is looked up on `searchPath(environment:)`. Returns nil if no
     /// executable regular file is found.
     public static func resolveExecutable(_ name: String, environment: [String: String]) -> String? {
-        let home = environment["HOME"] ?? NSHomeDirectory()
+        let home = homeDirectory(environment: environment)
         let expanded = expandTilde(name, home: home)
         if expanded.contains("/") {
             return isExecutableFile(expanded) ? expanded : nil
@@ -126,7 +133,7 @@ public enum CommandRunner {
     }
 
     /// Run `argv` and collect its output. A leading `~` or `~/` in any
-    /// element expands to `$HOME` (after `environment`). A non-zero exit
+    /// element expands to `homeDirectory` (after `environment`). A non-zero exit
     /// status is not an error here; callers decide what it means. Throws
     /// `CommandError` if the program can't be found or started, or runs
     /// longer than `timeout`, and `CancellationError` if the calling task is
@@ -156,7 +163,7 @@ public enum CommandRunner {
         guard let executable = resolveExecutable(name, environment: env) else {
             throw CommandError.notFound(name)
         }
-        let home = env["HOME"] ?? NSHomeDirectory()
+        let home = homeDirectory(environment: env)
 
         let execution = CommandExecution(
             name: name,
@@ -418,7 +425,7 @@ private final class CommandExecution {
         RunningChildren.shared.remove(pid)
         process.terminationHandler = nil
         #if !canImport(Darwin)
-        // swift-corelibs-foundation 5.10 keeps the Process (and with it both
+        // swift-corelibs-foundation 6.3.3 keeps the Process (and with it both
         // pipes) alive until waitUntilExit() drops its run loop source, so
         // skipping this leaks two fds per run. The child is gone already, so
         // it returns at once.

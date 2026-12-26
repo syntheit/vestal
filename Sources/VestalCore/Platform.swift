@@ -342,10 +342,8 @@ public struct NowPlaying: Codable, Equatable, Sendable {
     public static let off = NowPlaying(title: "", artist: "", state: "off")
 }
 
-/// Sendable: `nowPlaying` runs off the caller's actor.
+/// The controls of one player.
 public protocol MediaProvider: Sendable {
-    /// Asks the player. May take seconds if it is busy; never blocks the caller's thread.
-    func nowPlaying() async -> NowPlaying
     /// Fire and forget.
     func playPause()
     /// Fire and forget.
@@ -530,14 +528,4 @@ extension AudioProvider {
     /// From the current reading. wpctl flips the sink itself instead, since
     /// its reading may be a poll old.
     public func toggleMute() { setMuted(!volume().muted) }
-}
-
-// MARK: Privacy
-
-/// A user-supplied "privacy mode" (e.g. camera and microphone off): a state
-/// the dashboard shows, and a toggle it can trigger.
-public protocol PrivacyProvider {
-    func isEnabled() -> Bool
-    /// Starts the toggle and returns at once; `isEnabled()` follows when it lands.
-    func toggle()
 }

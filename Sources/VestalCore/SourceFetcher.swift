@@ -127,7 +127,7 @@ public struct LiveFetcher: SourceFetcher {
         now: @escaping @Sendable () -> Date = { Date() },
         allowCommands: Bool = true,
         allowNetwork: Bool = true,
-        home: String = NSHomeDirectory()
+        home: String = CommandRunner.homeDirectory()
     ) {
         self.platform = platform
         self.now = now
@@ -561,11 +561,6 @@ public struct LiveFetcher: SourceFetcher {
             }
             return data
         }
-    }
-
-    /// The original name for `parsed`, for the JSON and raw modes.
-    static func checked(_ data: Data, parse: String) throws -> Data {
-        try parsed(data, parse: parse)
     }
 }
 

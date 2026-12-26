@@ -25,7 +25,7 @@ import Foundation
 public struct JQExpression: Sendable {
     /// The expression text as given.
     public let source: String
-    public let limits: JQLimits
+    public var limits: JQLimits
     /// What the expression refers to from outside: `$variables` (with the
     /// static keys applied to them) and builtin or registered functions.
     public let references: JQReferences
@@ -220,7 +220,9 @@ public struct JQLimits: Sendable, Equatable {
     /// function call. Straight-line work between them is bounded by the
     /// expression's size.
     public var maxSteps: Int
-    /// Wall-clock budget in seconds (checked every 256 steps); nil for none.
+    /// CPU time of the evaluating thread, in seconds, so waiting for a busy
+    /// machine doesn't count; nil for no limit. Counted from the first check,
+    /// after 256 steps or as much work inside them, and checked that often.
     public var maxDuration: TimeInterval?
     /// Nested evaluation frames. Recursion is also stopped before the
     /// thread's stack runs out, whatever this says.
@@ -228,8 +230,8 @@ public struct JQLimits: Sendable, Equatable {
     /// Outputs of one evaluation.
     public var maxOutputs: Int
     /// Largest single string (UTF-8 bytes) or array (elements) that an
-    /// operator or builtin may produce. The wall clock is only checked every
-    /// 256 steps, so this bounds what one step can allocate.
+    /// operator or builtin may produce. The time is only checked every 256
+    /// steps, so this bounds what one step can allocate.
     public var maxValueSize: Int
     /// Longest string (UTF-8 bytes) a regex may be run against. ICU cannot
     /// be interrupted, so the subject is capped before matching.

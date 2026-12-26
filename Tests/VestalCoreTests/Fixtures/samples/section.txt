@@ -1,0 +1,9 @@
+stack v gap=24 align=center w=fill maxWidth=680 [main]
+  stack v gap=8 w=fill [main/section]
+    stack h gap=8 align=center w=fill [main/section/0]
+      text "DISKS" size=11 weight=700 color=dim tracking=1.5 [main/section/0/0]
+      divider h w=fill [main/section/0/1]
+    stack v gap=8 [main/section/1]
+      text "/  56% of 926G" [main/section/1/@0]
+    text "Memory  61% of 32G" [main/section/2]
+diagnostics: 0

@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "theme": { "palette": "tokyo-night", "background": "aurora" },
+  "sources": {
+    "weather": {
+      "type": "http",
+      "url": "https://wttr.in/?m&format=j1",
+      "refresh": "30m",
+      "parse": "json"
+    },
+    "calendar": { "type": "calendar", "refresh": "5m", "days": 1 },
+    "system": { "type": "system" },
+    "media": { "type": "media", "player": "auto" },
+    "claude": { "type": "claude" },
+    "codex": { "type": "codex" }
+  },
+  "widgets": {
+    "clock": { "type": "clock" },
+    "systemBar": { "type": "systemBar", "show": ["uptime", "disk", "battery", "network"] },
+    "media": { "type": "media", "hideWhenOff": true },
+    "agenda": { "type": "agendaList", "source": "calendar", "maxEvents": 5 },
+    "systems": { "type": "systemHealth", "hosts": [{ "source": "local" }] },
+    "weather": {
+      "type": "weatherCard",
+      "source": "weather",
+      "fields": {
+        "location": ".nearest_area[0].areaName[0].value",
+        "region": ".nearest_area[0].region[0].value",
+        "condition": ".current_condition[0].weatherDesc[0].value",
+        "temp": ".current_condition[0].temp_C",
+        "sunrise": ".weather[0].astronomy[0].sunrise",
+        "sunset": ".weather[0].astronomy[0].sunset"
+      }
+    }
+  },
+  "views": {
+    "main": {
+      "order": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
+      "layout": "stack"
+    }
+  }
+}

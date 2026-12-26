@@ -229,7 +229,7 @@ public final class RenderData: ExprData {
     /// Every source name the config defines.
     public let names: Set<String>
     /// Sources whose transform failed, with the error.
-    public let problems: [String: String]
+    public let problems: [String: ExprError]
 
     private(set) var reads: Set<String> = []
     /// How often `meta` was asked (`$meta` moves with the clock: its age).
@@ -237,7 +237,7 @@ public final class RenderData: ExprData {
 
     public init(sources: [String: JQValue], metas: [String: JQValue] = [:],
                 histories: [String: [String: [HistorySample]]] = [:], names: Set<String>? = nil,
-                problems: [String: String] = [:]) {
+                problems: [String: ExprError] = [:]) {
         self.sources = sources
         self.metas = metas
         self.histories = histories
@@ -308,8 +308,7 @@ public final class RenderTransformCache: @unchecked Sendable {
     private struct Entry {
         var data: Data
         var definition: SourceConfig?
-        var value: JQValue?
-        var error: String?
+        var result: Result<JQValue, ExprError>
     }
 
     private let lock = NSLock()
@@ -322,53 +321,51 @@ public final class RenderTransformCache: @unchecked Sendable {
         var sources: [String: JQValue] = [:]
         var metas: [String: JQValue] = [:]
         var histories: [String: [String: [HistorySample]]] = [:]
-        var problems: [String: String] = [:]
+        var problems: [String: ExprError] = [:]
         for input in inputs {
             if let meta = input.meta { metas[input.name] = JQValue(meta) }
             if !input.histories.isEmpty { histories[input.name] = input.histories }
             guard let data = input.data else { continue }
-            let (value, error) = transformed(input.name, data, input.definition, environment)
-            if let value { sources[input.name] = value }
-            if let error { problems[input.name] = error }
+            switch transformed(input.name, data, input.definition, environment) {
+            case .success(let value): sources[input.name] = value
+            case .failure(let error): problems[input.name] = error
+            }
         }
         return RenderData(sources: sources, metas: metas, histories: histories, names: names.union(sources.keys),
                           problems: problems)
     }
 
     private func transformed(_ name: String, _ data: Data, _ definition: SourceConfig?,
-                             _ environment: ExprEnvironment) -> (JQValue?, String?) {
+                             _ environment: ExprEnvironment) -> Result<JQValue, ExprError> {
         lock.lock()
         if let entry = entries[name], entry.data == data, entry.definition == definition {
             lock.unlock()
-            return (entry.value, entry.error)
+            return entry.result
         }
         lock.unlock()
         let result = Self.transform(data, definition, environment)
         lock.lock()
-        entries[name] = Entry(data: data, definition: definition, value: result.0, error: result.1)
+        entries[name] = Entry(data: data, definition: definition, result: result)
         lock.unlock()
         return result
     }
 
     /// The data widgets see: parsed (`raw` sources as a string), then
     /// `transform`.
-    static func transform(_ data: Data, _ definition: SourceConfig?, _ environment: ExprEnvironment) -> (JQValue?, String?) {
+    static func transform(_ data: Data, _ definition: SourceConfig?, _ environment: ExprEnvironment)
+        -> Result<JQValue, ExprError> {
         let parsed: JQValue
         if definition?.parse == "raw" {
             parsed = .string(String(decoding: data, as: UTF8.self))
         } else {
-            guard let value = try? JQValue.parse(data) else { return (nil, "not valid JSON") }
+            guard let value = try? JQValue.parse(data) else {
+                return .failure(ExprError(kind: .runtime, code: "expr-runtime", message: "not valid JSON"))
+            }
             parsed = value
         }
-        guard let transform = definition?.transform else { return (parsed, nil) }
-        switch environment.compile(transform) {
-        case .failure(let error):
-            return (nil, "transform: \(error.message)")
-        case .success(let expression):
-            switch environment.first(expression, input: parsed, variables: [:], context: JQEvalContext()) {
-            case .failure(let error): return (nil, "transform: \(error.message)")
-            case .success(let value): return (value ?? .null, nil)
-            }
+        guard let transform = definition?.transform else { return .success(parsed) }
+        return environment.transform(transform, parsed).mapError {
+            ExprError(kind: $0.kind, code: $0.code, message: "transform: \($0.message)")
         }
     }
 }

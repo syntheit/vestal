@@ -10,12 +10,14 @@ import VestalCore
 //   vestal render-file <model.json> [--patch <patch.json>]... [--interval <s>]
 //                      [--screenshot <out.png>] [--frames <out.json>]
 //                      [--exit-after <s>] [--hidden] [--at <time>]
+//                      [--background-time <s>]
 //
 // The model is a snapshot message or a bare node (drawn with the default
 // theme). Each `--patch` is applied `--interval` seconds (default 1) after
-// the previous step. `--screenshot` renders the window offscreen to a PNG and
-// `--frames` writes every node's frame, once the patches are in and the fade
-// is done; then it exits unless `--exit-after` says when.
+// the previous step. `--screenshot` draws the model to a PNG and `--frames`
+// writes every node's frame, once the patches are in, without showing
+// anything (`LinuxDashboard.capture`); then it exits unless `--exit-after`
+// says when. The PNG has the background at `--background-time` seconds (14).
 //
 // Clicks and keys print as the `{"cmd": …}` lines a core would receive.
 // Standing in for the core, it hides on `escape`; other input has no effect
@@ -26,6 +28,7 @@ public enum RenderFileCommand {
     static let usage = """
     usage: vestal render-file <model.json> [--patch <patch.json>]... [--interval <seconds>]
                               [--screenshot <out.png>] [--frames <out.json>] [--exit-after <seconds>] [--hidden] [--at <time>]
+                              [--background-time <seconds>]
     """
 
     struct Options {
@@ -36,8 +39,11 @@ public enum RenderFileCommand {
         var frames: String?
         var exitAfter: Double?
         var hidden = false
-        /// The moment clock faces show (default: now).
+        /// The moment clock faces and the `sky` show (default: now).
         var at: Date?
+        var backgroundTime = Backgrounds.Uniforms.stillTime
+        /// Draws to files, not on screen.
+        var captures: Bool { screenshot != nil || frames != nil }
     }
 
     static func parse(_ arguments: [String]) -> Options? {
@@ -56,6 +62,9 @@ public enum RenderFileCommand {
             case "--exit-after": guard let v = seconds(value()) else { return nil }; o.exitAfter = v
             case "--hidden": o.hidden = true
             case "--at": guard let v = value().flatMap(RenderCommands.parseTime) else { return nil }; o.at = v
+            case "--background-time":
+                guard let v = value().flatMap(ScreenshotCommand.backgroundTime) else { return nil }
+                o.backgroundTime = v
             case let arg where arg.hasPrefix("-"): return nil
             case let arg:
                 guard o.model.isEmpty else { return nil }
@@ -104,7 +113,7 @@ public enum RenderFileCommand {
         if !snapshot.root.duplicateIds.isEmpty {
             FileHandle.standardError.write(Data("vestal render-file: duplicate ids \(snapshot.root.duplicateIds)\n".utf8))
         }
-        RenderClock.override = options.at
+        RenderClock.override = options.at ?? (options.captures ? Date() : nil)
         do { try LinuxDashboard.initialize() } catch { return fail("\(error)") }
 
         var status: Int32 = 0
@@ -117,7 +126,7 @@ public enum RenderFileCommand {
             if input == .key("escape") { dashboard?.setVisible(false) }
         }
         dashboard.apply(snapshot)
-        dashboard.setVisible(!options.hidden, animated: true)
+        dashboard.setVisible(!options.hidden && !options.captures, animated: true)
 
         // SIGUSR1 toggles; SIGINT and SIGTERM quit.
         let toggle: GSourceFunc = { data in
@@ -141,22 +150,18 @@ public enum RenderFileCommand {
                 }
             }
         }
-        if options.screenshot != nil || options.frames != nil {
-            // After the patches, the 0.2 s fade and a few aurora frames.
-            afterMilliseconds(milliseconds(delay + 0.8)) {
-                if let path = options.screenshot, !dashboard.screenshot(to: path) {
-                    status = fail("could not write \(path)")
-                }
-                if let path = options.frames {
+        if options.captures {
+            afterMilliseconds(milliseconds(delay)) {
+                // No model: what the patches made, not drawn anew.
+                dashboard.capture(model: nil, png: options.screenshot, backgroundTime: options.backgroundTime) { result in
                     do {
-                        let encoder = RenderJSON.encoder
-                        encoder.outputFormatting.insert(.prettyPrinted)
-                        try encoder.encode(dashboard.frames()).write(to: URL(fileURLWithPath: path))
+                        let capture = try result.get()
+                        if let path = options.frames { try NodeFrame.write(capture.frames, to: path) }
                     } catch {
-                        status = fail("could not write \(path): \(error)")
+                        status = fail("\(error)")
                     }
+                    if options.exitAfter == nil { MainLoop.quit() }
                 }
-                if options.exitAfter == nil { MainLoop.quit() }
             }
         }
         if let seconds = options.exitAfter {

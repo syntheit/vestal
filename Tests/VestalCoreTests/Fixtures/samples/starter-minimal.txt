@@ -1,0 +1,12 @@
+stack v gap=24 align=center w=fill maxWidth=680 [main]
+  stack v gap=8 align=center spaceBefore=0 [main/clock]
+    stack h gap=10 align=baseline [main/clock/0]
+      text "17:03" size=150 font=display tracking=-2.25 [main/clock/0/0]
+    text "It is Sunday, the twenty-seventh of September" size=24 font=display color=subtle [main/clock/1/=words]
+    stack h gap=26 align=center spaceBefore=18 [main/clock/2]
+      spacer h=0 [main/clock/2/empty]
+  stack h gap=10 align=center spaceBefore=22 [main/next]
+    text "18:00" size=15 font=mono color=subtle [main/next/0]
+    text "Design review" size=15 weight=500 [main/next/1]
+    text "in 56m" size=15 weight=500 color=accent [main/next/2]
+diagnostics: 0

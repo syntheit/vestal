@@ -1,0 +1,12 @@
+main 620 345 680 391
+main/clock 774 393 373 253
+main/clock/0 824 393 274 195
+main/clock/0/0 824 393 211 195
+main/clock/0/1 1045 496 53 60
+main/clock/1/=words 774 596 373 32
+main/clock/2 961 646 0 0
+main/clock/2/empty 961 646 0 0
+main/next 854 668 213 20
+main/next/0 854 668 45 20
+main/next/1 909 669 99 19
+main/next/2 1018 669 49 19

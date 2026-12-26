@@ -30,7 +30,7 @@ Where each kind appears:
 | `functions.<name>` | expr | top level |
 | `text`, `label`, `title`, `prefix`, `suffix`, `placeholder`, `keyHint`, `alt`, `empty` (a string) | text | widgets |
 | action `open`, `copy`, `run[]`, `view` | text | actions |
-| source `url`, `argv[]`, `env.*`, `headers.*`, `path`, `ics` | text | sources, evaluated once when the config loads |
+| source `url`, `argv[]`, `env.*`, `headers.*`, `path`, `ics` | text | sources, evaluated before each fetch |
 | `color`, `background`, `icon`, `name`, `size`, `weight`, `width`, `limit`, … | literal | widgets |
 
 ## What an expression sees
@@ -73,7 +73,7 @@ These names are reserved: a template parameter or a `vars` entry may not use `va
 - `null` is quiet. A `{{ }}` hole that is `null` inserts nothing. A `value` that is `null` shows the widget's `placeholder` (default `–`) and draws empty bars, rings and sparklines. `when` hides the widget on `null` and `false`.
 - A runtime error (for example `tonumber` on `"n/a"`) never stops rendering: that field behaves as `null`, and the error goes to the render model's `diagnostics`, which `vestal render` prints.
 - A compile error is found when the config loads: that widget is hidden, and `vestal check-config` reports the error with its position.
-- Limits: one evaluation may take at most 100,000 steps and 50 ms, and produce at most 4 MiB. Past a limit it fails like any runtime error (`expr-limit`), so `range(1e9)` can't freeze the dashboard.
+- Limits: one evaluation may take at most 100,000 steps and 50 ms of CPU time (a source's `transform`: 1,000,000 steps and 250 ms), and produce at most 4 MiB. Past a limit it fails like any runtime error (`expr-limit`), so `range(1e9)` can't freeze the dashboard.
 - jq's `//` treats `false` like `null`: `.enabled // true` is `true` when `.enabled` is `false`. Use `if .enabled == null then true else .enabled end`.
 
 ## Dot paths

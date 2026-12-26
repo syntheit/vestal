@@ -1,0 +1,9 @@
+{
+  "theme": {
+    "palette": "ember",
+    "palettes": {
+      "ember": { "extends": "tokyo-night", "colors": { "accent": "#ff9e64", "good": "teal", "brand": "#e01e5a" } }
+    },
+    "scale": 1.1
+  }
+}

@@ -1,6 +1,6 @@
 import Dispatch
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The subscribe protocol. The
@@ -48,7 +48,7 @@ final class SubscribeTests: XCTestCase {
         server.subscriptionHandler = { request, stream in
             XCTAssertEqual(request.role, "observer")
             stream.onMessage = { line in
-                received.mutate { $0.append(line) }
+                received.append(line)
                 stream.send(line: "echo " + line)
             }
             stream.send(line: "hello")
@@ -144,7 +144,7 @@ final class SubscribeTests: XCTestCase {
         let path = try makeSocketPath()
         let server = makeServer(path)
         let streams = Locked<[IPCSubscription]>([])
-        server.subscriptionHandler = { _, stream in streams.mutate { $0.append(stream) } }
+        server.subscriptionHandler = { _, stream in streams.append(stream) }
         try server.start()
         let clients = try (0..<20).map { _ in try IPCClient.openStream(IPCRequest(.subscribe), paths: [path]) }
         let deadline = Date().addingTimeInterval(5)
@@ -316,31 +316,16 @@ final class SubscribeTests: XCTestCase {
 
     @MainActor
     func testWhileHiddenKeepsTheEngineEvaluating() async throws {
-        let fetcher = FakeFetcher()
-        fetcher.reply("https://feed.test/n", .data(#"{"n": 1}"#))
-        let loaded = ConfigLoader.load(data: Data(Self.config.utf8), path: "/c.json")
-        let runtime = AppRuntime(config: loaded.config, fetcher: fetcher, cache: nil)
-        let engine = RenderEngine(runtime: runtime, loaded: loaded)
-        let hub = SubscriptionHub()
-        hub.attach(engine)
-        defer { hub.detach() }
-        runtime.start()
-        defer { runtime.shutdown() }
-        await waitUntil { runtime.snapshot(.source("feed"))?.data != nil }
-
-        let lines = Locked<[String]>([])
-        let stream = IPCSubscription(sent: { line in lines.mutate { $0.append(line) } })
-        var request = IPCRequest(.subscribe)
-        request.whileHidden = true
-        hub.add(request, stream)
+        let live = await start(n: "1")
+        let (engine, hub) = (live.engine, live.hub)
+        let (stream, lines) = live.subscribe { $0.whileHidden = true }
         XCTAssertTrue(engine.evaluatesWhileHidden)
         await waitUntil { lines.value.contains { $0.contains(#""type":"snapshot""#) } }
         let snapshot = try XCTUnwrap(lines.value.first { $0.contains(#""type":"snapshot""#) })
         XCTAssertTrue(snapshot.contains(#""visible":false"#), snapshot)
         XCTAssertTrue(snapshot.contains("n=1"), snapshot)
 
-        fetcher.reply("https://feed.test/n", .data(#"{"n": 2}"#))
-        _ = await runtime.fetchNow(.source("feed"))
+        await live.set("2")
         await waitUntil { lines.value.contains { $0.contains(#""type":"patch""#) && $0.contains("n=2") } }
 
         stream.closed()
@@ -417,31 +402,17 @@ final class SubscribeTests: XCTestCase {
 
     @MainActor
     func testThePrimaryUIHandsOverWhenItLeaves() async throws {
-        let fetcher = FakeFetcher()
-        fetcher.reply("https://feed.test/n", .data(#"{"n": 5}"#))
-        let loaded = ConfigLoader.load(data: Data(Self.config.utf8), path: "/c.json")
-        let runtime = AppRuntime(config: loaded.config, fetcher: fetcher, cache: nil)
-        let engine = RenderEngine(runtime: runtime, loaded: loaded)
-        let hub = SubscriptionHub()
+        let live = await start(n: "5", shown: true)
+        let hub = live.hub
         var fallback: [String] = []
         hub.copyFallback = { fallback.append($0) }
-        hub.attach(engine)
-        defer { hub.detach() }
-        runtime.start()
-        defer { runtime.shutdown() }
-        await waitUntil { runtime.snapshot(.source("feed"))?.data != nil }
-        engine.setVisible(true)
-        await waitUntil { engine.snapshot != nil }
 
         func ui(_ name: String, capabilities: [String] = ["copy"]) -> (IPCSubscription, Locked<[String]>) {
-            let lines = Locked<[String]>([])
-            let stream = IPCSubscription(sent: { line in lines.mutate { $0.append(line) } })
-            var request = IPCRequest(.subscribe)
-            request.role = "ui"
-            request.client = name
-            request.capabilities = capabilities
-            hub.add(request, stream)
-            return (stream, lines)
+            live.subscribe {
+                $0.role = "ui"
+                $0.client = name
+                $0.capabilities = capabilities
+            }
         }
         let (first, firstLines) = ui("first")
         let (second, secondLines) = ui("second")
@@ -470,7 +441,188 @@ final class SubscribeTests: XCTestCase {
         await waitUntil { fallback == ["copied 5"] }
     }
 
+    @MainActor
+    func testOnlyAControllingObserversCommandsCount() async {
+        let live = await start(n: "1", shown: true)
+        let engine = live.engine
+        let (watcher, _) = live.subscribe()
+        for line in [#"{"cmd":"view","name":"other"}"#, #"{"cmd":"page","step":1}"#, #"{"cmd":"hide"}"#] { watcher.received(line) }
+        await settle()
+        XCTAssertEqual(engine.view, "main")
+        XCTAssertTrue(engine.isVisible)
+
+        let (control, lines) = live.subscribe { $0.control = true }
+        control.received(#"{"cmd":"view","name":"other"}"#)
+        await waitUntil("the other view") { engine.snapshot?.view == "other" }
+        control.received(#"{"cmd":"page","step":-1}"#)
+        await waitUntil("the page before it") { engine.snapshot?.view == "main" }
+        control.received(#"{"cmd":"hide"}"#)
+        await waitUntil("hidden") { lines.value.last == #"{"type":"visibility","view":"main","visible":false}"# }
+        XCTAssertFalse(engine.isVisible)
+    }
+
+    @MainActor
+    func testAnOlderClientGetsNewerNodesAsText() async throws {
+        let live = await start(#"""
+            { "sources": { "feed": { "type": "http", "url": "https://feed.test/n", "refresh": "30m" } },
+              "widgets": { "a": { "type": "analog" }, "m": { "type": "moon" },
+                           "f": { "type": "flip", "source": "feed", "text": "{{ .n }}" } },
+              "views": { "main": { "children": ["a", "m", "f"] } } }
+            """#, n: "1", shown: true)
+        let (_, lines) = live.subscribe { $0.minor = 1 }
+        let (_, current) = live.subscribe { $0.minor = RenderProtocol.minor }
+        func snapshot(_ lines: Locked<[String]>) throws -> RenderSnapshot {
+            let line = try XCTUnwrap(lines.value.first { $0.contains(#""type":"snapshot""#) })
+            return try RenderJSON.decoder.decode(RenderSnapshot.self, from: Data(line.utf8))
+        }
+        func types(_ snapshot: RenderSnapshot) -> [String?] {
+            ["main/a", "main/m", "main/f"].map { snapshot.root.node(withId: $0)?.type }
+        }
+        XCTAssertEqual(types(try snapshot(current)), ["analog", "moon", "flip"])
+        let old = try snapshot(lines)
+        XCTAssertEqual(old.minor, 1)
+        XCTAssertEqual(types(old), ["text", "text", "text"])
+        XCTAssertEqual(Self.text(old, "main/a"), "clock")
+        XCTAssertEqual(Self.text(old, "main/f"), "1")
+
+        await live.set("2")
+        await waitUntil("the patch") { lines.value.contains { $0.contains(#""type":"patch""#) } }
+        let patch = try XCTUnwrap(lines.value.first { $0.contains(#""type":"patch""#) })
+        let next = try old.applying(try RenderJSON.decoder.decode(RenderPatch.self, from: Data(patch.utf8)))
+        XCTAssertEqual(Self.text(next, "main/f"), "2")
+    }
+
+    @MainActor
+    func testAPatchOverHalfASnapshotIsSentAsASnapshot() async {
+        let live = await start(n: "1", shown: true)
+        let (_, lines) = live.subscribe()
+        let before = lines.value.count
+        let long = String(repeating: "x", count: 20_000)
+        await live.set("\"\(long)\"")
+        await waitUntil("the change") { lines.value.count > before }
+        XCTAssertEqual(lines.value.count, before + 1)
+        let sent = lines.value.last ?? ""
+        XCTAssertTrue(sent.contains(long) && sent.contains(#""type":"snapshot""#) && sent.contains(#""seq":2,"#), "\(sent.prefix(200))")
+    }
+
+    @MainActor
+    func testQuickChangesArriveAsOnePatch() async throws {
+        let live = await start(n: "1", shown: true)
+        live.hub.coalesceInterval = 2
+        let (_, lines) = live.subscribe()
+        func patches() throws -> [RenderPatch] {
+            try lines.value.filter { $0.contains(#""type":"patch""#) }
+                .map { try RenderJSON.decoder.decode(RenderPatch.self, from: Data($0.utf8)) }
+        }
+        // The first goes at once; the next two wait for the interval.
+        for n in 2...4 {
+            await live.set("\(n)")
+            await waitUntil("n=\(n)") { live.engine.snapshot.map { Self.text($0, "main/n") } == "n=\(n)" }
+        }
+        XCTAssertEqual(try patches().count, 1)
+        await waitUntil("the last change", timeout: 10) { lines.value.last?.contains("n=4") == true }
+        let all = try patches()
+        XCTAssertEqual(all.map(\.seq), [2, 3])
+        XCTAssertEqual(all.last?.base, 2)
+        XCTAssertEqual(all.last?.ops.map(Self.describe), ["replace main/n"])
+        XCTAssertFalse(lines.value.contains { $0.contains("n=3") })
+    }
+
+    /// The messages written out in docs/reference/protocol.md are the ones
+    /// the server reads and sends.
+    @MainActor
+    func testTheDocumentedMessagesAreReal() async throws {
+        let doc = try String(contentsOf: Fixture.repository("docs/reference/protocol.md"), encoding: .utf8)
+        let pieces = doc.components(separatedBy: "\n") + doc.components(separatedBy: "`")
+        let examples = pieces.filter { $0.hasPrefix("{\"") }.compactMap { text -> (String, [String: AnyJSON])? in
+            guard case .success(let tree) = AnyJSON.parse(Data(text.utf8)), let object = tree.objectValue else { return nil }
+            return (text, object)
+        }
+
+        var commands: Set<String> = []
+        for (text, object) in examples {
+            guard let command = object["cmd"]?.stringValue else { continue }
+            commands.insert(command)
+            if command == "subscribe" {
+                let request = try IPCRequest.parse(text).get()
+                XCTAssertEqual(request.role, "ui")
+                XCTAssertEqual(request.protocols, [RenderProtocol.version])
+                XCTAssertEqual(request.minor, RenderProtocol.minor)
+                XCTAssertEqual(request.capabilities, ["copy", "notify"])
+            } else {
+                XCTAssertNoThrow(try RenderJSON.decoder.decode(RenderInput.self, from: Data(text.utf8)), text)
+            }
+        }
+        XCTAssertEqual(commands, ["subscribe", "invoke", "key", "hide", "view", "page", "snapshot"])
+
+        let live = await start(n: "1", shown: true)
+        let (ui, sent) = live.subscribe {
+            $0.role = "ui"
+            $0.capabilities = ["copy"]
+        }
+        ui.received(#"{"cmd":"key","key":"c"}"#)
+        await waitUntil("the effect") { sent.value.contains { $0.contains(#""type":"effect""#) } }
+        let (_, refused) = live.subscribe { $0.protocols = [9] }
+        let real = (sent.value + refused.value).compactMap { json($0).objectValue }
+        for type in ["hello", "visibility", "effect", "error"] {
+            let documented = try XCTUnwrap(examples.first { $0.1["type"] == .string(type) }?.1, type)
+            let message = try XCTUnwrap(real.first { $0["type"] == .string(type) }, type)
+            XCTAssertEqual(documented.keys.sorted(), message.keys.sorted(), type)
+            for key in ["protocol", "minor", "supported"] { XCTAssertEqual(documented[key], message[key], "\(type) \(key)") }
+        }
+    }
+
     // MARK: Helpers
+
+    /// A live engine over the scripted source `feed`, and its hub, without a
+    /// socket.
+    @MainActor
+    private struct Live {
+        let fetcher = FakeFetcher()
+        let runtime: AppRuntime
+        let engine: RenderEngine
+        let hub = SubscriptionHub()
+
+        init(_ config: String) {
+            let loaded = ConfigLoader.load(data: Data(config.utf8), path: "/c.json")
+            runtime = AppRuntime(config: loaded.config, fetcher: fetcher, cache: nil)
+            engine = RenderEngine(runtime: runtime, loaded: loaded)
+            engine.onHide = { [engine] in engine.setVisible(false) }
+            hub.attach(engine)
+        }
+
+        /// Fetches `{"n": <n>}`.
+        func set(_ n: String) async {
+            fetcher.reply("https://feed.test/n", .data(#"{"n": \#(n)}"#))
+            _ = await runtime.fetchNow(.source("feed"))
+        }
+
+        /// A subscriber and the lines sent to it.
+        func subscribe(_ configure: (inout IPCRequest) -> Void = { _ in }) -> (IPCSubscription, Locked<[String]>) {
+            let lines = Locked<[String]>([])
+            let stream = IPCSubscription(sent: { lines.append($0) })
+            var request = IPCRequest(.subscribe)
+            configure(&request)
+            hub.add(request, stream)
+            return (stream, lines)
+        }
+    }
+
+    @MainActor
+    private func start(_ config: String = SubscribeTests.config, n: String, shown: Bool = false) async -> Live {
+        let live = Live(config)
+        addTeardownBlock { @MainActor in
+            live.hub.detach()
+            live.runtime.shutdown()
+        }
+        live.runtime.start()
+        await live.set(n)
+        if shown {
+            live.engine.setVisible(true)
+            await waitUntil("the first snapshot") { live.engine.snapshot != nil }
+        }
+        return live
+    }
 
     private static func describe(_ op: RenderPatchOp) -> String {
         switch op {
@@ -500,32 +652,6 @@ final class SubscribeTests: XCTestCase {
         addTeardownBlock { server.stop() }
         return server
     }
-
-    private func makeSocketPath() throws -> String {
-        let tmp = NSTemporaryDirectory()
-        let directory = (tmp.hasSuffix("/") ? tmp : tmp + "/") + "vss-" + UUID().uuidString.prefix(8)
-        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        addTeardownBlock { try? FileManager.default.removeItem(atPath: directory) }
-        return directory + "/s.sock"
-    }
-}
-
-/// A value shared between threads.
-final class Locked<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Value
-
-    init(_ value: Value) { stored = value }
-
-    var value: Value {
-        lock.lock(); defer { lock.unlock() }
-        return stored
-    }
-
-    func mutate(_ body: (inout Value) -> Void) {
-        lock.lock(); defer { lock.unlock() }
-        body(&stored)
-    }
 }
 
 /// The reference client: reads the server's lines on its own thread.
@@ -537,7 +663,7 @@ private final class Client: @unchecked Sendable {
     init(_ stream: IPCStream) {
         self.stream = stream
         Thread.detachNewThread { [lines, ended] in
-            while let line = stream.readLine() { lines.mutate { $0.append(line) } }
+            while let line = stream.readLine() { lines.append(line) }
             ended.mutate { $0 = true }
         }
     }

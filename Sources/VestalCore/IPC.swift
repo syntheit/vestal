@@ -10,15 +10,14 @@ import Glibc
 //
 // The resident app and the `vestal` CLI talk over a unix domain socket, one
 // request per connection. The client writes a command and a newline
-// (`toggle`, `show`, `hide`, `reload`, `status` or `quit`), or, when the
-// request has arguments, one line of JSON: `{"cmd":"show","view":"focus"}`
+// (`toggle`, `status`, ...: `IPCCommand`), or, when the request has arguments, one line of JSON: `{"cmd":"show","view":"focus"}`
 // (a line that starts with `{`). The server answers with one line of JSON and
 // closes the connection:
 //
 //     {"ok":true}
 //     {"error":"unknown command 'x' ...","ok":false}
 //     {"ok":true,"status":{"pid":4242,"visible":false,...}}
-//     {"message":"no UI on this platform yet; ...","ok":true}
+//     {"message":"no window (running headless); ...","ok":true}
 //
 // Keys are sorted and dates are seconds since 1970. Decoding ignores unknown
 // keys and fills in missing ones, so a CLI and a resident app from different
@@ -123,7 +122,8 @@ public struct IPCRequest: Equatable, Sendable {
     public var expression: String?
     /// `eval`: read `expression` as a text field.
     public var template: Bool?
-    /// `render`, `eval`: the time `now` gives, in epoch seconds.
+    /// `render`, `eval`: the time `now` gives, in epoch seconds;
+    /// `screenshot`: the time clock faces and the `sky` show.
     public var at: Double?
     /// `subscribe`: `ui`, `observer` or `control` (an observer with control).
     public var role: String?
@@ -148,6 +148,8 @@ public struct IPCRequest: Equatable, Sendable {
     public var path: String?
     /// `screenshot`: the frames file to write, an absolute path.
     public var frames: String?
+    /// `screenshot`: the moving background's moment, in seconds.
+    public var backgroundTime: Double?
 
     public init(_ command: IPCCommand, view: String? = nil, source: String? = nil, raw: Bool? = nil,
                 cached: Bool? = nil, timeout: Double? = nil) {
@@ -184,6 +186,7 @@ public struct IPCRequest: Equatable, Sendable {
         if let key { object["key"] = .string(key) }
         if let path { object["path"] = .string(path) }
         if let frames { object["frames"] = .string(frames) }
+        if let backgroundTime { object["backgroundTime"] = .double(backgroundTime) }
         if let model { object["model"] = .string(model) }
         guard object.count > 1 else { return command.rawValue }
         return AnyJSON.object(object).canonicalText()
@@ -258,6 +261,7 @@ public struct IPCRequest: Equatable, Sendable {
         // `screenshot`'s arguments.
         if case .string(let path)? = object["path"] { request.path = path }
         if case .string(let frames)? = object["frames"] { request.frames = frames }
+        request.backgroundTime = object["backgroundTime"]?.numberValue
         if case .string(let model)? = object["model"] { request.model = model }
         // `subscribe`'s arguments.
         guard command == .subscribe else { return .success(request) }
@@ -415,8 +419,8 @@ public struct IPCStatus: Codable, Equatable, Sendable {
 }
 
 /// A reply: `ok`, plus `error` when it failed or `status` for `status`, and
-/// `message`, something the CLI should tell the user although it worked (on
-/// a platform without a UI, `show` says so). New kinds of payload go in as
+/// `message`, something the CLI should tell the user although it worked
+/// (`show` on a headless instance says there is no window). New kinds of payload go in as
 /// further optional fields.
 public struct IPCResponse: Codable, Equatable, Sendable {
     public var ok: Bool
@@ -671,6 +675,9 @@ public final class IPCServer: @unchecked Sendable {
     /// it before `start()`.
     public var streamBacklogLimit = 4 * 1024 * 1024
 
+    /// The user whose processes and files count as ours; a test sets another.
+    var ownUID = geteuid()
+
     /// More than this many clients at once are told the server is busy.
     private static let maxConnections = 32
     private static let busyLine = [UInt8](IPCResponse.failure("busy: too many connections").jsonLine())
@@ -877,7 +884,7 @@ public final class IPCServer: @unchecked Sendable {
         // In a shared temporary directory someone else could have made it,
         // or could hold it open to lock it themselves.
         var info = stat()
-        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == geteuid(),
+        guard fstat(fd, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG, info.st_uid == ownUID,
               info.st_nlink == 1, fchmod(fd, 0o600) == 0
         else {
             _ = close(fd)
@@ -934,7 +941,7 @@ public final class IPCServer: @unchecked Sendable {
         guard existing.isSocket else {
             throw IPCError.pathUnusable(path: path, reason: "a file that is not a socket is in the way")
         }
-        guard existing.owner == geteuid() else {
+        guard existing.owner == ownUID else {
             throw IPCError.pathUnusable(path: path, reason: "the socket there belongs to uid \(existing.owner)")
         }
         switch Posix.probe(address) {
@@ -1070,7 +1077,7 @@ public final class IPCServer: @unchecked Sendable {
             }
             Posix.configure(fd)
             // Only our own user's processes (strangers get no answer at all).
-            guard Posix.peerUID(fd) == geteuid() else {
+            guard Posix.peerUID(fd) == ownUID else {
                 _ = close(fd)
                 continue
             }
@@ -1731,7 +1738,7 @@ public enum IPCClient {
 
     /// A connected socket to a server of ours on `path`.
     static func openConnection(to path: String, until deadline: DispatchTime,
-                                       timeout: TimeInterval) throws -> Int32 {
+                               timeout: TimeInterval, ownUID: uid_t = geteuid()) throws -> Int32 {
         let address = try SocketAddress(path)
         let fd = Posix.makeStreamSocket()
         guard fd >= 0 else { throw IPCError.system(call: "socket", errno: errno) }
@@ -1764,7 +1771,7 @@ public enum IPCClient {
             guard let peer = Posix.peerUID(fd) else {
                 throw IPCError.system(call: "peer credentials(\(path))", errno: errno)
             }
-            guard peer == geteuid() else {
+            guard peer == ownUID else {
                 throw IPCError.pathUnusable(path: path, reason: "the server there runs as uid \(peer)")
             }
             return fd
@@ -1909,13 +1916,13 @@ enum Posix {
     }
 
     /// Connects and hangs up at once.
-    static func probe(_ address: SocketAddress) -> Probe {
+    static func probe(_ address: SocketAddress, ownUID: uid_t = geteuid()) -> Probe {
         let fd = makeStreamSocket()
         guard fd >= 0 else { return .failed(errno) }
         defer { _ = close(fd) }
         if address.withSockaddr({ connect(fd, $0, $1) }) == 0 {
             guard let peer = peerUID(fd) else { return .failed(errno) }
-            return peer == geteuid() ? .alive : .foreign(peer)
+            return peer == ownUID ? .alive : .foreign(peer)
         }
         let code = errno
         switch code {
@@ -1926,7 +1933,7 @@ enum Posix {
         case EAGAIN, EINPROGRESS, EISCONN:
             // A listener with a full accept queue (Linux). Not connected, so
             // no peer to ask; the socket file's owner will do.
-            if let file = FileIdentity(path: address.path), file.owner != geteuid() {
+            if let file = FileIdentity(path: address.path), file.owner != ownUID {
                 return .foreign(file.owner)
             }
             return .alive

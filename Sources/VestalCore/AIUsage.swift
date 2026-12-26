@@ -14,15 +14,16 @@ import Foundation
 // `percent` is a whole number 0-100, `resetsAt` and `updatedAt` are epoch
 // seconds, `resetsText` the reset time as the service wrote it (claude;
 // null for codex), `extra` further windows (claude's per-model weekly
-// limits; empty for codex), `source` is "cli" (claude: `claude -p /usage`)
-// or "codex", `plan` the plan's name when the service says it (else null).
+// limits; empty for codex), `source` is "api" (claude: the usage endpoint), "cli" (claude:
+// `claude -p /usage`) or "codex", `plan` the plan's name when the service says it (else null).
 // A window whose reset time has passed reads as percent 0 with resetsAt
 // null: a new window started and nothing says what it holds yet.
 //
-// Neither reads a credential. Claude's numbers come from Claude Code
-// itself: `claude -p /usage` prints the account's usage without a model
-// call (ClaudeUsage). Codex's come from `codex app-server`, which uses its
-// own login; vestal only talks JSON-RPC to it over stdio.
+// Claude's numbers come from Anthropic's usage endpoint, asked with the
+// access token of Claude Code's login, which vestal reads and never writes
+// (ClaudeOAuthUsage), or else from `claude -p /usage`, which prints them
+// without a model call (ClaudeUsage). Codex's come from `codex app-server`,
+// which uses its own login; vestal only talks JSON-RPC to it over stdio.
 
 public enum AIUsage {
     /// One rate-limit window.
@@ -46,14 +47,6 @@ public enum AIUsage {
             }
             let rounded = percent.isFinite ? Int(min(max(percent, 0), 100).rounded()) : 0
             self.init(percent: rounded, resetsAt: resetsAt.flatMap(AIUsage.int), resetsText: resetsText)
-        }
-
-        /// The fields back; nil without a numeric percent.
-        init?(_ value: AnyJSON?) {
-            guard let w = value?.objectValue, let percent = AIUsage.number(w["percent"]).flatMap(AIUsage.int)
-            else { return nil }
-            self.init(percent: percent, resetsAt: AIUsage.number(w["resetsAt"]).flatMap(AIUsage.int),
-                      resetsText: w["resetsText"]?.stringValue)
         }
 
         var fields: [String: AnyJSON] {
@@ -89,7 +82,7 @@ public enum AIUsage {
         /// Further windows, in the order the service lists them.
         public var extra: [Extra]
         public var updatedAt: Int
-        /// "cli" (claude) or "codex".
+        /// "api" or "cli" (claude), or "codex".
         public var source: String
         public var plan: String?
 
@@ -109,21 +102,6 @@ public enum AIUsage {
                 "source": .string(source),
                 "plan": plan.map(AnyJSON.string) ?? .null,
             ])
-        }
-
-        /// The data back (the legacy views); nil if it isn't this shape.
-        public init?(_ data: AnyJSON) {
-            guard case .object(let o) = data, let source = o["source"]?.stringValue else { return nil }
-            var extra: [Extra] = []
-            if case .array(let items)? = o["extra"] {
-                for item in items {
-                    guard let label = item.objectValue?["label"]?.stringValue, let window = Window(item) else { continue }
-                    extra.append(Extra(label: label, window: window))
-                }
-            }
-            self.init(session: Window(o["session"]), weekly: Window(o["weekly"]), extra: extra,
-                      updatedAt: AIUsage.number(o["updatedAt"]).flatMap(AIUsage.int) ?? 0,
-                      source: source, plan: o["plan"]?.stringValue)
         }
     }
 

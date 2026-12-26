@@ -81,7 +81,7 @@ extension NodeView {
         let characters = FlipLayout.characters(flip.layout)
         let previous = context.flipMemory[node.id]
         context.flipMemory[node.id] = characters
-        guard let previous, flip.animate, !LinuxDashboard.reducedMotion else { return }
+        guard let previous, flip.animate, !LinuxDashboard.reducedMotion, RenderClock.override == nil else { return }
         let changed = FlipLayout.changedTiles(old: previous, new: characters)
         guard !changed.isEmpty else { return }
         for index in changed { state.before[index] = previous[index] }

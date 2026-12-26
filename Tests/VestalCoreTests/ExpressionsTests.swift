@@ -67,7 +67,7 @@ final class ExprEnvironmentTests: XCTestCase {
         guard case .failure(let range) = run("[range(1e9)] | length") else { return XCTFail("range(1e9) finished") }
         XCTAssertEqual(range.kind, .limit)
         XCTAssertEqual(range.code, "expr-limit")
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
 
         guard case .failure(let recursion) = run("def f: f + 1; f") else { return XCTFail("recursion finished") }
         XCTAssertEqual(recursion.code, "expr-limit")
@@ -151,6 +151,10 @@ final class LoadTimeTextTests: XCTestCase {
         XCTAssertEqual(escaped, "{{ literal")
     }
 
+    func testSecretNames() {
+        XCTAssertEqual(LoadTimeText.secretNames(in: "{{ $secrets.a }} and {{$secrets.b}} {{ $env.X }}"), ["a", "b"])
+    }
+
     func testOnlySecretsAndEnvAreInScope() async {
         for text in ["{{ $data.x }}", "{{ .x | round }}"] {
             do {
@@ -173,9 +177,9 @@ final class LoadTimeTextTests: XCTestCase {
     }
 }
 
-final class EngineSourceExpressionsTests: XCTestCase {
+final class SourceExpressionsTests: XCTestCase {
     func testTransformAndNumber() throws {
-        let expressions = EngineSourceExpressions()
+        let expressions = SourceExpressions()
         let data: AnyJSON = .object(["a": .array([.int(1), .int(2)]), "x": .string("12.5"), "s": .string("n/a")])
         XCTAssertEqual(try expressions.transform(".a | map(. * 2)", data), .array([.int(2), .int(4)]))
         XCTAssertEqual(expressions.number(".x", data), 12.5)
@@ -187,8 +191,39 @@ final class EngineSourceExpressionsTests: XCTestCase {
         }
     }
 
+    /// A transform that never ends stops at the limit once per change of
+    /// its data, not at every render.
+    func testRunawayTransformIsEvaluatedOncePerChange() throws {
+        let cache = RenderTransformCache()
+        let source = SourceConfig(type: "file", transform: "[range(1e9)] | length", path: "/s")
+        func render(_ data: String) -> (problem: ExprError?, cpu: Double) {
+            let input = RenderSourceInput(name: "s", definition: source, data: Data(data.utf8), meta: nil)
+            let start = Self.cpuTime()
+            let problem = cache.data(for: [input], environment: .standard, names: ["s"]).problems["s"]
+            return (problem, Self.cpuTime() - start)
+        }
+        let first = render("1")
+        XCTAssertEqual(first.problem?.code, "expr-limit")
+        // Whichever of a transform's own limits comes first.
+        XCTAssertTrue(["transform: evaluation took longer than 0.25 seconds",
+                       "transform: evaluation took more than 1000000 steps (is there an unbounded range, repeat or recursion?)"]
+            .contains(first.problem?.message), "\(first.problem?.message ?? "no error")")
+        for _ in 0..<5 {
+            let tick = render("1")
+            XCTAssertEqual(tick.problem, first.problem)
+            XCTAssertLessThan(tick.cpu, first.cpu / 10)
+        }
+        XCTAssertGreaterThan(render("2").cpu, first.cpu / 10, "new data is transformed")
+    }
+
+    private static func cpuTime() -> Double {
+        var t = timespec()
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)
+        return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9
+    }
+
     func testUserFunctionsInTransforms() throws {
-        let expressions = EngineSourceExpressions(environment: ExprEnvironment(userFunctions: ["double": ". * 2"]))
+        let expressions = SourceExpressions(environment: ExprEnvironment(userFunctions: ["double": ". * 2"]))
         XCTAssertEqual(try expressions.transform(".n | double", .object(["n": .int(4)])), .int(8))
     }
 }

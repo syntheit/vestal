@@ -59,7 +59,7 @@ The whole config is these four keys:
 
 - `version` is always `1`.
 - `hotkey` is the key that shows and hides the dashboard. `"f3"` works too; a letter or `space` needs a modifier.
-- `widgets` names the things you can show. `clock` is a *preset*: a ready-made widget (the time, the date and a few world clocks). `vestal docs presets` lists them all, and the site's gallery shows each one.
+- `widgets` names the things you can show. `clock` is a *preset*: a ready-made widget (the time and the date, with world clocks if you list some). `vestal docs presets` lists them all, and the site's gallery shows each one.
 - `views` are the pages. `main` shows its `children`, top to bottom.
 
 Save the file. vestal watches it and redraws at once. Press the hotkey and a clock appears in the middle of the screen.
@@ -119,7 +119,7 @@ When something is wrong it says what, where, and often what you meant. Misspell 
 
 ```text
 /Users/you/.config/vestal/config.json: 1 warning
-  widgets.cpu.valeu: unknown key for gauge widgets (known: action, alignSelf, alt, background, border, clip, color, height, id, input, key, keyHint, label, labelStyle, loading, max, maxWidth, min, minWidth, opacity, padding, radius, size, source, spaceBefore, span, style, sweep, text, textStyle, thickness, trackColor, value, vars, when, width)
+  widgets.cpu.valeu: unknown key for gauge widgets (known: action, …)
     at /widgets/cpu/valeu, line 13, column 7; did you mean "value"?
 ```
 

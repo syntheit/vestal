@@ -26,8 +26,8 @@ public enum RenderKeyMap {
 
     /// Widget keys: explicit ones first (the first binding of a key wins),
     /// then `auto` ones in tree order, each taking the first letter of its
-    /// hint that is free, never i or p. Returns key → node id.
-    static func assign(_ candidates: [KeyCandidate], taken: Set<String> = []) -> [String: String] {
+    /// hint that is free and not in `taken`, never i or p. Returns key → node id.
+    static func assign(_ candidates: [KeyCandidate], taken: Set<String>) -> [String: String] {
         var map: [String: String] = [:]
         for candidate in candidates {
             guard let key = candidate.key, !reserved.contains(key), map[key] == nil else { continue }
@@ -257,7 +257,8 @@ public final class RenderSession {
             candidates += child.keys
             bindings.merge(child.actions) { a, _ in a }
         }
-        widgetKeys = RenderKeyMap.assign(candidates)
+        let configured = Array(spec.keys.keys) + Array(model.keys.keys) + viewInfos.compactMap(\.key)
+        widgetKeys = RenderKeyMap.assign(candidates, taken: Set(configured.map(RenderKeyMap.normalize)))
         actions = bindings
 
         var diagnostics: [RenderDiagnostic] = []
@@ -265,8 +266,8 @@ public final class RenderSession {
             diagnostics.append(RenderDiagnostic(severity: "warning", code: "unknown-color", message: problem))
         }
         for (source, problem) in data.problems.sorted(by: { $0.key < $1.key }) {
-            diagnostics.append(RenderDiagnostic(id: nil, field: source, severity: "error", code: "expr-runtime",
-                                                message: "source \(source): \(problem)"))
+            diagnostics.append(RenderDiagnostic(id: nil, field: source, severity: "error", code: problem.code,
+                                                message: "source \(source): \(problem.message)"))
         }
         for child in enabledStates.sorted(by: { $0.key < $1.key }) { diagnostics += child.value.child.diagnostics }
         for child in children { diagnostics += child.diagnostics }

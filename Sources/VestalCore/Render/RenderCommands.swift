@@ -111,7 +111,7 @@ public enum RenderCommands {
     public static func render(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         platform: SourcePlatform,
         client: Client,
         cache: SnapshotCache = SnapshotCache()
@@ -161,7 +161,7 @@ public enum RenderCommands {
         local: Bool = false,
         runsNothing: Bool = false,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         platform: SourcePlatform,
         client: Client,
         cache: SnapshotCache = SnapshotCache()
@@ -239,7 +239,7 @@ public enum RenderSources {
                             platform: SourcePlatform, cache: SnapshotCache, allowCommands: Bool, allowNetwork: Bool,
                             timeout: TimeInterval, now: Date, secrets: [String: SecretConfig] = [:],
                             environment: [String: String] = ProcessInfo.processInfo.environment,
-                            home: String = NSHomeDirectory(), needed override: Set<String>? = nil) -> RenderData {
+                            home: String = CommandRunner.homeDirectory(), needed override: Set<String>? = nil) -> RenderData {
         let names = model.sourceNames
         let needed = (override ?? Set(TreeReaders.readers(of: model.expanded.tree, view: view, sourceNames: names).keys))
             .intersection(names)

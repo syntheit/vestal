@@ -254,8 +254,7 @@ final class ClockFacesTests: XCTestCase {
         XCTAssertEqual(r, #"{"id":"r","type":"ring","value":0.5}"#, "a plain ring has none of the new fields")
     }
 
-    func testTheMinorVersion() {
-        XCTAssertEqual(RenderProtocol.minor, 3)
+    func testOlderClients() {
         XCTAssertEqual(RenderDowngrade.nodeTypeMinor["analog"], 2)
         XCTAssertEqual(RenderDowngrade.nodeTypeMinor["flip"], 2)
         let s = render(#"{ "type": "stack", "children": [ { "type": "flip", "text": "10:42" }, { "type": "analog" } ] }"#)

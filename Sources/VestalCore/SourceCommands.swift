@@ -30,7 +30,7 @@ public enum SourceCommands {
     public static func sources(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         client: Client,
         cache: SnapshotCache = SnapshotCache(),
         now: Date = Date()
@@ -120,7 +120,7 @@ public enum SourceCommands {
     public static func fetch(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         platform: SourcePlatform,
         client: Client,
         cache: SnapshotCache = SnapshotCache()
@@ -209,7 +209,7 @@ public enum SourceCommands {
             return print(json, options: options)
         }
         do {
-            return print(try SourceData.transformed(data, source: source, expressions: EngineSourceExpressions(config: config)),
+            return print(try SourceData.transformed(data, source: source, expressions: SourceExpressions(config: config)),
                          options: options)
         } catch {
             return failure("\(options.name): \(AppRuntime.describe(error))", code: 1, options: options)
@@ -426,7 +426,7 @@ public enum SourceListing {
 
     /// A `fetch` reply: the data, after `transform` unless `raw`.
     public static func reply(_ snapshot: SourceSnapshot, source: SourceConfig, raw: Bool,
-                             expressions: SourceExpressions = EngineSourceExpressions()) -> IPCResponse {
+                             expressions: SourceExpressions = SourceExpressions()) -> IPCResponse {
         guard let data = snapshot.data else { return .failure("no data yet") }
         let value: AnyJSON
         if raw {

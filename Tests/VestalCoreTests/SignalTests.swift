@@ -16,9 +16,9 @@ import Glibc
 final class SignalTests: XCTestCase {
     func testSIGTERMAndSIGHUPReachTheirSources() throws {
         let queue = DispatchQueue(label: "vestal.tests.signal")
-        let term = SignalCounter(), hup = SignalCounter()
-        let watches = [SignalWatch(SIGTERM, queue: queue) { term.add() },
-                       SignalWatch(SIGHUP, queue: queue) { hup.add() }]
+        let term = Locked(0), hup = Locked(0)
+        let watches = [SignalWatch(SIGTERM, queue: queue) { term.mutate { $0 += 1 } },
+                       SignalWatch(SIGHUP, queue: queue) { hup.mutate { $0 += 1 } }]
         defer { watches.forEach { $0.cancel() } }
 
         // First, while this thread's signal mask is untouched (on Linux,
@@ -44,25 +44,11 @@ final class SignalTests: XCTestCase {
         // source, the no-op handler takes the signal: keep sending.
         for (signo, seen) in [(SIGTERM, term), (SIGHUP, hup)] {
             let until = Date().addingTimeInterval(5)
-            while seen.count == 0 && Date() < until {
+            while seen.value == 0 && Date() < until {
                 XCTAssertEqual(kill(getpid(), signo), 0)
                 Thread.sleep(forTimeInterval: 0.02)
             }
-            XCTAssertGreaterThan(seen.count, 0, "signal \(signo) never reached its source")
+            XCTAssertGreaterThan(seen.value, 0, "signal \(signo) never reached its source")
         }
-    }
-}
-
-private final class SignalCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
-
-    var count: Int {
-        lock.lock(); defer { lock.unlock() }
-        return value
-    }
-
-    func add() {
-        lock.lock(); value += 1; lock.unlock()
     }
 }

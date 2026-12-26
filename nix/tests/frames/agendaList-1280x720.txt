@@ -1,0 +1,19 @@
+main 300 279 680 163
+main/agendaList 324 303 632 115
+main/agendaList/0 324 303 632 15
+main/agendaList/0/0 324 303 45 15
+main/agendaList/0/1 377 310 579 1
+main/agendaList/1 324 326 185 92
+main/agendaList/1/@Rent due%401790478000 324 326 99 17
+main/agendaList/1/@Rent due%401790478000/1 324 326 56 17
+main/agendaList/1/@Rent due%401790478000/2/=allDay 390 327 33 16
+main/agendaList/1/@Design review%401790532000 324 351 185 17
+main/agendaList/1/@Design review%401790532000/0 324 352 37 16
+main/agendaList/1/@Design review%401790532000/1 371 351 88 17
+main/agendaList/1/@Design review%401790532000/2/=next 469 352 40 16
+main/agendaList/1/@1:1 with Alex%401790537400 324 376 123 17
+main/agendaList/1/@1:1 with Alex%401790537400/0 324 377 37 16
+main/agendaList/1/@1:1 with Alex%401790537400/1 371 376 76 17
+main/agendaList/1/@Dinner with Sam%401790546400 324 401 150 17
+main/agendaList/1/@Dinner with Sam%401790546400/0 324 402 37 16
+main/agendaList/1/@Dinner with Sam%401790546400/1 371 401 103 17

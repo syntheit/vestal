@@ -87,6 +87,7 @@ public enum LinuxApp {
             uiLog("running with the GTK dashboard (\(surface.dashboard.usesLayerShell ? "layer shell" : "fullscreen window")); pid \(ProcessInfo.processInfo.processIdentifier), socket \(server.path)")
             resident.start(hidden: hidden)
             ResidentInbox.shared.attach(resident)
+            if hidden { LinuxDashboard.prepareGL() }
         }
         MainLoop.run()
         exit(0)
@@ -183,7 +184,7 @@ final class LinuxSurface: ResidentSurface {
                 return reply(.failure("the dashboard is showing \"\(current)\"; hide it to capture \"\(view)\", or show that view first"))
             }
             if model != nil { holding += 1 }
-            return dashboard.capture(model: model, png: request.path) { [weak self] result in
+            return capture(model, request) { [weak self] result in
                 // Back to what the engine shows.
                 if model != nil { self?.release() }
                 // Hidden while it waited for a fade: take it the hidden way.
@@ -197,12 +198,18 @@ final class LinuxSurface: ResidentSurface {
         captureHidden(request, model: model, reply: reply)
     }
 
+    private func capture(_ model: RenderSnapshot?, _ request: IPCRequest,
+                         completion: @escaping (Result<LinuxDashboard.Capture, LinuxDashboard.CaptureError>) -> Void) {
+        dashboard.capture(model: model, png: request.path, at: request.at.map(Date.init(timeIntervalSince1970:)),
+                          backgroundTime: request.backgroundTime ?? Backgrounds.Uniforms.stillTime, completion: completion)
+    }
+
     private func captureHidden(_ request: IPCRequest, model: RenderSnapshot?, reply: @escaping IPCReply) {
         // Shown meanwhile, the capture drew over the engine's model:
         // `.snapshot` puts it back (and does nothing while hidden).
         holding += 1
         if let model {
-            return dashboard.capture(model: model, png: request.path) { [weak self] in
+            return capture(model, request) { [weak self] in
                 self?.release()
                 self?.finish($0, request, reply)
             }
@@ -214,7 +221,7 @@ final class LinuxSurface: ResidentSurface {
                 return reply(.failure("vestal is quitting"))
             }
             guard let self else { return }
-            self.dashboard.capture(model: snapshot, png: request.path) { [weak self] in
+            self.capture(snapshot, request) { [weak self] in
                 self?.release()
                 self?.finish($0, request, reply)
             }
@@ -236,9 +243,7 @@ final class LinuxSurface: ResidentSurface {
         case .success(let capture):
             if let path = request.frames {
                 do {
-                    let encoder = RenderJSON.encoder
-                    encoder.outputFormatting.insert(.prettyPrinted)
-                    try encoder.encode(capture.frames).write(to: URL(fileURLWithPath: path))
+                    try NodeFrame.write(capture.frames, to: path)
                 } catch {
                     return reply(.failure("could not write \(path): \(error.localizedDescription)"))
                 }

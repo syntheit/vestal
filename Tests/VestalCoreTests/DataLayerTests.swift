@@ -128,29 +128,6 @@ final class SourceDefinitionTests: XCTestCase {
 }
 
 final class SecretsTests: XCTestCase {
-    func testLoadTimeTextFillsSecretsAndEnvOnly() async throws {
-        let lookup: (String) async throws -> String? = { path in
-            switch path {
-            case "$secrets.k": return "s3cret"
-            case "$env.HOME": return "/home/me"
-            default: return nil
-            }
-        }
-        let url = try await LoadTimeText.evaluate("https://x.example/?key={{ $secrets.k }}&h={{$env.HOME}}", lookup: lookup)
-        XCTAssertEqual(url, "https://x.example/?key=s3cret&h=/home/me")
-        let escaped = try await LoadTimeText.evaluate("a {{{{ b", lookup: lookup)
-        let plain = try await LoadTimeText.evaluate("plain", lookup: lookup)
-        XCTAssertEqual(escaped, "a {{ b")
-        XCTAssertEqual(plain, "plain")
-        do {
-            _ = try await LoadTimeText.evaluate("{{ .x | round }}", lookup: lookup)
-            XCTFail("source definitions have no data")
-        } catch let error as SourceError {
-            XCTAssertTrue(error.description.contains("only $secrets"), error.description)
-        }
-        XCTAssertEqual(LoadTimeText.secretNames(in: "{{ $secrets.a }} and {{$secrets.b}} {{ $env.X }}"), ["a", "b"])
-    }
-
     func testSecretsAreReadOnceTrimmedAndScrubbed() async throws {
         let dir = try makeTemporaryDirectory()
         let file = dir.appendingPathComponent("token")
@@ -195,23 +172,7 @@ final class SecretsTests: XCTestCase {
     }
 }
 
-final class PathExpressionTests: XCTestCase {
-    func testPlainPathsWork() throws {
-        let data: AnyJSON = .object([
-            "items": .array([.object(["n": .int(1)]), .object(["n": .double(2.5)])]),
-            "odd key": .string("x"),
-        ])
-        let paths = PathExpressions()
-        XCTAssertEqual(try paths.transform(".", data), data)
-        XCTAssertEqual(try paths.transform(".items[1].n", data), .double(2.5))
-        XCTAssertEqual(try paths.transform(".items[-1].n", data), .double(2.5))
-        XCTAssertEqual(try paths.transform(#".["odd key"]"#, data), .string("x"))
-        XCTAssertEqual(try paths.transform(".missing.deeper", data), .null)
-        XCTAssertEqual(paths.number(".items[0].n", data), 1)
-        XCTAssertNil(paths.number(#".["odd key"]"#, data))
-        XCTAssertThrowsError(try paths.transform(".items | length", data))
-    }
-
+final class SourceDataTests: XCTestCase {
     func testTransformedAppliesTheTransformAndKeepsRawText() throws {
         let source = SourceConfig(type: "file", transform: ".a", path: "/x")
         XCTAssertEqual(try SourceData.transformed(Data(#"{"a": [1]}"#.utf8), source: source), .array([.int(1)]))
@@ -378,19 +339,6 @@ final class BuiltinShapeTests: XCTestCase {
         XCTAssertEqual(o["memory"]?.objectValue?["pressure"], .null)
     }
 
-    func testSystemReadingGivesTheV03Values() async {
-        let data = await SystemSampler(stats: FixedStats(), audio: FixedAudio(VolumeInfo(level: 42, muted: true)), os: "macos")
-            .read(SourceConfig(type: "system"))
-        let reading = SystemReading(data)
-        XCTAssertEqual(reading?.cpuPercent, 12)
-        XCTAssertEqual(reading?.memory, MemoryInfo(ramPercent: 61, pressurePercent: 12))
-        XCTAssertEqual(reading?.temperature, 54)
-        XCTAssertEqual(reading?.battery, BatteryInfo(percent: 81, charging: false, acPower: false, timeRemaining: 245))
-        XCTAssertEqual(reading?.disk, DiskUsage(totalBytes: 1000, freeBytes: 264))
-        XCTAssertEqual(reading?.uptime, 273_600)
-        XCTAssertEqual(reading?.volume, VolumeInfo(level: 42, muted: true))
-    }
-
     func testMediaShape() {
         let playing = MediaReading(player: "Spotify",
                                    playing: NowPlaying(title: "Windowlicker", artist: "Aphex Twin", state: "playing",
@@ -401,15 +349,11 @@ final class BuiltinShapeTests: XCTestCase {
             "artist": .string("Aphex Twin"), "album": .string("Windowlicker"), "position": .double(83.2),
             "duration": .double(367), "players": .array([.string("Spotify"), .string("Music")]),
         ]))
-        XCTAssertEqual(MediaSource.nowPlaying(MediaSource.shape(playing)),
-                       NowPlaying(title: "Windowlicker", artist: "Aphex Twin", state: "playing",
-                                  album: "Windowlicker", position: 83.2, duration: 367))
         let off = MediaSource.shape(MediaReading(player: nil, playing: .off, players: []))
         XCTAssertEqual(off, .object([
             "player": .null, "state": .string("off"), "title": .string(""), "artist": .string(""),
             "album": .null, "artwork": .null, "position": .null, "duration": .null, "players": .array([]),
         ]))
-        XCTAssertEqual(MediaSource.nowPlaying(off), .off)
     }
 
     func testMediaScriptTrackParsing() {
@@ -421,6 +365,8 @@ final class BuiltinShapeTests: XCTestCase {
         XCTAssertEqual(MediaScript.parseTrack(["paused", "A | B", "C", "", "", "241.5"].joined(separator: sep), player: "Music"),
                        NowPlaying(title: "A | B", artist: "C", state: "paused", album: nil, position: nil, duration: 241.5))
         XCTAssertEqual(MediaScript.parseTrack("off", player: "Music"), .off)
+        XCTAssertEqual(MediaScript.parseTrack("", player: "Music"), .off)
+        XCTAssertEqual(MediaScript.parseTrack("playing\(sep)Song", player: "Music"), .off, "a cut-off answer")
         XCTAssertTrue(MediaScript.track(player: "Music").contains("tell application \"Music\""))
         XCTAssertEqual(MediaScript.nextTrack(player: "Spotify"), #"tell application "Spotify" to next track"#)
         XCTAssertEqual(MediaScript.candidates(["auto"]), ["Spotify", "Music"])

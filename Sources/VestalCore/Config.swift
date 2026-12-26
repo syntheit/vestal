@@ -144,8 +144,6 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
 //   timer     focus, shortBreak, longBreak, rounds, task, autoStart
 
 public struct SourceConfig: Codable, Equatable, Sendable {
-    /// Keys every type accepts.
-    public static let commonKeys: Set<String> = ["refresh", "when", "transform", "history", "maxAge", "cache"]
     /// Keys each type accepts besides `type` (from SchemaRegistry).
     public static let keysByType = SchemaRegistry.keysByType(SchemaRegistry.sourceTypes)
     public static let aliases = SchemaRegistry.aliases(SchemaRegistry.sourceTypes)

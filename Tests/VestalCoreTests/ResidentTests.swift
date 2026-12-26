@@ -28,17 +28,17 @@ final class ResidentTests: XCTestCase {
     func testToggleShowAndHide() async {
         let (resident, surface, runtime) = make()
         resident.start(hidden: true)
-        let replies = ReplyLog()
-        resident.handle(.toggle, reply: { replies.add($0) })
+        let replies = Locked<[IPCResponse]>([])
+        resident.handle(.toggle, reply: { replies.append($0) })
         XCTAssertTrue(resident.isVisible)
         XCTAssertTrue(runtime.isVisible)
-        resident.handle(.toggle, reply: { replies.add($0) })
+        resident.handle(.toggle, reply: { replies.append($0) })
         XCTAssertFalse(resident.isVisible)
         XCTAssertFalse(runtime.isVisible, "nothing polls while hidden")
-        resident.handle(.show, reply: { replies.add($0) })
-        resident.handle(.hide, reply: { replies.add($0) })
+        resident.handle(.show, reply: { replies.append($0) })
+        resident.handle(.hide, reply: { replies.append($0) })
         XCTAssertEqual(surface.calls, ["show", "hide", "show", "hide"])
-        XCTAssertEqual(replies.all, [.ok, .ok, .ok, .ok])
+        XCTAssertEqual(replies.value, [.ok, .ok, .ok, .ok])
     }
 
     @MainActor
@@ -46,24 +46,24 @@ final class ResidentTests: XCTestCase {
         let (resident, surface, _) = make()
         defer { withExtendedLifetime(surface) {} }
         resident.start(hidden: true)
-        let replies = ReplyLog()
-        resident.handle(IPCRequest(.screenshot), reply: { replies.add($0) })
-        XCTAssertEqual(replies.all.first?.code, IPCResponse.unsupported)
-        resident.handle(IPCRequest(.screenshot, view: "nope"), reply: { replies.add($0) })
-        XCTAssertEqual(replies.all.last?.code, IPCResponse.notFound)
+        let replies = Locked<[IPCResponse]>([])
+        resident.handle(IPCRequest(.screenshot), reply: { replies.append($0) })
+        XCTAssertEqual(replies.value.first?.code, IPCResponse.unsupported)
+        resident.handle(IPCRequest(.screenshot, view: "nope"), reply: { replies.append($0) })
+        XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
     }
 
     @MainActor
     func testQuitRepliesFirst() async {
         let (resident, surface, _) = make()
         resident.start(hidden: true)
-        let replies = ReplyLog()
+        let replies = Locked<[IPCResponse]>([])
         resident.handle(.quit) { response in
-            replies.add(response)
+            replies.append(response)
             // Called on the main thread, inside handle().
             MainActor.assumeIsolated { XCTAssertEqual(surface.calls, [], "the reply goes out before the app ends") }
         }
-        XCTAssertEqual(replies.all, [.ok])
+        XCTAssertEqual(replies.value, [.ok])
         XCTAssertEqual(surface.calls, ["quit"])
     }
 
@@ -90,9 +90,9 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(status.sources.map(\.name), ["fx", "weather", "host:box"])
         XCTAssertEqual(status.sources.map(\.type), ["command", "http", "health"])
 
-        let replies = ReplyLog()
-        resident.handle(.status, reply: { replies.add($0) })
-        XCTAssertEqual(replies.all.first?.status?.configPath, "/c.json")
+        let replies = Locked<[IPCResponse]>([])
+        resident.handle(.status, reply: { replies.append($0) })
+        XCTAssertEqual(replies.value.first?.status?.configPath, "/c.json")
     }
 
     // MARK: Pinch
@@ -256,7 +256,7 @@ final class ResidentTests: XCTestCase {
     func testChangesAreDebounced() async {
         let watcher = FakeWatcher()
         let loader = Loader(loaded())
-        let (resident, surface, _) = make(loaded(), watcher: watcher, load: loader, reloadDelay: 0.1)
+        let (resident, surface, _) = make(loaded(), watcher: watcher, load: loader, reloadDelay: 0.5)
         resident.start(hidden: true)
         XCTAssertEqual(watcher.paths, ["/c.json"])
         XCTAssertEqual(loader.calls, 0)
@@ -313,17 +313,17 @@ final class ResidentTests: XCTestCase {
     @MainActor
     func testTheInboxHoldsCommandsUntilTheAppIsUp() async {
         let inbox = ResidentInbox()
-        let replies = ReplyLog()
-        inbox.deliver(.show, reply: { replies.add($0) })
-        inbox.deliver(.status, reply: { replies.add($0) })
-        XCTAssertEqual(replies.all, [])
+        let replies = Locked<[IPCResponse]>([])
+        inbox.deliver(.show, reply: { replies.append($0) })
+        inbox.deliver(.status, reply: { replies.append($0) })
+        XCTAssertEqual(replies.value, [])
         let (resident, surface, _) = make()
         resident.start(hidden: true)
         inbox.attach(resident)
         XCTAssertEqual(surface.calls, ["show"])
-        XCTAssertEqual(replies.all.count, 2)
-        XCTAssertEqual(replies.all.last?.status?.visible, true, "in order: shown, then asked")
-        inbox.deliver(.hide, reply: { replies.add($0) })
+        XCTAssertEqual(replies.value.count, 2)
+        XCTAssertEqual(replies.value.last?.status?.visible, true, "in order: shown, then asked")
+        inbox.deliver(.hide, reply: { replies.append($0) })
         XCTAssertEqual(surface.calls, ["show", "hide"])
     }
 
@@ -333,9 +333,7 @@ final class ResidentTests: XCTestCase {
     /// (with the handler on the main queue).
     @MainActor
     func testOverTheSocket() async throws {
-        let directory = NSTemporaryDirectory() + "vst-" + UUID().uuidString.prefix(8)
-        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let directory = try makeSocketDirectory()
         let path = directory + "/s.sock"
         let configFile = directory + "/config.json"
         try Data(#"{"sources": {"extra": {"type": "http", "url": "https://x.example"}}}"#.utf8)
@@ -510,19 +508,5 @@ private final class Loader {
     func load() -> LoadedConfig {
         calls += 1
         return next
-    }
-}
-
-private final class ReplyLog: @unchecked Sendable {
-    private let lock = NSLock()
-    private var replies: [IPCResponse] = []
-
-    var all: [IPCResponse] {
-        lock.lock(); defer { lock.unlock() }
-        return replies
-    }
-
-    func add(_ response: IPCResponse) {
-        lock.lock(); replies.append(response); lock.unlock()
     }
 }

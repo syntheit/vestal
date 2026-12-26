@@ -1,0 +1,6 @@
+{
+  "functions": {
+    "ha_num": ".state | tonumber? // null",
+    "gib": ". / 1073741824 | fmt_fixed(1) + \" GiB\""
+  }
+}

@@ -84,8 +84,7 @@ public enum VestalFunctions {
     }
 
     /// The legacy helpers (documented under `vestal docs functions --legacy`).
-    public static let legacy: Set<String> = ["path_get", "kv_legacy", "weather_legacy", "foyer_health",
-                                             "host_health", "fmt_legacy"]
+    public static let legacy: Set<String> = ["kv_legacy", "weather_legacy", "foyer_health", "host_health", "fmt_legacy"]
 
     // MARK: Table
 

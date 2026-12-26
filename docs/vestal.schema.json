@@ -775,11 +775,11 @@
               ]
             }
           },
-          "description": "Named views. The dashboard shows main.",
+          "description": "Named views. The dashboard opens on defaultView; pages and keys move to the others.",
           "examples": [
             {
               "main": {
-                "order": [
+                "children": [
                   "clock",
                   "agenda"
                 ]
@@ -847,7 +847,7 @@
               "type": "weatherCard"
             }
           },
-          "description": "Named widgets. A widget shows when a view's order lists its key. null deletes a built-in one.",
+          "description": "Named widgets. A widget shows when a view's children name its key. null deletes a built-in one.",
           "examples": [
             {
               "agenda": {
@@ -1099,7 +1099,7 @@
     },
     "secret": {
       "additionalProperties": false,
-      "description": "A secret, read when the config loads. Give exactly one key.",
+      "description": "A secret, read the first time a source needs it after the config loads. Give exactly one key.",
       "properties": {
         "command": {
           "description": "A program whose output (trimmed) is the secret, run with a 10 second timeout.",
@@ -1238,7 +1238,7 @@
     },
     "source.aria2": {
       "additionalProperties": false,
-      "description": "Active and queued downloads of aria2 (JSON-RPC), as the progress shape [{name, percent, detail, right, icon, color}]",
+      "description": "Active and queued downloads of aria2 (JSON-RPC), as the progress shape [{id, name, percent, detail, right, icon, color}]",
       "properties": {
         "auth": {
           "description": "With an rpc-secret: \"token:{{ $secrets.aria2 }}\"",
@@ -2299,7 +2299,7 @@
       "description": "Runs a program, never through a shell.",
       "properties": {
         "argv": {
-          "description": "The program and its arguments. argv[0] is looked up on PATH and the usual Nix and Homebrew directories. A leading ~ or ~/ in any element expands to the home directory.",
+          "description": "The program and its arguments. argv[0] is looked up on PATH and the usual Nix and Homebrew directories. A leading ~ or ~/ in any element expands to the home directory. Other local users can read a running program's arguments: pass a secret in env.",
           "examples": [
             [
               "~/bin/health-json",
@@ -7468,7 +7468,7 @@
           "description": "false: the view does not exist as far as the dashboard goes. No key, no paging, vestal show refuses it, nothing in it is evaluated. An expression (true or false, like when) turns the view on and off with the data; false or null skips it, and a current view that turns off is left for the nearest enabled page.",
           "examples": [
             false,
-            "$sources.calendar.events | length > 0"
+            "$sources.calendar | length > 0"
           ],
           "type": [
             "boolean",
@@ -18705,10 +18705,10 @@
           "x-vestal-since": "0.4"
         },
         "currency": {
-          "default": "$",
-          "description": "Written before each price",
+          "default": "auto",
+          "description": "Written before each price. auto: the sign of the data's currency, or $ when it names none",
           "examples": [
-            "$"
+            "auto"
           ],
           "type": [
             "string",
@@ -18918,7 +18918,7 @@
           "default": {
             "type": "coingecko"
           },
-          "description": "A coingecko source, or any with [{id, symbol, name, price, change24h, history}]. Default: bitcoin, ethereum, solana",
+          "description": "A coingecko source, or any with [{id, symbol, name, price, currency, change24h, history}]. Default: bitcoin, ethereum, solana",
           "examples": [
             {
               "type": "coingecko"
@@ -25582,7 +25582,9 @@
         "stateColors": {
           "default": {
             "closed": "good",
+            "connected": "good",
             "cool": "cyan",
+            "disconnected": "bad",
             "heat": "orange",
             "home": "good",
             "locked": "good",
@@ -25593,11 +25595,13 @@
             "unknown": "dim",
             "unlocked": "warn"
           },
-          "description": "State word to color, for entities without numbers",
+          "description": "Word (as shown, in lower case) or state to color, for entities without numbers",
           "examples": [
             {
               "closed": "good",
+              "connected": "good",
               "cool": "cyan",
+              "disconnected": "bad",
               "heat": "orange",
               "home": "good",
               "locked": "good",
@@ -32442,9 +32446,9 @@
           "x-vestal-since": "0.4"
         },
         "currency": {
-          "description": "Written before each price",
+          "description": "Written before each price. auto: the sign of the data's currency, or $ when it names none",
           "examples": [
-            "$"
+            "auto"
           ],
           "type": [
             "string",
@@ -34316,11 +34320,13 @@
           "x-vestal-since": "0.4"
         },
         "stateColors": {
-          "description": "State word to color, for entities without numbers",
+          "description": "Word (as shown, in lower case) or state to color, for entities without numbers",
           "examples": [
             {
               "closed": "good",
+              "connected": "good",
               "cool": "cyan",
+              "disconnected": "bad",
               "heat": "orange",
               "home": "good",
               "locked": "good",
@@ -45415,7 +45421,7 @@
     },
     "widget.uptimeMonitors": {
       "additionalProperties": false,
-      "description": "Status dots, 45 bars of history, uptime and the latest incident for each monitored service (an uptimeKuma or healthchecks source)",
+      "description": "Status dots, 45 bars of history, uptime and the current or latest incident for each monitored service (an uptimeKuma or healthchecks source)",
       "properties": {
         "action": {
           "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
@@ -47635,11 +47641,11 @@
           ]
         }
       },
-      "description": "Named views. The dashboard shows main.",
+      "description": "Named views. The dashboard opens on defaultView; pages and keys move to the others.",
       "examples": [
         {
           "main": {
-            "order": [
+            "children": [
               "clock",
               "agenda"
             ]
@@ -47707,7 +47713,7 @@
           "type": "weatherCard"
         }
       },
-      "description": "Named widgets. A widget shows when a view's order lists its key. null deletes a built-in one.",
+      "description": "Named widgets. A widget shows when a view's children name its key. null deletes a built-in one.",
       "examples": [
         {
           "agenda": {

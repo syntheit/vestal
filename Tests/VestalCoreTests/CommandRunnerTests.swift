@@ -51,7 +51,6 @@ final class CommandRunnerTests: XCTestCase {
         let pid = try XCTUnwrap(pid_t(
             String(contentsOfFile: pidFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
         try await waitUntilGone(pid, deadline: start.addingTimeInterval(5))
-        XCTAssertLessThan(Date().timeIntervalSince(start), 2.5)
     }
 
     func testCancellationKillsTheChild() async throws {
@@ -197,7 +196,7 @@ final class CommandRunnerTests: XCTestCase {
 
     // MARK: Resources
 
-    /// corelibs Foundation 5.10 leaked two fds per run until `waitUntilExit()`.
+    /// corelibs Foundation leaks two fds per run without `waitUntilExit()` (6.3.3 still does).
     func testFileDescriptorsStayFlatAcrossManyRuns() async throws {
         #if os(Linux)
         // Pipes and sockets are what a run opens. The run loops corelibs

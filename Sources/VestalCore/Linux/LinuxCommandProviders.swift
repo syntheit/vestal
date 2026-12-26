@@ -157,19 +157,27 @@ public final class PlayerctlMedia: MediaProvider {
 /// is not asked at all until it changes. For one named player the follow
 /// line is the reading itself; for `auto` or several names it only says
 /// that something changed, and the next read picks the player as always.
-/// Without a live follow process (playerctl missing, no player yet, not
-/// shown) every read asks, as before.
+/// With no player, or a stopped one, the process is silent: reads ask once a
+/// minute, which is how old `players` can get. Without a follow process
+/// (playerctl missing, not shown) every read asks.
 public final class PlayerctlBackend: MediaBackend, @unchecked Sendable {
-    /// A paused or stopped reading is trusted this long without a change.
+    /// A paused reading is trusted this long without a change.
     static let maxAge: TimeInterval = 600
+    /// And "nothing is playing" this long: with `-p name`, playerctl doesn't
+    /// tell when another player comes.
+    static let maxAgeOff: TimeInterval = 60
+
+    /// The follow process, by what it said last.
+    private enum FollowState {
+        case down, silent, gone, track
+    }
 
     private final class Followed {
         let wanted: [String]
         /// A line is the whole reading (one named player).
         let single: Bool
         var follower: PlayerctlFollower?
-        /// True from the first line of the running process until it ends.
-        var live = false
+        var state = FollowState.down
         var heard: Heard?
         /// When the last event came: a read that started before it is stale.
         var eventAt = Date.distantPast
@@ -268,6 +276,7 @@ public final class PlayerctlBackend: MediaBackend, @unchecked Sendable {
             let entry = Followed(wanted: command.wanted, single: command.single)
             entry.follower = PlayerctlFollower(
                 argv: command.argv, start: startFollow, backoff: backoff,
+                onStarted: { [weak self, weak entry] in self?.started(key: key, entry: entry) },
                 onLine: { [weak self, weak entry] line in self?.heard(line, key: key, entry: entry) },
                 onLost: { [weak self, weak entry] in self?.lost(key: key, entry: entry) })
             followed[key] = entry
@@ -276,6 +285,12 @@ public final class PlayerctlBackend: MediaBackend, @unchecked Sendable {
         lock.unlock()
         for follower in stopping { follower.stop() }
         for follower in starting { follower.start() }
+    }
+
+    private func started(key: String, entry from: Followed?) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let entry = followed[key], entry === from { entry.state = .silent }
     }
 
     /// One follow line: a named player's own reading replaces what was
@@ -290,17 +305,18 @@ public final class PlayerctlBackend: MediaBackend, @unchecked Sendable {
             lock.unlock()
             return
         }
-        entry.live = true
         entry.eventAt = moment
         switch event {
         case .reading(let playing):
-            if entry.single, var known = entry.heard {
+            entry.state = .track
+            if entry.single, var known = entry.heard, known.player != nil {
                 known.media = MediaHeard(playing: playing, at: moment, complete: playing.position != nil)
                 entry.heard = known
             } else {
                 entry.heard = nil
             }
         case .gone:
+            entry.state = .gone
             entry.heard = nil
         }
         let notify = changed
@@ -312,11 +328,10 @@ public final class PlayerctlBackend: MediaBackend, @unchecked Sendable {
     private func lost(key: String, entry from: Followed?) {
         lock.lock()
         let entry = followed[key].flatMap { $0 === from ? $0 : nil }
-        let wasLive = entry?.live ?? false
-        entry?.live = false
-        entry?.heard = nil
         // A process that never said anything (no playerctl) changes nothing.
-        let notify = wasLive ? changed : nil
+        let notify = entry?.state == .gone || entry?.state == .track ? changed : nil
+        entry?.state = .down
+        entry?.heard = nil
         lock.unlock()
         notify?()
     }
@@ -325,20 +340,23 @@ public final class PlayerctlBackend: MediaBackend, @unchecked Sendable {
     private func answer(_ key: String, at moment: Date) -> MediaReading? {
         lock.lock()
         defer { lock.unlock() }
-        guard let entry = followed[key], entry.live, let known = entry.heard,
-              moment.timeIntervalSince(known.media.at) < Self.maxAge,
+        guard let known = followed[key]?.heard,
+              moment.timeIntervalSince(known.media.at) < (known.media.playing.state == "off" ? Self.maxAgeOff : Self.maxAge),
               let playing = known.media.reading(at: moment) else { return nil }
         return MediaReading(player: known.player, playing: playing, players: known.players)
     }
 
     /// Keeps a poll's answer while a follow process is alive, unless an event
-    /// came since it started. Only a playing or paused track is kept.
+    /// came since it started. A track is kept once the process has said
+    /// something, "nothing is playing" while it has named no track: when the
+    /// two disagree, the next read asks again.
     private func remember(_ reading: MediaReading, key: String, started: Date) {
-        guard reading.player != nil, reading.playing.state == "playing" || reading.playing.state == "paused" else { return }
+        let off = reading.playing.state == "off"
         lock.lock()
         defer { lock.unlock() }
-        guard let entry = followed[key], entry.live, entry.eventAt <= started else { return }
-        entry.heard = Heard(media: MediaHeard(playing: reading.playing, at: started, complete: reading.playing.position != nil),
+        guard let entry = followed[key], entry.state != .down, entry.state != (off ? .track : .silent),
+              entry.eventAt <= started else { return }
+        entry.heard = Heard(media: MediaHeard(playing: reading.playing, at: started, complete: off || reading.playing.position != nil),
                             player: reading.player, players: reading.players)
     }
 

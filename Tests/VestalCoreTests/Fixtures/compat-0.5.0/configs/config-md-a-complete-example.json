@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "hotkey": null,
+  "theme": { "background": "blur" },
+  "sources": {
+    "weather": { "url": "https://wttr.in/Lisbon?format=j1" },
+    "rates": {
+      "type": "http",
+      "url": "https://api.example.com/rates.json",
+      "refresh": "4h"
+    },
+    "health": {
+      "type": "command",
+      "argv": ["~/bin/health-json", "--host", "nas"],
+      "timeout": "5s",
+      "refresh": "1m",
+      "env": { "HEALTH_TOKEN_FILE": "/run/secrets/health" }
+    },
+    "calendar": { "calendars": ["Work", "Home"], "days": 2 }
+  },
+  "widgets": {
+    "clock": {
+      "worldClocks": [
+        { "label": "NYC", "tz": "America/New_York" },
+        { "label": "TYO", "tz": "Asia/Tokyo" }
+      ]
+    },
+    "systemBar": {
+      "show": ["uptime", "battery", "claudeUsage", "codexUsage", "network", "privacy"],
+      "privacy": {
+        "command": ["~/bin/toggle-privacy"],
+        "stateFile": "~/.cache/privacy-mode"
+      }
+    },
+    "usage": { "type": "aiUsage" },
+    "media": { "player": "Spotify", "hideWhenOff": false },
+    "agenda": { "maxEvents": 3, "title": "Next" },
+    "systems": {
+      "hosts": [
+        { "source": "local", "key": "l" },
+        { "name": "web", "url": "https://web.example.com", "interval": "10s" },
+        { "name": "nas", "source": "health" }
+      ]
+    },
+    "fx": {
+      "type": "keyValueList",
+      "title": "Rates",
+      "source": "rates",
+      "items": [
+        { "label": "EUR", "pick": "rates.EUR", "format": "decimal" },
+        { "label": "Card", "match": { "kind": "card" }, "picks": { "buy": "bid", "sell": "ask" }, "format": "int" }
+      ]
+    },
+    "weather": {
+      "units": "imperial",
+      "fields": { "temp": ".current_condition[0].temp_F" }
+    }
+  },
+  "views": {
+    "main": {
+      "order": ["clock", "systemBar", "usage", "media", "agenda", "systems", "fx", "weather"]
+    }
+  },
+  "platform": {
+    "linux": {
+      "hotkey": "home",
+      "widgets": { "media": { "player": "spotify" } }
+    }
+  }
+}

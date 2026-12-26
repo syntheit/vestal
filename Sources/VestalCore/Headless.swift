@@ -8,17 +8,15 @@ import Glibc
 
 // MARK: - Headless resident app
 //
-// `vestal daemon` (and bare `vestal`) where there is no UI yet, i.e. Linux:
-// the same `Resident` the macOS app runs, with a surface that draws nothing.
+// `vestal daemon --headless` (or VESTAL_HEADLESS=1): the same `Resident` the
+// macOS and GTK apps run, with a surface that draws nothing.
 // It holds the socket, runs the sources on their schedules (and host health
 // while "shown"), keeps the disk cache, reloads on `vestal reload`, SIGHUP and
 // config file changes, reports stats in `vestal status`, and quits on
 // `vestal quit`, SIGTERM or SIGINT.
 //
 // `show`, `hide` and `toggle` change the visibility it keeps and reports, and
-// say in their reply that nothing is drawn. A UI that runs in this process
-// later replaces `HeadlessSurface` with its window (a `ResidentSurface`) and
-// keeps the rest.
+// say in their reply that there is no window.
 //
 // The resident's render engine follows that visibility, so UIs in other
 // processes can draw the dashboard over the socket (`vestal subscribe`,
@@ -28,8 +26,6 @@ import Glibc
 /// A `ResidentSurface` that draws nothing.
 @MainActor
 public final class HeadlessSurface: ResidentSurface {
-    public nonisolated static let noUI = "no UI on this platform yet"
-
     /// Called by `quit()`, after the reply to `vestal quit` is sent.
     public var onQuit: () -> Void
 
@@ -41,10 +37,10 @@ public final class HeadlessSurface: ResidentSurface {
     public func hide() {}
     public func apply(_ loaded: LoadedConfig) {}
     public func quit() { onQuit() }
-    public var notice: String? { Self.noUI }
+    public var notice: String? { "no window (running headless)" }
 }
 
-/// What the headless app takes from the platform.
+/// What the headless and GTK apps take from the platform.
 public struct HeadlessPlatform {
     /// What the built-in source types read (calendar, system, media).
     public var sources: SourcePlatform
@@ -78,7 +74,7 @@ public enum HeadlessApp {
         let config = loaded.config
         vestalLog("config \(loaded.path ?? "(built-in defaults)"): \(config.sources.count) sources, \(config.widgets.count) widgets, \(config.views.count) views, \(loaded.warnings.count) warnings")
         for warning in loaded.warnings { vestalLog("config warning: \(warning)") }
-        vestalLog("running headless (\(HeadlessSurface.noUI)); pid \(ProcessInfo.processInfo.processIdentifier), socket \(server.path)")
+        vestalLog("running headless; pid \(ProcessInfo.processInfo.processIdentifier), socket \(server.path)")
 
         // Called from main.swift's top-level code, on the main thread.
         MainActor.assumeIsolated {
@@ -86,7 +82,7 @@ public enum HeadlessApp {
             let surface = HeadlessSurface()
             // The render engine runs too, with no UI observing: `vestal show
             // <view>`, `vestal press` and actions work (copy falls back to
-            // wl-copy), and a UI in this process can observe it later.
+            // wl-copy).
             let resident = Resident(loaded: loaded, runtime: runtime, surface: surface,
                                     watcher: platform.watcher?(), stats: platform.stats,
                                     actions: RenderActionRunner(media: platform.sources.media, audio: platform.audio))

@@ -51,50 +51,11 @@ final class RuntimeTests: XCTestCase {
         await waitUntil { runtime.snapshot(.source("a"))?.data != nil }
     }
 
+    /// Host health waits its interval after a run ends, so a slow one never
+    /// runs back to back; an `always` source counts from the start, so its
+    /// cadence doesn't drift.
     @MainActor
-    func testTickersAlignToWholeSeconds() async {
-        let clock = FakeClock(Date(timeIntervalSinceReferenceDate: 1000.25))
-        let runtime = AppRuntime(config: Config(), fetcher: FakeFetcher(), cache: nil, now: { clock.now })
-        var ticks: [Date] = []
-        runtime.addTicker(name: "clock", interval: 1, visibleOnly: false, aligned: true, startNow: false) {
-            ticks.append(clock.now)
-        }
-        runtime.startDueJobs()
-        clock.advance(0.7)   // 1000.95
-        runtime.startDueJobs()
-        await settle()
-        XCTAssertEqual(ticks, [], "the first tick waits for the next whole second")
-
-        clock.advance(0.05)  // 1001.0
-        runtime.startDueJobs()
-        await waitUntil { ticks.count == 1 }
-        clock.advance(0.5)   // 1001.5
-        runtime.startDueJobs()
-        await settle()
-        XCTAssertEqual(ticks.count, 1)
-        clock.advance(0.6)   // 1002.1: late, and the next one is still 1003
-        runtime.startDueJobs()
-        await waitUntil { ticks.count == 2 }
-        clock.advance(0.8)   // 1002.9
-        runtime.startDueJobs()
-        await settle()
-        XCTAssertEqual(ticks.map(\.timeIntervalSinceReferenceDate), [1001, 1002.1])
-    }
-
-    @MainActor
-    func testATickerThatStartsNowRunsAtOnce() async {
-        let runtime = AppRuntime(config: Config(), fetcher: FakeFetcher(), cache: nil, now: fixedNow)
-        var ticks = 0
-        runtime.addTicker(name: "media", interval: 3, visibleOnly: false) { ticks += 1 }
-        runtime.startDueJobs()
-        await waitUntil { ticks == 1 }
-    }
-
-    /// Host health and tickers wait their interval after a run ends, so a
-    /// slow one never runs back to back; sources keep counting from the
-    /// start, so their cadence doesn't drift.
-    @MainActor
-    func testHostsAndTickersCountFromTheEndOfTheirLastRun() async {
+    func testHostsCountFromTheEndOfTheirLastRun() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
         let host = "foyer-api --host https://box.example /api/health"
         let source = "https://a.example"
@@ -103,15 +64,10 @@ final class RuntimeTests: XCTestCase {
         let config = runtimeConfig(sources: ["a": http(source, refresh: "5s")],
                                    hosts: [HostConfig(name: "box", url: "https://box.example", interval: "5s")])
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
-        var ticks = 0
-        runtime.addTicker(name: "slow", interval: 5, visibleOnly: false) {
-            ticks += 1
-            clock.advance(4)   // a 4s AppleScript
-        }
         runtime.setVisible(true)
-        runtime.startDueJobs()                       // t = 0: all three start
-        await waitUntil { ticks == 1 && fetcher.count(host) == 1 && fetcher.count(source) == 1 }
-        // The ticker ended at t = 4; the fetches end there too.
+        runtime.startDueJobs()                       // t = 0: both start
+        await waitUntil { fetcher.count(host) == 1 && fetcher.count(source) == 1 }
+        clock.advance(4)                             // t = 4: both end
         fetcher.reply(host, .data("{}"))
         fetcher.reply(source, .data("{}"))
         fetcher.release(host)
@@ -122,48 +78,26 @@ final class RuntimeTests: XCTestCase {
         runtime.startDueJobs()
         await waitUntil { fetcher.count(source) == 2 }
         await settle()
-        XCTAssertEqual(ticks, 1, "5s after the start, 1s after the end")
-        XCTAssertEqual(fetcher.count(host), 1)
+        XCTAssertEqual(fetcher.count(host), 1, "5s after the start, 1s after the end")
 
         clock.advance(3.9)                           // t = 8.9
         runtime.startDueJobs()
         await settle()
-        XCTAssertEqual(ticks, 1)
         XCTAssertEqual(fetcher.count(host), 1)
 
         clock.advance(0.1)                           // t = 9: 5s after the end
         runtime.startDueJobs()
-        await waitUntil { ticks == 2 && fetcher.count(host) == 2 }
-    }
-
-    @MainActor
-    func testASlowAlignedTickerWaitsForTheNextWholeSecondAfterItEnds() async {
-        let clock = FakeClock(Date(timeIntervalSinceReferenceDate: 1001))
-        let runtime = AppRuntime(config: Config(), fetcher: FakeFetcher(), cache: nil, now: { clock.now })
-        var ticks: [TimeInterval] = []
-        runtime.addTicker(name: "clock", interval: 1, visibleOnly: false, aligned: true) {
-            ticks.append(clock.now.timeIntervalSinceReferenceDate)
-            clock.advance(1.5)
-        }
-        runtime.startDueJobs()                       // 1001.0, ends 1002.5
-        await waitUntil { ticks.count == 1 }
-        runtime.startDueJobs()
-        await settle()
-        XCTAssertEqual(ticks, [1001], "1002 passed while it ran; the next one is 1003")
-        clock.advance(0.5)                           // 1003.0
-        runtime.startDueJobs()
-        await waitUntil { ticks.count == 2 }
-        XCTAssertEqual(ticks, [1001, 1003])
+        await waitUntil { fetcher.count(host) == 2 }
     }
 
     @MainActor
     func testTheTimerRunsJobsOnItsOwn() async {
         // Real time: a started runtime needs nobody to call startDueJobs.
-        let runtime = AppRuntime(config: Config(), fetcher: FakeFetcher(), cache: nil)
-        var ticks = 0
-        runtime.addTicker(name: "fast", interval: 0.02, visibleOnly: false) { ticks += 1 }
+        let fetcher = FakeFetcher()
+        let runtime = AppRuntime(config: runtimeConfig(sources: ["a": http("https://a.example", refresh: "1s")]),
+                                 fetcher: fetcher, cache: nil)
         runtime.start()
-        await waitUntil { ticks >= 3 }
+        await waitUntil(timeout: 15) { fetcher.count("https://a.example") >= 3 }
     }
 
     // MARK: Errors
@@ -223,17 +157,12 @@ final class RuntimeTests: XCTestCase {
         let config = runtimeConfig(sources: ["a": http("https://a.example")],
                                    hosts: [HostConfig(name: "box", url: "https://box.example", interval: "5s")])
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
-        var ticks = 0
-        runtime.addTicker(name: "stats", interval: 3) { ticks += 1 }
-
         runtime.start()
         await waitUntil { fetcher.count("https://a.example") == 1 }
         await settle()
         XCTAssertEqual(fetcher.count(host), 0, "host health waits while hidden")
-        XCTAssertEqual(ticks, 0)
 
         runtime.setVisible(true)
-        await waitUntil { fetcher.count(host) == 1 && ticks == 1 }
         await waitUntil { runtime.snapshot(.host("box"))?.data != nil }
 
         // Hidden: nothing visible-only runs, however stale it gets.
@@ -242,11 +171,12 @@ final class RuntimeTests: XCTestCase {
         runtime.startDueJobs()
         await settle()
         XCTAssertEqual(fetcher.count(host), 1)
-        XCTAssertEqual(ticks, 1)
 
         // Shown again: everything older than its interval runs at once.
+        // Hiding cancels a fetch that has not landed, so wait for its data.
         runtime.setVisible(true)
-        await waitUntil { fetcher.count(host) == 2 && ticks == 2 }
+        await waitUntil { runtime.snapshot(.host("box"))?.fetchedAt == clock.now }
+        XCTAssertEqual(fetcher.count(host), 2)
 
         // Hidden and shown within the interval: nothing to refresh.
         runtime.setVisible(false)
@@ -254,7 +184,6 @@ final class RuntimeTests: XCTestCase {
         runtime.setVisible(true)
         await settle()
         XCTAssertEqual(fetcher.count(host), 2)
-        XCTAssertEqual(ticks, 2)
         XCTAssertEqual(fetcher.count("https://a.example"), 1, "the source keeps its own 30m schedule")
     }
 
@@ -524,64 +453,28 @@ final class RuntimeTests: XCTestCase {
         await settle()
         XCTAssertEqual(runtime.snapshot(.source("a")), SourceSnapshot(), "the canceled run is not the new job's result")
 
+        clock.advance(3600)
         runtime.startDueJobs()
         await settle()
-        XCTAssertEqual(fetcher.count("https://y.example"), 1, "the new run is still the running one")
+        XCTAssertEqual(fetcher.count("https://y.example"), 1, "the new run still counts as running, however overdue")
         fetcher.release("https://y.example")
         await waitUntil { runtime.snapshot(.source("a"))?.data == Data("{\"released\": true}".utf8) }
     }
 
     @MainActor
-    func testAReplacedTickerNeverFinishesForItsReplacement() async {
-        let clock = FakeClock()
-        let runtime = AppRuntime(config: Config(), fetcher: FakeFetcher(), cache: nil, now: { clock.now })
-        var oldDone = false, newDone = false
-        var runs: [String] = []
-        runtime.addTicker(name: "t", interval: 60, visibleOnly: false) {
-            runs.append("old")
-            while !oldDone { try? await Task.sleep(nanoseconds: 2_000_000) }
-        }
-        runtime.startDueJobs()
-        await waitUntil { runs == ["old"] }
-        runtime.addTicker(name: "t", interval: 60, visibleOnly: false) {
-            runs.append("new")
-            while !newDone { try? await Task.sleep(nanoseconds: 2_000_000) }
-        }
-        runtime.startDueJobs()
-        await waitUntil { runs == ["old", "new"] }
-
-        // The old run ends while the new one is still going: the new one
-        // must still count as running, however overdue it gets.
-        oldDone = true
-        await settle()
-        clock.advance(120)
-        runtime.startDueJobs()
-        await settle()
-        XCTAssertEqual(runs, ["old", "new"])
-
-        newDone = true
-        await settle()
-        runtime.startDueJobs()
-        await settle()
-        XCTAssertEqual(runs, ["old", "new"], "a ticker waits its interval after a run ends")
-        clock.advance(60)
-        runtime.startDueJobs()
-        await waitUntil { runs == ["old", "new", "new"] }
-    }
-
-    /// A ticker replaced before its run began must not run the
-    /// replacement's action as well: the replacement runs once.
-    @MainActor
-    func testAReplacedTickerRunsOnlyItsReplacement() async {
-        let runtime = AppRuntime(config: Config(), fetcher: FakeFetcher(), cache: nil, now: fixedNow)
-        var runs: [String] = []
-        runtime.addTicker(name: "t", interval: 60, visibleOnly: false) { runs.append("old") }
+    func testASourceReplacedBeforeItsRunBeganFetchesItsReplacementOnce() async {
+        let fetcher = FakeFetcher()
+        fetcher.reply("https://x.example", .data("\"old\""))
+        fetcher.reply("https://y.example", .data("\"new\""))
+        let runtime = AppRuntime(config: runtimeConfig(sources: ["a": http("https://x.example")]),
+                                 fetcher: fetcher, cache: nil, now: fixedNow)
         runtime.startDueJobs()   // the old run is launched, not yet begun
-        runtime.addTicker(name: "t", interval: 60, visibleOnly: false) { runs.append("new") }
+        runtime.apply(runtimeConfig(sources: ["a": http("https://y.example")]))
         runtime.startDueJobs()
-        await waitUntil { runs == ["new"] }
+        await waitUntil { runtime.snapshot(.source("a"))?.data != nil }
         await settle()
-        XCTAssertEqual(runs, ["new"])
+        XCTAssertEqual(runtime.snapshot(.source("a"))?.data, Data("\"new\"".utf8))
+        XCTAssertEqual(fetcher.count("https://y.example"), 1)
     }
 
     // MARK: Observers and lifetime
@@ -594,8 +487,6 @@ final class RuntimeTests: XCTestCase {
             config: runtimeConfig(sources: ["a": http("https://a.example"), "b": http("https://b.example")],
                                   hosts: [HostConfig(name: "box", url: "https://box.example")]),
             fetcher: fetcher, cache: nil, now: { clock.now })
-        var ticks = 0
-        runtime.addTicker(name: "t", interval: 1) { ticks += 1 }
         runtime.start()
         await waitUntil { fetcher.count("https://a.example") == 1 && fetcher.count("https://b.example") == 1 }
 
@@ -613,7 +504,6 @@ final class RuntimeTests: XCTestCase {
         await settle()
         XCTAssertEqual(Set(fetcher.calls), ["https://a.example", "https://b.example"])
         XCTAssertEqual(fetcher.calls.count, 2)
-        XCTAssertEqual(ticks, 0)
     }
 
     @MainActor
@@ -666,22 +556,11 @@ final class RuntimeTests: XCTestCase {
     }
 
     @MainActor
-    func testKeysAndRemovingATicker() async {
-        let clock = FakeClock()
+    func testKeysAreSourcesThenHostsByName() {
         let runtime = AppRuntime(
             config: runtimeConfig(sources: ["b": http("https://b.example"), "a": http("https://a.example")],
                                   hosts: [HostConfig(name: "box", url: "https://box.example")]),
-            fetcher: FakeFetcher(), cache: nil, now: { clock.now })
+            fetcher: FakeFetcher(), cache: nil, now: fixedNow)
         XCTAssertEqual(runtime.keys, [.source("a"), .source("b"), .host("box")])
-
-        var ticks = 0
-        runtime.addTicker(name: "t", interval: 1, visibleOnly: false) { ticks += 1 }
-        runtime.startDueJobs()
-        await waitUntil { ticks == 1 }
-        runtime.removeTicker(name: "t")
-        clock.advance(5)
-        runtime.startDueJobs()
-        await settle()
-        XCTAssertEqual(ticks, 1, "a removed ticker never runs again")
     }
 }

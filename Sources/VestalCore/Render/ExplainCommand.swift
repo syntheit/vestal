@@ -16,7 +16,7 @@ extension RenderCommands {
     public static func explain(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory(),
+        home: String = CommandRunner.homeDirectory(),
         platform: SourcePlatform,
         client: Client,
         cache: SnapshotCache = SnapshotCache()

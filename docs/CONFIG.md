@@ -6,7 +6,7 @@ The same reference ships in the binary, so an agent with only `vestal` has it: `
 
 ## Where vestal looks
 
-1. `$VESTAL_CONFIG`, if it is set and not empty. A leading `~/` expands to your home directory. If that file is missing or unreadable, vestal runs on the built-in defaults and reports the error.
+1. `$VESTAL_CONFIG`, if it is set and not empty. A leading `~/` expands to your home directory: `$HOME` when it is an absolute path, else the account's, here and for every other `~`. If that file is missing or unreadable, vestal runs on the built-in defaults and reports the error.
 2. `$XDG_CONFIG_HOME/vestal/config.json` if `XDG_CONFIG_HOME` is set to an absolute path, otherwise `~/.config/vestal/config.json`, if the file exists. This is the same on macOS and Linux.
 3. Otherwise there is no user file and the built-in defaults apply.
 
@@ -60,7 +60,7 @@ Nothing in the config stops vestal from starting. `vestal check-config` reports 
 
 ## Checking a config
 
-- `vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]` checks `path` (`-` reads stdin), or the file vestal would load: layers merged, templates expanded. Each finding has a severity (`error`: that part won't work; `warning`: ignored or defaulted; `info`: advice), a code, a JSON pointer into the file it belongs to, its line and column, and a did-you-mean where one fits. Expressions are compiled, so a typo in jq is reported with its position. `--json` prints the same as data (`counts`, `diagnostics`). `--commands` lists every program the config can run, where it is defined and whether it is on `PATH`. Exit status: 0 when the file is used (warnings and infos allowed), 1 when it cannot be read or parsed (vestal would run on the built-in defaults), 2 for bad usage, 3 when there are errors (or warnings, with `--strict`).
+- `vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]` checks `path` (`-` reads stdin), or the file vestal would load: layers merged, templates expanded. Each finding has a severity (`error`: that part won't work; `warning`: ignored or defaulted; `info`: advice), a code, a JSON pointer into the file it belongs to, its line and column, and a did-you-mean where one fits. Expressions are compiled, so a typo in jq is reported with its position. `--json` prints the same as data (`counts`, `diagnostics`). `--commands` lists the programs the config can run (some are missing, see `vestal docs cli`), where each is defined and whether it is on `PATH`. Exit status: 0 when the file is used (warnings and infos allowed), 1 when it cannot be read or parsed (vestal would run on the built-in defaults), 2 for bad usage, 3 when there are errors (or warnings, with `--strict`).
 - `vestal print-config [path|-]` prints the effective config: all three layers merged, as pretty JSON with sorted keys. `--origins` prints each value with the layer that set it, `--expanded` the config after template expansion and the legacy adapter, `--templates` every template, built-ins included.
 - `vestal render`, `vestal eval`, `vestal explain`, `vestal sources` and `vestal fetch` show what a config does with real data. `vestal docs cli` describes them.
 
@@ -101,10 +101,10 @@ A whole number above zero followed by `s`, `m`, `h` or `d`: `"30s"`, `"5m"`, `"4
 | `palettes` | object | none | Your palettes: name → `{"extends": "<palette>", "colors": {name: color}}`. `extends` defaults to `tokyo-night`. |
 | `colors` | object | none | Colors added to, or overriding, the chosen palette: name → color. |
 | `typeface` | string | `"system"` | A named set of fonts filling the roles at once: `system`, `geist`, `inter`, `plex`, `instrument` or `fira` (`vestal docs styling`). The families ship with vestal and are loaded for its own process only. |
-| `fonts` | object | the typeface's | A family per role: `{"display": …, "sans": …, "mono": …, "rounded": …}` (`display` is for clocks and big numbers); an entry overrides the typeface's. `null` (or absent) is the typeface's, else the platform's default: SF Pro, SF Mono and SF Pro Rounded on macOS; Geist and Geist Mono on Linux (shipped by the Nix package; fontconfig's `sans-serif` and `monospace` without them; `rounded` is `sans` there). A family that isn't installed falls back to the default. On Linux, text is drawn with FreeType's stem darkening and text below bold one weight step heavier (400 as 500, 600 as 700), which matches macOS's heavier glyphs (`docs/screenshots/linux/fonts/`); `VESTAL_FONT_WEIGHT_OFFSET=0` in vestal's environment draws the weights as given, and a `FREETYPE_PROPERTIES` of your own replaces the darkening. |
+| `fonts` | object | the typeface's | A family per role: `{"display": …, "sans": …, "mono": …, "rounded": …}` (`display` is for clocks and big numbers); an entry overrides the typeface's. `null` (or absent) is the typeface's, else the platform's default: SF Pro, SF Mono and SF Pro Rounded on macOS; Geist and Geist Mono on Linux (shipped by the Nix package; fontconfig's `sans-serif` and `monospace` without them; `rounded` is `sans` there). A family that isn't installed falls back to the default. On Linux, text is drawn with FreeType's stem darkening and text below bold one weight step heavier (400 as 500, 600 as 700), which matches macOS's heavier glyphs; `VESTAL_FONT_WEIGHT_OFFSET=0` in vestal's environment draws the weights as given, and a `FREETYPE_PROPERTIES` of your own replaces the darkening. |
 | `font` | string | none | Shorthand for `fonts.sans`. |
 | `scale` | number | `1` | Multiplies every text, icon and fixed size (numeric widths and heights, min/max sizes, column widths, the view's `maxWidth`, popup widths; not gaps or padding), for large screens or reading distance. |
-| `density` | string | `"comfortable"` | How much room the built-in presets take. `"comfortable"`: the full-size look. `"compact"`: about half the height: a clock (every `face`) about two thirds the size with the date and world clocks on one line under it, no section titles or rules where the rows explain themselves (hosts, currencies, weather; the agenda keeps a small title), shorter and thinner bars, currencies and weather on one line each, plan-usage resets beside the bars, and about half the space between blocks. Same parameters at both; a template you override stays yours. The `title` of `systemHealth`, `keyValueList` and `weatherCard` is accepted and not drawn; a `section` (yours too) gets a small title and no rule. `vestal docs preset/<name>` shows both bodies. Views without a `gap` use `12` instead of `24`. Screenshots: `docs/screenshots/compact/`. |
+| `density` | string | `"comfortable"` | How much room the built-in presets take. `"comfortable"`: the full-size look. `"compact"`: about half the height: a clock (every `face`) about two thirds the size with the date and world clocks on one line under it, no section titles or rules where the rows explain themselves (hosts, currencies, weather; the agenda keeps a small title), shorter and thinner bars, currencies and weather on one line each, plan-usage resets beside the bars, and about half the space between blocks. Same parameters at both; a template you override stays yours. The `title` of `systemHealth`, `keyValueList` and `weatherCard` is accepted and not drawn; a `section` (yours too) gets a small title and no rule. `vestal docs preset/<name>` shows both bodies. Views without a `gap` use `12` instead of `24`. |
 | `icons` | string | `"native"` on macOS | `"native"`: the macOS UI draws the icons the presets use as SF Symbols. `"phosphor"`: the bundled Phosphor font everywhere. Linux always uses Phosphor. |
 
 ```json
@@ -178,7 +178,7 @@ Every field of a widget or source is one of three kinds. `vestal schema` and `ve
 - Any other scalar field (a number, a color, an icon name, a width) may be `{"expr": "<jq>"}`. Structural keys can't: `type`, `id`, `children`, `row`, `cases`, a `source` given by name, and template names.
 - An expression's first output is the value; `items` collects every output (so `.items` and `.items[]` both work).
 - A runtime error (such as `tonumber` on `"n/a"`) makes that field `null` and shows up in `vestal render`'s diagnostics; it never stops the dashboard. `null` is quiet: a `value` that is `null` shows the widget's `placeholder` (`–`), and `when` treats `null` like `false`.
-- One evaluation may take at most 100,000 steps and 50 ms, and produce at most 4 MiB.
+- One evaluation may take at most 100,000 steps and 50 ms of CPU time (a source's `transform`: 1,000,000 steps and 250 ms), and produce at most 4 MiB.
 - `vestal eval '<expr>' --source <name>` runs an expression exactly as a widget would.
 
 What an expression sees:
@@ -243,7 +243,7 @@ Every source takes:
 
 Histories keep past values for sparklines: `"history": {"price": {"value": ".bitcoin.usd", "size": 288, "every": "5m"}}`. Each successful fetch evaluates `value` (jq, against the transformed data) and appends the number, at most one sample per `every` (default: `refresh`), keeping the last `size` (default 120, at most 10000); a non-number is skipped. Widgets read them as `$history.<source>.<name>`. They are kept in the cache's `history/` directory across restarts, and start over when `value` changes. A visible-only source samples only while the dashboard is shown; to keep a CPU history while hidden, define a named copy of `system` with `"when": "always"`. A `sparkline` with `value` and `history` sets one up by itself.
 
-Text in a source definition (`url`, `also`, `argv`, `env`, `headers`, `path`, `ics`, `caldav`, and `body`, as text or as the strings of a JSON value) may use `{{ $secrets.<name> }}` (see [secrets](#secrets)) and `{{ $env.<NAME> }}`, and a source template's parameters. It is filled in before the source is fetched; there is no data and no `now` in scope, so a source can't depend on another source's data (use a `command` source to chain fetches). `{{{{` writes a literal `{{`.
+Text in a source definition (`url`, `also`, `argv`, `env`, `headers`, `path`, `ics`, `caldav`, and `body`, as text or as the strings of a JSON value) may use `{{ $secrets.<name> }}` (see [secrets](#secrets); keep them out of `argv`, which other local users can read, and pass them in `env`) and `{{ $env.<NAME> }}`, and a source template's parameters. It is filled in before the source is fetched; there is no data and no `now` in scope, so a source can't depend on another source's data (use a `command` source to chain fetches). `{{{{` writes a literal `{{`.
 
 ```json
 {
@@ -276,7 +276,7 @@ Text in a source definition (`url`, `also`, `argv`, `env`, `headers`, `path`, `i
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `argv` | list of text | required | The program and its arguments. Never run through a shell. `argv[0]` is looked up on `PATH`, then `~/.nix-profile/bin`, `/etc/profiles/per-user/$USER/bin`, `/run/current-system/sw/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. A leading `~` or `~/` in any element expands to your home directory (`$HOME`, which `env` may set). Under Nix, put the programs on the daemon's `PATH` with `programs.vestal.extraPackages`. |
+| `argv` | list of text | required | The program and its arguments. Never run through a shell. `argv[0]` is looked up on `PATH`, then `~/.nix-profile/bin`, `/etc/profiles/per-user/$USER/bin`, `/run/current-system/sw/bin`, `/opt/homebrew/bin` and `/usr/local/bin`. A leading `~` or `~/` in any element expands to your home directory (from `$HOME`, which `env` may set). Under Nix, put the programs on the daemon's `PATH` with `programs.vestal.extraPackages`. |
 | `timeout` | duration | `"10s"` | The command is killed after this long. |
 | `parse` | string | `"json"` | As for `http`. The command must exit with status 0 either way. |
 | `env` | object of text | none | Added to the command's environment. |
@@ -348,7 +348,7 @@ This machine, with the same keys on macOS and Linux; a value the machine can't r
 
 ### `media`
 
-One music player: `{player, state, title, artist, album, artwork, position, duration, players}`. `artwork` is the cover for an `image` widget (a file path or an http(s) URL, or `null`): Spotify's image URL; for Music, a file vestal writes once per track under `artwork/` in its cache directory; on Linux, MPRIS's `mpris:artUrl` (a `file://` URL as a path). `state` is `playing`, `paused`, `stopped` or `off` (not running, or nothing loaded). `players` lists the players this machine can see now, which are the values `player` accepts. On macOS the dashboard follows Spotify's and Music's notifications: a change shows at once, and the player is asked over AppleScript only for a new track's cover and, while it plays, for its position every 5 seconds (a paused one not at all).
+One music player: `{player, state, title, artist, album, artwork, position, duration, players}`. `artwork` is the cover for an `image` widget (a file path or an http(s) URL, or `null`): Spotify's image URL; for Music, a file vestal writes once per track under `artwork/` in its cache directory; on Linux, MPRIS's `mpris:artUrl` (a `file://` URL as a path). `state` is `playing`, `paused`, `stopped` or `off` (not running, or nothing loaded). `players` lists the players this machine can see now, which are the values `player` accepts. On macOS the dashboard follows Spotify's and Music's notifications: a change shows at once, and the player is asked over AppleScript only for a new track's cover and, while it plays, for its position every 30 seconds (a paused one not at all).
 
 | Key | Type | Default | |
 |---|---|---|---|
@@ -358,7 +358,7 @@ One music player: `{player, state, title, artist, album, artwork, position, dura
 
 Claude plan usage (Pro and Max), as Claude Code's `/usage` shows it: `{session, weekly, extra, updatedAt, source, plan}`, where `session` is the 5-hour window (`null` on a plan without one) and `weekly` the week's (all models), each `{percent, resetsAt, resetsText}` (a whole percent 0 to 100, epoch seconds, and the reset as printed) or `null`, and `extra` the per-model weekly limits, each with its `label` (`"Fable"`). A reset vestal can't read has `resetsAt` `null` and keeps `resetsText`; a window whose reset time has passed reads `{"percent": 0, "resetsAt": null}`. `updatedAt` is when it was fetched, `source` is `"api"` or `"cli"` (which backend answered) and `plan` is `null`.
 
-By default (`backend` `"auto"`) vestal asks Anthropic's usage endpoint, the one Claude Code's own `/usage` reads, with the access token of Claude Code's login: one small request, instead of starting Claude Code. It reads the token from `.credentials.json` in `$CLAUDE_CONFIG_DIR` (default `~/.claude`), on macOS also from the login keychain; it never refreshes, writes or logs it, and sends it only to `api.anthropic.com`. With no valid token, or when the endpoint refuses it, can't be reached or answers something unreadable, it falls back to the `cli` backend: `claude -p --no-session-persistence /usage` (no model call; the flag is dropped for a Claude Code that doesn't know it) in the cache directory, so no transcript is written and nothing lands in a project, reading its `Current session`, `Current week (all models)` and `Current week (<model>)` lines. That also renews an expired token, so the next fetch can use the endpoint again. After an HTTP 429 vestal falls back once, then asks neither until the wait (`Retry-After`, else 15 minutes) has passed. It refreshes every 5 minutes while shown, and when the dashboard is shown with data older than a minute. A missing `claude`, a logged-out one or an API-key login fails with a hint. No status line is needed; `vestal docs ai-usage` has the details, including what became of `vestal claude-statusline`.
+By default (`backend` `"auto"`) vestal asks Anthropic's usage endpoint, the one Claude Code's own `/usage` reads, with the access token of Claude Code's login: one small request, instead of starting Claude Code. It reads the token from `.credentials.json` in `$CLAUDE_CONFIG_DIR` (default `~/.claude`), on macOS also from the login keychain; it never refreshes, writes or logs it, and sends it only to `api.anthropic.com`. With no valid token, or when the endpoint refuses it, can't be reached or answers something unreadable, it falls back to the `cli` backend: `claude -p --no-session-persistence /usage` (no model call; the flag is dropped for a Claude Code that doesn't know it) in the cache directory, so no transcript is written and nothing lands in a project, reading its `Current session`, `Current week (all models)` and `Current week (<model>)` lines. That also renews an expired token, so the next fetch can use the endpoint again. After an HTTP 429 vestal falls back once, then asks neither until the wait (`Retry-After`, else 15 minutes) has passed. It refreshes every 5 minutes while shown, and when the dashboard is shown with data older than a minute. A missing `claude`, a logged-out one or an API-key login fails with a hint. No status line is needed; `vestal docs ai-usage` has the details.
 
 | Key | Type | Default | |
 |---|---|---|---|
@@ -456,27 +456,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 
 ### Fields of every widget
 
-| Field | Kind | Default | |
-|---|---|---|---|
-| `type` | structural | required | |
-| `id` | structural | the key or index | A stable id segment for the node, for `vestal explain` and patches. |
-| `source` | name or source | inherited | The data for this subtree: sets `.` and `$data`. |
-| `input` | expr | none | Re-roots `.` for this subtree, such as `".current_condition[0]"`. |
-| `vars` | object of expr | none | Binds `$name` for this subtree; a var may use the others. |
-| `when` | expr | shown | Hidden when it gives `false` or `null`. A hidden widget takes no space. |
-| `loading` | `"hide"`, `"show"` or a widget | `"hide"` | What to draw while this widget's own `source` has never produced data. `show` renders with `.` = `null`. |
-| `style` | object | inherited | [Text style](#text-style), inherited by everything under it. |
-| `width`, `height` | number, `"fill"` or `"fit"` | `"fit"` | Points; `fill` takes the space the parent offers. |
-| `minWidth`, `maxWidth` | number | none | |
-| `padding` | number or `[top, right, bottom, left]` | 0 | Inside the frame. |
-| `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. |
-| `background`, `radius`, `opacity`, `clip` | | none, 0, 1, false | A color behind the padded frame, its corner radius, the subtree's opacity, clipping to the frame. |
-| `spaceBefore` | number | the parent's `gap` | Space before this child in a `stack` or `row`. |
-| `alignSelf` | `start`, `center`, `end`, `stretch` | the parent's `align` | |
-| `span` | integer | 1 | Grid columns this child takes. |
-| `action` | action or list | none | Run on click, and on `key`, see [actions](#actions). |
-| `key`, `keyHint` | | none | A key that runs `action`, or `"auto"`: the first free letter of `keyHint` (default: the widget's first text). |
-| `alt` | text | derived | A plain-text rendition for text-only UIs. |
+[Fields every widget takes](reference/widgets.md#fields-every-widget-takes) lists them (`vestal docs widgets`): `source`, `input`, `vars`, `when`, `style`, `width`, `height`, `spaceBefore`, `action`, `key` and more.
 
 ### Containers
 
@@ -627,7 +607,7 @@ With two or more views the dashboard pages like a phone's home screens. The top-
 
 Set `enabled` to `false` on a view to turn it off, as you would a lock screen: it has no key, is not paged to, `vestal show <view>` exits 4 as for an unknown view, and nothing in it is evaluated. If `defaultView` is disabled, check-config warns and the first enabled page is shown instead.
 
-`enabled` can also be an expression, evaluated like a widget's `when` (`$sources` and the other variables work): `"enabled": "$sources.calendar.events | length > 0"` shows the view only while there are events. False, null or an error skips the view exactly as `false` does, for paging, the dots, `tab`, its key and `pages.order`; the expression is re-evaluated when the sources it reads change, and every second if it calls `now`. When the current view turns off, the dashboard moves to the nearest enabled page (the next one first, then the previous), else the default view. A `defaultView` that is off at the moment is replaced by the first enabled page, and `vestal show <view>` on a view that is off now stays on the current view. check-config validates the expression.
+`enabled` can also be an expression, evaluated like a widget's `when` (`$sources` and the other variables work): `"enabled": "$sources.calendar | length > 0"` shows the view only while there are events. False, null or an error skips the view exactly as `false` does, for paging, the dots, `tab`, its key and `pages.order`; the expression is re-evaluated when the sources it reads change, and every second if it calls `now`. When the current view turns off, the dashboard moves to the nearest enabled page (the next one first, then the previous), else the default view. A `defaultView` that is off at the moment is replaced by the first enabled page, and `vestal show <view>` on a view that is off now stays on the current view. check-config validates the expression.
 
 ```json
 {
@@ -679,7 +659,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 | `toggleTodo` | text: the markdown file; `line`, `match`, `hash` | Ticks one open task of a [`checklist` file source](#file) off, `[ ]` to `[x]`: one byte of the file changes, and only if the file is still what was read (size and SHA-256 compared) and the line is still that task. Written through a temporary file and a rename. See `vestal docs actions`. | no |
 | `hide` | `true` | Hide the dashboard. | |
 
-Every action also takes `hide: true` or `false` to override the last column. `vestal check-config --commands` lists every `run` argv, so a person can review what a config executes.
+Every action also takes `hide: true` or `false` to override the last column. `vestal check-config --commands` lists the `run` argv it finds; `vestal docs cli` says what it misses.
 
 ```json
 {
@@ -718,7 +698,7 @@ Every action also takes `hide: true` or `false` to override the last column. `ve
 
 ## Presets
 
-The eight original widget types are built-in templates that keep their names, parameters and look, so older configs mean what they did. They are written in the config language (`vestal docs preset/<name>` prints each one's JSON, and `vestal print-config --expanded` what an instance becomes). New configs can use them, or build the same things from the primitives. Each preset sets its own space before it: 28 points before `systemBar` and `claudeUsage`, 20 before `media`, 24 before the sections, none before `clock`.
+The eight original widget types are built-in templates that keep their names, parameters and meaning ([Older configs](#older-configs)). They are written in the config language (`vestal docs preset/<name>` prints each one's JSON, and `vestal print-config --expanded` what an instance becomes). New configs can use them, or build the same things from the primitives. Each preset sets its own space before it: 28 points before `systemBar` and `claudeUsage`, 20 before `media`, 24 before the sections, none before `clock`.
 
 Two behaviors link separate widgets; a small legacy adapter keeps them, and reports each as an `info` finding with code `legacy`: the first `systemBar` in the default view whose privacy item shows gets the key `p`; and every `systemHealth` host with a `url` gets a source named `host:<name>` (`{"type": <provider>, "url": …, "refresh": <interval>}`), which any widget can read.
 
@@ -726,18 +706,7 @@ Two behaviors link separate widgets; a small legacy adapter keeps them, and repo
 
 The local time and date.
 
-| Key | Type | Default | |
-|---|---|---|---|
-| `worldClocks` | list of `{ "label": string, "tz": string }` | none | Extra clocks under the date. `tz` is an IANA zone such as `"America/New_York"`. A clock in the local time zone, or with an unknown zone, is skipped. Both keys are required. |
-| `face` | string | `"mono"` | The look: `mono` (the default), `thin`, `stacked`, `serif`, `condensed`, `rounded` or `breathe` (`vestal docs preset/clock`). |
-| `hour12` | boolean or `"auto"` | `false` | `true`: 12-hour times with AM/PM (`1:46:38 PM`, world clocks `1:46 PM`). `false`: 24-hour (`13:46:38`, `13:46`) whatever the system's locale. `"auto"`: whichever the system is set to (macOS: the user's time format setting; Linux: `LC_ALL`, `LC_TIME` or `LANG`). The date follows the locale. |
-| `seconds` | boolean | the face's | Show seconds. `mono`, `condensed` and `rounded` show them by default; `thin`, `serif` and `breathe` do not (set, they add them to the time); `stacked` has `secondsBar` instead. |
-| `date` | `"auto"`, `"full"`, `"words"`, `"none"` | `"auto"` | The date line. `auto` and `full`: the locale's (with the year on `mono`). `words`: "It is Sunday, the twenty-seventh of September" (English phrasing; weekday and month follow the locale). `none`: no date line. |
-| `size` | number | the face's | The time's point size: 168 `thin`, 128 `stacked`, 136 `serif`, 212 `condensed`, 108 `rounded`, 132 `breathe`. `mono` stays 56. |
-| `minutesColor` | color | `"accent"` | `stacked`: the minutes' color. |
-| `secondsBar` | boolean | `true` | `stacked`: a bar of the minute's seconds beside the date. |
-| `worldStyle` | `"row"`, `"chips"` | `"row"` | `rounded`: world clocks as a row of text, or as pills with a sun or moon for day or night there. |
-| `colon` | `"auto"`, `"static"`, `"breathe"` | `"auto"` | `breathe`: the colon fades over four seconds, in one step a second (`static` keeps it solid). The other faces have no separate colon. |
+`worldClocks`, `face`, `hour12`, `seconds`, `date` and each face's own parameters are in [presets.md](reference/presets.md#clock) (`vestal docs preset/clock`).
 
 ### `systemBar`
 
@@ -944,9 +913,9 @@ Symbol, name, a day's line, price and 24-hour change per coin (CoinGecko, no key
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `source` | source | `coingecko` pack | A `coingecko` source: `[{id, symbol, name, price, change24h, history}]`. |
+| `source` | source | `coingecko` pack | A `coingecko` source: `[{id, symbol, name, price, currency, change24h, history}]`. |
 | `limit` | integer | `8` | Rows. |
-| `currency` | string | `"$"` | Written before each price. |
+| `currency` | string | `"auto"` | Written before each price. `auto`: the sign of the data's currency. |
 
 ### `watchlist`
 
@@ -967,7 +936,7 @@ Home Assistant entities as tiles (icon, label, state with unit, a second line), 
 | `entities` | list | required | `[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color}]`, or plain ids. |
 | `url` | string | `"http://homeassistant.local:8123"` | The base URL. |
 | `columns` | integer | `3` | Tiles per row. |
-| `stateColors` | object | `locked`, `closed` good; `on`, `open`, `unlocked` warn; `unavailable`, `unknown` dim | State word to color. |
+| `stateColors` | object | `locked`, `closed`, `connected` good; `on`, `open`, `unlocked` warn; `disconnected` bad; `unavailable`, `unknown` dim | Word shown, or state, to color. |
 
 ### `nowPlaying`
 
@@ -1017,7 +986,7 @@ Five widgets for a home server or a few machines, each reading a data pack (a bu
 |---|---|---|
 | `containers` | Docker or Podman containers: badges for running and exited, then name, state (`up 12d`, `exited (1) 2h ago`), CPU and memory | `docker ps -a --format json` (`dockerPs`) and `docker stats --no-stream --format json` (`dockerStats`), every 15 s while shown |
 | `tailnet` | Tailscale devices: dot, name, IPv4, `this device` / `active` / `idle 14m` / `last seen 26d`, badges for `exit node`, `subnet` and `key expired`; offline ones dimmed, last | `tailscale status --json` (`tailscaleStatus`) |
-| `uptimeMonitors` | Per service: a dot, 45 bars, uptime and the latest incident | `uptimeKuma` (status page API) or `healthchecks` (Healthchecks.io API); the bars are the last 45 Kuma heartbeats, and Healthchecks has no history |
+| `uptimeMonitors` | Per service: a dot, 45 bars, uptime and the current or latest incident | `uptimeKuma` (status page API) or `healthchecks` (Healthchecks.io API); the bars are the last 45 Kuma heartbeats, and Healthchecks has no history |
 | `backups` | Per job: result, how long ago, why it failed, late or not, next run | A directory of small JSON status files, one per job |
 | `transfers` | Downloads and long jobs: a bar, the percentage, speed and time left | `aria2` (JSON-RPC), or any file of `{name, percent, detail, right}` |
 
@@ -1059,7 +1028,7 @@ Five widgets for a home server or a few machines, each reading a data pack (a bu
 
 ## Older configs
 
-Configs written for the pre-release versions (0.3 and 0.4) load unchanged: `version` stays `1`. A few things keep their old behavior on purpose. A view written with `order` keeps its spacing rule: only the first listed entry gets no space before it, so when that entry is hidden the second keeps its `spaceBefore`. `pick`, `picks` and `weatherCard`'s `fields` use dot paths, not jq. The adapter reports the widget links it applies as `info` findings with code `legacy`. The system bar's uptime still reads `0h 12m` within an hour of boot (`fmt_uptime_long`); only `fmt_duration` says `12m`. `vestal print-config --expanded` shows the current form of any older widget.
+Configs written for older versions, 0.3 and 0.4 included, keep working: `version` stays `1`, and every name that shipped keeps its meaning. Looks may change with a note in the changelog ([Compatibility](reference/config.md#compatibility)). A few things keep their old behavior on purpose. A view written with `order` keeps its spacing rule: only the first listed entry gets no space before it, so when that entry is hidden the second keeps its `spaceBefore`. `pick`, `picks` and `weatherCard`'s `fields` use dot paths, not jq. The adapter reports the widget links it applies as `info` findings with code `legacy`. The system bar's uptime still reads `0h 12m` within an hour of boot (`fmt_uptime_long`); only `fmt_duration` says `12m`. `vestal print-config --expanded` shows the current form of any older widget.
 
 ## Built-in defaults
 

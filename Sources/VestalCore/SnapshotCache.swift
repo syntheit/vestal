@@ -38,7 +38,7 @@ public struct SnapshotCache: Sendable {
     /// relative (as the XDG spec says).
     public static func platformDirectory(
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        home: String = NSHomeDirectory()
+        home: String = CommandRunner.homeDirectory()
     ) -> String {
         #if os(macOS)
         return "\(home)/Library/Caches/Vestal"

@@ -2,13 +2,13 @@ import Foundation
 import VestalCore
 import XCTest
 
-/// The headless resident app (Linux until it has a UI), the stats in
-/// `vestal status`, and the calendar alternatives on Linux.
+/// The headless resident app, the stats in `vestal status`, and the calendar
+/// alternatives on Linux.
 final class HeadlessTests: XCTestCase {
     // MARK: Visibility without a UI
 
     @MainActor
-    func testShowHideToggleSayThereIsNoUIAndKeepTheState() async {
+    func testShowHideToggleSayThereIsNoWindowAndKeepTheState() async {
         let loaded = LoadedConfig(path: nil, config: Config(views: ["main": ViewConfig(order: [])]),
                                   merged: .object([:]), warnings: [])
         let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
@@ -17,26 +17,26 @@ final class HeadlessTests: XCTestCase {
         resident.start(hidden: true)
         defer { resident.shutdown() }
 
-        let log = Replies()
-        resident.handle(.show) { log.add($0) }
+        let log = Locked<[IPCResponse]>([])
+        resident.handle(.show) { log.append($0) }
         XCTAssertTrue(resident.isVisible)
         XCTAssertTrue(runtime.isVisible, "host health polls while shown, UI or not")
-        resident.handle(.toggle) { log.add($0) }
+        resident.handle(.toggle) { log.append($0) }
         XCTAssertFalse(resident.isVisible)
-        resident.handle(.hide) { log.add($0) }
-        XCTAssertEqual(log.all.map(\.ok), [true, true, true])
-        XCTAssertEqual(log.all.map(\.message), [
-            "no UI on this platform yet; the dashboard is now shown",
-            "no UI on this platform yet; the dashboard is now hidden",
-            "no UI on this platform yet; the dashboard is now hidden",
+        resident.handle(.hide) { log.append($0) }
+        XCTAssertEqual(log.value.map(\.ok), [true, true, true])
+        XCTAssertEqual(log.value.map(\.message), [
+            "no window (running headless); the dashboard is now shown",
+            "no window (running headless); the dashboard is now hidden",
+            "no window (running headless); the dashboard is now hidden",
         ])
         XCTAssertEqual(resident.status().visible, false)
 
         var quit = false
         surface.onQuit = { quit = true }
-        resident.handle(.quit) { log.add($0) }
+        resident.handle(.quit) { log.append($0) }
         XCTAssertTrue(quit)
-        XCTAssertEqual(log.all.last, .ok)
+        XCTAssertEqual(log.value.last, .ok)
     }
 
     @MainActor
@@ -80,9 +80,9 @@ final class HeadlessTests: XCTestCase {
     }
 
     func testSendPrintsTheReplysMessage() {
-        let reply = IPCResponse(ok: true, message: "no UI on this platform yet; the dashboard is now shown")
+        let reply = IPCResponse(ok: true, message: "no window (running headless); the dashboard is now shown")
         let output = CLI.send(.show, client: { _ in reply }, launch: {})
-        XCTAssertEqual(output, CLI.Output(status: 0, stderr: "vestal: no UI on this platform yet; the dashboard is now shown\n"))
+        XCTAssertEqual(output, CLI.Output(status: 0, stderr: "vestal: no window (running headless); the dashboard is now shown\n"))
         XCTAssertEqual(CLI.send(.show, client: { _ in .ok }, launch: {}), CLI.Output(status: 0))
     }
 
@@ -179,21 +179,4 @@ final class HeadlessTests: XCTestCase {
         ],
         uptime: 545_431.25,
         volume: VolumeInfo(level: 40, muted: true))
-}
-
-private final class Replies: @unchecked Sendable {
-    private let lock = NSLock()
-    private var replies: [IPCResponse] = []
-
-    func add(_ reply: IPCResponse) {
-        lock.lock()
-        replies.append(reply)
-        lock.unlock()
-    }
-
-    var all: [IPCResponse] {
-        lock.lock()
-        defer { lock.unlock() }
-        return replies
-    }
 }

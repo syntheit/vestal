@@ -1,15 +1,6 @@
 import Foundation
 import VestalCore
 import XCTest
-#if canImport(Glibc)
-import Glibc
-private let streamSocket = Int32(SOCK_STREAM.rawValue)
-private let noSignal = Int32(MSG_NOSIGNAL)
-#else
-import Darwin
-private let streamSocket = SOCK_STREAM
-private let noSignal: Int32 = 0  // SO_NOSIGPIPE is set on the socket
-#endif
 
 /// The homelab presets (containers, tailnet, uptimeMonitors, backups,
 /// transfers) and their data packs, against recorded, sanitized answers
@@ -18,16 +9,9 @@ private let noSignal: Int32 = 0  // SO_NOSIGPIPE is set on the socket
 final class HomelabTests: XCTestCase {
     // MARK: Harness
 
-    private func parse(_ text: String) throws -> AnyJSON {
-        switch AnyJSON.parse(Data(text.utf8)) {
-        case .success(let value): return value
-        case .failure(let error): throw XCTSkip("bad JSON in the test: \(error)")
-        }
-    }
-
     /// A source of the effective, expanded config.
     private func source(_ definition: String, secrets: String = "{}") throws -> SourceConfig {
-        let tree = try parse(#"{"version":1,"secrets":\#(secrets),"sources":{"s":\#(definition)}}"#)
+        let tree = json(#"{"version":1,"secrets":\#(secrets),"sources":{"s":\#(definition)}}"#)
         return try XCTUnwrap(ConfigExpansion.expand(tree).sources["s"], definition)
     }
 
@@ -146,6 +130,7 @@ final class HomelabTests: XCTestCase {
         XCTAssertEqual(pack.url, "https://status.example.com/api/status-page/main")
         XCTAssertEqual(pack.also, ["https://status.example.com/api/status-page/heartbeat/main"])
 
+        // Its two elements: the answers of /api/status-page/<slug> and /api/status-page/heartbeat/<slug>.
         let page = try XCTUnwrap(try shaped(definition, "kuma-both.json").objectValue)
         XCTAssertEqual(text(page["window"]), "last 45 checks", "five-minute beats are not days")
         XCTAssertEqual(page["notice"], .null)
@@ -171,7 +156,7 @@ final class HomelabTests: XCTestCase {
 
     func testAKumaMonitorWithFewBeatsIsPaddedWithEmptyBars() throws {
         let definition = #"{"type":"uptimeKuma","url":"https://s.example","slug":"x"}"#
-        let both = try parse(#"""
+        let both = json(#"""
         [{"publicGroupList":[{"monitorList":[{"id":7,"name":"New"},{"id":8,"name":"Silent"}]}],"incident":{"title":"Maintenance tonight","createdDate":"2026-09-27 10:00:00"}},
          {"heartbeatList":{"7":[{"status":1,"time":"2026-09-27 16:00:00.000"},{"status":2,"time":"2026-09-27 16:01:00.000"},{"status":0,"time":"2026-09-27 16:02:00.000"}]},"uptimeList":{}}]
         """#)
@@ -200,7 +185,7 @@ final class HomelabTests: XCTestCase {
         XCTAssertEqual(number(services[0]["lastPing"]), 1_790_478_012)
         XCTAssertEqual(number(services[1]["lastPing"]) ?? 0, 1_790_397_000.123456, accuracy: 0.001, "fractional seconds")
         XCTAssertEqual(text(services[2]["incident"]?.objectValue?["status"]), "degraded")
-        XCTAssertEqual(number(services[3]["incident"]?.objectValue?["at"]), 1_790_319_600 + 3_600, "due, plus its grace")
+        XCTAssertEqual(number(services[3]["incident"]?.objectValue?["at"]), 1_790_233_200, "a down check has no next ping: its last one")
         XCTAssertEqual(services[4]["incident"], .null)
         XCTAssertEqual(services[5]["lastPing"], .null)
     }
@@ -261,7 +246,7 @@ final class HomelabTests: XCTestCase {
         try write("a-job.json.tmp", "{}")
 
         let data = try await LiveFetcher().fetch(SourceConfig(type: "file", path: dir.path))
-        let items = try XCTUnwrap(AnyJSON.parse(data).successOrNil?.arrayValue)
+        let items = try XCTUnwrap(AnyJSON.decode(data)?.arrayValue)
         XCTAssertEqual(items.count, 3, "a half-written file, a text file, a hidden file and a .tmp are skipped")
         let a = try XCTUnwrap(items[0].objectValue)
         XCTAssertEqual(text(a["name"]), "A")
@@ -281,11 +266,11 @@ final class HomelabTests: XCTestCase {
     // MARK: http: also, and a JSON body
 
     func testAlsoFetchesEveryURLAndAnswersAList() async throws {
-        let server = try EchoServer()
+        let server = try LocalHTTPServer(echo)
         defer { server.stop() }
         var one = SourceConfig(type: "http", url: "http://127.0.0.1:\(server.port)/a", also: ["http://127.0.0.1:\(server.port)/b"])
         let data = try await LiveFetcher().fetch(one)
-        XCTAssertEqual(try parse(String(decoding: data, as: UTF8.self)), try parse(#"[{"which":"a"},{"which":"b"}]"#))
+        XCTAssertEqual(json(String(decoding: data, as: UTF8.self)), json(#"[{"which":"a"},{"which":"b"}]"#))
 
         one.also = ["http://127.0.0.1:\(server.port)/missing"]
         do {
@@ -296,11 +281,11 @@ final class HomelabTests: XCTestCase {
         }
 
         let single = try await LiveFetcher().fetch(SourceConfig(type: "http", url: "http://127.0.0.1:\(server.port)/a"))
-        XCTAssertEqual(try parse(String(decoding: single, as: UTF8.self)), try parse(#"{"which":"a"}"#), "without also: as before")
+        XCTAssertEqual(json(String(decoding: single, as: UTF8.self)), json(#"{"which":"a"}"#), "without also: as before")
     }
 
     func testAJSONBodyTakesSecretsInItsStrings() async throws {
-        let server = try EchoServer()
+        let server = try LocalHTTPServer(echo)
         defer { server.stop() }
         let definition = #"""
         {"type":"aria2","url":"http://127.0.0.1:\#(server.port)/rpc","auth":"token:{{ $secrets.aria }}"}
@@ -312,7 +297,7 @@ final class HomelabTests: XCTestCase {
         let sent = try XCTUnwrap(server.requests.first)
         XCTAssertEqual(sent.method, "POST")
         XCTAssertEqual(sent.contentType, "application/json")
-        let calls = try XCTUnwrap(try parse(sent.body).arrayValue)
+        let calls = try XCTUnwrap(json(sent.body).arrayValue)
         XCTAssertEqual(calls.count, 2)
         XCTAssertEqual(calls[0].objectValue?["params"]?.arrayValue?.first, .string("token:s3cret"))
         XCTAssertEqual(calls[1].objectValue?["params"]?.arrayValue?.first, .string("token:s3cret"), "the secret is in every call")
@@ -330,6 +315,133 @@ final class HomelabTests: XCTestCase {
         return output.stdout
     }
 
+    /// `widget` (and `sources`) drawn from `files` (an inline source's is named after its type), with no diagnostics.
+    private func draw(_ widget: String, sources: String = "{}", files: [String: String]) throws -> String {
+        let directory = try makeTemporaryDirectory()
+        let config = directory.appendingPathComponent("config.json")
+        try Data(#"{"version":1,"sources":\#(sources),"widgets":{"w":\#(widget)},"views":{"main":{"children":["w"]}}}"#.utf8).write(to: config)
+        for (name, content) in files { try Data(content.utf8).write(to: directory.appendingPathComponent(name)) }
+        let output = RenderCommands.render(
+            ["--config", config.path, "--data", directory.path, "--at", "2026-09-27T17:03:22Z", "--format", "tree", "--strict"],
+            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
+        XCTAssertEqual(output.status, 0, output.stdout + output.stderr)
+        return output.stdout
+    }
+
+    private func assertDrawn(_ picture: String, _ expected: [String], not unexpected: [String] = [], line: UInt = #line) {
+        for text in expected { XCTAssertTrue(picture.contains(text), "\(text)\n\(picture)", line: line) }
+        for text in unexpected { XCTAssertFalse(picture.contains(text), "\(text)\n\(picture)", line: line) }
+    }
+
+    // Podman 5.3: `stopped` is an exited container it has not cleaned up yet. 130 and 143 are SIGINT and SIGTERM.
+    func testAContainerEndedByAStopSignalHasNotFailed() throws {
+        func podman(_ state: String, _ code: Int) -> String {
+            #"[{"Names":["job"],"Image":"a","State":"\#(state)","Status":"Exited (\#(code)) 3 minutes ago","ExitCode":\#(code)}]"#
+        }
+        for (state, code, color) in [("stopped", 1, "bad"), ("stopped", 0, "subtle"), ("exited", 143, "subtle"),
+                                     ("exited", 130, "subtle"), ("exited", 137, "bad")] {
+            let picture = try draw(#"{"type":"containers","program":"podman","stats":false}"#, files: ["command.txt": podman(state, code)])
+            let badge = picture.components(separatedBy: "\n").first { $0.contains("1 exited") } ?? ""
+            let row = picture.components(separatedBy: "\n").first { $0.contains("exited (\(code)) 3m ago") } ?? ""
+            XCTAssertTrue(badge.contains("color=\(color)") && row.contains("color=\(color)"), "\(state) \(code)\n\(picture)")
+        }
+    }
+
+    // Tailscale 1.80: a device without MagicDNS has an empty DNSName, an iPhone's HostName is "localhost",
+    // and the Mullvad add-on's servers are peers.
+    func testTailnetDevicesWithoutADNSNameAndHiddenPeers() throws {
+        func peer(_ host: String, _ ip: String, dns: String = "", _ more: String = "") -> String {
+            #"{"HostName":"\#(host)","DNSName":"\#(dns)","TailscaleIPs":["\#(ip)"],"Online":true\#(more)}"#
+        }
+        let status = #"""
+        {"BackendState":"Running","Self":\#(peer("me", "100.64.0.1")),"Peer":{
+          "a":\#(peer("localhost", "100.64.0.2")),"b":\#(peer("localhost", "100.64.0.3")),
+          "c":\#(peer("al-tia", "100.64.0.4", dns: "al-tia-wg-001.mullvad.ts.net.", #","ExitNodeOption":true"#)),
+          "d":\#(peer("se-sto", "100.64.0.5", dns: "se-sto-wg-001.mullvad.ts.net.", #","ExitNodeOption":true,"ExitNode":true"#)),
+          "e":\#(peer("guest", "100.64.0.6", dns: "guest.other.ts.net.", #","ShareeNode":true"#))}}
+        """#
+        let picture = try draw(#"{"type":"tailnet"}"#, files: ["command.json": status])
+        assertDrawn(picture, [#""me""#, #""localhost""#, "100.64.0.2", "100.64.0.3", "se-sto-wg-001", "exit node in use"],
+                    not: ["al-tia", "guest"])
+    }
+
+    func testTailnetSaysWhyItIsNotRunning() throws {
+        for (state, text) in ["Stopped": "Tailscale is stopped", "Starting": "Tailscale is starting", "NeedsLogin": "Tailscale is logged out",
+                              "NeedsMachineAuth": "This device is waiting for approval", "NoState": "Tailscale is not running"] {
+            let picture = try draw(#"{"type":"tailnet"}"#, files: ["command.json": #"{"BackendState":"\#(state)","Self":{}}"#])
+            assertDrawn(picture, ["\"\(text)\""])
+        }
+    }
+
+    private let kuma = #"{"status":{"type":"uptimeKuma","url":"https://s.example","slug":"x"}}"#
+
+    // Uptime Kuma 2.1 sends the pinned notices as `incidents`, the newest first; a monitor without beats has uptime 0.
+    func testKuma21NoticeAndAMonitorWithoutBeats() throws {
+        let both = #"""
+        [{"publicGroupList":[{"monitorList":[{"id":7,"name":"New"}]}],
+          "incidents":[{"title":"Maintenance tonight","createdDate":"2026-09-27 10:00:00"},{"title":"Older","createdDate":"2026-09-20 10:00:00"}]},
+         {"heartbeatList":{"7":[]},"uptimeList":{"7_24":0}}]
+        """#
+        let picture = try draw(#"{"type":"uptimeMonitors","source":"status"}"#, sources: kuma, files: ["status.json": both])
+        assertDrawn(picture, ["Maintenance tonight", "size=7 color=dim", "last 45 checks"], not: ["Older", "0.00%"])
+    }
+
+    func testAnOngoingOutageHidesALaterBlip() throws {
+        let both = #"""
+        [{"publicGroupList":[{"monitorList":[{"id":1,"name":"Mail"},{"id":2,"name":"Website"}]}],"incident":null},
+         {"heartbeatList":{
+           "1":[{"status":1,"time":"2026-09-27 16:00:00"},{"status":0,"time":"2026-09-27 16:10:00"},{"status":0,"time":"2026-09-27 16:20:00"}],
+           "2":[{"status":1,"time":"2026-09-27 16:00:00"},{"status":0,"time":"2026-09-27 16:15:00"},{"status":1,"time":"2026-09-27 16:20:00"}]},
+          "uptimeList":{}}]
+        """#
+        let picture = try draw(#"{"type":"uptimeMonitors","source":"status"}"#, sources: kuma, files: ["status.json": both])
+        assertDrawn(picture, ["Mail: down 20 min, "], not: ["Website: down"])
+    }
+
+    // Healthchecks API v3: `next_ping` is null once a check is marked down, and `last_ping` too if it only ever sent /start.
+    func testADownHealthcheckGetsTheIncidentLine() throws {
+        let source = #"{"hc":{"type":"healthchecks","key":"k"}}"#
+        let late = #"{"name":"late","status":"grace","grace":3600,"last_ping":"2026-09-26T16:00:00+00:00","next_ping":"2026-09-27T16:00:00+00:00"}"#
+        for (last, line) in [(#""2026-09-26T03:00:00+00:00""#, "\"nightly: down since "), ("null", #""nightly: down""#)] {
+            let checks = #"{"checks":[{"name":"nightly","status":"down","grace":3600,"last_ping":\#(last),"next_ping":null},\#(late)]}"#
+            let picture = try draw(#"{"type":"uptimeMonitors","source":"hc"}"#, sources: source, files: ["hc.json": checks])
+            assertDrawn(picture, [line], not: ["late: degraded"])
+        }
+        let justDown = #"{"checks":[{"name":"n","status":"down","grace":3600,"last_ping":null,"next_ping":"2026-09-25T07:00:00+00:00"}]}"#
+        let page = try SourceData.transformed(Data(justDown.utf8), source: try self.source(#"{"type":"healthchecks","key":"k"}"#))
+        XCTAssertEqual(number(list(page.objectValue?["services"])[0]["incident"]?.objectValue?["at"]), 1_790_319_600 + 3_600,
+                       "due, plus its grace, until the server clears it")
+    }
+
+    func testBackupsReadISOTimesAndNeverIgnoreTheLateLimit() throws {
+        func backup(_ job: String, _ limit: String = "1d") throws -> String {
+            try draw(#"{"type":"backups","expectEvery":"\#(limit)"}"#, files: ["file.json": "[\(job)]"])
+        }
+        func next(_ value: String) throws -> String {
+            try backup(#"{"name":"j","lastRun":"2026-09-27T12:00:00Z","next":"\#(value)"}"#)
+        }
+        assertDrawn(try next("2026-09-28T02:00:00Z"), ["\"next "], not: ["2026-09-28T"])
+        assertDrawn(try next("2026-09-27T02:00:00Z"), ["5h ago"], not: ["2026-09-27T", "\"next "])
+        assertDrawn(try next("hourly"), [#""hourly""#])
+
+        let old = #"{"name":"j","lastRun":"2026-09-24T17:03:22Z","expectEvery":"36 hours"}"#
+        assertDrawn(try backup(old), ["late by 2d"])
+        assertDrawn(try backup(old, "2d"), ["late by 1d"])
+        assertDrawn(try backup(old, "1d12h"), ["late by 2d"])
+        assertDrawn(try backup(old, "7d"), ["3d ago"], not: ["late by"])
+    }
+
+    // aria2 1.37
+    func testTwoTransfersWithTheSameFileName() throws {
+        func item(_ gid: String, _ path: String) -> String {
+            #"{"gid":"\#(gid)","status":"active","totalLength":"100","completedLength":"50","downloadSpeed":"10","uploadSpeed":"0","files":[{"path":"\#(path)","uris":[]}]}"#
+        }
+        let batch = #"[{"id":"active","result":[\#(item("g1", "/d/e01.mkv")),\#(item("g2", "/x/e01.mkv"))]},{"id":"waiting","result":[]}]"#
+        let picture = try draw(#"{"type":"transfers","source":"d"}"#, sources: #"{"d":{"type":"aria2"}}"#, files: ["d.json": batch])
+        assertDrawn(picture, ["@g1", "@g2"])
+    }
+
     func testContainersWidget() throws {
         let picture = try render("containers")
         for expected in ["nas", "9 running", "1 exited", "CONTAINER", "jellyfin", "up 12d", "calibre-web", "exited (1) 2h ago",
@@ -341,7 +453,7 @@ final class HomelabTests: XCTestCase {
 
     func testTailnetWidget() throws {
         let picture = try render("tailnet")
-        for expected in ["atlas", "this device", "100.99.2.17", "exit node", "subnet", "key expired", "last seen", "idle"] {
+        for expected in ["atlas", "this device", "100.99.2.17", "100.101.102.103", "exit node", "subnet", "key expired", "last seen", "idle"] {
             XCTAssertTrue(picture.contains(expected), "\(expected)\n\(picture)")
         }
     }
@@ -389,14 +501,14 @@ final class HomelabTests: XCTestCase {
         func put(_ fixture: String, as name: String) throws {
             try Fixture.data("labs/\(fixture)").write(to: data.appendingPathComponent(name))
         }
-        for (name, source) in ConfigExpansion.expand(try parse(config)).sources where name.hasPrefix("inline:") {
+        for (name, source) in ConfigExpansion.expand(json(config)).sources where name.hasPrefix("inline:") {
             switch (source.type, source.argv?.dropFirst().first) {
             case ("command", "ps"?): try put("docker-ps.txt", as: name + ".txt")
             case ("command", "stats"?): try put("docker-stats.txt", as: name + ".txt")
             case ("command", "status"?): try put("tailscale-status.json", as: name + ".json")
             case ("file", _):
                 let jobs = try ["home-b2", "photos-nas"].map { try Fixture.data("labs/backups/\($0).json") }
-                    .map { try XCTUnwrap(AnyJSON.parse($0).successOrNil) }
+                    .map { try XCTUnwrap(AnyJSON.decode($0)) }
                 try Data(AnyJSON.array(jobs).canonicalData()).write(to: data.appendingPathComponent(name + ".json"))
             default: XCTFail("a source nobody expected: \(name) \(source.type)")
             }
@@ -445,7 +557,7 @@ final class HomelabTests: XCTestCase {
         let output = CapabilitiesCommand.run(["--json", "--config", path.path], host: host, environment: ["PATH": "/usr/bin:/bin"],
                                              home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
         XCTAssertEqual(output.status, 0, output.stderr)
-        let report = try XCTUnwrap(AnyJSON.parse(Data(output.stdout.utf8)).successOrNil?.objectValue)
+        let report = try XCTUnwrap(json(output.stdout).objectValue)
         XCTAssertEqual(report["missing"], .array([.string("vestal-no-such-docker")]))
         let program = try XCTUnwrap(report["programs"]?.arrayValue?.first?.objectValue)
         XCTAssertEqual(program["usedBy"], .array([.string("widget \"c\"")]), "the widget, not the source's hash")
@@ -466,106 +578,16 @@ final class HomelabTests: XCTestCase {
     }
 }
 
-private extension Result {
-    var successOrNil: Success? { if case .success(let v) = self { return v }; return nil }
-}
-
-/// A local HTTP server for a few requests: GET /a and /b answer `{"which": …}`,
-/// anything else 404, and POST /rpc echoes its body inside `{"echo": …}`.
-private final class EchoServer: @unchecked Sendable {
-    struct Request { var method: String; var path: String; var contentType: String?; var body: String }
-
-    let port: UInt16
-    private let fd: Int32
-    private let lock = NSLock()
-    private var log: [Request] = []
-    private var stopped = false
-
-    var requests: [Request] { lock.lock(); defer { lock.unlock() }; return log }
-
-    init() throws {
-        let listener = socket(AF_INET, streamSocket, 0)
-        guard listener >= 0 else { throw SourceError("socket failed") }
-        var on: Int32 = 1
-        setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
-        var address = sockaddr_in()
-        #if os(macOS)
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        #endif
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_addr.s_addr = inet_addr("127.0.0.1")
-        address.sin_port = 0
-        let bound = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
-        }
-        guard bound == 0, listen(listener, 8) == 0 else { close(listener); throw SourceError("bind or listen failed") }
-        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-        _ = withUnsafeMutablePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(listener, $0, &length) }
-        }
-        fd = listener
-        port = UInt16(bigEndian: address.sin_port)
-        Thread.detachNewThread { [self] in
-            while true {
-                let client = accept(listener, nil, nil)
-                guard client >= 0 else { return }
-                Thread.detachNewThread { [self] in serve(client) }
-            }
-        }
+/// GET /a and /b answer `{"which": …}`, anything else 404, and POST /rpc
+/// echoes its body inside `{"echo": …}`.
+@Sendable private func echo(_ request: LocalHTTPServer.Request, _ write: (String) -> Bool) {
+    var status = "200 OK"
+    var answer = ""
+    switch (request.method, request.path) {
+    case ("GET", "/a"): answer = #"{"which":"a"}"#
+    case ("GET", "/b"): answer = #"{"which":"b"}"#
+    case ("POST", "/rpc"): answer = "{\"echo\":" + request.body + "}"
+    default: status = "404 Not Found"; answer = "{}"
     }
-
-    func stop() {
-        lock.lock(); stopped = true; lock.unlock()
-        close(fd)
-    }
-
-    private func serve(_ client: Int32) {
-        defer { close(client) }
-        #if os(macOS)
-        var on: Int32 = 1
-        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-        #endif
-        var received = Data()
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        var headEnd: Range<Data.Index>?
-        while headEnd == nil {
-            let count = read(client, &buffer, buffer.count)
-            guard count > 0 else { return }
-            received.append(contentsOf: buffer[0..<count])
-            headEnd = received.range(of: Data("\r\n\r\n".utf8))
-        }
-        guard let headEnd else { return }
-        let head = String(decoding: received[..<headEnd.lowerBound], as: UTF8.self)
-        let lines = head.components(separatedBy: "\r\n")
-        let start = lines[0].split(separator: " ").map(String.init)
-        guard start.count >= 2 else { return }
-        var length = 0
-        var contentType: String?
-        for line in lines.dropFirst() {
-            let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2 else { continue }
-            if parts[0].lowercased() == "content-length" { length = Int(parts[1]) ?? 0 }
-            if parts[0].lowercased() == "content-type" { contentType = parts[1] }
-        }
-        var body = Data(received[headEnd.upperBound...])
-        while body.count < length {
-            let count = read(client, &buffer, buffer.count)
-            guard count > 0 else { break }
-            body.append(contentsOf: buffer[0..<count])
-        }
-        let request = Request(method: start[0], path: start[1], contentType: contentType, body: String(decoding: body, as: UTF8.self))
-        lock.lock(); log.append(request); lock.unlock()
-
-        var status = "200 OK"
-        var answer = ""
-        switch (request.method, request.path) {
-        case ("GET", "/a"): answer = #"{"which":"a"}"#
-        case ("GET", "/b"): answer = #"{"which":"b"}"#
-        case ("POST", "/rpc"): answer = "{\"echo\":" + request.body + "}"
-        default: status = "404 Not Found"; answer = "{}"
-        }
-        let response = "HTTP/1.1 \(status)\r\nContent-Length: \(answer.utf8.count)\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n" + answer
-        let bytes = Array(response.utf8)
-        _ = bytes.withUnsafeBytes { send(client, $0.baseAddress, $0.count, noSignal) }
-    }
+    _ = write("HTTP/1.1 \(status)\r\nContent-Length: \(answer.utf8.count)\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n" + answer)
 }

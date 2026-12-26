@@ -1,0 +1,32 @@
+{
+  "sources": {
+    "prs": {
+      "type": "command",
+      "argv": ["gh", "search", "prs", "--review-requested=@me", "--state=open", "--json", "number,title,url"],
+      "refresh": "5m"
+    }
+  },
+  "widgets": {
+    "reviews": {
+      "type": "section",
+      "title": "Review requests",
+      "source": "prs",
+      "children": [
+        {
+          "type": "list",
+          "items": ".",
+          "limit": 5,
+          "rowId": ".url",
+          "empty": "Nothing to review",
+          "row": {
+            "type": "text",
+            "text": "#{{ .number }} {{ .title }}",
+            "lines": 1,
+            "action": [ { "open": "{{ .url }}" }, { "copy": "{{ .url }}" } ]
+          }
+        }
+      ]
+    }
+  },
+  "views": { "main": { "children": ["clock", "systemBar", "reviews"] } }
+}

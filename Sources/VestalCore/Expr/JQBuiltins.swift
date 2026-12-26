@@ -377,12 +377,12 @@ enum JQBuiltins {
                 throw JQError.runtime("Cannot check whether \(input.typeName) has a \(args[0].typeName) key")
             }
         }
-        value("contains", 1) { _, input, args in
+        value("contains", 1) { interp, input, args in
             let b = args[0]
             guard input.kindRank == b.kindRank else {
                 throw JQError.runtime("\(input.errorDescription()) and \(b.errorDescription()) cannot have their containment checked")
             }
-            return .bool(JQOps.contains(input, b))
+            return .bool(try JQOps.contains(input, b, interp))
         }
 
         // Conversion
@@ -474,13 +474,11 @@ enum JQBuiltins {
         for (name, sides) in [("trim", (true, true)), ("ltrim", (true, false)), ("rtrim", (false, true))] {
             simple(name) { v in
                 guard case .string(let s) = v else { throw JQError.runtime("trim input must be a string") }
-                var scalars = Array(s.unicodeScalars)
+                var scalars = s.unicodeScalars[...]
                 func ws(_ u: Unicode.Scalar) -> Bool { u == " " || ("\t"..."\r").contains(u) }
                 if sides.0 { while let f = scalars.first, ws(f) { scalars.removeFirst() } }
                 if sides.1 { while let l = scalars.last, ws(l) { scalars.removeLast() } }
-                var view = String.UnicodeScalarView()
-                view.append(contentsOf: scalars)
-                return .string(String(view))
+                return .string(String(scalars))
             }
         }
         value("split", 1) { _, input, args in
@@ -505,7 +503,7 @@ enum JQBuiltins {
             }
             return .string(String(view))
         }
-        value("_strindices", 1) { _, input, args in
+        value("_strindices", 1) { interp, input, args in
             guard case .string(let s) = input, case .string(let k) = args[0] else {
                 throw JQError.runtime("_strindices requires string inputs")
             }
@@ -513,8 +511,9 @@ enum JQBuiltins {
             let hay = Array(s.unicodeScalars), needle = Array(k.unicodeScalars)
             var out: [JQValue] = []
             if !needle.isEmpty && hay.count >= needle.count {
-                for i in 0...(hay.count - needle.count) where hay[i] == needle[0] && Array(hay[i..<(i + needle.count)]) == needle {
-                    out.append(.number(Double(i)))
+                for i in 0...(hay.count - needle.count) where hay[i] == needle[0] {
+                    try interp.charge(needle.count)
+                    if hay[i..<(i + needle.count)].elementsEqual(needle) { out.append(.number(Double(i))) }
                 }
             }
             return .array(out)

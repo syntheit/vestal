@@ -3,8 +3,10 @@
 #   cli         smoke test of the built CLI, plus the app bundle on darwin
 #   info-plist  Vestal.app's Info.plist parses and has the keys macOS reads
 #   hm-module   the Home Manager module, against stub Home Manager options
+#   site        the website, and the JavaScript tests
 #   tests       (Linux) the VestalCoreTests suite under nixpkgs' Swift
 #   wayland-glue (Linux) Sources/CWaylandCapture matches wayland-scanner's output
+#   backgrounds, frames, clicks (Linux) the GTK UI in a headless sway, see tests/drawing.nix
 {
   pkgs,
   self,
@@ -18,6 +20,7 @@ let
 in
 {
   inherit vestal;
+  inherit (self.packages.${system}) site;
 
   cli =
     pkgs.runCommand "vestal-cli"
@@ -30,6 +33,14 @@ in
       }
       (
         ''
+          export HOME="$TMPDIR/home"
+          # `~` and the default paths follow $HOME alone.
+          mkdir -p "$HOME/.config/vestal"
+          echo '{"sources": {"probe": {"type": "file", "path": "~/probe.json"}}}' > "$HOME/.config/vestal/config.json"
+          echo '"here"' > "$HOME/probe.json"
+          [ "$(vestal fetch probe --local)" = '"here"' ]
+          rm "$HOME/.config/vestal/config.json"
+
           vestal version | tee version
           # The version from BuildInfo and a stamped commit, not "dev".
           grep -Eq '^vestal ${lib.escapeRegex vestal.version} \([^)]+\)$' version
@@ -48,12 +59,6 @@ in
           vestal check-config --strict typo.json > /dev/null || rc=$?
           [ "$rc" = 3 ]
           vestal check-config --commands ${../examples/full.json} > /dev/null
-          # Every starter is a clean config on both platforms.
-          for dir in ${../Resources/starters}/*/; do
-            for platform in macos linux; do
-              vestal check-config --json --platform $platform "$dir/config.json" | jq -e '.counts.error == 0' > /dev/null
-            done
-          done
           vestal init --list | grep -q '^default '
           vestal init --print --starter developer | jq -e '.hotkey == "cmd+shift+space"' > /dev/null
           vestal print-config --origins ${../examples/full.json} | grep -q '^/widgets/claude/type  *"claudeUsage"  *user$'
@@ -89,6 +94,10 @@ in
           rc=0
           vestal toggle now later 2> /dev/null || rc=$?
           [ "$rc" = 2 ]
+          # The retired status line command still runs the one it chains.
+          vestal claude-statusline < /dev/null | grep -q retired
+          [ "$(echo '{"m": 1}' | vestal claude-statusline --then 'tr a-z A-Z' 2> /dev/null)" = '{"M": 1}' ]
+          [ "$(vestal claude-statusline --then printf '%s|' 'x y' z 2> /dev/null)" = 'x y|z|' ]
           # A view the config doesn't have is "not found"; nothing starts.
           rc=0
           vestal toggle nowhere 2> /dev/null || rc=$?
@@ -106,7 +115,7 @@ in
           test ! -e "$XDG_RUNTIME_DIR/vestal.sock"
           # The headless daemon (--headless): it takes the socket, answers
           # status with stats, keeps the visibility show and hide set while
-          # saying there is no UI, has no renderer for screenshots (exit 5),
+          # saying there is no window, has no renderer for screenshots (exit 5),
           # reloads, refuses a second instance, and quits.
           vestal daemon --headless 2> daemon.log &
           daemon=$!
@@ -117,7 +126,7 @@ in
           grep -q '^  memory: [0-9]*% used' status
           vestal status --json | jq -e '.stats.memory.ramPercent >= 0 and (.stats.uptime > 0)' > /dev/null
           vestal show 2> show.err
-          grep -qxF 'vestal: no UI on this platform yet; the dashboard is now shown' show.err
+          grep -qxF 'vestal: no window (running headless); the dashboard is now shown' show.err
           vestal status | grep -qx 'running: pid [0-9]*, shown'
           vestal toggle 2> /dev/null
           vestal status | grep -qx 'running: pid [0-9]*, hidden'
@@ -153,6 +162,7 @@ in
 
   hm-module = import ./tests/hm-module.nix { inherit pkgs self nixpkgs; };
 }
+// lib.optionalAttrs isLinux (import ./tests/drawing.nix { inherit pkgs vestal; })
 // lib.optionalAttrs isLinux {
   # The protocol glue vendored in Sources/CWaylandCapture is wayland-scanner's
   # output for the XML next to it (protocols/README).
@@ -170,9 +180,9 @@ in
     touch $out
   '';
 
-  # `swift test`, as far as nixpkgs' Linux Swift allows: tests are listed by
-  # a generated entry point (nix/gen-linuxmain.py) instead of discovered.
-  tests = vestal.overrideAttrs (old: {
+  # `swift test`, built with a fixed commit, so a new commit that touches none
+  # of the inputs doesn't run the tests again.
+  tests = (vestal.override { commit = "test"; }).overrideAttrs (old: {
     pname = "vestal-tests";
     # The tests also read examples/full.json, docs/CONFIG.md, the committed
     # schema, the Markdown embedded as `vestal docs`, the icon metadata and the samples.
@@ -195,7 +205,6 @@ in
         ../Resources/shaders
       ];
     };
-    nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.python3 ];
     # A comma-decimal locale, so the test that numbers stay American under
     # LC_NUMERIC=es_AR (mantle's) runs rather than skips.
     LOCALE_ARCHIVE = "${
@@ -205,32 +214,24 @@ in
       }
     }/lib/locale/locale-archive";
     buildInputs = (old.buildInputs or [ ]) ++ [ pkgs.swiftPackages.swift-corelibs-xctest ];
-    # Every target, the tests included. The native build system, because Swift
-    # 6.4's default one builds no *PackageTests.xctest.
+    # Against the Foundation the package runs with (package.nix), which
+    # finds time zones without /usr/share/zoneinfo: nixpkgs' own reads only
+    # that directory, so a DateFormatter with a named zone would trap here.
+    # The sandbox has no zoneinfo directory at all, so this also tests its
+    # fallback to the tzdata it was built with.
+    env = old.env // {
+      LD_LIBRARY_PATH = lib.concatStringsSep ":" (vestal.foundationLibs ++ [ old.env.LD_LIBRARY_PATH ]);
+    };
+    # The check phase of nixpkgs' swiftpm builds the tests and runs them. It
+    # finds them in the index, which a release build doesn't write by default.
+    # The tests use `@testable`, which a release build doesn't allow either.
     swiftpmFlags = [
-      "--build-tests"
-      "--build-system"
-      "native"
+      "--enable-index-store"
+      "-Xswiftc"
+      "-enable-testing"
     ];
-    postPatch = old.postPatch + ''
-      python3 ${./gen-linuxmain.py} Tests
-    '';
+    dontBuild = true;
     doCheck = true;
-    checkPhase = ''
-      runHook preCheck
-      # Against the Foundation the package runs with (package.nix), which
-      # finds time zones without /usr/share/zoneinfo: nixpkgs' own reads only
-      # that directory, so a DateFormatter with a named zone would trap here.
-      # The sandbox has no zoneinfo directory at all, so this also tests its
-      # fallback to the tzdata it was built with.
-      export LD_LIBRARY_PATH="${lib.concatStringsSep ":" vestal.foundationLibs}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-      # An unmatched glob expands to nothing in a build, which would pass
-      # without running a test.
-      runner=("$(swiftpmBinPath)"/*PackageTests.xctest)
-      [ -x "''${runner[0]-}" ] || { echo "no test program was built" >&2; exit 1; }
-      "''${runner[0]}"
-      runHook postCheck
-    '';
     installPhase = ''
       touch $out
     '';

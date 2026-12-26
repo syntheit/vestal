@@ -2,6 +2,33 @@ import Foundation
 import VestalCore
 import XCTest
 
+/// Source data back as values, to compare; nil if it isn't a reading.
+private extension AIUsage.Reading {
+    init?(_ data: AnyJSON) {
+        guard let fields = data.objectValue, let source = fields["source"]?.stringValue else { return nil }
+        var extra: [AIUsage.Extra] = []
+        if case .array(let items)? = fields["extra"] {
+            extra = items.compactMap { item in
+                guard let label = item.objectValue?["label"]?.stringValue, let window = AIUsage.Window(item) else { return nil }
+                return AIUsage.Extra(label: label, window: window)
+            }
+        }
+        self.init(session: AIUsage.Window(fields["session"]), weekly: AIUsage.Window(fields["weekly"]), extra: extra,
+                  updatedAt: int(fields["updatedAt"]) ?? 0, source: source, plan: fields["plan"]?.stringValue)
+    }
+}
+
+private extension AIUsage.Window {
+    init?(_ data: AnyJSON?) {
+        guard let fields = data?.objectValue, let percent = int(fields["percent"]) else { return nil }
+        self.init(percent: percent, resetsAt: int(fields["resetsAt"]), resetsText: fields["resetsText"]?.stringValue)
+    }
+}
+
+private func int(_ value: AnyJSON?) -> Int? {
+    if case .int(let number)? = value { number } else { nil }
+}
+
 /// The `claude` and `codex` sources, `vestal claude-statusline`, and the
 /// command runner's stdin, working directory and early stop they rely on.
 final class AIUsageTests: XCTestCase {
@@ -27,8 +54,6 @@ final class AIUsageTests: XCTestCase {
                        AIUsage.Window(percent: 0, resetsAt: nil), "a passed reset is a new, unknown window")
         XCTAssertEqual(AIUsage.Window(percent: 5, resetsAt: 1e300, now: now), AIUsage.Window(percent: 5, resetsAt: nil),
                        "a reset time too large for an Int doesn't trap")
-        XCTAssertEqual(AIUsage.Reading(.object(["source": .string("cli"), "updatedAt": .double(1e300),
-                                                "session": .object(["percent": .double(-1e300)])]))?.session, nil)
     }
 
     func testReadingRoundTrips() {
@@ -220,48 +245,13 @@ final class AIUsageTests: XCTestCase {
 
     // MARK: claude-statusline
 
-    private func statusLine(_ arguments: [String] = [], at time: Date? = nil,
-                            chain: @escaping ClaudeStatusLine.Chain = { _, _ in nil }) -> ConfigCommands.Output {
-        ClaudeStatusLine.run(arguments, input: Data("{}".utf8), cache: SnapshotCache(directory: "\(directory)/cache"),
-                             now: time ?? sep27, chain: chain)
-    }
-
-    private func cacheUsage() throws {
-        let reading = try XCTUnwrap(ClaudeUsage.reading(Self.usageOutput, now: sep27))
-        SnapshotCache(directory: "\(directory)/cache").save(
-            SourceSnapshot(data: reading.json.canonicalData(), fetchedAt: sep27), source: SourceConfig(type: "claude"), as: "claude")
-    }
-
-    func testStatusLineShowsTheCachedUsage() throws {
-        XCTAssertEqual(statusLine(), ConfigCommands.Output(status: 0), "no cache: nothing")
-        try cacheUsage()
-        XCTAssertEqual(statusLine(), ConfigCommands.Output(status: 0, stdout: "5h 25% · wk 59%\n"))
-        XCTAssertEqual(statusLine(at: Date(timeIntervalSince1970: TimeInterval(utc("2026-09-28T00:00:00Z")))).stdout,
-                       "5h 0% · wk 59%\n", "a passed reset reads 0%")
-    }
-
-    func testThenChainsAnotherStatusLine() throws {
-        try cacheUsage()
-        var seen: ([String], Data)?
-        let output = statusLine(["--then", "my-line", "--x"]) { argv, input in
-            seen = (argv, input)
-            return "theirs\n"
-        }
-        XCTAssertEqual(output.stdout, "5h 25% · wk 59% · theirs\n")
-        XCTAssertEqual(seen?.0, ["my-line", "--x"])
-        XCTAssertEqual(seen.map { String(decoding: $0.1, as: UTF8.self) }, "{}")
-        try FileManager.default.removeItem(atPath: "\(directory)/cache")
-        XCTAssertEqual(statusLine(["--then", "x"]) { _, _ in "only theirs" }.stdout, "only theirs\n")
-        XCTAssertEqual(statusLine(["--bogus"]).status, 2)
-        XCTAssertEqual(statusLine(["--then"]).status, 2)
-    }
-
-    func testRunChainedPassesTheInput() throws {
-        #if os(Linux) || os(macOS)
-        XCTAssertEqual(ClaudeStatusLine.runChained(["tr a-z A-Z"], input: Data("abc".utf8)), "ABC")
-        XCTAssertEqual(ClaudeStatusLine.runChained(["printf", "%s", "x y"], input: Data()), "x y")
-        XCTAssertNil(ClaudeStatusLine.runChained(["definitely-not-a-program-xyz", "x"], input: Data()))
-        #endif
+    func testStatusLineIsRetired() {
+        let notice = ClaudeStatusLine.run([])
+        XCTAssertEqual(notice.status, 0)
+        XCTAssertTrue(notice.stdout.contains("retired"), notice.stdout)
+        XCTAssertEqual(ClaudeStatusLine.run(["--bogus"]).status, 2)
+        XCTAssertEqual(ClaudeStatusLine.run(["--then"]).status, 2)
+        XCTAssertEqual(ClaudeStatusLine.run(["--then", "definitely-not-a-program-xyz", "x"]).status, 1)
     }
 
     // MARK: codex
@@ -355,12 +345,6 @@ final class AIUsageTests: XCTestCase {
         } catch let error as CommandError {
             guard case .launchFailed = error else { return XCTFail("\(error)") }
         }
-    }
-
-    func testRunChainedStopsACommandThatOutlivesItsOutput() {
-        let started = Date()
-        XCTAssertEqual(ClaudeStatusLine.runChained(["printf x; exec >&-; sleep 30"], input: Data(), timeout: 1), "x")
-        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
     }
 
     // MARK: Runtime

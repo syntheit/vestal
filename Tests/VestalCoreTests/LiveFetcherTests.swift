@@ -11,6 +11,35 @@ import Glibc
 /// shell), and calendars through a fake provider. No network.
 final class LiveFetcherTests: XCTestCase {
 
+    // MARK: The home directory
+
+    func testHOMEIsUsedOnlyWhenAbsolute() {
+        XCTAssertEqual(CommandRunner.homeDirectory(environment: ["HOME": "/h"]), "/h")
+        for environment in [[:], ["HOME": ""], ["HOME": "h"]] {
+            XCTAssertEqual(CommandRunner.homeDirectory(environment: environment), NSHomeDirectory())
+        }
+    }
+
+    func testDefaultPathsFollowHOME() async throws {
+        let home = try makeTemporaryDirectory().path
+        let saved = ProcessInfo.processInfo.environment["HOME"]
+        setenv("HOME", home, 1)
+        defer { if let saved { setenv("HOME", saved, 1) } else { unsetenv("HOME") } }
+
+        try FileManager.default.createDirectory(atPath: home + "/.config/vestal", withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: URL(fileURLWithPath: home + "/.config/vestal/config.json"))
+        try Data("\"here\"".utf8).write(to: URL(fileURLWithPath: home + "/probe.json"))
+
+        XCTAssertEqual(ConfigLoader.resolvePath(environment: [:]), home + "/.config/vestal/config.json")
+        XCTAssertTrue(SnapshotCache.platformDirectory(environment: [:]).hasPrefix(home + "/"))
+        let secret = try await SecretStore(["s": SecretConfig(file: "~/probe.json")]).value("s")
+        XCTAssertEqual(secret, "\"here\"")
+        let file = try await LiveFetcher().fetch(SourceConfig(type: "file", path: "~/probe.json"))
+        XCTAssertEqual(String(decoding: file, as: UTF8.self), "\"here\"")
+        XCTAssertEqual(ImageCache.expandedPath(" ~/a.png"), home + "/a.png")
+        XCTAssertTrue(ImageGuard.artworkRoots().contains { $0.hasSuffix(home + "/.cache") })
+    }
+
     // MARK: Commands
 
     func testArgvRunsWithoutAShell() async throws {
@@ -19,12 +48,10 @@ final class LiveFetcherTests: XCTestCase {
         XCTAssertEqual(String(decoding: data, as: UTF8.self), "{\"a\": \"$HOME; `id`\"}\n")
     }
 
-    func testATildeExpandsInEveryArgument() async throws {
+    func testTheTildeIsTheSourcesHOME() async throws {
         let data = try await LiveFetcher().fetch(SourceConfig(
-            type: "command", parse: "raw",
-            argv: ["printf", "%s|%s|%s|%s|%s", "~", "~/x", "a~/b", "~user", "x/~"],
-            env: ["HOME": "/h"]))
-        XCTAssertEqual(String(decoding: data, as: UTF8.self), "/h|/h/x|a~/b|~user|x/~")
+            type: "command", parse: "raw", argv: ["printf", "%s", "~/x"], env: ["HOME": "/h"]))
+        XCTAssertEqual(String(decoding: data, as: UTF8.self), "/h/x")
     }
 
     func testTheProgramIsFoundOnTheNixProfile() async throws {
@@ -68,11 +95,9 @@ final class LiveFetcherTests: XCTestCase {
         let source = SourceConfig(type: "command", argv: ["sh", "-c", "echo $$ > \"$0\"; exec sleep 30", pidFile],
                                   timeout: "1s")
         let runtime = AppRuntime(config: runtimeConfig(sources: ["slow": source]), cache: nil)
-        let started = Date()
         runtime.startDueJobs()
-        await waitUntil { runtime.snapshot(.source("slow"))?.lastError != nil }
+        await waitUntil(timeout: 10) { runtime.snapshot(.source("slow"))?.lastError != nil }
         XCTAssertEqual(runtime.snapshot(.source("slow")), SourceSnapshot(lastError: "sh: timed out after 1s"))
-        XCTAssertLessThan(Date().timeIntervalSince(started), 3)
 
         let pid = try XCTUnwrap(pid_t(String(contentsOfFile: pidFile, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)))

@@ -58,9 +58,9 @@ final class ImageGuardTests: XCTestCase {
 
     func testCacheDoesNotFetchPrivateHostsFromData() throws {
         let cache = ImageCache(directory: try makeTemporaryDirectory().appendingPathComponent("images").path)
-        let calls = Calls()
+        let calls = Locked(0)
         cache.fetchesRemote = true
-        cache.fetcher = { _, _ in calls.bump(); return Data([0x89, 0x50, 0x4e, 0x47]) }
+        cache.fetcher = { _, _ in calls.mutate { $0 += 1 }; return Data([0x89, 0x50, 0x4e, 0x47]) }
         cache.request("http://127.0.0.1:9/a.png", origin: .data(literalPrefix: ""))
         cache.request("http://[::1]:9/a.png", origin: .data(literalPrefix: ""))
         Thread.sleep(forTimeInterval: 0.1)
@@ -107,11 +107,4 @@ final class ImageGuardTests: XCTestCase {
         XCTAssertNil(ImageGuard.allowedLocalFile(art.path + "/../secret/id_rsa", allowing: art.path, roots: []))
         XCTAssertEqual(ImageGuard.artworkRoots().contains { $0.hasSuffix("/.cache") }, true)
     }
-}
-
-private final class Calls: @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-    var value: Int { lock.lock(); defer { lock.unlock() }; return count }
-    func bump() { lock.lock(); count += 1; lock.unlock() }
 }

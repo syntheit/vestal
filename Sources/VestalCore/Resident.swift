@@ -6,8 +6,8 @@ import Foundation
 // commands, shows and hides the dashboard, keeps the built-in hotkey and
 // reloads the config. The platform supplies the window (`ResidentSurface`),
 // the hotkey registration and the file watcher; this class decides what
-// happens, so it is tested on Linux with fakes. A Linux UI, or a headless
-// `vestal daemon`, can plug into the same place.
+// happens, so it is tested with fakes. The SwiftUI and GTK apps and the
+// headless `vestal daemon` all run on it.
 //
 // Visibility drives the runtime: host health, stats and media polling run
 // only while the dashboard is shown (`AppRuntime.setVisible`), and the
@@ -48,7 +48,7 @@ public protocol ResidentSurface: AnyObject {
     /// End the app. The reply to `quit` has been sent.
     func quit()
     /// Said in the reply to `show`, `hide` and `toggle`: why nothing appears
-    /// (a platform without a UI yet). Nil by default.
+    /// (a headless instance). Nil by default.
     var notice: String? { get }
     /// `vestal screenshot`: draw the dashboard offscreen to `request.path`
     /// (and the frames to `request.frames`) and reply. The view, if named,
@@ -82,8 +82,8 @@ public protocol GestureRegistrar: AnyObject {
     func register(_ name: String?, handler: GestureHandler?) -> String?
 }
 
-/// Says when the config file may have changed (DispatchSource on macOS;
-/// nothing on Linux yet, where SIGHUP and `vestal reload` still work).
+/// Says when the config file may have changed (DispatchSource on macOS,
+/// inotify on Linux).
 @MainActor
 public protocol ConfigWatcher: AnyObject {
     /// Watches `path`, which may not exist yet, and its directory, instead
@@ -317,10 +317,10 @@ public final class Resident {
                 return reply(.failure("\(name): no data yet"))
             }
             return reply(SourceListing.reply(snapshot, source: source, raw: raw,
-                                              expressions: EngineSourceExpressions(config: loaded.config)))
+                                              expressions: SourceExpressions(config: loaded.config)))
         }
         let timeout = min(request.timeout ?? IPC.defaultFetchTimeout, IPC.maxFetchTimeout)
-        let expressions = EngineSourceExpressions(config: loaded.config)
+        let expressions = SourceExpressions(config: loaded.config)
         Task { [runtime] in
             switch await runtime.fetchNow(key, timeout: timeout) {
             case .success(let snapshot):

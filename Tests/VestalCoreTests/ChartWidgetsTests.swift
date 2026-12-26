@@ -461,7 +461,7 @@ final class ChartWidgetsTests: XCTestCase {
         let dir = try makeTemporaryDirectory()
         let (isDirectory, _) = render(#"{ "type": "image", "src": "\#(dir.path)" }"#)
         XCTAssertNil(image(node(isDirectory)).path)
-        XCTAssertEqual(ImageCache.expandedPath("~/a.png"), NSHomeDirectory() + "/a.png")
+        XCTAssertEqual(ImageCache.expandedPath("~/a.png"), CommandRunner.homeDirectory() + "/a.png")
         XCTAssertEqual(ImageCache.expandedPath("/x/a.png"), "/x/a.png")
     }
 
@@ -626,8 +626,7 @@ final class ChartWidgetsTests: XCTestCase {
         XCTAssertEqual(heatmap(lenient).rows, 1)
     }
 
-    func testTheMinorVersionAndOlderClients() {
-        XCTAssertEqual(RenderProtocol.minor, 3)
+    func testOlderClients() {
         for type in ["bars", "stackedBar", "heatmap", "timeline", "image"] {
             XCTAssertEqual(RenderDowngrade.nodeTypeMinor[type], 1, type)
         }
@@ -646,26 +645,11 @@ final class ChartWidgetsTests: XCTestCase {
     func testChartsExampleRendersItsGolden() throws {
         let path = Fixture.example("charts.json")
         let loaded = ConfigLoader.load(path: path.path)
-        XCTAssertFalse(loaded.hasErrors, "\(loaded.warnings)")
         XCTAssertEqual(loaded.warnings, [])
-        let model = RenderConfigModel(loaded: loaded)
-        let session = RenderSession(model: model)
-        session.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Argentina/Buenos_Aires"))
-        session.locale = Locale(identifier: "en_GB")
-        let data = RenderSources.load(
-            model: model, view: session.view, mode: .fixtures(Fixture.url("charts").path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: try makeTemporaryDirectory().path), allowCommands: false, allowNetwork: false,
-            timeout: 1, now: Self.now)
-        let snapshot = session.render(data: data, now: Self.now)
+        let snapshot = try FixtureRender(loaded, data: Fixture.url("charts"), locale: "en_GB").render()
         XCTAssertEqual(snapshot.diagnostics, [])
         XCTAssertEqual(snapshot.root.duplicateIds, [])
-        let tree = RenderText.tree(snapshot)
-        let golden = Fixture.url("charts.golden.txt")
-        if ProcessInfo.processInfo.environment["VESTAL_UPDATE_GOLDENS"] == "1" {
-            try Data(tree.utf8).write(to: golden)
-            return
-        }
-        XCTAssertEqual(tree, try String(contentsOf: golden, encoding: .utf8))
+        try assertGolden(RenderText.tree(snapshot), "charts.golden.txt")
         // All five types are in it, and it round-trips.
         var types = Set<String>()
         snapshot.root.walk { types.insert($0.type) }

@@ -1,0 +1,102 @@
+main 300 26 680 668
+main/clock 472 74 336 107
+main/clock/0 472 74 336 73
+main/clock/1 540 151 200 20
+main/clock/2 640 181 0 0
+main/clock/2/empty 640 181 0 0
+main/systemBar 348 209 584 24
+main/systemBar/0 348 213 340 16
+main/systemBar/0/@uptime/=uptime 348 213 48 16
+main/systemBar/0/@uptime/=uptime/0 348 216 10 10
+main/systemBar/0/@uptime/=uptime/1 363 213 33 16
+main/systemBar/0/@disk/=disk 412 213 80 16
+main/systemBar/0/@disk/=disk/0 412 216 10 10
+main/systemBar/0/@disk/=disk/1 427 213 65 16
+main/systemBar/0/@battery/=battery 508 213 80 16
+main/systemBar/0/@battery/=battery/0 508 216 10 10
+main/systemBar/0/@battery/=battery/1 523 213 22 16
+main/systemBar/0/@battery/=battery/2 550 214 38 15
+main/systemBar/0/@network/=network 604 213 84 16
+main/systemBar/0/@network/=network/0 604 217 9 9
+main/systemBar/0/@network/=network/1 618 213 29 16
+main/systemBar/0/@network/=network/2 652 217 9 9
+main/systemBar/0/@network/=network/3 666 213 22 16
+main/systemBar/1 704 221 228 0
+main/media 348 253 584 20
+main/media/0 348 257 13 13
+main/media/1/=on 373 254 477 19
+main/media/1/=on/0 373 254 88 19
+main/media/1/=on/1 465 254 123 19
+main/media/2 862 255 70 16
+main/media/2/0 892 257 12 12
+main/media/2/1 910 255 22 16
+main/agenda 348 297 584 115
+main/agenda/0 348 297 584 15
+main/agenda/0/0 348 297 45 15
+main/agenda/0/1 401 304 531 1
+main/agenda/1 348 320 185 92
+main/agenda/1/@Rent due%401790478000 348 320 99 17
+main/agenda/1/@Rent due%401790478000/1 348 320 56 17
+main/agenda/1/@Rent due%401790478000/2/=allDay 414 321 33 16
+main/agenda/1/@Design review%401790532000 348 345 185 17
+main/agenda/1/@Design review%401790532000/0 348 346 37 16
+main/agenda/1/@Design review%401790532000/1 395 345 88 17
+main/agenda/1/@Design review%401790532000/2/=next 493 346 40 16
+main/agenda/1/@1:1 with Alex%401790537400 348 370 123 17
+main/agenda/1/@1:1 with Alex%401790537400/0 348 371 37 16
+main/agenda/1/@1:1 with Alex%401790537400/1 395 370 76 17
+main/agenda/1/@Dinner with Sam%401790546400 348 395 150 17
+main/agenda/1/@Dinner with Sam%401790546400/0 348 396 37 16
+main/agenda/1/@Dinner with Sam%401790546400/1 395 395 103 17
+main/systems 348 436 584 40
+main/systems/0 348 436 584 15
+main/systems/0/0 348 436 63 15
+main/systems/0/1 419 443 513 1
+main/systems/1 348 459 584 17
+main/systems/1/@localhost 348 459 584 17
+main/systems/1/@localhost/1 348 459 72 17
+main/systems/1/@localhost/2 430 460 284 15
+main/systems/1/@localhost/2/0 430 461 110 13
+main/systems/1/@localhost/2/0/0 430 462 24 12
+main/systems/1/@localhost/2/0/1 458 465 48 6
+main/systems/1/@localhost/2/0/2 510 461 30 13
+main/systems/1/@localhost/2/1 550 461 110 13
+main/systems/1/@localhost/2/1/0 550 462 24 12
+main/systems/1/@localhost/2/1/1 578 465 48 6
+main/systems/1/@localhost/2/1/2 630 461 30 13
+main/systems/1/@localhost/2/2 670 460 20 15
+main/systems/1/@localhost/2/3 700 460 14 15
+main/systems/1/@localhost/3 724 468 208 0
+main/exchange 348 500 584 58
+main/exchange/0 348 500 584 15
+main/exchange/0/0 348 500 88 15
+main/exchange/0/1 444 507 488 1
+main/exchange/1 348 523 202 35
+main/exchange/1/@EUR 348 523 31 35
+main/exchange/1/@EUR/0 353 523 21 13
+main/exchange/1/@EUR/1 348 539 31 19
+main/exchange/1/@GBP 403 523 27 35
+main/exchange/1/@GBP/0 406 523 22 13
+main/exchange/1/@GBP/1 403 539 27 19
+main/exchange/1/@JPY 454 523 42 35
+main/exchange/1/@JPY/0 465 523 20 13
+main/exchange/1/@JPY/1 454 539 42 19
+main/exchange/1/@BRL 520 523 30 35
+main/exchange/1/@BRL/0 525 523 20 13
+main/exchange/1/@BRL/1 520 539 30 19
+main/weather 348 582 584 64
+main/weather/0 348 582 584 15
+main/weather/0/0 348 582 65 15
+main/weather/0/1 421 589 511 1
+main/weather/1 348 605 224 17
+main/weather/1/0 348 605 88 17
+main/weather/1/1 448 605 80 17
+main/weather/1/2 540 605 32 17
+main/weather/2 348 630 207 16
+main/weather/2/0 348 630 43 16
+main/weather/2/0/0 348 633 10 10
+main/weather/2/0/1 362 630 29 16
+main/weather/2/1 407 630 51 16
+main/weather/2/1/0 407 633 10 10
+main/weather/2/1/1 421 630 37 16
+main/weather/2/2 474 630 81 16

@@ -6,7 +6,7 @@ import Foundation
 // about two thirds of its size, with the date and up to three world clocks
 // on one line under (or, for stacked, beside) the time. They take the same
 // parameters and variables as the standard faces; `mono` is the compact
-// preset's own body (DefaultPresetsCompact.swift) and is not repeated here.
+// preset's own body (DefaultConfigPresetsCompact.swift) and is not repeated here.
 // The drawn faces name the compact bodies of clockAnalog, clockFlip,
 // clockMatrix and clockRing, which are about 120 points across.
 

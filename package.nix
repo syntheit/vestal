@@ -2,11 +2,9 @@
 # `swift build -c release`). flake.nix calls this with callPackage.
 #
 # darwin: $out/Applications/Vestal.app, plus $out/bin/vestal for the CLI.
-# Linux: $out/bin/vestal, the CLI and a headless `vestal daemon` (sources,
-# socket, reload, stats), and the GTK 4 UI (VestalLinux; for now reached
-# through `vestal render-file`). Its wrapper puts wpctl (WirePlumber) and
-# playerctl on PATH, after the caller's own, for the volume and media
-# providers. The UI's fonts (Geist, Geist Mono, Phosphor) are installed
+# Linux: $out/bin/vestal, the CLI and the GTK 4 UI. Its wrapper puts wpctl
+# (WirePlumber) and playerctl on PATH, after the caller's own, for the volume
+# and media providers. The UI's fonts (Geist, Geist Mono, Phosphor) are installed
 # in $out/share/vestal/{fonts,icons}, where the binary looks for them.
 {
   lib,
@@ -18,7 +16,7 @@
   swiftpm,
   swiftPackages,
   makeBinaryWrapper,
-  writeText,
+  replaceVars,
   callPackage,
   pkg-config,
   # libsqlite3 and its header, for reading Thunderbird's calendar caches.
@@ -93,34 +91,8 @@ let
     "${foundation}/lib"
   ];
 
-  # Contents/Info.plist of Vestal.app. Generated rather than templated, so it
-  # is well-formed by construction; the flake's `info-plist` check parses it.
-  infoPlist = writeText "Info.plist" (
-    lib.generators.toPlist { escape = true; } {
-      CFBundleDevelopmentRegion = "en";
-      CFBundleDisplayName = "Vestal";
-      CFBundleExecutable = "vestal";
-      CFBundleIdentifier = "io.matv.vestal";
-      CFBundleInfoDictionaryVersion = "6.0";
-      CFBundleName = "Vestal";
-      CFBundlePackageType = "APPL";
-      CFBundleShortVersionString = version;
-      CFBundleVersion = version;
-      LSMinimumSystemVersion = "14.0";
-      # No Dock icon or menu bar; the app also sets the accessory policy itself.
-      LSUIElement = true;
-      NSHighResolutionCapable = true;
-      NSPrincipalClass = "NSApplication";
-      # The bundled Phosphor icon fonts (Contents/Resources/Fonts), activated
-      # for this process by macOS at launch.
-      ATSApplicationFontsPath = "Fonts";
-      # Shown by macOS the first time vestal asks for calendar access (agenda).
-      NSCalendarsUsageDescription = "Vestal shows your upcoming events on the dashboard.";
-      NSCalendarsFullAccessUsageDescription = "Vestal shows your upcoming events on the dashboard.";
-      # Shown the first time vestal asks the media player for the current track.
-      NSAppleEventsUsageDescription = "Vestal shows what your media player is playing and can pause it.";
-    }
-  );
+  # Contents/Info.plist of Vestal.app; scripts/release-macos.sh fills in the same file.
+  infoPlist = replaceVars ./packaging/macos/Info.plist { VERSION = version; };
 in
 (if stdenv.hostPlatform.isLinux then clangStdenv else stdenv).mkDerivation {
   pname = "vestal";
@@ -284,8 +256,7 @@ in
     foundation = if stdenv.hostPlatform.isLinux then foundation else null;
     foundationLibs = lib.optionals stdenv.hostPlatform.isLinux foundationLibs;
     # Whether `vestal daemon` runs on this platform; the Home Manager module
-    # only installs a login service when it does. On Linux it runs headless
-    # until the UI exists.
+    # only installs a login service when it does.
     supportsDaemon = true;
   };
 
@@ -294,7 +265,6 @@ in
     homepage = "https://github.com/syntheit/vestal";
     platforms = [
       "aarch64-darwin"
-      "x86_64-darwin"
       "aarch64-linux"
       "x86_64-linux"
     ];

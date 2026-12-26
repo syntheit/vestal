@@ -56,6 +56,18 @@ public final class LinuxDashboard {
         MainLoop.bridgeDispatch()
     }
 
+    /// Loads the graphics driver when the main loop is first idle, which the
+    /// first show would otherwise wait for. It takes 0.1 to 0.4 s of the main
+    /// thread and the memory the first show would take.
+    static func prepareGL() {
+        // A renderer the user chose may not need it.
+        guard ProcessInfo.processInfo.environment["GSK_RENDERER"] == "gl" else { return }
+        g_idle_add({ _ in
+            if let display = gdk_display_get_default() { gdk_display_prepare_gl(display, nil) }
+            return gboolean(0) // G_SOURCE_REMOVE
+        }, nil)
+    }
+
     /// The last model applied, with patches.
     public private(set) var snapshot: RenderSnapshot?
     public private(set) var isVisible = false
@@ -560,28 +572,31 @@ public final class LinuxDashboard {
 
     // MARK: Screenshot and frames
 
+    private enum Picture { case saved, noBackground, failed }
+
     /// Renders the window's content offscreen to a PNG at the window's scale,
     /// over the palette's `bg` (the desktop and its blur can't be captured),
-    /// or over the window's own tint without `solidBackground`. The window
+    /// with the background as it is at `backgroundTime` seconds. The window
     /// must be mapped and laid out.
-    public func screenshot(to path: String, solidBackground: Bool = true) -> Bool {
+    private func screenshot(to path: String, backgroundTime: Double) -> Picture {
         let width = Double(gtk_widget_get_width(window)), height = Double(gtk_widget_get_height(window))
-        guard width > 0, height > 0, let renderer = gtk_native_get_renderer(OpaquePointer(window)) else { return false }
+        guard width > 0, height > 0, let renderer = gtk_native_get_renderer(OpaquePointer(window)) else { return .failed }
         let scale = Double(gtk_widget_get_scale_factor(window))
         let snap = gtk_snapshot_new()
         gtk_snapshot_scale(snap, Float(scale), Float(scale))
-        let background = solidBackground ? context.theme.color("bg").withAlpha(1) : context.theme.windowBackground
-        fillRounded(snap!, Rect(x: 0, y: 0, width: width, height: height), radius: 0, color: background)
+        fillRounded(snap!, Rect(x: 0, y: 0, width: width, height: height), radius: 0,
+                    color: context.theme.color("bg").withAlpha(1))
         // The content only, drawn now: unlike a GtkWidgetPaintable of the
         // window (which reuses the node of the last frame), this works while
         // the window itself draws nothing (opacity 0, see `capture`).
-        gtk_widget_snapshot_child(window, stage.widget, snap)
-        guard let node = gtk_snapshot_free_to_node(snap) else { return false }
+        let complete = aurora.freeze(at: backgroundTime) { gtk_widget_snapshot_child(window, stage.widget, snap) }
+        guard let node = gtk_snapshot_free_to_node(snap) else { return .failed }
         defer { gsk_render_node_unref(node) }
+        guard complete else { return .noBackground }
         var viewport = Rect(x: 0, y: 0, width: width * scale, height: height * scale).graphene
-        guard let texture = gsk_renderer_render_texture(renderer, node, &viewport) else { return false }
+        guard let texture = gsk_renderer_render_texture(renderer, node, &viewport) else { return .failed }
         defer { g_object_unref(UnsafeMutableRawPointer(texture)) }
-        return gdk_texture_save_to_png(texture, path) != 0
+        return gdk_texture_save_to_png(texture, path) != 0 ? .saved : .failed
     }
 
     /// What `capture` drew.
@@ -599,21 +614,31 @@ public final class LinuxDashboard {
     }
 
     /// `vestal screenshot`: writes the dashboard to `png` (nil: no image) and
-    /// hands back its frames. Shown, it is what is on screen, once a fade is
-    /// over; with a `model`, that model is drawn in place first (the caller
-    /// resyncs afterwards; it is normally what is on screen already, from
-    /// the same data). Hidden, `model` is drawn in the window
-    /// mapped with opacity 0 and an empty input region (the compositor
+    /// hands back its frames. Shown, it is what is on screen without the
+    /// blurred desktop, once a fade is over; with a `model`, that model is
+    /// drawn in place first (the caller resyncs afterwards; it is normally
+    /// what is on screen already, from the same data). Hidden, `model` (nil:
+    /// what was applied last) is drawn in the window mapped with opacity 0 and an empty input region (the compositor
     /// shows nothing and every click goes through; keyboard focus is never
     /// taken), laid out, captured and unmapped again, about 0.3 s. A show
     /// meanwhile keeps the window mapped afterwards (the capture may still
     /// be of `model`). Shown but hidden before the capture could be taken
-    /// (during a fade): fails with `hiddenMeanwhile`.
-    public func capture(model: RenderSnapshot?, png: String?, completion: @escaping (Result<Capture, CaptureError>) -> Void) {
+    /// (during a fade): fails with `hiddenMeanwhile`. Clock faces and the
+    /// `sky` stand still at `at` (nil: now), a moving background at
+    /// `backgroundTime`.
+    public func capture(model: RenderSnapshot?, png: String?, at: Date? = nil,
+                        backgroundTime: Double = Backgrounds.Uniforms.stillTime,
+                        completion: @escaping (Result<Capture, CaptureError>) -> Void) {
         guard !capturing else { return completion(.failure(CaptureError(description: "a screenshot is being taken already"))) }
         let offscreen = !isVisible
+        if offscreen, model == nil, snapshot == nil {
+            return completion(.failure(CaptureError(description: "nothing to draw")))
+        }
+        let settle = offscreen || model != nil
+        let clock = RenderClock.override
+        if settle { RenderClock.override = at ?? clock ?? Date() }
+        if let model { apply(model) }
         if offscreen {
-            guard let model else { return completion(.failure(CaptureError(description: "nothing to draw"))) }
             // A hide's fade may still be running: its end would unmap the
             // window mid-capture. The capture unmaps instead.
             fadeGeneration += 1
@@ -621,23 +646,24 @@ public final class LinuxDashboard {
             aurora.stop()
             // The canceled fade would have given the keyboard back.
             setKeyboard(interactive: false)
-            apply(model)
             gtk_widget_set_opacity(window, 0)
             gtk_widget_set_opacity(stage.widget, 1)
             gtk_widget_set_visible(window, 1)
             setInputRegion(empty: true)
-        } else if let model {
-            apply(model)
         }
         capturing = true
-        captureStep(attempt: 1, offscreen: offscreen, settle: offscreen || model != nil, png: png, completion: completion)
+        captureStep(attempt: 1, offscreen: offscreen, settle: settle, png: png, backgroundTime: backgroundTime) {
+            RenderClock.override = clock
+            completion($0)
+        }
     }
 
-    /// Waits (100 ms steps, up to 3 s) until the window is mapped, laid out
-    /// and not fading; an offscreen capture waits at least 3 steps, so the
-    /// compositor has configured the surface and GTK has laid it out.
+    /// Waits (100 ms steps, up to 8 s) until the window is mapped, laid out
+    /// and not fading or changing pages, and its background can be drawn; an offscreen capture
+    /// waits at least 3 steps, so the compositor has configured the surface
+    /// and GTK has laid it out.
     /// `settle`: a model was just applied, so wait for a layout pass.
-    private func captureStep(attempt: Int, offscreen: Bool, settle: Bool, png: String?,
+    private func captureStep(attempt: Int, offscreen: Bool, settle: Bool, png: String?, backgroundTime: Double,
                              completion: @escaping (Result<Capture, CaptureError>) -> Void) {
         // Shown as it is: at once when nothing is fading, so a hide right
         // after the request can't get in between.
@@ -649,17 +675,18 @@ public final class LinuxDashboard {
                                                         hiddenMeanwhile: true)))
             }
             let ready = gtk_widget_get_mapped(self.stage.widget) != 0 && gtk_widget_get_width(self.window) > 0
-                && self.fadeTick == 0 && (!offscreen || self.isVisible || attempt >= 3) && (!settle || attempt >= 2)
-            if !ready, attempt < 30 {
+                && self.fadeTick == 0 && self.stage.outgoing == nil && (!offscreen || self.isVisible || attempt >= 3) && (!settle || attempt >= 2)
+            let picture = !ready ? nil : png.map { self.screenshot(to: $0, backgroundTime: backgroundTime) } ?? .saved
+            if picture == nil || picture == .noBackground, attempt < 80 {
                 return self.captureStep(attempt: attempt + 1, offscreen: offscreen, settle: settle, png: png,
-                                        completion: completion)
+                                        backgroundTime: backgroundTime, completion: completion)
             }
-            var result: Result<Capture, CaptureError>
-            if !ready {
-                result = .failure(CaptureError(description: "the window was not mapped and laid out within 3 s"))
-            } else if let png, !self.screenshot(to: png) {
-                result = .failure(CaptureError(description: "could not render or write \(png)"))
-            } else {
+            let result: Result<Capture, CaptureError>
+            switch picture {
+            case nil: result = .failure(CaptureError(description: "the window was not mapped and laid out within 8 s"))
+            case .noBackground: result = .failure(CaptureError(description: "the background was not drawn within 8 s"))
+            case .failed: result = .failure(CaptureError(description: "could not render or write \(png ?? "")"))
+            case .saved:
                 result = .success(Capture(width: Double(gtk_widget_get_width(self.window)),
                                           height: Double(gtk_widget_get_height(self.window)),
                                           scale: Double(gtk_widget_get_scale_factor(self.window)),
@@ -776,6 +803,12 @@ public struct NodeFrame: Codable, Equatable {
     public var x: Double, y: Double, width: Double, height: Double
     public var clipped: Bool
     public var truncated: Bool
+
+    static func write(_ frames: [NodeFrame], to path: String) throws {
+        let encoder = RenderJSON.encoder
+        encoder.outputFormatting.insert(.prettyPrinted)
+        try encoder.encode(frames).write(to: URL(fileURLWithPath: path))
+    }
 }
 
 extension Rect {

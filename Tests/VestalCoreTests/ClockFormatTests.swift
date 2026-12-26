@@ -20,8 +20,7 @@ final class ClockFormatTests: XCTestCase {
             "agenda": { "type": "agendaList", "source": "calendar"\(flag) } },
           "views": { "main": { "children": ["clock", "agenda"] } } }
         """
-        guard case .success(let tree) = AnyJSON.parse(Data(config.utf8)) else { throw XCTSkip("bad JSON") }
-        let model = RenderConfigModel(expanded: ConfigExpansion.expand(tree))
+        let model = RenderConfigModel(expanded: ConfigExpansion.expand(json(config)))
         let session = RenderSession(model: model)
         session.timeZone = try XCTUnwrap(TimeZone(identifier: "America/Argentina/Buenos_Aires"))
         session.locale = Locale(identifier: locale)

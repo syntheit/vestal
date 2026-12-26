@@ -1,9 +1,41 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
+#if canImport(Glibc)
+import Glibc
+private let streamSocket = Int32(SOCK_STREAM.rawValue)
+private let noSignal = Int32(MSG_NOSIGNAL)
+#else
+import Darwin
+private let streamSocket = SOCK_STREAM
+private let noSignal: Int32 = 0  // SO_NOSIGPIPE is set on the socket
+#endif
 
-// Fakes for the runtime tests: a clock that moves only when told, and a
-// fetcher that answers from a script.
+// What several test files share: a clock that moves only when told, a fetcher
+// that answers from a script, a recorder, a local HTTP server, socket paths,
+// and short ways to parse and check JSON. Fixture.swift has the files.
+
+/// A value shared between threads.
+final class Locked<Value>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value
+
+    init(_ value: Value) { stored = value }
+
+    var value: Value {
+        lock.lock(); defer { lock.unlock() }
+        return stored
+    }
+
+    func mutate(_ body: (inout Value) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        body(&stored)
+    }
+}
+
+extension Locked where Value: RangeReplaceableCollection {
+    func append(_ element: Value.Element) { mutate { $0.append(element) } }
+}
 
 final class FakeClock: @unchecked Sendable {
     private let lock = NSLock()
@@ -123,12 +155,12 @@ final class EventLog {
 extension XCTestCase {
     /// Polls `condition` on the main actor, letting the runtime's tasks run.
     @MainActor
-    func waitUntil(timeout: TimeInterval = 5, file: StaticString = #filePath, line: UInt = #line,
-                   _ condition: () -> Bool) async {
+    func waitUntil(_ what: String = "the condition", timeout: TimeInterval = 5,
+                   file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async {
         let deadline = Date().addingTimeInterval(timeout)
         while !condition() {
             if Date() > deadline {
-                XCTFail("timed out waiting", file: file, line: line)
+                XCTFail("timed out waiting for \(what)", file: file, line: line)
                 return
             }
             try? await Task.sleep(nanoseconds: 2_000_000)
@@ -140,6 +172,38 @@ extension XCTestCase {
     func settle() async {
         try? await Task.sleep(nanoseconds: 50_000_000)
     }
+
+    /// A fresh, short directory for sockets, removed when the test ends:
+    /// sun_path is only 104 bytes on macOS, and the temporary directory
+    /// there is already about 50.
+    func makeSocketDirectory() throws -> String {
+        let tmp = NSTemporaryDirectory()
+        let directory = (tmp.hasSuffix("/") ? tmp : tmp + "/") + "vst-" + UUID().uuidString.prefix(8)
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: directory) }
+        return directory
+    }
+
+    func makeSocketPath() throws -> String {
+        try makeSocketDirectory() + "/s.sock"
+    }
+}
+
+/// `text` as JSON; fails the test (and is null) if it isn't.
+func json(_ text: String, file: StaticString = #filePath, line: UInt = #line) -> AnyJSON {
+    guard case .success(let tree) = AnyJSON.parse(Data(text.utf8)) else {
+        XCTFail("bad JSON: \(text)", file: file, line: line)
+        return .null
+    }
+    return tree
+}
+
+/// What check-config finds in the config `text`.
+func diagnose(_ text: String, platform: ConfigPlatform = .linux, otherPlatforms: Bool = true) -> [ConfigDiagnostic] {
+    let data = Data(text.utf8)
+    let loaded = ConfigLoader.load(data: data, platform: platform, otherPlatforms: otherPlatforms)
+    return ConfigDiagnostics.make(loaded, user: AnyJSON.decode(data)?.objectValue, platform: platform,
+                                  positions: JSONPositions(data))
 }
 
 /// A config with `sources`, and a main view showing one systemHealth widget
@@ -154,4 +218,97 @@ func runtimeConfig(sources: [String: SourceConfig] = [:], hosts: [HostConfig] = 
 
 func http(_ url: String, refresh: String = "30m") -> SourceConfig {
     SourceConfig(type: "http", url: url, refresh: refresh)
+}
+
+/// An HTTP server on 127.0.0.1. `answer` runs on a thread of its own for each
+/// request and writes the whole response; writing returns false once the
+/// client has hung up.
+final class LocalHTTPServer: @unchecked Sendable {
+    struct Request { var method: String; var path: String; var contentType: String?; var body: String }
+    typealias Answer = @Sendable (Request, _ write: (String) -> Bool) -> Void
+
+    let port: UInt16
+    private let fd: Int32
+    private let answer: Answer
+    private let log = Locked<[Request]>([])
+
+    var requests: [Request] { log.value }
+
+    init(_ answer: @escaping Answer) throws {
+        self.answer = answer
+        let listener = socket(AF_INET, streamSocket, 0)
+        guard listener >= 0 else { throw SourceError("socket failed") }
+        var on: Int32 = 1
+        setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
+        var address = sockaddr_in()
+        #if os(macOS)
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        #endif
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = 0
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        guard bound == 0, listen(listener, 8) == 0 else { close(listener); throw SourceError("bind or listen failed") }
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        _ = withUnsafeMutablePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(listener, $0, &length) }
+        }
+        fd = listener
+        port = UInt16(bigEndian: address.sin_port)
+        Thread.detachNewThread { [self] in
+            while true {
+                let client = accept(listener, nil, nil)
+                guard client >= 0 else { return }
+                Thread.detachNewThread { [self] in serve(client) }
+            }
+        }
+    }
+
+    func stop() {
+        close(fd)
+    }
+
+    private func serve(_ client: Int32) {
+        defer { close(client) }
+        #if os(macOS)
+        var on: Int32 = 1
+        setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+        #endif
+        var received = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        var headEnd: Range<Data.Index>?
+        while headEnd == nil {
+            let count = read(client, &buffer, buffer.count)
+            guard count > 0 else { return }
+            received.append(contentsOf: buffer[0..<count])
+            headEnd = received.range(of: Data("\r\n\r\n".utf8))
+        }
+        guard let headEnd else { return }
+        let head = String(decoding: received[..<headEnd.lowerBound], as: UTF8.self)
+        let lines = head.components(separatedBy: "\r\n")
+        let start = lines[0].split(separator: " ").map(String.init)
+        guard start.count >= 2 else { return }
+        var length = 0
+        var contentType: String?
+        for line in lines.dropFirst() {
+            let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+            guard parts.count == 2 else { continue }
+            if parts[0].lowercased() == "content-length" { length = Int(parts[1]) ?? 0 }
+            if parts[0].lowercased() == "content-type" { contentType = parts[1] }
+        }
+        var body = Data(received[headEnd.upperBound...])
+        while body.count < length {
+            let count = read(client, &buffer, buffer.count)
+            guard count > 0 else { break }
+            body.append(contentsOf: buffer[0..<count])
+        }
+        let request = Request(method: start[0], path: start[1], contentType: contentType, body: String(decoding: body, as: UTF8.self))
+        log.append(request)
+        answer(request) { text in
+            let bytes = Array(text.utf8)
+            return bytes.withUnsafeBytes { send(client, $0.baseAddress, $0.count, noSignal) } == bytes.count
+        }
+    }
 }

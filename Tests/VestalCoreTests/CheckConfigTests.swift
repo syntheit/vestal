@@ -1,18 +1,11 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// check-config v2: pointers into the user's file, layers, codes,
 /// suggestions, `--json`, `--strict`, `--platform`,
 /// stdin and `--commands`, and `print-config --origins`.
 final class CheckConfigTests: XCTestCase {
-    private func diagnose(_ text: String, platform: ConfigPlatform, otherPlatforms: Bool = true) -> [ConfigDiagnostic] {
-        let data = Data(text.utf8)
-        let loaded = ConfigLoader.load(data: data, platform: platform, otherPlatforms: otherPlatforms)
-        guard case .success(let tree) = AnyJSON.parse(data) else { return [] }
-        return ConfigDiagnostics.make(loaded, user: tree.objectValue, platform: platform, positions: JSONPositions(data))
-    }
-
     private func check(_ arguments: [String], _ text: String?, stdin: String = "") throws -> (ConfigCommands.Output, String) {
         let dir = try makeTemporaryDirectory()
         let path = dir.appendingPathComponent("config.json").path
@@ -23,10 +16,7 @@ final class CheckConfigTests: XCTestCase {
     }
 
     private func json(_ text: String) throws -> [String: AnyJSON] {
-        guard case .success(let tree) = AnyJSON.parse(Data(text.utf8)), let object = tree.objectValue else {
-            throw XCTSkip("not JSON: \(text)")
-        }
-        return object
+        try XCTUnwrap(VestalCoreTests.json(text).objectValue)
     }
 
     // MARK: Pointers and layers
@@ -179,7 +169,7 @@ final class CheckConfigTests: XCTestCase {
         let (output, path) = try check(["PATH"], "{\n  \"hotkeys\": \"f3\"\n}")
         XCTAssertEqual(output, ConfigCommands.Output(status: 0, stdout: """
             \(path): 1 warning
-              hotkeys: unknown key (known: version, hotkey, gesture, theme, sources, widgets, views, secrets, defaultView, pages, keys, templates, functions, platform)
+              hotkeys: unknown key (known: \(SchemaRegistry.topLevel.keyNames.joined(separator: ", ")))
                 at /hotkeys, line 2, column 3; did you mean "hotkey"?
 
             """))
@@ -196,7 +186,7 @@ final class CheckConfigTests: XCTestCase {
         let diagnostics = try XCTUnwrap(report["diagnostics"]?.arrayValue)
         XCTAssertEqual(diagnostics.first, .object([
             "severity": .string("warning"), "code": .string("unknown-key"), "pointer": .string("/hotkeys"),
-            "layer": .string("user"), "message": .string("unknown key (known: version, hotkey, gesture, theme, sources, widgets, views, secrets, defaultView, pages, keys, templates, functions, platform)"),
+            "layer": .string("user"), "message": .string("unknown key (known: \(SchemaRegistry.topLevel.keyNames.joined(separator: ", ")))"),
             "suggestion": .string("hotkey"), "suggestions": .array([.string("hotkey")]), "line": .int(1), "column": .int(2),
         ]))
         XCTAssertEqual(diagnostics.last?.objectValue?["expected"], .string("string"))
@@ -279,15 +269,6 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertFalse(macos.contains("extra"), macos)
         let all = try check(["--platform", "all", "PATH"], text).0.stdout
         XCTAssertTrue(all.contains(": 2 warnings\n"), all)
-    }
-
-    /// The example configs check clean on both OSes.
-    func testExamplesHaveNoDiagnostics() throws {
-        for platform in ConfigPlatform.allCases {
-            let full = ConfigCommands.checkConfig([Fixture.example("full.json").path, "--json", "--strict", "--platform", platform.rawValue])
-            XCTAssertEqual(full.status, 0, full.stdout)
-            XCTAssertEqual(try json(full.stdout)["status"], .string("ok"))
-        }
     }
 
     // MARK: --commands

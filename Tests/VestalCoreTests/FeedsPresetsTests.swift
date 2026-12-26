@@ -51,6 +51,15 @@ final class FeedsPresetsTests: XCTestCase {
         return try XCTUnwrap(data.data(name)).anyJSON
     }
 
+    /// A data directory with `files`, source name → its data before the transform.
+    private func dataDir(_ files: [String: Any]) throws -> URL {
+        let dir = try makeTemporaryDirectory()
+        for (name, value) in files {
+            try JSONSerialization.data(withJSONObject: value).write(to: dir.appendingPathComponent("\(name).json"))
+        }
+        return dir
+    }
+
     private func rows(_ tree: String, containing text: String) -> [String] {
         tree.components(separatedBy: "\n").filter { $0.contains(text) }
     }
@@ -151,6 +160,29 @@ final class FeedsPresetsTests: XCTestCase {
         XCTAssertFalse(out.contains("main/h/"), out)
     }
 
+    func testHeadlinesShowTheOtherSourcesWhenTheFirstFails() throws {
+        let story: [String: Any] = ["title": "Only here", "url": "https://a.example/x", "created_at": "2026-10-08T00:00:00Z", "score": 5, "comment_count": 1]
+        let data = try dataDir(["lobsters": [story]])
+        try "HTTP 429".write(to: data.appendingPathComponent("hn.error"), atomically: true, encoding: .utf8)
+        let sources = ["hn": ["type": "hackerNews"], "lobsters": ["type": "lobsters"]]
+        let out = try tree(config(sources: sources, widgets: ["h": ["type": "headlines", "source": "hn", "also": ["lobsters"]]]), data: data)
+        XCTAssertTrue(out.contains("text \"Only here\""), out)
+        let alone = try tree(config(sources: sources, widgets: ["h": ["type": "headlines", "source": "hn"]]), data: data)
+        XCTAssertFalse(alone.contains("main/h/"), alone)
+    }
+
+    /// A story on both sites is listed once, from the first, and the next one takes its place.
+    func testHeadlinesDropDuplicates() throws {
+        let data = try dataDir([
+            "hn": ["hits": [["title": "Shared on HN", "url": "https://a.example/x"], ["title": "Second", "url": "https://a.example/2"]]],
+            "lobsters": [["title": "Shared on Lobsters", "url": "https://a.example/x"]],
+        ])
+        let out = try tree(config(sources: ["hn": ["type": "hackerNews"], "lobsters": ["type": "lobsters"]],
+                                  widgets: ["h": ["type": "headlines", "source": "hn", "also": ["lobsters"], "limit": 2]]), data: data)
+        XCTAssertTrue(out.contains("text \"Shared on HN\"") && out.contains("text \"Second\""), out)
+        XCTAssertFalse(out.contains("Shared on Lobsters"), out)
+    }
+
     // MARK: cryptoTicker
 
     func testCoingeckoPackKeepsTheOrderAndADay() throws {
@@ -185,6 +217,49 @@ final class FeedsPresetsTests: XCTestCase {
         XCTAssertTrue(out.contains("text \"-5.8%\"") && out.contains("color=bad"), out)
     }
 
+    private func coin(_ id: String, _ price: Any) -> [String: Any] {
+        ["id": id, "symbol": id, "name": id, "current_price": price, "price_change_percentage_24h": 1.0]
+    }
+
+    private func price(_ id: String, _ tree: String) -> String? {
+        rows(tree, containing: "[main/c/@\(id)/4]").first?.components(separatedBy: "\"")[1]
+    }
+
+    func testCryptoTickerLowAndMissingPrices() throws {
+        let prices: [(String, Any, String)] = [
+            ("shib", 0.00000325, "$0.00000325"), ("cent", 0.0123, "$0.0123"), ("half", 0.5432, "$0.5432"),
+            ("zero", 0, "$0.0000"), ("none", NSNull(), "–"), ("one", 1.5, "$1.50"), ("many", 84_000, "$84,000"),
+        ]
+        let out = try tree(config(sources: ["crypto": ["type": "coingecko"]], widgets: ["c": ["type": "cryptoTicker", "source": "crypto"]]),
+                           data: try dataDir(["crypto": prices.map { coin($0.0, $0.1) }]))
+        for (id, _, expected) in prices { XCTAssertEqual(price(id, out), expected, id) }
+    }
+
+    func testCryptoTickerSignFollowsTheData() throws {
+        let data = try dataDir(["crypto": [coin("btc", 84_000)]])
+        func shown(_ currency: String, widget: [String: Any] = [:]) throws -> String? {
+            price("btc", try tree(config(sources: ["crypto": ["type": "coingecko", "currency": currency]],
+                                         widgets: ["c": widget.merging(["type": "cryptoTicker", "source": "crypto"]) { $1 }]), data: data))
+        }
+        XCTAssertEqual(try shown("eur"), "€84,000")
+        XCTAssertEqual(try shown("GBP"), "£84,000")
+        XCTAssertEqual(try shown("chf"), "CHF 84,000")
+        XCTAssertEqual(try shown("eur", widget: ["currency": "$"]), "$84,000", "the widget's own sign wins")
+        XCTAssertEqual(try shown("eur", widget: ["currency": ""]), "84,000")
+        // A source of the user's own, without a currency.
+        let own: [[String: Any]] = [["id": "btc", "symbol": "BTC", "name": "Bitcoin", "price": 84_000, "change24h": 1, "history": [1, 2]]]
+        let out = try tree(config(sources: ["own": ["type": "file", "path": "/nonexistent"]],
+                                  widgets: ["c": ["type": "cryptoTicker", "source": "own"]]), data: try dataDir(["own": own]))
+        XCTAssertEqual(price("btc", out), "$84,000")
+    }
+
+    func testSymbolsAreEscapedInTheURL() throws {
+        let cfg = config(sources: ["quotes": ["type": "yahooQuotes", "symbols": ["^GSPC", "EURUSD=X", "M&M.NS"]]],
+                         widgets: ["w": ["type": "watchlist", "source": "quotes"]])
+        let source = try XCTUnwrap(RenderConfigModel(loaded: ConfigLoader.load(path: try configURL(cfg).path)).sources["quotes"])
+        XCTAssertTrue(source.url?.contains("symbols=%5EGSPC,EURUSD%3DX,M%26M.NS&range=1d") == true, source.url ?? "")
+    }
+
     // MARK: watchlist
 
     func testYahooPackDropsUnknownSymbolsAndComputesTheDay() throws {
@@ -216,6 +291,41 @@ final class FeedsPresetsTests: XCTestCase {
         let bare = config(sources: ["quotes": ["type": "yahooQuotes", "symbols": ["MSFT"]]],
                           widgets: ["w": ["type": "watchlist", "source": "quotes", "header": false]])
         XCTAssertFalse(try tree(bare).contains("LAST"))
+    }
+
+    /// Yahoo's `end` is the end of the period: hours ahead for a coin or a currency.
+    func testWatchlistTimesAreNeverInTheFuture() throws {
+        let now = Int(Self.after)
+        func quote(last: Int?, end: Int) -> [String: Any] {
+            var out: [String: Any] = ["close": [10, 11], "chartPreviousClose": 10, "end": end]
+            if let last { out["timestamp"] = [last - 300, last] }
+            return out
+        }
+        func market(_ quotes: [String: Any]) throws -> String {
+            let cfg = config(sources: ["quotes": ["type": "yahooQuotes", "symbols": quotes.keys.sorted()]],
+                             widgets: ["w": ["type": "watchlist", "source": "quotes"]])
+            return try XCTUnwrap(rows(try tree(cfg, data: try dataDir(["quotes": quotes])), containing: "last quote").first)
+        }
+        func clock(_ time: Int) -> String {
+            let format = DateFormatter()
+            format.dateFormat = "HH:mm"
+            return format.string(from: Date(timeIntervalSince1970: TimeInterval(time)))
+        }
+        let stock = quote(last: now - 36_000, end: now - 36_000)
+        let coin = quote(last: now - 600, end: now + 60_000)
+
+        let mixed = try market(["AAPL": stock, "BTC-USD": coin])
+        XCTAssertTrue(mixed.contains("some markets open · last quote \(clock(now - 600))"), mixed)
+        let open = try market(["BTC-USD": coin])
+        XCTAssertTrue(open.contains("\"market open · last quote \(clock(now - 600))"), open)
+        let closed = try market(["AAPL": stock])
+        XCTAssertTrue(closed.contains("market closed · last quote \(clock(now - 36_000))"), closed)
+        // Delayed by 15 minutes and fetched 5 minutes ago is still open.
+        let delayed = try market(["AAPL": quote(last: now - 1500, end: now + 3600)])
+        XCTAssertTrue(delayed.contains("market open"), delayed)
+        // Without timestamps the end of the period counts, up to now.
+        let bare = try market(["BTC-USD": quote(last: nil, end: now + 60_000)])
+        XCTAssertTrue(bare.contains("market open · last quote \(clock(now))"), bare)
     }
 
     // MARK: homeAssistant
@@ -272,6 +382,83 @@ final class FeedsPresetsTests: XCTestCase {
         XCTAssertTrue(out.contains("icon lightning"), out)
         XCTAssertTrue(out.contains("icon lock"), out)
         XCTAssertTrue(out.contains("icon drop"), out)
+    }
+
+    /// The state line (its text, then its size and color) of each entity's tile.
+    private func tiles(_ states: [(String, String, [String: Any])], entities: [String: [String: Any]] = [:], widget: [String: Any] = [:],
+                       changed: String = "2026-10-08T00:00:00Z") throws -> (String) -> String {
+        let data = try dataDir(["ha": states.map { ["entity_id": $0.0, "state": $0.1, "attributes": $0.2, "last_changed": changed] as [String: Any] }])
+        let list = states.map { (entities[$0.0] ?? [:]).merging(["id": $0.0]) { $1 } }
+        let out = try tree(config(sources: ["ha": ["type": "haStates", "url": "http://homeassistant.local:8123"]],
+                                  widgets: ["home": widget.merging(["type": "homeAssistant", "source": "ha", "entities": list]) { $1 }]), data: data)
+        return { id in self.rows(out, containing: "[main/home/@\(id)/").filter { !$0.contains("/0") }.joined(separator: "\n") }
+    }
+
+    func testHomeAssistantUnavailableHasNoUnit() throws {
+        let tile = try tiles([
+            ("sensor.a", "unavailable", ["unit_of_measurement": "°C"]), ("sensor.b", "unknown", ["unit_of_measurement": "W"]),
+            ("sensor.c", "unavailable", [:]), ("sensor.d", "rinse", [:]),
+        ], entities: ["sensor.b": ["unit": "kW"], "sensor.c": ["unit": "min"], "sensor.d": ["unit": "cycle"]])
+        XCTAssertTrue(tile("sensor.a").contains("\"Unavailable\""), tile("sensor.a"))
+        XCTAssertTrue(tile("sensor.b").contains("\"Unknown\""), tile("sensor.b"))
+        XCTAssertTrue(tile("sensor.c").contains("\"Unavailable\""), tile("sensor.c"))
+        XCTAssertTrue(tile("sensor.d").contains("\"Rinse cycle\""), "an entity's own unit: " + tile("sensor.d"))
+    }
+
+    func testHomeAssistantBinarySensorsReadAsWords() throws {
+        let cases: [(String, String, String, String)] = [
+            ("door", "on", "Open", " color=warn"), ("window", "off", "Closed", " color=good"),
+            ("connectivity", "on", "Connected", " color=good"), ("connectivity", "off", "Disconnected", " color=bad"),
+            ("lock", "on", "Unlocked", " color=warn"), ("motion", "on", "Detected", " color=warn"), ("motion", "off", "Clear", ""),
+            ("battery", "on", "Low", " color=warn"), ("problem", "off", "OK", ""), ("door", "unavailable", "Unavailable", " color=dim"),
+            ("smoke", "off", "Off", ""),
+        ]
+        let states = cases.map { ("binary_sensor.\($0.0)_\($0.1)", $0.1, ["device_class": $0.0]) }
+        let tile = try tiles(states)
+        for (state, expected) in zip(states, cases) {
+            XCTAssertTrue(tile(state.0).contains("text \"\(expected.2)\" size=17\(expected.3) lines=1"), tile(state.0))
+        }
+    }
+
+    func testHomeAssistantOwnColorsWin() throws {
+        let door: [(String, String, [String: Any])] = [("binary_sensor.door", "on", ["device_class": "door"])]
+        func color(_ colors: [String: String]? = nil, widget: [String: Any] = [:]) throws -> String {
+            try tiles(door, entities: colors.map { ["binary_sensor.door": ["colors": $0]] } ?? [:], widget: widget)("binary_sensor.door")
+        }
+        for colors in [["on": "bad"], ["open": "bad"], ["on": "bad", "open": "good"]] {
+            let tile = try color(colors)
+            XCTAssertTrue(tile.contains("text \"Open\" size=17 color=bad"), "\(colors): \(tile)")
+        }
+        // A `stateColors` written before the words still applies by state.
+        let old = try color(widget: ["stateColors": ["on": "accent"]])
+        XCTAssertTrue(old.contains("text \"Open\" size=17 color=accent"), old)
+        // `OK` is the one word shown in capitals; its key is lower case like the others.
+        let problem: [(String, String, [String: Any])] = [("binary_sensor.leak", "off", ["device_class": "problem"])]
+        for tile in [try tiles(problem, entities: ["binary_sensor.leak": ["colors": ["ok": "good"]]]),
+                     try tiles(problem, widget: ["stateColors": ["ok": "good"]])] {
+            XCTAssertTrue(tile("binary_sensor.leak").contains("text \"OK\" size=17 color=good"), tile("binary_sensor.leak"))
+        }
+    }
+
+    func testHomeAssistantTimes() throws {
+        let next: [(String, String, [String: Any])] = [
+            ("sensor.next", ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: Self.after + 11_000)), ["device_class": "timestamp"]),
+            ("sensor.none", "unknown", ["device_class": "timestamp"]),
+        ]
+        let tile = try tiles(next)
+        XCTAssertTrue(tile("sensor.next").contains("\"in 3h\""), tile("sensor.next"))
+        XCTAssertTrue(tile("sensor.none").contains("\"Unknown\""), tile("sensor.none"))
+
+        // `since` names the day when it is not today's or last night's, then the date.
+        for (days, pattern) in [(0.5, "HH:mm"), (3, "EEE HH:mm"), (10, "d MMM")] {
+            let changed = Date(timeIntervalSince1970: Self.after - days * 86_400)
+            let format = DateFormatter()
+            format.locale = Locale(identifier: "en_US_POSIX")
+            format.dateFormat = pattern
+            let tile = try tiles([("lock.door", "locked", [:])], entities: ["lock.door": ["since": true]],
+                                 changed: ISO8601DateFormatter().string(from: changed))
+            XCTAssertTrue(tile("lock.door").contains("\"since \(format.string(from: changed))\""), "\(days): " + tile("lock.door"))
+        }
     }
 
     func testHomeAssistantDefaultSourceReadsTheSecret() throws {
@@ -340,8 +527,6 @@ final class FeedsPresetsTests: XCTestCase {
         let bare = NowPlaying(title: "T", artist: "A", state: "playing")
         XCTAssertEqual(MediaSource.shape(MediaReading(player: "Spotify", playing: bare, players: [])).objectValue?["artwork"], .null)
         XCTAssertEqual(MediaSource.shape(MediaReading(player: nil, playing: .off, players: [])).objectValue?["artwork"], .null)
-        XCTAssertEqual(MediaSource.nowPlaying(MediaSource.shape(MediaReading(player: "Spotify", playing: playing, players: []))).artwork,
-                       "https://i.scdn.co/image/abc")
     }
 
     func testAppleScriptTrackCarriesTheCover() {
