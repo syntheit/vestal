@@ -83,6 +83,10 @@ final class ViewsKeysActionsTests: XCTestCase {
                 }
                 return await MainActor.run { log.result }
             }
+            runner.launch = { argv in
+                await MainActor.run { log.commands.append(argv) }
+                return nil
+            }
             if observe {
                 resident.engine.observe { [weak self] update in self?.updates.append(update) }
             }

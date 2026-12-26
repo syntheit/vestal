@@ -22,10 +22,11 @@ import Glibc
 // stdout and stderr are drained while the child runs. Reading only after exit
 // deadlocks as soon as the output outgrows the pipe buffer (~64KB): the child
 // blocks on write, never exits, and the call times out. On timeout (or task
-// cancellation) the child gets SIGTERM, then SIGKILL a second later.
+// cancellation) the child gets SIGTERM, then SIGKILL a second later. A run
+// ends when the program itself does, whatever it leaves in the background.
 //
-// Portable: Foundation + Dispatch only. Nothing here blocks a thread; all the
-// bookkeeping runs on one private serial queue per invocation.
+// Portable: Foundation + Dispatch only. All the bookkeeping runs on one
+// private serial queue per invocation.
 
 public struct CommandResult: Sendable {
     public var status: Int32
@@ -165,27 +166,10 @@ public enum CommandRunner {
         stopWhen: (@Sendable (Data) -> Bool)? = nil,
         currentDirectory: String? = nil
     ) async throws -> CommandResult {
-        guard let name = argv.first else { throw CommandError.emptyArgv }
-        var env = ProcessInfo.processInfo.environment
-        for (key, value) in overrides { env[key] = value }
-        env["PATH"] = searchPath(environment: env).joined(separator: ":")
-        guard let executable = resolveExecutable(name, environment: env) else {
-            throw CommandError.notFound(name)
-        }
-        let home = homeDirectory(environment: env)
-
-        let execution = CommandExecution(
-            name: name,
-            executable: executable,
-            arguments: argv.dropFirst().map { expandTilde($0, home: home) },
-            environment: env,
-            timeout: timeout,
-            maxStdout: maxStdout,
-            maxStderr: maxStderr,
-            input: input,
-            stopWhen: stopWhen,
-            currentDirectory: currentDirectory
-        )
+        let process = try self.process(argv, environment: overrides)
+        if let currentDirectory { process.currentDirectoryURL = URL(fileURLWithPath: currentDirectory, isDirectory: true) }
+        let execution = CommandExecution(name: argv[0], process: process, timeout: timeout, maxStdout: maxStdout,
+                                         maxStderr: maxStderr, input: input, stopWhen: stopWhen)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 execution.start(continuation)
@@ -195,17 +179,116 @@ public enum CommandRunner {
         }
     }
 
+    /// Starts `argv` like `run` does and leaves it alone: its output goes
+    /// nowhere, it has no time limit and it outlives vestal. Returns what came
+    /// of it if it ends within `watch` seconds, else nil.
+    public static func launch(_ argv: [String], watch: TimeInterval = 5) async throws -> CommandResult? {
+        let process = try self.process(argv)
+        return try await withCheckedThrowingContinuation { continuation in
+            let queue = DispatchQueue(label: "vestal.launch")
+            queue.async {
+                let ended = Once<CommandResult?> { continuation.resume(returning: $0) }
+                do {
+                    try process.start(on: queue) { ended.call(CommandResult(status: $0, stdout: Data(), stderr: Data())) }
+                } catch {
+                    continuation.resume(throwing: CommandError.launchFailed(argv[0], "\(error)"))
+                    return
+                }
+                queue.asyncAfter(deadline: .now() + watch) { ended.call(nil) }
+            }
+        }
+    }
+
+    /// A process for `argv`, not started: the program resolved, `~` expanded,
+    /// `overrides` over this process's environment and stdio on /dev/null.
+    static func process(_ argv: [String], environment overrides: [String: String] = [:]) throws -> Process {
+        guard let name = argv.first else { throw CommandError.emptyArgv }
+        var env = ProcessInfo.processInfo.environment
+        for (key, value) in overrides { env[key] = value }
+        env["PATH"] = searchPath(environment: env).joined(separator: ":")
+        guard let executable = resolveExecutable(name, environment: env) else {
+            throw CommandError.notFound(name)
+        }
+        let home = homeDirectory(environment: env)
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = argv.dropFirst().map { expandTilde($0, home: home) }
+        process.environment = env
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        return process
+    }
+
     /// The children `run` started that have not exited yet.
     public static var runningProcessIDs: [Int32] { RunningChildren.shared.pids }
 
     /// Sends SIGKILL to every child `run` started that is still running, at
     /// once, for when the app quits. Canceling a run sends SIGTERM and only
     /// a second later SIGKILL, from a queue that is gone by then if the
-    /// process exits; and a child that inherited a blocked SIGTERM (see
-    /// `killChild`) would outlive the app. Their runs end as usual, with
-    /// the status of a killed process.
+    /// process exits. Their runs end as usual, with the status of a killed
+    /// process.
     public static func killRunningChildren() {
         for pid in RunningChildren.shared.pids { _ = kill(pid, SIGKILL) }
+    }
+}
+
+/// Calls `body` the first time only. For one queue.
+private final class Once<Value>: @unchecked Sendable {
+    private var body: ((Value) -> Void)?
+
+    init(_ body: @escaping (Value) -> Void) { self.body = body }
+
+    func call(_ value: Value) {
+        body?(value)
+        body = nil
+    }
+}
+
+extension Process {
+    /// Runs it with no signal blocked: a child inherits the mask of the thread
+    /// that starts it, and a Dispatch worker's blocks nearly all. `exited`
+    /// gets the status on `queue`, once, as soon as the program itself has
+    /// ended, even while something it started still runs.
+    func start(on queue: DispatchQueue, exited: @escaping (Int32) -> Void) throws {
+        let ended = Once(exited)
+        // Holds the process until it has been reaped.
+        terminationHandler = { _ in
+            queue.async {
+                ended.call(self.terminationStatus)
+                self.terminationHandler = nil
+                #if !canImport(Darwin)
+                // swift-corelibs-foundation 6.3.3 keeps the Process (and its
+                // pipes) alive until waitUntilExit() drops its run loop
+                // source. The child is gone already, so it returns at once.
+                self.waitUntilExit()
+                #endif
+            }
+        }
+        var none = sigset_t(), mask = sigset_t()
+        sigemptyset(&none)
+        pthread_sigmask(SIG_SETMASK, &none, &mask)
+        defer { pthread_sigmask(SIG_SETMASK, &mask, nil) }
+        do {
+            try run()
+        } catch {
+            terminationHandler = nil
+            throw error
+        }
+        #if !canImport(Darwin)
+        // corelibs notices the exit on a socket that everything the child
+        // starts inherits too, so its handler runs only once they are all
+        // gone. This sees the exit itself and leaves the reaping to corelibs.
+        let pid = processIdentifier
+        Thread.detachNewThread {
+            var info = siginfo_t()
+            while waitid(P_PID, id_t(pid), &info, WEXITED | WNOWAIT) != 0 {
+                guard errno == EINTR else { return }  // reaped already
+            }
+            let status = info._sifields._sigchld.si_status
+            queue.async { ended.call(status) }
+        }
+        #endif
     }
 }
 
@@ -244,6 +327,9 @@ private final class CommandExecution {
     private static let maxCapture = 32 * 1024 * 1024
     /// Time between SIGTERM and SIGKILL.
     private static let killGrace: TimeInterval = 1
+    /// How long after the child's exit something it started may hold its
+    /// output open before the run ends without it.
+    private static let pipeGrace: TimeInterval = 0.25
 
     private let name: String
     private let timeout: TimeInterval
@@ -252,7 +338,7 @@ private final class CommandExecution {
     /// stderr past this is dropped.
     private let maxStderr: Int
     private let queue = DispatchQueue(label: "vestal.command")
-    private let process = Process()
+    private let process: Process
     private let stdoutPipe = Pipe()
     private let stderrPipe = Pipe()
     /// With `input`: its write end stays open until the run finishes.
@@ -273,25 +359,17 @@ private final class CommandExecution {
     private var continuation: CheckedContinuation<CommandResult, Error>?
     private var cancelled = false
 
-    init(name: String, executable: String, arguments: [String],
-         environment: [String: String], timeout: TimeInterval, maxStdout: Int?, maxStderr: Int?,
-         input: Data?, stopWhen: (@Sendable (Data) -> Bool)?, currentDirectory: String?) {
+    init(name: String, process: Process, timeout: TimeInterval, maxStdout: Int?, maxStderr: Int?,
+         input: Data?, stopWhen: (@Sendable (Data) -> Bool)?) {
         self.name = name
+        self.process = process
         self.timeout = timeout
         self.maxStdout = maxStdout
         self.maxStderr = min(maxStderr ?? Self.maxCapture, Self.maxCapture)
         self.input = input
         self.stopWhen = stopWhen
         stdinPipe = input == nil ? nil : Pipe()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        process.environment = environment
-        if let currentDirectory { process.currentDirectoryURL = URL(fileURLWithPath: currentDirectory, isDirectory: true) }
-        if let stdinPipe {
-            process.standardInput = stdinPipe
-        } else {
-            process.standardInput = FileHandle.nullDevice
-        }
+        if let stdinPipe { process.standardInput = stdinPipe }
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
     }
@@ -318,12 +396,6 @@ private final class CommandExecution {
         }
         self.continuation = continuation
 
-        // The handler holds `self` until the child exits, which also keeps the
-        // pipes open for the read sources below.
-        process.terminationHandler = { process in
-            let status = process.terminationStatus
-            self.queue.async { self.childExited(status) }
-        }
         // Written before the child exists, while this process holds the read
         // end too, so the write can't raise SIGPIPE; non-blocking, so input
         // that doesn't fit in the pipe's buffer fails the run instead of
@@ -333,9 +405,9 @@ private final class CommandExecution {
             return
         }
         do {
-            try process.run()
+            // The handler holds `self` until the child exits.
+            try process.start(on: queue) { self.childExited($0) }
         } catch {
-            process.terminationHandler = nil
             finish(.failure(CommandError.launchFailed(name, "\(error)")))
             return
         }
@@ -398,16 +470,16 @@ private final class CommandExecution {
     }
 
     private func append(_ bytes: ArraySlice<UInt8>, isStdout: Bool) {
+        guard continuation != nil else { return }
         if isStdout {
             if let maxStdout, stdoutData.count + bytes.count > maxStdout {
-                guard continuation != nil else { return }
                 killChild()
                 finish(.failure(CommandError.outputTooLarge(name, maxStdout)))
                 return
             }
             guard stdoutData.count < Self.maxCapture else { return }
             stdoutData.append(contentsOf: bytes)
-            if let stopWhen, continuation != nil, stopWhen(stdoutData) {
+            if let stopWhen, stopWhen(stdoutData) {
                 killChild()
                 finish(.success(CommandResult(status: 0, stdout: stdoutData, stderr: stderrData)))
             }
@@ -432,43 +504,30 @@ private final class CommandExecution {
     private func childExited(_ status: Int32) {
         exitStatus = status
         RunningChildren.shared.remove(pid)
-        process.terminationHandler = nil
-        #if !canImport(Darwin)
-        // swift-corelibs-foundation 6.3.3 keeps the Process (and with it both
-        // pipes) alive until waitUntilExit() drops its run loop source, so
-        // skipping this leaks two fds per run. The child is gone already, so
-        // it returns at once.
-        process.waitUntilExit()
-        #endif
         completeIfDone()
+        guard continuation != nil else { return }
+        queue.asyncAfter(deadline: .now() + Self.pipeGrace) {
+            if self.stdoutOpen { self.drain(self.stdoutPipe.fileHandleForReading.fileDescriptor, isStdout: true) }
+            if self.stderrOpen { self.drain(self.stderrPipe.fileHandleForReading.fileDescriptor, isStdout: false) }
+            self.finish(.success(CommandResult(status: status, stdout: self.stdoutData, stderr: self.stderrData)))
+        }
     }
 
-    /// Success needs both the exit status and EOF on both pipes, so no
-    /// trailing output is lost.
+    /// Success needs the exit status and, for `pipeGrace` after it, EOF on
+    /// both pipes, so no trailing output is lost.
     private func completeIfDone() {
         guard let status = exitStatus, !stdoutOpen, !stderrOpen else { return }
         finish(.success(CommandResult(status: status, stdout: stdoutData, stderr: stderrData)))
     }
 
     private func timedOut() {
-        guard continuation != nil else { return }
-        if let status = exitStatus {
-            // The child exited but something it spawned still holds the pipes
-            // open. Return what we have rather than wait for the grandchild.
-            // Darwin only in practice: corelibs Foundation (Linux) notices the
-            // exit through a socketpair the child's descendants inherit too,
-            // so there the exit status only arrives once they are all gone,
-            // and this case ends up as a timeout instead.
-            finish(.success(CommandResult(status: status, stdout: stdoutData, stderr: stderrData)))
-            return
-        }
+        // After the exit the run ends by itself, within `pipeGrace`.
+        guard continuation != nil, exitStatus == nil else { return }
         killChild()
         finish(.failure(CommandError.timedOut(name, timeout)))
     }
 
-    /// SIGTERM first, SIGKILL after `killGrace`. On Linux the SIGKILL often
-    /// does the work: a child spawned from a Dispatch worker thread inherits
-    /// that thread's signal mask, which blocks SIGTERM.
+    /// SIGTERM first, SIGKILL after `killGrace`.
     private func killChild() {
         guard exitStatus == nil, process.isRunning else { return }
         process.terminate()
@@ -483,8 +542,12 @@ private final class CommandExecution {
         self.continuation = nil
         timer?.cancel()
         timer = nil
-        stdoutSource?.cancel()
-        stderrSource?.cancel()
+        // Something the program left running may still write: it is read, and
+        // dropped, until it ends, or a full pipe would stop it.
+        if exitStatus == nil {
+            stdoutSource?.cancel()
+            stderrSource?.cancel()
+        }
         if let stdinPipe { try? stdinPipe.fileHandleForWriting.close() }
         continuation.resume(with: result)
     }

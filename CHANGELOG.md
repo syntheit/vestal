@@ -86,3 +86,6 @@
   - `$env.X == ""` is false and `$env.X == null` true. It was the other way round.
   - `if $env.X then` takes the `else` branch. It took the first.
   - Text functions such as `ascii_downcase`, `split`, `test` and `startswith` fail the source. They ran on an empty text.
+- Linux: a command that leaves something running in the background (`sh -c 'app & echo ok'`) ends when the command itself does, and its output counts. It used to fail with `timed out` and lose its output.
+- `open` has no time limit any more: a click on a link no longer reports `xdg-open: timed out after 10s` when the browser has to start first. A failure in the first 5 seconds is still reported.
+- Linux: the programs vestal starts no longer block signals such as SIGTERM, so they, and what they start, can be ended with a plain `kill`.

@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 #if canImport(Darwin)
 import Darwin
@@ -192,6 +192,66 @@ final class CommandRunnerTests: XCTestCase {
         XCTAssertEqual(viaTilde.stdoutString, home.appendingPathComponent("bin/vestal-tool").path + " ok\n")
         let viaPath = try await CommandRunner.run([home.appendingPathComponent("bin/vestal-tool").path])
         XCTAssertEqual(viaPath.status, 0)
+    }
+
+    // MARK: What a command leaves running
+
+    /// The run ends with the program, whether or not what it started holds
+    /// its output open.
+    func testABackgroundProcessDoesNotHoldTheRun() async throws {
+        for script in ["sleep 6 & echo hi", "sleep 6 >/dev/null 2>&1 </dev/null & echo hi; exit 3"] {
+            let started = Date()
+            let result = try await CommandRunner.run(["sh", "-c", script], timeout: 5)
+            XCTAssertLessThan(Date().timeIntervalSince(started), 1, script)
+            XCTAssertEqual(result.stdoutString, "hi\n", script)
+            XCTAssertEqual(result.status, script.hasSuffix("3") ? 3 : 0, script)
+        }
+    }
+
+    func testABackgroundProcessCanGoOnWriting() async throws {
+        let done = try makeTemporaryDirectory().appendingPathComponent("done").path
+        let script = "(sleep 0.5; head -c 300000 /dev/zero; echo ok > \"$0\") & echo hi"
+        let result = try await CommandRunner.run(["sh", "-c", script, done])
+        XCTAssertEqual(result.stdoutString, "hi\n")
+        await waitUntil { FileManager.default.fileExists(atPath: done) }
+    }
+
+    func testAChildBlocksNoSignal() async throws {
+        #if os(Linux)
+        let script = "grep SigBlk /proc/self/status"
+        let run = try await CommandRunner.run(["sh", "-c", script])
+        XCTAssertEqual(run.stdoutString, "SigBlk:\t0000000000000000\n")
+        let lines = Locked<[String]>([])
+        let follower = try LineProcess.start(["sh", "-c", script], onLine: { lines.append($0) }, onExit: {})
+        defer { follower.stop() }
+        await waitUntil { !lines.value.isEmpty }
+        XCTAssertEqual(lines.value, ["SigBlk:\t0000000000000000"])
+        #else
+        throw XCTSkip("reads /proc, Linux only")
+        #endif
+    }
+
+    // MARK: Launching
+
+    func testALaunchedProgramHasNoTimeLimitAndOutlivesTheApp() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("pid").path
+        let result = try await CommandRunner.launch(["sh", "-c", "echo $$ > \"$0\"; exec sleep 30", file], watch: 0.5)
+        XCTAssertNil(result, "still running")
+        let pid = try XCTUnwrap(pid_t(String(contentsOfFile: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)))
+        defer { _ = kill(pid, SIGKILL) }
+        CommandRunner.killRunningChildren()
+        try await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(kill(pid, 0), 0)
+        XCTAssertFalse(CommandRunner.runningProcessIDs.contains(pid))
+    }
+
+    func testALaunchReportsAnEarlyExit() async throws {
+        let result = try await CommandRunner.launch(["sh", "-c", "exit 4"])
+        XCTAssertEqual(result?.failure(of: "sh"), "sh exited with status 4")
+        do {
+            _ = try await CommandRunner.launch(["vestal-no-such-command"])
+            XCTFail("expected notFound")
+        } catch { XCTAssertEqual(error as? CommandError, .notFound("vestal-no-such-command")) }
     }
 
     // MARK: Resources
