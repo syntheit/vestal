@@ -3559,7 +3559,7 @@ A directory with `parse` `json` reads every `*.json` file in it (at most 500, by
 
 ### `calendar`
 
-Events of the next `days` days, today being the first:
+Events of the next `days` days, today being the first (read again at local midnight, whatever `refresh` is):
 
 ```jsonc
 [ { "title": "Standup", "start": 1790000000, "end": 1790001800, "allDay": false, "calendar": "Work", "location": null,
@@ -3712,7 +3712,7 @@ The sun and moon for a place, computed offline (no network, no key) from `latitu
 | `latitude` | required | Degrees north, -90 to 90. |
 | `longitude` | required | Degrees east, -180 to 180 (west is negative). |
 
-`refresh` defaults to `10m` and `when` to `visible`; a dashboard shown with data older than a minute recomputes at once. `sunMoon` draws it.
+`refresh` defaults to `10m` and `when` to `visible`; a dashboard shown with data older than a minute recomputes at once, and an open one also at local midnight. `sunMoon` draws it.
 
 ### `flake`
 

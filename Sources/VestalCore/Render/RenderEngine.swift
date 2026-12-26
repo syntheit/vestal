@@ -209,8 +209,11 @@ public final class RenderEngine {
         if target != currentView, model.enabledExpressions[target] != nil {
             pendingView = target
             let generation = self.generation, revision = showRevision
-            let inputs = collectInputs(), now = self.now()
+            let inputs = collectInputs(), now = self.now(), hidden = !isVisible
+            // `enabled` may depend on the local time.
+            if hidden { NSTimeZone.resetSystemTimeZone() }
             queue.async { [worker, weak self] in
+                if hidden { worker.followSystem() }
                 let data = worker.data(inputs)
                 worker.session.refreshEnabled(data: data, now: now, changed: nil, tick: false)
                 let enabled = worker.session.isActive(target)
@@ -500,6 +503,7 @@ public final class RenderEngine {
         let now = self.now()
         let generation = self.generation, revision = showRevision
         queue.async { [worker, weak self] in
+            if full { worker.followSystem() }
             let data = worker.data(inputs)
             let next = worker.session.render(data: data, now: now, changed: full ? nil : changed, tick: isTick)
             let usesNow = worker.session.usesNow
@@ -633,6 +637,15 @@ public final class RenderEngine {
         func reset(model: RenderConfigModel, view: String) {
             self.model = model
             session = RenderSession(model: model, view: view)
+            cache = RenderTransformCache()
+        }
+
+        /// Takes on the system's time zone and locale, before a full render.
+        func followSystem() {
+            session.locale = SystemLocale.time()
+            guard session.timeZone != .current else { return }
+            session.timeZone = .current
+            // A `transform` may format times.
             cache = RenderTransformCache()
         }
 
