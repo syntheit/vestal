@@ -72,6 +72,8 @@ public struct SourceError: Error, Equatable, CustomStringConvertible {
     var refused = false
     /// The seconds a server asked to wait (HTTP 429 or 503).
     var retryAfter: TimeInterval?
+    /// The server was reached and answered with an error.
+    var answered = false
 
     public init(_ description: String) {
         self.description = description
@@ -80,6 +82,7 @@ public struct SourceError: Error, Equatable, CustomStringConvertible {
     /// `response` is the HTTP answer that made the fetch fail.
     init(_ description: String, response: HTTPURLResponse) {
         self.description = description
+        answered = true
         refused = [401, 403].contains(response.statusCode)
         if [429, 503].contains(response.statusCode) { retryAfter = response.retryAfter }
     }
@@ -467,26 +470,51 @@ public struct LiveFetcher: SourceFetcher {
     }
 
     /// Every calendar the source names, together. Any of them replaces the
-    /// platform's calendar.
+    /// platform's calendar. One that fails becomes a note, unless all do.
     private func readCalendars(servers: [String], files: [String], source: SourceConfig,
                                range: (start: Date, end: Date)) async throws -> FetchResult {
         var result = ICSCalendar.Result()
-        for location in servers { result += try await readCalDAV(location, source: source, range: range) }
-        for location in files { result += try await readICS(location, source: source, range: range) }
+        var anyRead = false
+        func add(_ read: () async throws -> ICSCalendar.Result) async throws {
+            do {
+                result += try await read()
+                anyRead = true
+            } catch {
+                if error is CancellationError || Task.isCancelled { throw error }
+                result.failures.append(error as? SourceError ?? SourceError(AppRuntime.describe(error)))
+            }
+        }
+        for location in servers { try await add { try await readCalDAV(location, source: source, range: range) } }
+        for location in files { try await add { try await readICS(location, source: source, range: range) } }
         if let profile = source.thunderbird {
-            result += try await ThunderbirdCalendar.events(profile: profile, home: home, from: range.start, to: range.end,
-                                                           timeout: source.timeoutSeconds)
+            try await add {
+                try await ThunderbirdCalendar.events(profile: profile, home: home, from: range.start, to: range.end,
+                                                     timeout: source.timeoutSeconds)
+            }
+        }
+        let refused = result.failures.contains(where: \.refused)
+        let failures = Self.examples(result.failures.map(\.description))
+        guard anyRead else {
+            var error = SourceError(failures)
+            error.refused = refused
+            error.retryAfter = result.failures.compactMap(\.retryAfter).max()
+            throw error
         }
         if let names = source.calendars { result.entries.removeAll { !names.contains($0.calendar) } }
         var notes: [String] = []
+        if !result.failures.isEmpty {
+            notes.append("\(result.failures.count) calendar\(result.failures.count == 1 ? "" : "s") not read: " + failures)
+        }
         if !result.skipped.isEmpty {
             notes.append("\(result.skipped.count) event\(result.skipped.count == 1 ? "" : "s") left out: " + Self.examples(result.skipped))
         }
         if !result.unknownZones.isEmpty {
             notes.append("unknown time zone \(Self.examples(result.unknownZones.sorted().map { "\"\($0)\"" }, ", ")): read as local time")
         }
-        return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(result.entries)),
-                           info: notes.isEmpty ? nil : notes.joined(separator: "; "))
+        var fetched = FetchResult(data: try CalendarEntry.encodeList(Self.sorted(result.entries)),
+                                  info: notes.isEmpty ? nil : notes.joined(separator: "; "))
+        fetched.refused = refused
+        return fetched
     }
 
     private static func examples(_ all: [String], _ separator: String = "; ") -> String {
@@ -512,7 +540,12 @@ public struct LiveFetcher: SourceFetcher {
         var documents: [(data: Data, name: String)] = []
         if let remote = ICSLocation(location) {
             guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
-            let (data, response) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
+            let data: Data, response: HTTPURLResponse?
+            do {
+                (data, response) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
+            } catch where !(error is CancellationError || Task.isCancelled) {
+                throw SourceError("ics URL \(remote.display) : \(AppRuntime.describe(error))")
+            }
             if let response, !response.isSuccess {
                 throw SourceError(remote.failure(status: response.statusCode), response: response)
             }

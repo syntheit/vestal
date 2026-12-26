@@ -231,6 +231,39 @@ final class CalDAVTests: XCTestCase {
         XCTAssertEqual(server.count("PROPFIND"), 6)
     }
 
+    func testOneFailingCalendarDoesNotHideTheOthers() async throws {
+        let server = Server()
+        let home = "/remote.php/dav/calendars/me/"
+        server.routes = [
+            "PROPFIND /remote.php/dav/ 0": .fixture("nextcloud-root"),
+            "PROPFIND /remote.php/dav/principals/users/me/ 0": .fixture("nextcloud-principal"),
+            "PROPFIND \(home) 1": .fixture("nextcloud-home"),
+            "REPORT \(home)personal/ 1": .fixture("nextcloud-report"),
+            "REPORT \(home)contact_birthdays/ 1": .status(500),
+        ]
+        let url = "https://me:secret@cloud.example/remote.php/dav/"
+        let failure = "caldav https://me:***@cloud.example/remote.php/dav/ : REPORT answered HTTP 500 (calendar Contact birthdays)"
+        let result = try await events(try client(url, server))
+        XCTAssertEqual(result.entries.map(\.title), ["Lunch & learn"])
+        XCTAssertEqual(result.failures.map(\.description), [failure])
+
+        // Gone also after the calendars were listed again.
+        server.routes["REPORT \(home)contact_birthdays/ 1"] = .status(404)
+        let gone = try await events(try client(url, server))
+        XCTAssertEqual(gone.entries.count, 1, "read again after the second listing, not twice")
+        XCTAssertEqual(gone.failures.count, 1)
+
+        // Nothing left, or no server: the entry fails.
+        server.routes["REPORT \(home)contact_birthdays/ 1"] = .status(500)
+        for answer in [Server.Route.status(500), .failure(URLError(.timedOut))] {
+            server.routes["REPORT \(home)personal/ 1"] = answer
+            do {
+                _ = try await events(try client(url, server))
+                XCTFail("must fail")
+            } catch { XCTAssertTrue("\(error)".hasPrefix("caldav https://me:***@cloud.example/"), "\(error)") }
+        }
+    }
+
     // MARK: Errors and redaction
 
     func testBadCredentialsAreReportedWithoutThePassword() async throws {

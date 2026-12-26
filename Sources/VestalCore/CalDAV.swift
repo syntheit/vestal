@@ -222,7 +222,9 @@ public struct CalDAVClient: Sendable {
     // MARK: Events
 
     /// Occurrences overlapping `start..<end` in the entry's calendars named
-    /// in `names` (nil: all). Entries carry the calendar's display name.
+    /// in `names` (nil: all). Entries carry the calendar's display name. A
+    /// calendar that the server answers with an error is one of the result's
+    /// `failures`, unless all are.
     public func events(calendars names: [String]?, from start: Date, to end: Date) async throws -> ICSCalendar.Result {
         let key = SHA256.hex(location.display + "\n" + (location.authorization ?? ""))
         var discovered = cache.get(key, now: now())
@@ -234,33 +236,40 @@ public struct CalDAVClient: Sendable {
         var result = ICSCalendar.Result()
         var calendars = discovered ?? []
         var index = 0
+        var anyRead = false
         while index < calendars.count {
             let calendar = calendars[index]
             guard names == nil || names?.contains(calendar.name) == true else { index += 1; continue }
             do {
                 result += try await query(calendar, from: start, to: end)
-                index += 1
-            } catch let missing as CalendarGone {
+                anyRead = true
+            } catch is CalendarGone where !rediscovered {
                 // The cached list is stale: discover once more and start over.
-                guard !rediscovered else {
-                    throw SourceError("caldav \(location.display) : calendar \(missing.name) not found (HTTP 404)")
-                }
                 rediscovered = true
                 cache.remove(key)
                 calendars = try await discover()
                 cache.set(key, calendars, now: now())
                 result = ICSCalendar.Result()
+                anyRead = false
                 index = 0
+                continue
+            } catch is CalendarGone {
+                result.failures.append(SourceError("caldav \(location.display) : calendar \(calendar.name) not found (HTTP 404)"))
+            } catch var error as SourceError where error.answered {
+                error.description += " (calendar \(calendar.name))"
+                result.failures.append(error)
             }
+            index += 1
         }
+        if !anyRead, let error = result.failures.first { throw error }
         return result
     }
 
-    private struct CalendarGone: Error { var name: String }
+    private struct CalendarGone: Error {}
 
     private func query(_ calendar: CalDAVCalendar, from start: Date, to end: Date) async throws -> ICSCalendar.Result {
         let (data, status) = try await send("REPORT", calendar.url, depth: "1", body: Self.queryBody(from: start, to: end))
-        if status == 404 { throw CalendarGone(name: calendar.name) }
+        if status == 404 { throw CalendarGone() }
         let responses = try multiStatus(data, status: status, step: "calendar-query of \(calendar.name)")
         var result = ICSCalendar.Result()
         for response in responses {
