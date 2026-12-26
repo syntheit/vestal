@@ -190,6 +190,49 @@ final class FeedParserTests: XCTestCase {
 
     // MARK: Not a feed
 
+    func testRSSTitlesLoseTheirEntitiesNotTheirAngleBrackets() throws {
+        let feed = try parse("""
+            <rss><channel><title><![CDATA[Q&amp;A]]></title>
+            <item><title><![CDATA[It&#8217;s here &amp; now]]></title></item>
+            <item><title>It&amp;#8217;s <![CDATA[a <tiny> one]]></title></item></channel></rss>
+            """)
+        XCTAssertEqual(feed.objectValue?["title"], .string("Q&A"))
+        XCTAssertEqual(items(feed).map { $0.objectValue?["title"] }, [.string("It’s here & now"), .string("It’s a <tiny> one")])
+        let rdf = try parse("<rdf:RDF><channel><title><![CDATA[A &amp; B]]></title></channel><item><title><![CDATA[C &amp; D]]></title></item></rdf:RDF>")
+        XCTAssertEqual(rdf.objectValue?["title"], .string("A & B"))
+        XCTAssertEqual(items(rdf).first?.objectValue?["title"], .string("C & D"))
+    }
+
+    func testLinksFromGuidAndRelativeOnes() throws {
+        func urls(_ feed: String) throws -> [AnyJSON?] {
+            let feed = try parse(feed)
+            return [feed.objectValue?["url"]] + items(feed).map { $0.objectValue?["url"] }
+        }
+        XCTAssertEqual(try urls("""
+            <rss><channel><link>https://ex.com/blog/</link>
+            <item><guid isPermaLink="true">https://ex.com/1</guid></item>
+            <item><guid>https://ex.com/2</guid></item>
+            <item><guid isPermaLink="false">https://ex.com/3</guid></item>
+            <item><guid>4</guid></item>
+            <item><guid>https://ex.com/5</guid><link>https://ex.com/five?a=b c</link></item>
+            <item><link>/6</link></item>
+            </channel></rss>
+            """), ["https://ex.com/blog/", "https://ex.com/1", "https://ex.com/2", nil, nil, "https://ex.com/five?a=b c", "https://ex.com/6"]
+            .map { $0.map(AnyJSON.string) ?? .null })
+        XCTAssertEqual(try urls("""
+            <feed xml:base="https://ex.com/blog/"><link href="/"/>
+            <entry><link href="post/1.html"/></entry>
+            <entry xml:base="2026/"><link href="2.html"/></entry>
+            <entry xml:base="https://other.example/x/"><link href="../3.html?a=1&amp;b=2"/></entry>
+            <entry><link href="mailto:a@ex.com"/></entry></feed>
+            """), ["https://ex.com/", "https://ex.com/blog/post/1.html", "https://ex.com/blog/2026/2.html",
+                   "https://other.example/3.html?a=1&b=2", "mailto:a@ex.com"].map { .string($0) })
+        XCTAssertEqual(try urls("<feed><link href=\"https://ex.com/a/\"/><entry><link href=\"1\"/></entry></feed>"),
+                       [.string("https://ex.com/a/"), .string("https://ex.com/a/1")])
+        XCTAssertEqual(try urls("<feed><link href=\"/\"/><entry><link href=\"1\"/></entry></feed>"), [.string("/"), .string("1")],
+                       "nothing says what they are relative to")
+    }
+
     func testALongArticlesSummaryIsThatOfItsWholeText() throws {
         let article = String(repeating: "<p class=\"x\">Some <b>bold</b> words &amp; more&#8230;</p>\n", count: 20_000)
         XCTAssertGreaterThan(article.utf8.count, 1_000_000)
