@@ -793,16 +793,19 @@ public final class LinuxDashboard {
     }
 
     /// Every node's final frame in window coordinates, in tree order, with
-    /// `clipped` (cut by the window or a `clip` ancestor) and `truncated`
+    /// `clipped` (cut by the window, the popup's card or a `clip` ancestor) and `truncated`
     /// (a text cut by `lines`), for `--frames`.
     public func frames() -> [NodeFrame] {
         var result: [NodeFrame] = []
         let windowBounds = Rect(x: 0, y: 0, width: Double(gtk_widget_get_width(window)), height: Double(gtk_widget_get_height(window)))
-        func visit(_ view: NodeView, clipRect: Rect) {
+        func frame(of view: NodeView) -> Rect? {
             var bounds = graphene_rect_t()
-            guard gtk_widget_compute_bounds(view.widget, window, &bounds) != 0 else { return }
-            let frame = Rect(x: Double(bounds.origin.x), y: Double(bounds.origin.y),
-                             width: Double(bounds.size.width), height: Double(bounds.size.height))
+            guard gtk_widget_compute_bounds(view.widget, window, &bounds) != 0 else { return nil }
+            return Rect(x: Double(bounds.origin.x), y: Double(bounds.origin.y),
+                        width: Double(bounds.size.width), height: Double(bounds.size.height))
+        }
+        func visit(_ view: NodeView, clipRect: Rect) {
+            guard let frame = frame(of: view) else { return }
             let clipped = !clipRect.contains(frame)
             var truncated = false
             if let label = view.label, view.truncates {
@@ -814,7 +817,9 @@ public final class LinuxDashboard {
             for child in view.children { visit(child, clipRect: inner) }
         }
         if let root = stage.root { visit(root, clipRect: windowBounds) }
-        if let card = stage.card, let content = card.children.first { visit(content, clipRect: windowBounds) }
+        if let card = stage.card, let bounds = frame(of: card) {
+            for content in card.children { visit(content, clipRect: windowBounds.intersection(bounds)) }
+        }
         return result
     }
 }
