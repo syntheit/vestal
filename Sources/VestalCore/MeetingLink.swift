@@ -19,7 +19,7 @@ public enum MeetingLink {
         "webex.com",
         "gotomeeting.com", "gotomeet.me", "goto.com",
         "whereby.com", "meet.jit.si", "bluejeans.com", "chime.aws", "around.co", "tuple.app",
-        "discord.gg", "slack.com", "meet.ffmuc.net", "jitsi.org", "8x8.vc", "skype.com",
+        "discord.gg", "meet.ffmuc.net", "jitsi.org", "8x8.vc", "skype.com",
     ]
 
     /// The first call link in `fields`, or nil. Fields are scanned in order.
@@ -35,7 +35,8 @@ public enum MeetingLink {
     }
 
     /// Every http(s) URL in `text`, in order, trimmed of the punctuation
-    /// around them (HTML attributes, brackets, a closing full stop).
+    /// around them (HTML attributes, brackets, a closing full stop), and with
+    /// the `&amp;` of HTML notes undone.
     static func urls(in text: String) -> [String] {
         var found: [String] = []
         var rest = Substring(text)
@@ -43,7 +44,7 @@ public enum MeetingLink {
         while let start = nextStart(in: rest) {
             var end = start
             while end < rest.endIndex, !stops.contains(rest[end]) { end = rest.index(after: end) }
-            var url = String(rest[start..<end])
+            var url = rest[start..<end].replacingOccurrences(of: "&amp;", with: "&")
             // Trailing punctuation belongs to the sentence, not the URL.
             while let last = url.last, ".,;:!?)]}".contains(last) {
                 if last == ")" && url.filter({ $0 == "(" }).count >= url.filter({ $0 == ")" }).count { break }
@@ -67,7 +68,9 @@ public enum MeetingLink {
     }
 
     static func isCallHost(_ url: String) -> Bool {
-        guard let host = URL(string: url)?.host?.lowercased() else { return false }
-        return hosts.contains { host == $0 || host.hasSuffix("." + $0) }
+        guard let url = URL(string: url), let host = url.host?.lowercased() else { return false }
+        func isHost(_ name: String) -> Bool { host == name || host.hasSuffix("." + name) }
+        // Most Slack links are channels and messages.
+        return hosts.contains(where: isHost) || isHost("slack.com") && url.path.hasPrefix("/huddle/")
     }
 }
