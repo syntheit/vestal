@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 // The data layer in the runtime: visible-only scheduling, fetches that
@@ -665,6 +665,40 @@ final class LiveFetcherSourceTests: XCTestCase {
         let onlyFamily = try await fetcher.fetch(SourceConfig(type: "calendar", calendars: ["Family"],
                                                               ics: [calendarDir.path, Fixture.url("ics/work.ics").path]))
         XCTAssertEqual(try CalendarEntry.decodeList(onlyFamily).map(\.title), ["Dentist"])
+    }
+
+    func testOneBrokenCalendarBecomesANote() async throws {
+        let event = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20261015T150000Z\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        let server = try LocalHTTPServer { request, write in
+            let status = ["/ok.ics": "200 OK", "/closed.ics": "403 Forbidden"][request.path] ?? "500 Internal Server Error"
+            _ = write("HTTP/1.1 \(status)\r\nContent-Length: \(event.utf8.count)\r\nConnection: close\r\n\r\n\(event)")
+        }
+        defer { server.stop() }
+        let base = "http://127.0.0.1:\(server.port)"
+        let now = utc("2026-10-15T14:00:00Z")
+        let fetcher = LiveFetcher(platform: SourcePlatform(), now: { now })
+        func fetch(_ paths: String...) async throws -> FetchResult {
+            try await fetcher.fetchResult(SourceConfig(type: "calendar", days: 2, ics: paths.map { $0.hasPrefix("/no") ? $0 : base + $0 }))
+        }
+        let one = try await fetch("/broken.ics", "/ok.ics")
+        XCTAssertEqual(try CalendarEntry.decodeList(one.data).map(\.title), ["Dentist"])
+        XCTAssertEqual(one.info, "1 calendar not read: ics URL \(base)/broken.ics : HTTP 500")
+        XCTAssertFalse(one.refused)
+
+        let two = try await fetch("/ok.ics", "/closed.ics", "/nosuch.ics")
+        XCTAssertEqual(try CalendarEntry.decodeList(two.data).count, 1)
+        XCTAssertEqual(two.info, "2 calendars not read: ics URL \(base)/closed.ics : HTTP 403, check the credentials; "
+            + "no such file or directory: /nosuch.ics")
+        XCTAssertTrue(two.refused, "so a rotated secret is read again")
+
+        do {
+            _ = try await fetch("/broken.ics", "/closed.ics")
+            XCTFail("nothing was read")
+        } catch let error as SourceError {
+            XCTAssertEqual(error.description, "ics URL \(base)/broken.ics : HTTP 500; "
+                + "ics URL \(base)/closed.ics : HTTP 403, check the credentials")
+            XCTAssertTrue(error.refused)
+        }
     }
 
     func testMediaWithoutABackendIsOffAndSystemNeedsOne() async throws {

@@ -32,11 +32,14 @@ public enum ICSCalendar {
         /// The TZIDs of `entries` that name no known zone and have no
         /// VTIMEZONE: their times were read as local ones.
         public var unknownZones: Set<String> = []
+        /// Why whole calendars are missing; only from the readers of several.
+        public var failures: [SourceError] = []
 
         static func += (result: inout Result, more: Result) {
             result.entries += more.entries
             result.skipped += more.skipped
             result.unknownZones.formUnion(more.unknownZones)
+            result.failures += more.failures
         }
     }
 
