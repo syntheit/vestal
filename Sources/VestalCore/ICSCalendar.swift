@@ -26,9 +26,14 @@ public enum ICSCalendar {
 
     public struct Result: Equatable, Sendable {
         /// Occurrences overlapping the range, sorted by (start, title).
-        public var entries: [CalendarEntry]
+        public var entries: [CalendarEntry] = []
         /// One line per event left out, e.g. "Team sync: unsupported RRULE part BYWEEKNO".
-        public var skipped: [String]
+        public var skipped: [String] = []
+
+        static func += (result: inout Result, more: Result) {
+            result.entries += more.entries
+            result.skipped += more.skipped
+        }
     }
 
     /// Parses one .ics document and returns the occurrences of its events

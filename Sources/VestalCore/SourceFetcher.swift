@@ -454,14 +454,9 @@ public struct LiveFetcher: SourceFetcher {
     private func readCalendar(_ source: SourceConfig) async throws -> FetchResult {
         var range = Self.calendarRange(days: source.days, now: now())
         if source.includePast == true { range.start = Calendar.current.startOfDay(for: range.start) }
-        if let caldav = source.caldav, !caldav.isEmpty {
-            return try await readCalDAV(caldav, source: source, range: range)
-        }
-        if let ics = source.ics, !ics.isEmpty {
-            return try await readICS(ics, source: source, range: range)
-        }
-        if source.thunderbird != nil {
-            return try await readICS([], source: source, range: range)
+        let servers = source.caldav ?? [], files = source.ics ?? []
+        if !servers.isEmpty || !files.isEmpty || source.thunderbird != nil {
+            return try await readCalendars(servers: servers, files: files, source: source, range: range)
         }
         guard let calendar = platform.calendar else {
             return FetchResult(data: try CalendarEntry.encodeList([]), info: Self.noCalendarBackend)
@@ -471,47 +466,62 @@ public struct LiveFetcher: SourceFetcher {
         return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(entries)))
     }
 
-    /// Every `.ics` file, directory of them and URL in `locations`. A file
-    /// in a directory takes the directory's name as its default calendar
-    /// name (vdirsyncer keeps one file per event); a file or URL its own
-    /// name. X-WR-CALNAME wins over both.
-    func readICS(_ locations: [String], source: SourceConfig, range: (start: Date, end: Date)) async throws -> FetchResult {
-        var entries: [CalendarEntry] = []
-        var skipped: [String] = []
-        for location in locations {
-            var documents: [(data: Data, name: String)] = []
-            if let remote = ICSLocation(location) {
-                guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
-                let (data, response) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
-                if let response, !response.isSuccess {
-                    throw SourceError(remote.failure(status: response.statusCode), response: response)
-                }
-                documents.append((data, Self.baseName(remote.url.lastPathComponent)))
-            } else if location.lowercased().hasPrefix("http://") || location.lowercased().hasPrefix("https://") {
-                // Not a usable URL; it may still hold a password, so say no more.
-                throw SourceError("ics URL is not valid")
-            } else {
-                let path = CommandRunner.expandTilde(location, home: home)
-                documents = try await BlockingRead.run(path, timeout: source.timeoutSeconds) { try Self.readCalendarFiles(path) }
-            }
-            for document in documents {
-                let result = ICSCalendar.events(in: [UInt8](document.data), defaultCalendar: document.name,
-                                                from: range.start, to: range.end)
-                entries += result.entries
-                skipped += result.skipped
-            }
-        }
+    /// Every calendar the source names, together. Any of them replaces the
+    /// platform's calendar.
+    private func readCalendars(servers: [String], files: [String], source: SourceConfig,
+                               range: (start: Date, end: Date)) async throws -> FetchResult {
+        var result = ICSCalendar.Result()
+        for location in servers { result += try await readCalDAV(location, source: source, range: range) }
+        for location in files { result += try await readICS(location, source: source, range: range) }
         if let profile = source.thunderbird {
-            let result = try await ThunderbirdCalendar.events(profile: profile, home: home, from: range.start, to: range.end,
-                                                                timeout: source.timeoutSeconds)
-            entries += result.entries
-            skipped += result.skipped
+            result += try await ThunderbirdCalendar.events(profile: profile, home: home, from: range.start, to: range.end,
+                                                           timeout: source.timeoutSeconds)
         }
-        if let names = source.calendars { entries = entries.filter { names.contains($0.calendar) } }
+        if let names = source.calendars { result.entries.removeAll { !names.contains($0.calendar) } }
+        let skipped = result.skipped
         let info = skipped.isEmpty ? nil
             : "\(skipped.count) event\(skipped.count == 1 ? "" : "s") left out: " + skipped.prefix(3).joined(separator: "; ")
                 + (skipped.count > 3 ? "; …" : "")
-        return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(entries)), info: info)
+        return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(result.entries)), info: info)
+    }
+
+    /// One `caldav` entry.
+    private func readCalDAV(_ location: String, source: SourceConfig,
+                            range: (start: Date, end: Date)) async throws -> ICSCalendar.Result {
+        guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
+        // Not a usable URL; it may still hold a password, so say no more.
+        guard let remote = ICSLocation(location) else { throw SourceError("caldav URL is not valid") }
+        let client = CalDAVClient(location: remote, timeout: source.timeoutSeconds, headers: source.headers ?? [:])
+        return try await client.events(calendars: source.calendars, from: range.start, to: range.end)
+    }
+
+    /// One `ics` entry: an `.ics` file, a directory of them or a URL. A file
+    /// in a directory takes the directory's name as its default calendar
+    /// name (vdirsyncer keeps one file per event); a file or URL its own
+    /// name. X-WR-CALNAME wins over both.
+    private func readICS(_ location: String, source: SourceConfig,
+                         range: (start: Date, end: Date)) async throws -> ICSCalendar.Result {
+        var documents: [(data: Data, name: String)] = []
+        if let remote = ICSLocation(location) {
+            guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
+            let (data, response) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
+            if let response, !response.isSuccess {
+                throw SourceError(remote.failure(status: response.statusCode), response: response)
+            }
+            documents.append((data, Self.baseName(remote.url.lastPathComponent)))
+        } else if location.lowercased().hasPrefix("http://") || location.lowercased().hasPrefix("https://") {
+            // Not a usable URL; it may still hold a password, so say no more.
+            throw SourceError("ics URL is not valid")
+        } else {
+            let path = CommandRunner.expandTilde(location, home: home)
+            documents = try await BlockingRead.run(path, timeout: source.timeoutSeconds) { try Self.readCalendarFiles(path) }
+        }
+        var result = ICSCalendar.Result()
+        for document in documents {
+            result += ICSCalendar.events(in: [UInt8](document.data), defaultCalendar: document.name,
+                                         from: range.start, to: range.end)
+        }
+        return result
     }
 
     /// The bytes of the `.ics` file at `path`, or of each one in that
