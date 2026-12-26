@@ -6,3 +6,4 @@ CI compiles the macOS app, runs its tests and compares pictures with the base of
 - [ ] Links: with the browser closed, click a link on the dashboard. It opens, and no error shows, also after 10 seconds.
 - [ ] Starting from the command line: `vestal quit`, then `vestal toggle focus` (a view that isn't the default one), from `Vestal.app` and from a bare build. The dashboard opens on that view, in front and with the keyboard.
 - [ ] Starting at login: turn Vestal's login item on, log out and in. The dashboard stays hidden, `vestal status` answers, the hotkey and the pinch open it, and `vestal quit` ends it.
+- [ ] Time zone: with vestal running and hidden, change the zone in System Settings and show the dashboard. The digital clock and an `analog` one both have the new time.

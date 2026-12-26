@@ -194,6 +194,9 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         return type == "claude" || type == "codex" || type == "astro" ? min(60, refreshSeconds) : nil
     }
 
+    /// The data covers the local day, so it is due again at midnight.
+    public var endsWithDay: Bool { type == "calendar" || type == "astro" }
+
     public var type: String                 // a key of `keysByType` (aliases resolved)
     public var url: String?                 // http
     public var refresh: String              // duration: "30s", "5m", "1h", "4h"; per type by default

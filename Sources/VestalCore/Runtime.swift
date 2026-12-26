@@ -152,6 +152,8 @@ public final class AppRuntime {
     public private(set) var isVisible = false
     /// When the dashboard was last shown (SourceConfig.showRefreshSeconds).
     private var shownAt: Date?
+    /// The system's time zone when the dashboard was last shown.
+    private var timeZone = TimeZone.current
     /// The view whose widgets count as readers: visible-only sources are
     /// fetched for this view only (views not shown cost nothing). The
     /// render engine sets it when it switches views.
@@ -331,8 +333,23 @@ public final class AppRuntime {
     public func setVisible(_ visible: Bool) {
         guard visible != isVisible else { return }
         isVisible = visible
-        if visible { shownAt = now() }
+        if visible {
+            shownAt = now()
+            followTimeZone()
+        }
         replan()
+    }
+
+    /// Foundation keeps the zone it read first until told (macOS tells it).
+    /// What covers the local day is due at once in another zone.
+    private func followTimeZone() {
+        NSTimeZone.resetSystemTimeZone()
+        guard timeZone != .current else { return }
+        timeZone = .current
+        for job in jobs.values where job.plan.source.endsWithDay {
+            job.lastStart = nil
+            job.lastEnd = nil
+        }
     }
 
     /// Switches to `config` (a reload). Unchanged sources and hosts keep their
@@ -531,7 +548,10 @@ public final class AppRuntime {
            last < shownAt, shownAt.timeIntervalSince(last) >= threshold {
             return min(shownAt, now)
         }
-        return last.addingTimeInterval(plan.interval)
+        let next = last.addingTimeInterval(plan.interval)
+        guard plan.source.endsWithDay,
+              let midnight = Calendar.current.dateInterval(of: .day, for: job.lastStart ?? last)?.end else { return next }
+        return min(next, midnight)
     }
 
     private func setTimer(now: Date) {
