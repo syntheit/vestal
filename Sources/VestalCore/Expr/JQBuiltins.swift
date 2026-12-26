@@ -81,18 +81,19 @@ enum JQBuiltins {
           else .string
           end;
     def scan($re): scan($re; null);
+    def splits($re; $flags): _gaps([match($re; "g" + $flags)]) | .[];
     def splits($re): splits($re; null);
     def split($re; flags): [ splits($re; flags) ];
     def sub($re; s; $flags):
        . as $in
-       | (reduce match($re; $flags) as $edit
-            ({result: [], previous: 0};
-                $in[ .previous: ($edit | .offset) ] as $gap
-                | [reduce ( $edit | .captures | .[] | select(.name != null) | { (.name) : .string } ) as $pair
+       | [match($re; $flags)] as $edits
+       | _gaps($edits) as $gaps
+       | (reduce range(0; $edits|length) as $i
+            ([];
+                [reduce ( $edits[$i] | .captures | .[] | select(.name != null) | { (.name) : .string } ) as $pair
                      ({}; . + $pair) | s ] as $inserts
-                | reduce range(0; $inserts|length) as $ix (.; .result[$ix] += $gap + $inserts[$ix])
-                | .previous = ($edit | .offset + .length ) )
-              | .result[] + $in[.previous:] )
+                | reduce range(0; $inserts|length) as $ix (.; .[$ix] += $gaps[$i] + $inserts[$ix]) )
+              | .[] + $gaps[-1] )
           // $in;
     def sub($re; s): sub($re; s; "");
     def gsub($re; s; flags): sub($re; s; flags + "g");
@@ -519,35 +520,26 @@ enum JQBuiltins {
         value("_match_impl", 3) { interp, input, args in
             try JQRegex.match(interp, input, args[0], args[1], test: args[2].isTruthy)
         }
-        generator("splits", 2) { interp, args, input, env, out in
-            // def splits($re; flags): split at every match of $re.
-            try interp.cartesianFirstOuterValues(args, input, env) { vals in
-                guard case .string(let s) = input else {
-                    throw JQError.runtime("\(input.errorDescription()) cannot be matched, as it is not a string")
-                }
-                var flags = JQValue.string("g")
-                if case .string(let f) = vals[1] { flags = .string("g" + f) } else if case .null = vals[1] {} else {
-                    flags = try JQOps.add(.string("g"), vals[1])
-                }
-                let matches = try JQRegex.match(interp, input, vals[0], flags, test: false)
-                let scalars = Array(s.unicodeScalars)
-                var cuts: [Int] = [0]
-                for m in matches.arrayValue ?? [] {
-                    let off = Int(m.objectValue?["offset"]?.numberValue ?? 0)
-                    let len = Int(m.objectValue?["length"]?.numberValue ?? 0)
-                    cuts.append(off)
-                    cuts.append(off + len)
-                }
-                cuts.append(scalars.count)
-                var k = 0
-                while k + 1 < cuts.count {
-                    let a = max(0, min(cuts[k], scalars.count)), b = max(a, min(cuts[k + 1], scalars.count))
-                    var view = String.UnicodeScalarView()
-                    view.append(contentsOf: scalars[a..<b])
-                    try out(.string(String(view)))
-                    k += 2
-                }
+        value("_gaps", 1) { _, input, args in
+            // The text before, between and after the matches of `match`.
+            guard case .string(let s) = input else {
+                throw JQError.runtime("\(input.errorDescription()) cannot be matched, as it is not a string")
             }
+            let scalars = s.unicodeScalars
+            var gaps: [JQValue] = []
+            var at = scalars.startIndex, offset = 0
+            func advance(by count: Double) {
+                let n = Int(clamping: count, to: 0...s.utf8.count)
+                at = scalars.index(at, offsetBy: n, limitedBy: scalars.endIndex) ?? scalars.endIndex
+                offset += n
+            }
+            for m in args[0].arrayValue ?? [] {
+                let start = at
+                advance(by: (m.objectValue?["offset"]?.numberValue ?? 0) - Double(offset))
+                gaps.append(.string(String(scalars[start..<at])))
+                advance(by: m.objectValue?["length"]?.numberValue ?? 0)
+            }
+            return .array(gaps + [.string(String(scalars[at...]))])
         }
 
         // Collections

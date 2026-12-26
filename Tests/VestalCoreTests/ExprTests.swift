@@ -390,6 +390,34 @@ final class ExprTests: XCTestCase {
         XCTAssertEqual(try JQExpression(#"test("^(a+)+$")"#).first(.string("aaaa")), .bool(true))
     }
 
+    func testRunawayRegexStops() {
+        // Each group of a's can be split in 2^n ways; the string does match.
+        let hostile = JQValue.string(String(repeating: "a", count: 40) + "!")
+        for call in [#"test("^(?:(a+)+b|a+!)$")"#, #"[match("^(?:(a+)+b|a+!)$"; "g")]"#, #"gsub("^(?:(a+)+b|a+!)$"; "")"#] {
+            XCTAssertThrowsError(try JQExpression(call, limits: JQLimits(maxDuration: 0.05)).first(hostile), call) { error in
+                XCTAssertEqual((error as? JQError)?.kind, .limit, call)
+            }
+        }
+    }
+
+    func testRegexMatchesCountAsSteps() {
+        // Without `match`, whose `.[]` counts each match again.
+        let text = JQValue.string(String(repeating: "a", count: 3_000))
+        XCTAssertThrowsError(try JQExpression(#"_match_impl(""; "g"; false)"#, limits: JQLimits(maxSteps: 2_000, maxDuration: nil)).first(text)) { error in
+            XCTAssertEqual((error as? JQError)?.kind, .limit)
+        }
+    }
+
+    func testReplacingManyMatchesIsLinear() throws {
+        // 4,000 matches in 400 KB: slicing the text for each takes over 7 s in a
+        // debug build, cutting it once about 0.25.
+        let text = JQValue.string(String(repeating: "x" + String(repeating: "-", count: 99), count: 4_000))
+        XCTAssertEqual(try JQExpression(#"gsub("x"; "yy") | length"#, limits: JQLimits(maxDuration: 2)).first(text), .number(404_000))
+        XCTAssertEqual(try JQExpression(#"[splits("x")] | length"#, limits: JQLimits(maxDuration: 2)).first(text), .number(4_001))
+        // What no match gives stays inside the text.
+        XCTAssertEqual(try JQExpression(#""abc" | _gaps([{offset: 1, length: -5}, {offset: nan, length: 1e300}, 3])"#).first(.null), ["a", "", "", ""])
+    }
+
     func testDeadline() {
         let limits = JQLimits(maxSteps: .max, maxDuration: 0.05)
         let start = Date()
