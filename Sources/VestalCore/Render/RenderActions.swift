@@ -25,9 +25,9 @@ public enum OpenTarget {
 public enum RenderActionEffect: Equatable, Sendable {
     /// Run an argv without a shell (`~` expanded), then refresh `refreshAfter`
     /// (nil: the widget's source). `optimistic` replaces the source's data
-    /// until the next fetch.
+    /// (as widgets see it, after `transform`) until the next fetch.
     case run(argv: [String], env: [String: String], timeout: TimeInterval?, refreshAfter: [String],
-             optimistic: AnyJSON?, source: String?)
+             optimistic: JQValue?, source: String?)
     case open(String)
     /// An `open` whose target came from data and is not a web or mail link;
     /// it is reported as a failed action, nothing is opened.
@@ -249,9 +249,9 @@ extension RenderSession {
             case .string(let name)?: refreshAfter = [name]
             default: break
             }
-            var optimistic: AnyJSON?
+            var optimistic: JQValue?
             if case .string(let expression)? = members["optimistic"] {
-                optimistic = pass.eval(expression, id: "action", field: "optimistic", scope: scope)?.anyJSON
+                optimistic = pass.eval(expression, id: "action", field: "optimistic", scope: scope)
             }
             effects.append(.run(argv: resolved, env: env,
                                 timeout: members["timeout"]?.stringValue.flatMap(ConfigDuration.seconds),
