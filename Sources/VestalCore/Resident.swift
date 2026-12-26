@@ -570,6 +570,25 @@ public final class ResidentInbox {
 
     public init() {}
 
+    /// Takes the socket for the app that is about to start, or does what
+    /// `CLI.claim` says about the instance that holds it and exits. Commands
+    /// that come in before the app is up wait in `shared`; the handler runs
+    /// on the main queue.
+    public nonisolated static func takeSocket(hidden: Bool) -> IPCServer {
+        let server = IPCServer.forRequests(queue: .main) { request, reply in
+            MainActor.assumeIsolated { shared.deliver(request, reply: reply) }
+        }
+        // `subscribe` streams the render model of the engine the app attaches
+        // to SubscriptionHub.shared.
+        server.subscriptionHandler = { request, stream in
+            MainActor.assumeIsolated { SubscriptionHub.shared.add(request, stream) }
+        }
+        switch CLI.claim(hidden: hidden, start: { try server.start() }, client: { try IPCClient.send($0) }) {
+        case .run: return server
+        case .exit(let output): CLI.emit(output)
+        }
+    }
+
     public func deliver(_ command: IPCCommand, reply: @escaping IPCReply) {
         deliver(IPCRequest(command), reply: reply)
     }
