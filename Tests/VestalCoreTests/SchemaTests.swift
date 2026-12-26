@@ -24,7 +24,7 @@ final class SchemaTests: XCTestCase {
             "timer": common.union(["focus", "shortBreak", "longBreak", "rounds", "task", "autoStart"]),
         ])
         XCTAssertEqual(SourceConfig.aliases, ["eventkit": "calendar"])
-        XCTAssertEqual(WidgetConfig.keysByType, [
+        XCTAssertEqual(OriginalWidgets.keysByType, [
             "clock": ["worldClocks"],
             "systemBar": ["show", "privacy"],
             "media": ["player", "hideWhenOff"],
@@ -34,7 +34,7 @@ final class SchemaTests: XCTestCase {
             "weatherCard": ["source", "fields", "units", "title"],
             "claudeUsage": ["path", "fiveHourLimit", "weeklyLimit"],
         ])
-        XCTAssertEqual(WidgetConfig.aliases, ["spotify": "media"])
+        XCTAssertEqual(OriginalWidgets.aliases, ["spotify": "media"])
         XCTAssertEqual(SchemaRegistry.topLevel.keyNames, ["version", "hotkey", "gesture", "theme", "sources", "widgets", "views", "secrets",
                                                          "defaultView", "pages", "keys", "templates", "functions", "platform"])
         XCTAssertEqual(SchemaRegistry.shape("history").keyNames, ["value", "size", "every"])
@@ -47,7 +47,7 @@ final class SchemaTests: XCTestCase {
         XCTAssertEqual(SchemaRegistry.shape("host").keyNames, ["name", "url", "source", "key", "interval"])
         XCTAssertEqual(SchemaRegistry.shape("item").keyNames, ["label", "source", "match", "pick", "picks", "format"])
         XCTAssertEqual(SchemaRegistry.shape("picks").keyNames, ["buy", "sell"])
-        XCTAssertEqual(SchemaRegistry.shape("weatherFields").keyNames, WidgetConfig.weatherFields)
+        XCTAssertEqual(SchemaRegistry.shape("weatherFields").keyNames, ["location", "region", "condition", "temp", "sunrise", "sunset"])
     }
 
     /// Every key the decoder reads (what the synthesized encoders write for

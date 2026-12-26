@@ -13,8 +13,8 @@ final class DashboardLayoutTests: XCTestCase {
     // MARK: Widget kinds
 
     func testEveryWidgetTypeHasAKind() {
-        XCTAssertEqual(Set(WidgetKind.allCases.map(\.rawValue)), Set(WidgetConfig.keysByType.keys))
-        for type in WidgetConfig.keysByType.keys {
+        XCTAssertEqual(Set(WidgetKind.allCases.map(\.rawValue)), Set(OriginalWidgets.keysByType.keys))
+        for type in OriginalWidgets.keysByType.keys {
             XCTAssertEqual(WidgetKind(type: type)?.rawValue, type)
         }
     }

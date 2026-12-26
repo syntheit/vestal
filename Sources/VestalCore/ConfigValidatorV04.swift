@@ -248,7 +248,7 @@ struct V04Checker {
                 add(.missingKey, path, "a widget needs a \"type\"; the widget is not shown", code: "missing-required", severity: .error)
                 return
             }
-            let type = WidgetConfig.canonicalType(written)
+            let type = OriginalWidgets.canonicalType(written)
             if let entity = SchemaRegistry.v04WidgetTypes.first(where: { $0.name == type }) {
                 primitive(members, entity, path: path, scope: scope, inTemplate: inTemplate)
             } else if let template = registry.lookup(type), !template.isSource {

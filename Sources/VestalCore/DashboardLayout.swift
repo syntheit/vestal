@@ -15,7 +15,7 @@ public enum WidgetKind: String, CaseIterable, Sendable {
     case clock, systemBar, media, agendaList, systemHealth, keyValueList, weatherCard, claudeUsage
 
     public init?(type: String) {
-        self.init(rawValue: WidgetConfig.canonicalType(type))
+        self.init(rawValue: OriginalWidgets.canonicalType(type))
     }
 }
 
@@ -95,8 +95,8 @@ public struct SystemBarLayout: Equatable, Sendable {
     public init(_ widget: WidgetConfig) {
         let show = widget.show ?? []
         var seen = Set<String>()
-        let items = (show.isEmpty ? WidgetConfig.systemBarDefaultItems : show)
-            .filter { WidgetConfig.systemBarItems.contains($0) && seen.insert($0).inserted }
+        let items = (show.isEmpty ? OriginalWidgets.systemBarDefaultItems : show)
+            .filter { OriginalWidgets.systemBarItems.contains($0) && seen.insert($0).inserted }
         leading = items.filter { $0 != "privacy" }
         privacy = items.contains("privacy") && widget.privacy?.isConfigured == true
     }
@@ -108,36 +108,13 @@ extension WidgetConfig {
     /// A media widget's player: `player`, or the default when it is absent
     /// or empty.
     public var mediaPlayer: String {
-        guard let player, !player.isEmpty else { return Defaults.player }
+        guard let player, !player.isEmpty else { return "Spotify" }
         return player
     }
 
     /// A media widget hides while its player is off, unless `hideWhenOff`
     /// is false.
     public var hidesWhenOff: Bool {
-        hideWhenOff ?? Defaults.hideWhenOff
-    }
-}
-
-extension ThemeConfig {
-    public static let defaultPalette = "tokyo-night"
-
-    /// `theme.background`. The config spells `solid` as "none".
-    public enum Background: String, CaseIterable, Sendable {
-        case aurora
-        case blur
-        case solid = "none"
-    }
-
-    /// `palette` if it names a known palette, else the default (check-config
-    /// warns about an unknown name).
-    public var paletteName: String {
-        Self.palettes.contains(palette) ? palette : Self.defaultPalette
-    }
-
-    /// `background`, or the aurora for an unknown value (check-config
-    /// warns). A background of the shader library is drawn over the blur.
-    public var backgroundStyle: Background {
-        Background(rawValue: background) ?? (Backgrounds.isLibrary(background) ? .blur : .aurora)
+        hideWhenOff ?? true
     }
 }

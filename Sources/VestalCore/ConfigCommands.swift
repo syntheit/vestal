@@ -187,7 +187,7 @@ public enum ConfigCommands {
         }
         for (name, value) in (top["widgets"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
             guard let widget = value.objectValue, let type = widget["type"]?.stringValue else { continue }
-            switch WidgetConfig.canonicalType(type) {
+            switch OriginalWidgets.canonicalType(type) {
             case "systemBar":
                 if let argv = strings(widget["privacy"]?.objectValue?["command"]), !argv.isEmpty {
                     add(["widgets", name, "privacy", "command"],
@@ -197,7 +197,7 @@ public enum ConfigCommands {
                 for (i, host) in (widget["hosts"]?.arrayValue ?? []).enumerated() {
                     guard let host = host.objectValue, host["source"] == nil,
                           let url = host["url"]?.stringValue else { continue }
-                    let interval = host["interval"]?.stringValue ?? HostConfig.defaultInterval
+                    let interval = host["interval"]?.stringValue ?? OriginalWidgets.healthInterval
                     let label = host["name"]?.stringValue.map { "host \"\($0)\"" } ?? "a host"
                     add(["widgets", name, "hosts", String(i), "url"],
                         "widget \"\(name)\", \(label): every \(interval) while the dashboard is shown",

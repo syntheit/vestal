@@ -534,7 +534,7 @@ private struct Walker {
             guard let widget = object(entry, path, "widget ignored"),
                   let type = entryType(widget, path, what: "widget")
             else { continue }
-            let canonical = WidgetConfig.canonicalType(type)
+            let canonical = OriginalWidgets.canonicalType(type)
             guard let preset = SchemaRegistry.presetWidgetTypes.first(where: { $0.name == canonical }) else {
                 // The engine's own types, templates, and unknown types.
                 v04.widget(entry, path: path, scope: V04Checker.baseScope)
@@ -558,7 +558,7 @@ private struct Walker {
                 _ = boolean(widget["hideWhenOff"], "\(path).hideWhenOff")
             case "agendaList":
                 widgetSource(widget, path, required: true, calendar: true)
-                atLeastOne(widget["maxEvents"], "\(path).maxEvents", default: WidgetConfig.Defaults.maxEvents)
+                atLeastOne(widget["maxEvents"], "\(path).maxEvents", default: OriginalWidgets.maxEvents)
             case "systemHealth":
                 if let provider = string(widget["provider"], "\(path).provider"),
                    v04.registry.lookup(provider)?.source == nil || v04.registry.lookup(provider)?.params["url"] == nil {
@@ -585,7 +585,7 @@ private struct Walker {
                 } else if isAbsent(widget["fields"]) {
                     add(.missingKey, path, "missing \"fields\"; the card stays empty")
                 }
-                oneOf(widget["units"], "\(path).units", WidgetConfig.unitSystems)
+                oneOf(widget["units"], "\(path).units", OriginalWidgets.unitSystems)
             case "claudeUsage":
                 ignoredClaudeOptions(widget, path)
             default:
@@ -641,11 +641,11 @@ private struct Walker {
 
     private mutating func systemBar(_ widget: [String: AnyJSON], _ path: String) {
         let show = strings(widget["show"], "\(path).show")
-        for (i, item) in (show ?? []).enumerated() where !WidgetConfig.systemBarItems.contains(item) {
+        for (i, item) in (show ?? []).enumerated() where !OriginalWidgets.systemBarItems.contains(item) {
             add(.invalidValue, "\(path).show[\(i)]",
-                "unknown item \"\(item)\" (expected \(ConfigValidator.alternatives(WidgetConfig.systemBarItems)))",
-                suggestions: DidYouMean.suggestions(for: item, among: WidgetConfig.systemBarItems),
-                expected: "one of " + WidgetConfig.systemBarItems.joined(separator: ", "), found: item)
+                "unknown item \"\(item)\" (expected \(ConfigValidator.alternatives(OriginalWidgets.systemBarItems)))",
+                suggestions: DidYouMean.suggestions(for: item, among: OriginalWidgets.systemBarItems),
+                expected: "one of " + OriginalWidgets.systemBarItems.joined(separator: ", "), found: item)
         }
         let privacyPath = "\(path).privacy"
         var configured = false
@@ -672,7 +672,7 @@ private struct Walker {
             guard let host = object(entry, hostPath, "host ignored") else { continue }
             checkKeys(host, keys("host"), hostPath, for: "hosts")
             let source = string(host["source"], "\(hostPath).source")
-            let isLocal = source == HostConfig.local
+            let isLocal = source == OriginalWidgets.localHost
             if isLocal {
                 _ = string(host["name"], "\(hostPath).name")
             } else if requiredString(host, "name", hostPath, dropped: "host ignored",
@@ -683,13 +683,13 @@ private struct Walker {
             if let url, !ConfigValidator.isHTTPURL(url) { add(.invalidValue, "\(hostPath).url", "not an http(s) URL") }
             if let source, !isLocal, sourceTypes[source] == nil {
                 add(.missingReference, "\(hostPath).source", "no source named \"\(source)\"",
-                    code: "unknown-source", suggestions: DidYouMean.suggestions(for: source, among: Array(sourceTypes.keys) + [HostConfig.local]))
+                    code: "unknown-source", suggestions: DidYouMean.suggestions(for: source, among: Array(sourceTypes.keys) + [OriginalWidgets.localHost]))
             }
             if url == nil && source == nil && isAbsent(host["url"]) && isAbsent(host["source"]) {
                 add(.missingKey, hostPath, "needs \"url\" or \"source\"")
             }
             if let key = string(host["key"], "\(hostPath).key") { hostKey(key, "\(hostPath).key") }
-            duration(host["interval"], "\(hostPath).interval", default: HostConfig.defaultInterval)
+            duration(host["interval"], "\(hostPath).interval", default: OriginalWidgets.healthInterval)
         }
     }
 
@@ -738,7 +738,7 @@ private struct Walker {
                 add(.missingKey, itemPath, "needs \"pick\" or \"picks\"; item ignored")
             }
             if VestalFunctions.format(item["format"]?.stringValue ?? "") == nil {
-                oneOf(item["format"], "\(itemPath).format", PickItem.formats, shown: ["int", "decimal", "fixed:2", "thousands", "percent", "bytes"])
+                oneOf(item["format"], "\(itemPath).format", ["int", "integer", "decimal", "%.2f"], shown: ["int", "decimal", "fixed:2", "thousands", "percent", "bytes"])
             }
         }
     }
@@ -765,7 +765,7 @@ private struct Walker {
                     }
                 }
             }
-            oneOf(view["layout"], "\(path).layout", ViewConfig.layouts)
+            oneOf(view["layout"], "\(path).layout", OriginalWidgets.viewLayouts)
             v04.view(name, view)
         }
     }

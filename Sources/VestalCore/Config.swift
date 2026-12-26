@@ -123,6 +123,29 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
     }
 }
 
+extension ThemeConfig {
+    public static let defaultPalette = "tokyo-night"
+
+    /// `theme.background`. The config spells `solid` as "none".
+    public enum Background: String, CaseIterable, Sendable {
+        case aurora
+        case blur
+        case solid = "none"
+    }
+
+    /// `palette` if it names a known palette, else the default (check-config
+    /// warns about an unknown name).
+    public var paletteName: String {
+        Self.palettes.contains(palette) ? palette : Self.defaultPalette
+    }
+
+    /// `background`, or the aurora for an unknown value (check-config
+    /// warns). A background of the shader library is drawn over the blur.
+    public var backgroundStyle: Background {
+        Background(rawValue: background) ?? (Backgrounds.isLibrary(background) ? .blur : .aurora)
+    }
+}
+
 // MARK: - Source
 //
 // A data source is something widgets read from. Sources are fetched on their
@@ -464,36 +487,45 @@ public struct SecretConfig: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - The original widgets
+
+/// The eight widget types of 0.3, presets now: what their options accept, and
+/// the defaults that more than one place needs.
+public enum OriginalWidgets {
+    /// Keys each type accepts besides `type` (from SchemaRegistry).
+    public static let keysByType = SchemaRegistry.keysByType(SchemaRegistry.widgetTypes)
+    public static let aliases = SchemaRegistry.aliases(SchemaRegistry.widgetTypes)
+
+    /// `type` with aliases resolved ("spotify" → "media").
+    public static func canonicalType(_ type: String) -> String {
+        aliases[type] ?? type
+    }
+
+    static let systemBarItems = ["uptime", "disk", "battery", "claudeUsage", "codexUsage", "network", "privacy"]
+    /// What an absent or empty `show` shows: every item but codexUsage,
+    /// which runs a program (`codex app-server`) and is opt-in.
+    static let systemBarDefaultItems = systemBarItems.filter { $0 != "codexUsage" }
+    static let maxEvents = 5
+    static let unitSystems = ["metric", "imperial"]
+    /// A host's `source` that means this machine, read in-process.
+    static let localHost = "local"
+    static let healthProvider = "foyer"
+    public static let healthInterval = "5s"
+    /// A view's `layout`.
+    static let viewLayouts = ["stack", "row", "grid"]
+}
+
 // MARK: - Widget
 //
 // Heterogeneous widget configs are flattened into a single struct, with the
 // `type` field acting as the discriminator. Widget-type-specific fields are
 // all Optional; only the appropriate widget reads them. The defaults for
-// absent keys are in `WidgetConfig.Defaults`.
+// absent keys are in `OriginalWidgets`.
 
 public struct WidgetConfig: Codable, Equatable, Sendable {
-    /// Keys each type accepts besides `type` (from SchemaRegistry).
-    public static let keysByType = SchemaRegistry.keysByType(SchemaRegistry.widgetTypes)
-    public static let aliases = SchemaRegistry.aliases(SchemaRegistry.widgetTypes)
-
-    public static let systemBarItems = ["uptime", "disk", "battery", "claudeUsage", "codexUsage", "network", "privacy"]
-    /// What an absent or empty `show` shows: every item but codexUsage,
-    /// which runs a program (`codex app-server`) and is opt-in.
-    public static let systemBarDefaultItems = systemBarItems.filter { $0 != "codexUsage" }
-    public static let weatherFields = ["location", "region", "condition", "temp", "sunrise", "sunset"]
-    public static let unitSystems = ["metric", "imperial"]
-    public static let providers = ["foyer"]
-
-    public enum Defaults {
-        public static let maxEvents = 5
-        public static let player = "Spotify"
-        public static let hideWhenOff = true
-        public static let provider = "foyer"
-        public static let units = "metric"
-        /// Section titles of the widget types that have one; a keyValueList
-        /// is titled after its key (see `title(forKey:)`).
-        public static let titles = ["agendaList": "Today", "systemHealth": "Systems", "weatherCard": "Weather"]
-    }
+    /// Section titles of the widget types that have one; a keyValueList
+    /// is titled after its key (see `title(forKey:)`).
+    public static let titles = ["agendaList": "Today", "systemHealth": "Systems", "weatherCard": "Weather"]
 
     public var type: String                            // a key of `keysByType` (aliases resolved)
     public var title: String?
@@ -548,7 +580,7 @@ public struct WidgetConfig: Codable, Equatable, Sendable {
         fields: [String: String]? = nil,
         units: String? = nil
     ) {
-        self.type = Self.canonicalType(type)
+        self.type = OriginalWidgets.canonicalType(type)
         self.title = title
         self.source = source
         self.worldClocks = worldClocks
@@ -570,7 +602,7 @@ public struct WidgetConfig: Codable, Equatable, Sendable {
             throw DecodingError.keyNotFound(CodingKeys.type, DecodingError.Context(
                 codingPath: c.codingPath, debugDescription: "a widget needs a type"))
         }
-        self.type     = Self.canonicalType(type)
+        self.type     = OriginalWidgets.canonicalType(type)
         title         = c.lenient(String.self, .title)
         source        = c.lenient(String.self, .source)
         worldClocks   = c.lenientList(WorldClock.self, .worldClocks)
@@ -586,18 +618,13 @@ public struct WidgetConfig: Codable, Equatable, Sendable {
         units         = c.lenient(String.self, .units)
     }
 
-    /// `type` with aliases resolved ("spotify" → "media").
-    public static func canonicalType(_ type: String) -> String {
-        aliases[type] ?? type
-    }
-
     /// The section title: `title` if set, else the type's default (a
     /// keyValueList uses its key with the first letter capitalized). Nil for
     /// types without a title.
     public func title(forKey key: String) -> String? {
         if let title { return title }
         if type == "keyValueList" { return key.prefix(1).uppercased() + key.dropFirst() }
-        return Defaults.titles[type]
+        return Self.titles[type]
     }
 }
 
@@ -632,22 +659,18 @@ public struct PrivacyConfig: Codable, Equatable, Sendable {
 }
 
 public struct HostConfig: Codable, Equatable, Sendable {
-    /// `source` value that means this machine, read in-process.
-    public static let local = "local"
-    public static let defaultInterval = "5s"
-
     /// Display name. A local host without a `name` gets this machine's short
     /// hostname when the config is decoded, so one config serves every host.
     public var name: String
     public var url: String?      // for remote providers (foyer)
     public var source: String?   // "local", or a source whose JSON is a health payload
     public var key: String?      // shortcut letter; auto-assigned when nil
-    public var interval: String = HostConfig.defaultInterval // health poll interval
+    public var interval: String = OriginalWidgets.healthInterval // health poll interval
 
     enum CodingKeys: String, CodingKey { case name, url, source, key, interval }
 
     public init(name: String, url: String? = nil, source: String? = nil,
-                key: String? = nil, interval: String = HostConfig.defaultInterval) {
+                key: String? = nil, interval: String = OriginalWidgets.healthInterval) {
         self.name = name; self.url = url; self.source = source
         self.key = key; self.interval = interval
     }
@@ -657,10 +680,10 @@ public struct HostConfig: Codable, Equatable, Sendable {
         url      = c.lenient(String.self, .url)
         source   = c.lenient(String.self, .source)
         key      = c.lenient(String.self, .key)
-        interval = c.lenient(String.self, .interval) ?? Self.defaultInterval
+        interval = c.lenient(String.self, .interval) ?? OriginalWidgets.healthInterval
         if let name = c.lenient(String.self, .name) {
             self.name = name
-        } else if source == Self.local {
+        } else if source == OriginalWidgets.localHost {
             self.name = LocalHost.shortName
         } else {
             throw DecodingError.keyNotFound(CodingKeys.name, DecodingError.Context(
@@ -668,12 +691,10 @@ public struct HostConfig: Codable, Equatable, Sendable {
         }
     }
 
-    public var isLocal: Bool { source == Self.local }
+    public var isLocal: Bool { source == OriginalWidgets.localHost }
 }
 
 public struct PickItem: Codable, Equatable, Sendable {
-    public static let formats = ["int", "integer", "decimal", "%.2f"]
-
     public var label: String
     public var source: String? = nil             // optional per-item source override (defaults to widget's source)
     public var match: [String: AnyJSON]? = nil   // exact-match selector for array sources
@@ -713,8 +734,6 @@ public struct PickItem: Codable, Equatable, Sendable {
 // MARK: - View
 
 public struct ViewConfig: Codable, Equatable, Sendable {
-    public static let layouts = ["stack", "row", "grid"]
-
     public var order: [String] = []
     public var layout: String = "stack"        // "stack" | (future) "grid"
 

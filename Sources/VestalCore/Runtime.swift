@@ -798,11 +798,11 @@ public final class AppRuntime {
                 cacheName: name, maxCacheAge: source.maxAge.flatMap(ConfigDuration.seconds),
                 fromEnd: visibleOnly, wanted: shown.contains(name) || runsUnread)
         }
-        let defaultInterval = ConfigDuration.seconds(HostConfig.defaultInterval) ?? 5
+        let defaultInterval = ConfigDuration.seconds(OriginalWidgets.healthInterval) ?? 5
         var names = Set<String>()
         for entry in DashboardLayout(config: config).entries where entry.kind == .systemHealth {
             let widget = entry.widget
-            let provider = widget.provider ?? WidgetConfig.Defaults.provider
+            let provider = widget.provider ?? OriginalWidgets.healthProvider
             for host in widget.hosts ?? [] where names.insert(host.name).inserted {
                 guard host.source == nil, let url = host.url else { continue }
                 // The adapter's `host:<name>` source fetches it.
