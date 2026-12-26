@@ -25,6 +25,20 @@ final class FaceState {
     var foldStart: gint64 = 0
     var before: [Int: String] = [:]
 
+    /// Redraws an analog face from now on: a sweeping hand at `sweepFPS`, a
+    /// stepping one on the wall clock's seconds, as the digital clocks change,
+    /// and the others every 5 seconds. A timer, not the frame clock: a smooth
+    /// hand needs no more, and the clock stays asleep between frames.
+    func run(_ widget: WidgetPtr, mode: String) {
+        let step = mode == "step" ? 1.0 : 5
+        let passed = Date().timeIntervalSince1970.truncatingRemainder(dividingBy: step)
+        let wait = mode == "sweep" ? 1000 / Self.sweepFPS : Int((step - passed) * 1000) + 1
+        timer = afterMilliseconds(UInt32(wait)) { [weak self] in
+            gtk_widget_queue_draw(widget)
+            self?.run(widget, mode: mode)
+        }
+    }
+
     func stop(_ widget: WidgetPtr?) {
         if tick != 0, let widget { gtk_widget_remove_tick_callback(widget, tick) }
         tick = 0
@@ -46,26 +60,7 @@ extension NodeView {
         onWidgetSignal(widget, "map") { [weak self, weak state] in
             guard let self, let state else { return }
             state.stop(self.widget)
-            if mode == "sweep" {
-                // A timer at `sweepFPS`, not the frame clock: a smooth hand
-                // needs no more, and the clock stays asleep between frames.
-                let widget = self.widget
-                let body: () -> Void = { if let widget { gtk_widget_queue_draw(widget) } }
-                let thunk: GSourceFunc = { data in
-                    Box<() -> Void>.from(data)()
-                    return 1
-                }
-                state.timer = g_timeout_add_full(G_PRIORITY_DEFAULT, guint(1000 / FaceState.sweepFPS), thunk, Box(body).retained(), releaseBox)
-            } else {
-                let seconds: guint = mode == "step" ? 1 : 5
-                let widget = self.widget
-                let body: () -> Void = { if let widget { gtk_widget_queue_draw(widget) } }
-                let thunk: GSourceFunc = { data in
-                    Box<() -> Void>.from(data)()
-                    return 1
-                }
-                state.timer = g_timeout_add_seconds_full(G_PRIORITY_DEFAULT, seconds, thunk, Box(body).retained(), releaseBox)
-            }
+            state.run(self.widget, mode: mode)
         }
         onWidgetSignal(widget, "unmap") { [weak self, weak state] in
             guard let self, let state else { return }
