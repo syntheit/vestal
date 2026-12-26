@@ -22,12 +22,14 @@ func emit(_ output: CLI.Output) -> Never {
     exit(output.status)
 }
 
-/// `show`/`toggle` with nothing running: start `vestal daemon`. On Linux with
-/// no display to connect to it would exit at once, so this says so instead.
+/// `show`/`toggle` with nothing running: start `vestal daemon`, on Linux as
+/// the systemd service if there is one. With no display to connect to it would
+/// exit at once, so this says so instead.
 func launchInstance() throws {
     #if os(macOS)
     try VestalApp.launchInstance()
     #else
+    if CLI.startService() { return }
     let environment = ProcessInfo.processInfo.environment
     guard !(environment["WAYLAND_DISPLAY"] ?? "").isEmpty || !(environment["DISPLAY"] ?? "").isEmpty else {
         throw LaunchError.noDisplay

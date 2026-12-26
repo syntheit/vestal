@@ -539,6 +539,24 @@ public enum CLI {
 
     // MARK: Starting an instance
 
+    /// Linux: starts vestal's systemd service, so that vestal has the
+    /// service's environment and is started again after a crash. False when
+    /// the service isn't there or can't run now, and with $VESTAL_CONFIG,
+    /// which the service would not see.
+    public static func startService(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        guard (environment["VESTAL_CONFIG"] ?? "").isEmpty else { return false }
+        func systemctl(_ arguments: String...) -> Bool {
+            guard let process = try? CommandRunner.process(["systemctl", "--user"] + arguments, environment: environment),
+                  (try? process.run()) != nil else { return false }
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        }
+        // After many crashes in a row systemd refuses to start it without this.
+        _ = systemctl("reset-failed", "vestal.service")
+        // `start` also succeeds when a condition of the unit keeps it from running.
+        return systemctl("start", "vestal.service") && systemctl("is-active", "--quiet", "vestal.service")
+    }
+
     /// Starts `executable daemon`, detached from this process (stdio to
     /// /dev/null), and returns at once. It inherits the environment, so
     /// $VESTAL_CONFIG carries over.

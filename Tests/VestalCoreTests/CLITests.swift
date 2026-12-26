@@ -141,6 +141,40 @@ final class CLITests: XCTestCase {
                        CLI.Output(status: 4, stderr: "vestal: no view named \"focsu\"\n"))
     }
 
+    #if os(Linux)
+    func testTheServiceIsStartedWhenThereIsOne() throws {
+        let dir = try makeTemporaryDirectory().path
+        // Fails for the command named in `fails`, as systemctl does.
+        try #"""
+        #!/bin/sh
+        echo "$*" >> "\#(dir)/calls"
+        case "$*" in *"$(cat "\#(dir)/fails")"*) exit 5 ;; esac
+        """#.write(toFile: dir + "/systemctl", atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir + "/systemctl")
+        func start(failing: String, _ more: [String: String] = [:]) throws -> (started: Bool, calls: [String]) {
+            try failing.write(toFile: dir + "/fails", atomically: true, encoding: .utf8)
+            try "".write(toFile: dir + "/calls", atomically: true, encoding: .utf8)
+            let path = dir + ":" + (ProcessInfo.processInfo.environment["PATH"] ?? "")
+            let started = CLI.startService(environment: ["PATH": path].merging(more) { $1 })
+            let calls = try String(contentsOfFile: dir + "/calls", encoding: .utf8)
+            return (started, calls.split(separator: "\n").map(String.init))
+        }
+        let reset = "--user reset-failed vestal.service", begin = "--user start vestal.service"
+        let active = "--user is-active --quiet vestal.service"
+        // `reset-failed` fails for a unit that isn't loaded; that says nothing.
+        let ran = try start(failing: "reset-failed")
+        XCTAssertTrue(ran.started)
+        XCTAssertEqual(ran.calls, [reset, begin, active])
+        let none = try start(failing: " start ")
+        XCTAssertFalse(none.started)
+        XCTAssertEqual(none.calls, [reset, begin])
+        XCTAssertFalse(try start(failing: "is-active").started, "a condition of the unit isn't met")
+        let other = try start(failing: "nothing", ["VESTAL_CONFIG": "/c.json"])
+        XCTAssertFalse(other.started, "the service would load another config")
+        XCTAssertEqual(other.calls, [])
+    }
+    #endif
+
     func testTheOthersNeverStartOne() {
         for command in [IPCCommand.hide, .reload, .status, .quit] {
             let output = CLI.send(IPCRequest(command), client: ScriptedClient([.notRunning]).send,
