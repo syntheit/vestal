@@ -103,9 +103,8 @@ final class SourceDefinitionTests: XCTestCase {
     func testTheV03WidgetsReadAdapterMadeSources() throws {
         let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
         let config = loaded.config
-        let spotify = LegacySources.media(player: "Spotify")
-        let all = config.runtimeSources
-        XCTAssertEqual(all[spotify.inlineName], spotify)
+        let spotify = SourceConfig(type: "media", player: ["Spotify"])
+        XCTAssertEqual(config.sources[spotify.inlineName], spotify)
         XCTAssertEqual(config.origin(ofSource: spotify.inlineName), "adapter")
         XCTAssertEqual(config.origin(ofSource: "system"), "builtin")
         XCTAssertEqual(config.origin(ofSource: "rates"), "config")

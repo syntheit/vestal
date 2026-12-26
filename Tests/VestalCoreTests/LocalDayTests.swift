@@ -26,8 +26,8 @@ final class LocalDayTests: XCTestCase {
 
     /// With a widget that reads the visible-only `astro`.
     private func config(_ sources: [String: SourceConfig]) -> Config {
-        expanded(Config(sources: sources, widgets: ["sky": WidgetConfig(type: "text", source: "astro")],
-                        views: ["main": ViewConfig(order: ["sky"])]))
+        loadConfig(#"{"widgets": {"sky": {"type": "text", "source": "astro"}}, "views": {"main": {"order": ["sky"]}}}"#,
+                   sources: sources)
     }
 
     @MainActor

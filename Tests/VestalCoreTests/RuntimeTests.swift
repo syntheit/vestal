@@ -65,7 +65,7 @@ final class RuntimeTests: XCTestCase {
         fetcher.reply(host, .hold)
         fetcher.reply(source, .hold)
         let config = runtimeConfig(sources: ["a": http(source, refresh: "5s")],
-                                   hosts: [HostConfig(name: "box", url: "https://box.example", interval: "5s")])
+                                   hosts: #"[{"name": "box", "url": "https://box.example", "interval": "5s"}]"#)
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.setVisible(true)
         runtime.startDueJobs()                       // t = 0: both start
@@ -75,7 +75,7 @@ final class RuntimeTests: XCTestCase {
         fetcher.reply(source, .data("{}"))
         fetcher.release(host)
         fetcher.release(source)
-        await waitUntil { runtime.snapshot(.host("box"))?.data != nil && runtime.snapshot(.source("a"))?.data != nil }
+        await waitUntil { runtime.snapshot(.source("host:box"))?.data != nil && runtime.snapshot(.source("a"))?.data != nil }
 
         clock.advance(1)                             // t = 5
         runtime.startDueJobs()
@@ -264,7 +264,7 @@ final class RuntimeTests: XCTestCase {
         let clock = FakeClock(), fetcher = FakeFetcher()
         let host = "foyer-api --host https://box.example /api/health"
         let config = runtimeConfig(sources: ["a": http("https://a.example")],
-                                   hosts: [HostConfig(name: "box", url: "https://box.example", interval: "5s")])
+                                   hosts: #"[{"name": "box", "url": "https://box.example", "interval": "5s"}]"#)
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.start()
         await waitUntil { fetcher.count("https://a.example") == 1 }
@@ -272,7 +272,7 @@ final class RuntimeTests: XCTestCase {
         XCTAssertEqual(fetcher.count(host), 0, "host health waits while hidden")
 
         runtime.setVisible(true)
-        await waitUntil { runtime.snapshot(.host("box"))?.data != nil }
+        await waitUntil { runtime.snapshot(.source("host:box"))?.data != nil }
 
         // Hidden: nothing visible-only runs, however stale it gets.
         runtime.setVisible(false)
@@ -284,7 +284,7 @@ final class RuntimeTests: XCTestCase {
         // Shown again: everything older than its interval runs at once.
         // Hiding cancels a fetch that has not landed, so wait for its data.
         runtime.setVisible(true)
-        await waitUntil { runtime.snapshot(.host("box"))?.fetchedAt == clock.now }
+        await waitUntil { runtime.snapshot(.source("host:box"))?.fetchedAt == clock.now }
         XCTAssertEqual(fetcher.count(host), 2)
 
         // Hidden and shown within the interval: nothing to refresh.
@@ -301,27 +301,26 @@ final class RuntimeTests: XCTestCase {
     @MainActor
     func testFoyerHostsRunThroughTheCommandMachinery() async throws {
         let fetcher = FakeFetcher()
-        let config = Config(
-            sources: ["health": SourceConfig(type: "command", argv: ["health-json"])],
-            widgets: [
-                "systems": WidgetConfig(type: "systemHealth", hosts: [
-                    HostConfig(name: "here", source: "local"),
-                    HostConfig(name: "box", url: "https://box.example", interval: "7s"),
-                    HostConfig(name: "nas", url: "https://nas.example", source: "health"),
-                ]),
-                "hidden": WidgetConfig(type: "systemHealth", hosts: [HostConfig(name: "off", url: "https://off.example")]),
-            ],
-            views: ["main": ViewConfig(order: ["systems"])])
+        let config = loadConfig("""
+            {"widgets": {
+               "systems": {"type": "systemHealth", "hosts": [
+                 {"name": "here", "source": "local"},
+                 {"name": "box", "url": "https://box.example", "interval": "7s"},
+                 {"name": "nas", "url": "https://nas.example", "source": "health"}]},
+               "hidden": {"type": "systemHealth", "hosts": [{"name": "off", "url": "https://off.example"}]}},
+             "views": {"main": {"order": ["systems"]}}}
+            """, sources: ["health": SourceConfig(type: "command", argv: ["health-json"])])
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: fixedNow)
-        XCTAssertNotNil(runtime.snapshot(.host("box")))
-        XCTAssertNil(runtime.snapshot(.host("here")), "a local host is the platform's stats")
-        XCTAssertNil(runtime.snapshot(.host("nas")), "a host with a source reads that source")
-        XCTAssertNil(runtime.snapshot(.host("off")), "not in the main view")
+        XCTAssertNotNil(runtime.snapshot(.source("host:box")))
+        XCTAssertNil(runtime.snapshot(.source("host:here")), "a local host is the platform's stats")
+        XCTAssertNil(runtime.snapshot(.source("host:nas")), "a host with a source reads that source")
 
         runtime.setVisible(true)
         runtime.startDueJobs()
-        await waitUntil { runtime.snapshot(.host("box"))?.data != nil }
-        let request = try XCTUnwrap(fetcher.sources.first { $0.type == "command" && $0.argv?.first == "foyer-api" })
+        await waitUntil { runtime.snapshot(.source("host:box"))?.data != nil }
+        let requests = fetcher.sources.filter { $0.argv?.first == "foyer-api" }
+        XCTAssertEqual(requests.count, 1, "nothing shown reads the host off")
+        let request = try XCTUnwrap(requests.first)
         XCTAssertEqual(request.argv, ["foyer-api", "--host", "https://box.example", "/api/health"])
         XCTAssertEqual(request.timeout, "10s")
         XCTAssertEqual(request.parse, "json")
@@ -329,29 +328,23 @@ final class RuntimeTests: XCTestCase {
     }
 
     @MainActor
-    func testAHostNameListedTwiceKeepsItsFirstEntry() async {
-        // The dashboard shows the first entry of a name (DashboardLayout.hosts),
-        // so a later url host of that name must not poll anything.
-        let config = Config(
-            widgets: [
-                "a": WidgetConfig(type: "systemHealth", hosts: [HostConfig(name: "here", source: "local"),
-                                                                 HostConfig(name: "box", url: "https://box.example")]),
-                "b": WidgetConfig(type: "systemHealth", hosts: [HostConfig(name: "here", url: "https://here.example"),
-                                                                 HostConfig(name: "box", url: "https://other.example")]),
-            ],
-            views: ["main": ViewConfig(order: ["a", "b"])])
+    func testAHostNameListedTwiceIsFetchedFromItsFirstURL() {
+        let config = loadConfig("""
+            {"widgets": {
+               "a": {"type": "systemHealth", "hosts": [{"name": "box", "url": "https://box.example"}]},
+               "b": {"type": "systemHealth", "hosts": [{"name": "box", "url": "https://other.example"}]}},
+             "views": {"main": {"order": ["a", "b"]}}}
+            """)
         let runtime = AppRuntime(config: config, fetcher: FakeFetcher(), cache: nil, now: fixedNow)
-        XCTAssertNil(runtime.snapshot(.host("here")), "the first 'here' is the local host")
-        runtime.setVisible(true)
-        runtime.startDueJobs()
-        XCTAssertNotNil(runtime.snapshot(.host("box")))
+        XCTAssertEqual(runtime.source(.source("host:box"))?.argv, ["foyer-api", "--host", "https://box.example", "/api/health"])
+        XCTAssertEqual(runtime.readers(.source("host:box")), ["main/a", "main/b"])
     }
 
     @MainActor
     func testAnUnknownProviderIsAnErrorThatNeverRuns() async {
         let fetcher = FakeFetcher()
         let runtime = AppRuntime(
-            config: runtimeConfig(hosts: [HostConfig(name: "box", url: "https://box.example")], provider: "netdata"),
+            config: runtimeConfig(hosts: #"[{"name": "box", "url": "https://box.example"}]"#, provider: "netdata"),
             fetcher: fetcher, cache: nil, now: fixedNow)
         runtime.setVisible(true)
         runtime.startDueJobs()
@@ -469,24 +462,24 @@ final class RuntimeTests: XCTestCase {
         let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
         let clock = FakeClock(), fetcher = FakeFetcher()
         let host = "foyer-api --host https://box.example /api/health"
-        let config = runtimeConfig(hosts: [HostConfig(name: "box", url: "https://box.example")])
+        let config = runtimeConfig(hosts: #"[{"name": "box", "url": "https://box.example"}]"#)
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: cache, now: { clock.now })
         runtime.setVisible(true)
         runtime.startDueJobs()
-        await waitUntil { runtime.snapshot(.host("box"))?.data != nil }
+        await waitUntil { runtime.snapshot(.source("host:box"))?.data != nil }
         let saved = try XCTUnwrap(cache.load("host:box"))
         XCTAssertEqual(saved.snapshot, SourceSnapshot(data: Data("{\"n\": 1}".utf8), fetchedAt: clock.now))
 
         clock.advance(29 * 60)
         let next = AppRuntime(config: config, fetcher: fetcher, cache: cache, now: { clock.now })
-        XCTAssertEqual(next.snapshot(.host("box"))?.data, Data("{\"n\": 1}".utf8))
+        XCTAssertEqual(next.snapshot(.source("host:box"))?.data, Data("{\"n\": 1}".utf8))
         next.setVisible(true)
         next.startDueJobs()
         await waitUntil { fetcher.count(host) == 2 }
 
         clock.advance(31 * 60)
         let later = AppRuntime(config: config, fetcher: fetcher, cache: cache, now: { clock.now })
-        XCTAssertEqual(later.snapshot(.host("box")), SourceSnapshot(), "too old to show")
+        XCTAssertEqual(later.snapshot(.source("host:box")), SourceSnapshot(), "too old to show")
     }
 
     func testCacheDirectoryPerPlatform() {
@@ -508,21 +501,21 @@ final class RuntimeTests: XCTestCase {
         fetcher.reply("https://c.example", .hold)
         let before = runtimeConfig(
             sources: ["a": http("https://a.example"), "b": http("https://b.example"), "c": http("https://c.example")],
-            hosts: [HostConfig(name: "box", url: "https://box.example")])
+            hosts: #"[{"name": "box", "url": "https://box.example"}]"#)
         let runtime = AppRuntime(config: before, fetcher: fetcher, cache: nil, now: { clock.now })
         let events = EventLog(runtime)
         runtime.setVisible(true)
         runtime.startDueJobs()
         await waitUntil {
             runtime.snapshot(.source("a"))?.data != nil && runtime.snapshot(.source("b"))?.data != nil
-                && runtime.snapshot(.host("box"))?.data != nil && fetcher.count("https://c.example") == 1
+                && runtime.snapshot(.source("host:box"))?.data != nil && fetcher.count("https://c.example") == 1
         }
         let a = runtime.snapshot(.source("a")), b = runtime.snapshot(.source("b"))
 
         clock.advance(1)
         runtime.apply(runtimeConfig(
             sources: ["a": http("https://a.example"), "b": http("https://b2.example"), "d": http("https://d.example")],
-            hosts: [HostConfig(name: "box", url: "https://box.example")]))
+            hosts: #"[{"name": "box", "url": "https://box.example"}]"#))
         XCTAssertEqual(runtime.snapshot(.source("a")), a, "unchanged")
         XCTAssertEqual(runtime.snapshot(.source("b")), b, "changed: the old data shows until the new fetch lands")
         XCTAssertNil(runtime.snapshot(.source("c")), "removed")
@@ -541,7 +534,7 @@ final class RuntimeTests: XCTestCase {
         XCTAssertNil(runtime.snapshot(.source("c")), "a canceled fetch never lands")
 
         runtime.apply(runtimeConfig(sources: ["a": http("https://a.example")]))
-        XCTAssertNil(runtime.snapshot(.host("box")))
+        XCTAssertNil(runtime.snapshot(.source("host:box")))
     }
 
     @MainActor
@@ -594,7 +587,7 @@ final class RuntimeTests: XCTestCase {
         fetcher.reply("https://a.example", .hold)
         let runtime = AppRuntime(
             config: runtimeConfig(sources: ["a": http("https://a.example"), "b": http("https://b.example")],
-                                  hosts: [HostConfig(name: "box", url: "https://box.example")]),
+                                  hosts: #"[{"name": "box", "url": "https://box.example"}]"#),
             fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.start()
         await waitUntil { fetcher.count("https://a.example") == 1 && fetcher.count("https://b.example") == 1 }
@@ -664,11 +657,11 @@ final class RuntimeTests: XCTestCase {
     }
 
     @MainActor
-    func testKeysAreSourcesThenHostsByName() {
+    func testKeysAreSortedByName() {
         let runtime = AppRuntime(
-            config: runtimeConfig(sources: ["b": http("https://b.example"), "a": http("https://a.example")],
-                                  hosts: [HostConfig(name: "box", url: "https://box.example")]),
+            config: runtimeConfig(sources: ["z": http("https://z.example"), "a": http("https://a.example")],
+                                  hosts: #"[{"name": "box", "url": "https://box.example"}]"#),
             fetcher: FakeFetcher(), cache: nil, now: fixedNow)
-        XCTAssertEqual(runtime.keys, [.source("a"), .source("b"), .host("box")])
+        XCTAssertEqual(runtime.keys, [.source("a"), .source("host:box"), .source("z")])
     }
 }

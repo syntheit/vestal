@@ -521,9 +521,7 @@ final class PlayerctlFollowTests: XCTestCase {
     func testRuntimeFollowsMediaOnlyWhileShownAndReadsOnAChange() async {
         let clock = FakeClock(), inner = FakeFetcher()
         let fetcher = FollowRecordingFetcher(inner: inner)
-        let config = Config(sources: ["music": SourceConfig(type: "media", when: "always", player: ["spotify"])],
-                            widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
-                            views: ["main": ViewConfig(order: ["bar"])])
+        let config = loadConfig(#"{"sources": {"music": {"type": "media", "when": "always", "player": "spotify"}}}"#)
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.start()
         await settle()
@@ -556,9 +554,7 @@ final class PlayerctlFollowTests: XCTestCase {
         let inner = FakeFetcher(), key = RuntimeKey.source("music")
         inner.reply("media", .data(#"{"player": "spotify"}"#))
         let fetcher = FollowRecordingFetcher(inner: inner)
-        let config = Config(sources: ["music": SourceConfig(type: "media", when: "always", player: ["spotify"])],
-                            widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
-                            views: ["main": ViewConfig(order: ["bar"])])
+        let config = loadConfig(#"{"sources": {"music": {"type": "media", "when": "always", "player": "spotify"}}}"#)
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil)
         defer { runtime.shutdown() }
         func data() -> String? { runtime.snapshot(key)?.data.map { String(decoding: $0, as: UTF8.self) } }

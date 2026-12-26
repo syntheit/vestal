@@ -71,11 +71,9 @@ final class ResidentTests: XCTestCase {
 
     @MainActor
     func testStatus() async throws {
-        let config = Config(
-            hotkey: "cmd+shift+space",
-            sources: ["weather": http("https://w.example"), "fx": SourceConfig(type: "command", argv: ["fx"])],
-            widgets: ["systems": WidgetConfig(type: "systemHealth", hosts: [HostConfig(name: "box", url: "https://box.example")])],
-            views: ["main": ViewConfig(order: ["systems"])])
+        var config = runtimeConfig(sources: ["weather": http("https://w.example"), "fx": SourceConfig(type: "command", argv: ["fx"])],
+                                   hosts: #"[{"name": "box", "url": "https://box.example"}]"#)
+        config.hotkey = "cmd+shift+space"
         let loaded = LoadedConfig(path: "/c.json", config: config, merged: .object([:]),
                                   warnings: [ConfigWarning(kind: .unknownKey, path: "zzz", message: "unknown key")])
         let (resident, _, _) = make(loaded, hotkeys: FakeHotkeys())
@@ -87,8 +85,8 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(status.configPath, "/c.json")
         XCTAssertEqual(status.hotkey, "cmd+shift+space")
         XCTAssertEqual(status.warnings, ["zzz: unknown key"])
-        XCTAssertEqual(status.sources.map(\.name), ["fx", "weather", "host:box"])
-        XCTAssertEqual(status.sources.map(\.type), ["command", "http", "health"])
+        XCTAssertEqual(status.sources.map(\.name), ["fx", "host:box", "weather"])
+        XCTAssertEqual(status.sources.map(\.type), ["command", "command", "http"])
 
         let replies = Locked<[IPCResponse]>([])
         resident.handle(.status, reply: { replies.append($0) })
@@ -538,7 +536,7 @@ final class ResidentTests: XCTestCase {
     }
 
     private func loaded(hotkey: String? = nil, gesture: String? = nil, extraSource: Bool = false) -> LoadedConfig {
-        var config = Config(hotkey: hotkey, gesture: gesture, views: ["main": ViewConfig(order: [])])
+        var config = Config(hotkey: hotkey, gesture: gesture)
         if extraSource { config.sources["extra"] = http("https://extra.example") }
         return LoadedConfig(path: "/c.json", config: config, merged: .object([:]), warnings: [])
     }

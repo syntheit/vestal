@@ -9,7 +9,7 @@ final class HeadlessTests: XCTestCase {
 
     @MainActor
     func testShowHideToggleSayThereIsNoWindowAndKeepTheState() async {
-        let loaded = LoadedConfig(path: nil, config: Config(views: ["main": ViewConfig(order: [])]),
+        let loaded = LoadedConfig(path: nil, config: Config(),
                                   merged: .object([:]), warnings: [])
         let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
         let surface = HeadlessSurface()
@@ -41,7 +41,7 @@ final class HeadlessTests: XCTestCase {
 
     @MainActor
     func testStatusCarriesStats() async throws {
-        let loaded = LoadedConfig(path: nil, config: Config(views: ["main": ViewConfig(order: [])]),
+        let loaded = LoadedConfig(path: nil, config: Config(),
                                   merged: .object([:]), warnings: [])
         let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
         let surface = HeadlessSurface()

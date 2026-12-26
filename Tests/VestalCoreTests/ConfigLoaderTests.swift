@@ -280,7 +280,8 @@ final class ConfigLoaderTests: XCTestCase {
         // Plus the media preset's inline source (v0.4 expansion).
         XCTAssertEqual(Set(config.sources.keys.filter { !$0.hasPrefix("inline:") }),
                        ["weather", "calendar", "system", "media", "claude", "codex"])
-        XCTAssertEqual(config.sources[LegacySources.media(player: "Spotify").inlineName], LegacySources.media(player: "Spotify"))
+        let spotify = SourceConfig(type: "media", player: ["Spotify"])
+        XCTAssertEqual(config.sources[spotify.inlineName], spotify)
     }
 
     /// `examples/full.json` is 9c17bfc's DefaultConfig, value for value, plus

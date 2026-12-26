@@ -226,24 +226,22 @@ func diagnose(_ text: String, platform: ConfigPlatform = .linux, otherPlatforms:
                                   positions: JSONPositions(data))
 }
 
-/// A config with `sources`, and a main view showing one systemHealth widget
-/// with `hosts`.
-func runtimeConfig(sources: [String: SourceConfig] = [:], hosts: [HostConfig] = [],
-                   provider: String? = nil) -> Config {
-    Config(
-        sources: sources,
-        widgets: ["systems": WidgetConfig(type: "systemHealth", hosts: hosts, provider: provider)],
-        views: ["main": ViewConfig(order: ["systems"])])
+/// The config file `text` as ConfigLoader hands it over, without the
+/// defaults, and with `sources` added.
+func loadConfig(_ text: String = "{}", sources: [String: SourceConfig] = [:]) -> Config {
+    var top = json(text).objectValue ?? [:]
+    let added = (try? JSONEncoder().encode(sources)).flatMap(AnyJSON.decode)?.objectValue ?? [:]
+    top["sources"] = .object((top["sources"]?.objectValue ?? [:]).merging(added) { $1 })
+    return ConfigLoader.decode(.object(top))
 }
 
-/// `config` as ConfigLoader hands it over: expanded, so what reads its
-/// sources is known.
-func expanded(_ config: Config) -> Config {
-    guard let data = try? JSONEncoder().encode(config), let tree = AnyJSON.decode(data) else {
-        XCTFail("the config doesn't encode")
-        return config
-    }
-    return ConfigLoader.decode(tree)
+/// A config with `sources`, and a main view showing one systemHealth widget
+/// with `hosts` (a JSON list).
+func runtimeConfig(sources: [String: SourceConfig] = [:], hosts: String = "[]", provider: String = "foyer") -> Config {
+    loadConfig("""
+        {"widgets": {"systems": {"type": "systemHealth", "hosts": \(hosts), "provider": "\(provider)"}},
+         "views": {"main": {"order": ["systems"]}}}
+        """, sources: sources)
 }
 
 func http(_ url: String, refresh: String = "30m") -> SourceConfig {

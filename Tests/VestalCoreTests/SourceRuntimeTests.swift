@@ -9,10 +9,10 @@ import XCTest
 /// A config whose main view shows a system bar (so `system` has a reader),
 /// with `sources` added over the given ones.
 private func configWithBar(_ sources: [String: SourceConfig], secrets: [String: SecretConfig] = [:]) -> Config {
-    expanded(Config(sources: sources,
-                    widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
-                    views: ["main": ViewConfig(order: ["bar"])],
-                    secrets: secrets))
+    var config = loadConfig(#"{"widgets": {"bar": {"type": "systemBar", "show": ["uptime"]}}, "views": {"main": {"order": ["bar"]}}}"#,
+                            sources: sources)
+    config.secrets = secrets
+    return config
 }
 
 /// Every fetch succeeds with a note.
@@ -116,10 +116,11 @@ final class SourceRuntimeTests: XCTestCase {
     @MainActor
     func testAFetchOutlastsFlipsHidingAndAReload() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
-        let config = expanded(Config(sources: ["system": SourceConfig(type: "system", refresh: "5m")],
-                                     widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"]),
-                                               "clock": WidgetConfig(type: "clock")],
-                                     views: ["main": ViewConfig(order: ["bar"]), "other": ViewConfig(order: ["clock"])]))
+        let config = loadConfig("""
+            {"sources": {"system": {"type": "system", "refresh": "5m"}},
+             "widgets": {"bar": {"type": "systemBar", "show": ["uptime"]}, "clock": {"type": "clock"}},
+             "views": {"main": {"order": ["bar"]}, "other": {"order": ["clock"]}}}
+            """)
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         fetcher.reply("system", .hold)
         runtime.start()
@@ -286,8 +287,8 @@ final class SourceRuntimeTests: XCTestCase {
         XCTAssertEqual(cache.load("a")?.snapshot.fetchedAt, clock.now)
         let first = clock.now.timeIntervalSince1970
         clock.advance(4000)
-        runtime.setVisible(true)
         fetcher.reply("https://a.example", .data(#"{"n": 2}"#))
+        runtime.setVisible(true)
         await waitUntil { value(2) && fetcher.count("claude") == 1 }
         XCTAssertEqual(times(), [first, first + 4000])
 
@@ -539,10 +540,10 @@ final class SourceRuntimeTests: XCTestCase {
     func testTheV03WidgetsGetTheirSources() async {
         let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
         let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
-        let spotify = LegacySources.media(player: "Spotify").inlineName
+        let spotify = SourceConfig(type: "media", player: ["Spotify"]).inlineName
         XCTAssertEqual(runtime.source(.source(spotify))?.type, "media")
         XCTAssertEqual(runtime.readers(.source(spotify)), ["main/spotify"])
-        XCTAssertEqual(runtime.readers(.host("nas")), ["main/systems"])
+        XCTAssertEqual(runtime.readers(.source("host:nas")), ["main/systems"])
         XCTAssertTrue(runtime.keys.contains(.source("system")))
     }
 }
