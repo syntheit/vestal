@@ -60,7 +60,9 @@ public enum LoadTimeText {
                 var read: [String] = []
                 for use in compiled.references.variables {
                     guard let key = use.path.first else { continue }
-                    guard let value = use.name == "env" ? environment[key] ?? "" : secrets[key] else {
+                    // An unset variable stays out of `$env`, so it reads as null.
+                    if use.name == "env", environment[key] == nil { continue }
+                    guard let value = use.name == "env" ? environment[key] : secrets[key] else {
                         throw SourceError("\"{{ \(expression) }}\": unknown $\(use.name).\(key)")
                     }
                     scopes[use.name]?[key] = .string(value)

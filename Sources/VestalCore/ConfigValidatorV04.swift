@@ -19,6 +19,7 @@ struct V04Checker {
     /// Inline source objects found under widgets, for the legacy walker's
     /// source checks: (definition, path).
     var inlineSources: [(AnyJSON, String)] = []
+    private var unsetVariables: Set<String> = []
 
     let top: [String: AnyJSON]
     let platform: ConfigPlatform
@@ -765,7 +766,7 @@ struct V04Checker {
         case .success(let compiled):
             guard checkVariables else { return }
             let known = scope.all
-            if known.contains("secrets") { undefinedSecrets(compiled, path: path) }
+            if known.contains("secrets") { loadTimeNames(compiled, path: path) }
             for use in compiled.references.variables where !known.contains(use.name) {
                 let message: String
                 if Self.rowVariables.contains(use.name) {
@@ -785,13 +786,20 @@ struct V04Checker {
     }
 
     /// Load-time text that names a secret which neither the config nor
-    /// `DefaultSecrets` defines.
-    private mutating func undefinedSecrets(_ compiled: JQExpression, path: String) {
+    /// `DefaultSecrets` defines, or an environment variable that is not set
+    /// (a note, once each: the daemon's environment may differ).
+    private mutating func loadTimeNames(_ compiled: JQExpression, path: String) {
         let defined = Set(top["secrets"]?.objectValue?.keys.map { $0 } ?? []).union(DefaultSecrets.definitions.keys)
         for use in compiled.references.variables where use.name == "secrets" {
             guard let name = use.path.first, !defined.contains(name) else { continue }
             add(.missingReference, path, "no secret named \"\(name)\" (define it under \"secrets\")", code: "unknown-secret",
                 suggestions: DidYouMean.suggestions(for: name, among: Array(defined)))
+        }
+        for use in compiled.references.variables where use.name == "env" {
+            guard let name = use.path.first, ProcessInfo.processInfo.environment[name] == nil,
+                  unsetVariables.insert(name).inserted else { continue }
+            add(.missingReference, path, "$env.\(name) is not set here, so it is null; write ($env.\(name) // \"\") for an empty text",
+                code: "unset-variable", severity: .info)
         }
     }
 

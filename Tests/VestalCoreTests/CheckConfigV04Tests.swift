@@ -130,6 +130,17 @@ final class CheckConfigV04Tests: XCTestCase {
         XCTAssertEqual(find(all, "/sources/b/body/auth/0")?.suggestions, ["github"], "the built-in one too")
     }
 
+    func testUnsetVariablesAreNotedOnce() {
+        let all = diagnose(#"""
+        {"sources": {
+          "a": {"type": "http", "url": "https://x.example/{{ $env.VESTAL_TEST_UNSET }}/{{ $env.PATH | @uri }}"},
+          "b": {"type": "http", "url": "https://y.example/{{ $env.VESTAL_TEST_UNSET }}"}}}
+        """#)
+        XCTAssertEqual(all.map(\.code), ["unset-variable"])
+        XCTAssertEqual(all.map(\.severity), [.info])
+        XCTAssertEqual(all.map(\.pointer), ["/sources/a/url"])
+    }
+
     func testUserTemplateBodies() {
         let all = diagnose(#"""
         {"templates": {"metric": {

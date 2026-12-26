@@ -144,6 +144,22 @@ final class LoadTimeTextTests: XCTestCase {
         XCTAssertEqual(try evaluate("{{{{ literal"), "{{ literal")
     }
 
+    /// An unset variable is null, as a missing key is in jq. Until 0.5.0 it
+    /// was an empty text.
+    func testAnUnsetVariableIsNull() throws {
+        XCTAssertEqual(try evaluate("[{{ $env.X }}]"), "[]")
+        XCTAssertEqual(try evaluate(#"{{ $env.X // "default" }}"#), "default")
+        XCTAssertEqual(try evaluate(#"{{ $env.X + "/x" }}"#), "/x")
+        XCTAssertEqual(try evaluate("{{ $env.X | @uri }}"), "null")
+        XCTAssertEqual(try evaluate(#"{{ "a\($env.X)" }}"#), "anull")
+        XCTAssertEqual(try evaluate(#"{{ $env.X == "" }}"#), "false")
+        XCTAssertEqual(try evaluate(#"{{ if $env.X then "set" else "unset" end }}"#), "unset")
+        XCTAssertThrowsError(try evaluate("{{ $env.X | ascii_downcase }}"))
+        XCTAssertEqual(try evaluate(#"{{ ($env.X // "") | ascii_downcase | @uri }}"#), "")
+        // Set but empty is still an empty text.
+        XCTAssertEqual(try LoadTimeText.evaluate(#"[{{ $env.X // "default" }}]"#, secrets: [:], environment: ["X": ""]), "[]")
+    }
+
     /// The walk over a definition and the names that the validator and the
     /// expansion use for its JSON are the same fields.
     func testEveryLoadTimeFieldIsWalked() throws {

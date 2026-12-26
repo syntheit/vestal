@@ -79,3 +79,10 @@
 - A `command` secret runs once however many sources wait for it, and an error of it quotes the first line the command wrote to stderr (`gh exited with status 1: ...`).
 - Changing where a secret comes from (`secrets.<name>`) fetches the sources that use it again, at once or at the next start. After this update each source that uses a secret is therefore fetched once at the start.
 - `vestal check-config` reports a source that uses an undefined secret (`unknown-secret`, an error, with a suggestion). It used to say `ok`, and the fetch failed.
+- An unset `$env.X` in a source definition is `null`, as a missing key is in jq, not an empty text, and `vestal check-config` has an `info` note for each unset variable a config uses. `($env.X // "")` gives the old behavior. For a variable that is not set:
+  - `{{ $env.X // "default" }}` now inserts the default. It inserted nothing.
+  - `{{ $env.X }}` still inserts nothing, and `+` and `length` give what they did.
+  - `@uri` and `"\(…)"` insert the word `null`. They inserted nothing.
+  - `$env.X == ""` is false and `$env.X == null` true. It was the other way round.
+  - `if $env.X then` takes the `else` branch. It took the first.
+  - Text functions such as `ascii_downcase`, `split`, `test` and `startswith` fail the source. They ran on an empty text.
