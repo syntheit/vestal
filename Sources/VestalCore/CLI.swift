@@ -44,10 +44,8 @@ public enum CLI {
         /// Start the resident app: shown (bare `vestal`) or hidden (`daemon`);
         /// `headless` (`--headless`) without a UI even where there is one.
         case start(hidden: Bool, headless: Bool = false)
-        /// A command for the running instance.
-        case send(IPCCommand)
-        /// `show <view>` or `toggle <view>`.
-        case sendRequest(IPCRequest)
+        /// A request for the running instance.
+        case send(IPCRequest)
         /// `status --json`.
         case statusJSON
         case version
@@ -134,11 +132,11 @@ public enum CLI {
             }
         case "show" where !rest.isEmpty, "toggle" where !rest.isEmpty:
             guard rest.count == 1, !rest[0].hasPrefix("-") else { return .usageError("'\(name)' takes one view at most") }
-            return .command(.sendRequest(IPCRequest(IPCCommand(rawValue: name)!, view: rest[0])))
+            return .command(.send(IPCRequest(IPCCommand(rawValue: name)!, view: rest[0])))
         case "status" where rest == ["--json"]: return .command(.statusJSON)
         default:
             guard let ipc = IPCCommand(rawValue: name) else { return .usageError("unknown command '\(name)'") }
-            command = .send(ipc)
+            command = .send(IPCRequest(ipc))
         }
         guard rest.isEmpty else { return .usageError("'\(name)' takes no arguments") }
         return .command(command)
@@ -263,21 +261,10 @@ public enum CLI {
 
     // MARK: Commands for the running instance
 
-    /// Sends `command` with `client`. With no instance running, `show` and
+    /// Sends `request` with `client`. With no instance running, `show` and
     /// `toggle` call `launch` to start one, and the others fail. `json`
     /// prints a status as JSON (`status --json`). A reply's message goes to
     /// stderr; it doesn't change the exit status.
-    public static func send(
-        _ command: IPCCommand,
-        json: Bool = false,
-        client: (IPCCommand) throws -> IPCResponse,
-        launch: () throws -> Void,
-        now: Date = Date()
-    ) -> Output {
-        send(IPCRequest(command), json: json, client: { try client($0.command) }, launch: launch, now: now)
-    }
-
-    /// `send` for a request with arguments (`show <view>`).
     public static func send(
         _ request: IPCRequest,
         json: Bool = false,

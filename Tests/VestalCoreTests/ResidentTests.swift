@@ -497,7 +497,7 @@ final class ResidentTests: XCTestCase {
         XCTAssertFalse(reload.ok)
         XCTAssertEqual(resident.loaded, first)
 
-        let hidden = await runOffMain { CLI.send(.hide, client: { try IPCClient.send($0, path: path) }, launch: {}) }
+        let hidden = await runOffMain { CLI.send(IPCRequest(.hide), client: { try IPCClient.send($0.command, path: path) }, launch: {}) }
         XCTAssertEqual(hidden, CLI.Output(status: 0))
         XCTAssertFalse(resident.isVisible)
 

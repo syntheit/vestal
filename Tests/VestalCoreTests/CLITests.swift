@@ -11,7 +11,7 @@ final class CLITests: XCTestCase {
         XCTAssertEqual(CLI.parse([]), .command(.start(hidden: false)))
         XCTAssertEqual(CLI.parse(["daemon"]), .command(.start(hidden: true)))
         for command in IPCCommand.allCases where ![.sources, .fetch, .render, .eval, .subscribe, .press, .screenshot].contains(command) {
-            XCTAssertEqual(CLI.parse([command.rawValue]), .command(.send(command)))
+            XCTAssertEqual(CLI.parse([command.rawValue]), .command(.send(IPCRequest(command))))
         }
         XCTAssertEqual(CLI.parse(["sources", "--json"]), .command(.sources(["--json"])))
         XCTAssertEqual(CLI.parse(["fetch", "system", "--shape"]), .command(.fetch(["system", "--shape"])))
@@ -22,8 +22,8 @@ final class CLITests: XCTestCase {
         XCTAssertEqual(CLI.parse(["print-config"]), .command(.printConfig([])))
         XCTAssertEqual(CLI.parse(["schema", "--out", "s.json"]), .command(.schema(["--out", "s.json"])))
         XCTAssertEqual(CLI.parse(["docs", "cli"]), .command(.docs(["cli"])))
-        XCTAssertEqual(CLI.parse(["show", "focus"]), .command(.sendRequest(IPCRequest(.show, view: "focus"))))
-        XCTAssertEqual(CLI.parse(["toggle", "main"]), .command(.sendRequest(IPCRequest(.toggle, view: "main"))))
+        XCTAssertEqual(CLI.parse(["show", "focus"]), .command(.send(IPCRequest(.show, view: "focus"))))
+        XCTAssertEqual(CLI.parse(["toggle", "main"]), .command(.send(IPCRequest(.toggle, view: "main"))))
         XCTAssertEqual(CLI.parse(["login-item", "on"]), .command(.loginItem(.on)))
         XCTAssertEqual(CLI.parse(["login-item", "off"]), .command(.loginItem(.off)))
         XCTAssertEqual(CLI.parse(["login-item", "status"]), .command(.loginItem(.status)))
@@ -59,25 +59,25 @@ final class CLITests: XCTestCase {
     func testCommandsReachTheInstance() {
         for command in IPCCommand.allCases where command != .status {
             let client = ScriptedClient([.ok])
-            let output = CLI.send(command, client: client.send, launch: { XCTFail("no launch") })
+            let output = CLI.send(IPCRequest(command), client: client.send, launch: { XCTFail("no launch") })
             XCTAssertEqual(output, CLI.Output(status: 0), command.rawValue)
             XCTAssertEqual(client.sent, [command])
         }
     }
 
     func testAFailedCommandExitsOne() {
-        let output = CLI.send(.reload, client: ScriptedClient([.failure("bad JSON")]).send, launch: {})
+        let output = CLI.send(IPCRequest(.reload), client: ScriptedClient([.failure("bad JSON")]).send, launch: {})
         XCTAssertEqual(output, CLI.Output(status: 1, stderr: "vestal: bad JSON\n"))
     }
 
     func testShowAndToggleStartAnInstanceWhenNoneRuns() {
         for command in [IPCCommand.show, .toggle] {
             var launched = 0
-            let output = CLI.send(command, client: ScriptedClient([.notRunning]).send, launch: { launched += 1 })
+            let output = CLI.send(IPCRequest(command), client: ScriptedClient([.notRunning]).send, launch: { launched += 1 })
             XCTAssertEqual(output, CLI.Output(status: 0))
             XCTAssertEqual(launched, 1)
         }
-        let failed = CLI.send(.show, client: ScriptedClient([.notRunning]).send, launch: { throw Failure("no bundle") })
+        let failed = CLI.send(IPCRequest(.show), client: ScriptedClient([.notRunning]).send, launch: { throw Failure("no bundle") })
         XCTAssertEqual(failed, CLI.Output(status: 1, stderr: "vestal: not running, and it could not be started: no bundle\n"))
     }
 
@@ -119,14 +119,14 @@ final class CLITests: XCTestCase {
 
     func testTheOthersNeverStartOne() {
         for command in [IPCCommand.hide, .reload, .status, .quit] {
-            let output = CLI.send(command, client: ScriptedClient([.notRunning]).send,
+            let output = CLI.send(IPCRequest(command), client: ScriptedClient([.notRunning]).send,
                                   launch: { XCTFail("\(command) must not start vestal") })
             XCTAssertEqual(output, CLI.Output(status: 1, stderr: "vestal: not running\n"), command.rawValue)
         }
     }
 
     func testOtherErrorsExitOne() {
-        let output = CLI.send(.toggle, client: ScriptedClient([.error(IPCError.timedOut(seconds: 5))]).send,
+        let output = CLI.send(IPCRequest(.toggle), client: ScriptedClient([.error(IPCError.timedOut(seconds: 5))]).send,
                               launch: { XCTFail("a hung instance is still an instance") })
         XCTAssertEqual(output, CLI.Output(status: 1, stderr: "vestal: no reply within 5s\n"))
     }
@@ -141,7 +141,7 @@ final class CLITests: XCTestCase {
                                          IPCSourceStatus(name: "host:box", type: "health",
                                                          fetchedAt: now.addingTimeInterval(-3), lastError: "offline"),
                                          IPCSourceStatus(name: "fx", type: "command")])
-        let output = CLI.send(.status, client: ScriptedClient([.reply(.status(status))]).send, launch: {}, now: now)
+        let output = CLI.send(IPCRequest(.status), client: ScriptedClient([.reply(.status(status))]).send, launch: {}, now: now)
         XCTAssertEqual(output.status, 0)
         XCTAssertEqual(output.stdout, """
             running: pid 42, hidden
@@ -293,6 +293,8 @@ private final class ScriptedClient {
     private(set) var sent: [IPCCommand] = []
 
     init(_ replies: [Reply]) { self.replies = replies }
+
+    func send(_ request: IPCRequest) throws -> IPCResponse { try send(request.command) }
 
     func send(_ command: IPCCommand) throws -> IPCResponse {
         sent.append(command)
