@@ -11,8 +11,9 @@ import VestalCore
 // symlink `config.json` (the file it points to, in the Nix store, never
 // changes), and editors that save through a temporary file and a rename; the
 // file catches writes in place. While the file a symlink points to is missing,
-// its directory is watched for its return. Attribute changes are left out
-// (reading the file may touch its access time). The resident app calls `watch`
+// its directory, or the nearest one above that exists, is watched for its
+// return. Attribute changes are left out (reading the file may touch its
+// access time). The resident app calls `watch`
 // again at every reload, which opens whatever file is there now. O_EVTONLY
 // descriptors don't keep a volume from unmounting.
 

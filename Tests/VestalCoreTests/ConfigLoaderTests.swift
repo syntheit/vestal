@@ -99,6 +99,13 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(ConfigCommands.checkConfig([], environment: environment, home: "/home/me").status, 1)
     }
 
+    func testARelativeLinkWithoutItsTargetLeadsToItsOwnFolder() throws {
+        let link = "vestal-test-\(UUID().uuidString).json"
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "gone.json")
+        defer { try? FileManager.default.removeItem(atPath: link) }
+        XCTAssertEqual(ConfigLoader.watchedEntries(link), [link, "gone.json"])
+    }
+
     func testVestalConfigWinsEvenWhenMissing() {
         let path = ConfigLoader.resolvePath(
             environment: ["VESTAL_CONFIG": "~/cfg/vestal.json", "XDG_CONFIG_HOME": "/xdg"],

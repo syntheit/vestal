@@ -14,8 +14,8 @@ import Glibc
 // events for the config's own name, or for the directory itself going away.
 // The file watch follows a symlink, so it catches writes in place to a file
 // that lives elsewhere (an out-of-store symlink); while that file is missing,
-// its directory is watched for its return. Attribute changes are left out, as
-// on macOS. `Resident` calls `watch` again at every reload, which watches
+// its directory, or the nearest one above that exists, is watched for its
+// return. Attribute changes are left out, as on macOS. `Resident` calls `watch` again at every reload, which watches
 // whatever is there now, and debounces (300ms).
 //
 // A directory that doesn't exist yet, or a link to one that is pointed

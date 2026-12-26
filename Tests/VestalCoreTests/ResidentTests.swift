@@ -360,12 +360,12 @@ final class ResidentTests: XCTestCase {
     func testALinkWithoutItsTargetKeepsTheConfigUntilTheTargetIsBack() async throws {
         let dir = try makeTemporaryDirectory().path
         let manager = FileManager.default
-        for folder in ["/vestal", "/repo", "/away"] {
+        for folder in ["/vestal", "/dotfiles/repo", "/away"] {
             try manager.createDirectory(atPath: dir + folder, withIntermediateDirectories: true)
         }
-        try write("f1", to: dir + "/repo/config.json")
+        try write("f1", to: dir + "/dotfiles/repo/config.json")
         // As Home Manager's out-of-store links: a link to a link.
-        try manager.createSymbolicLink(atPath: dir + "/link.json", withDestinationPath: "repo/config.json")
+        try manager.createSymbolicLink(atPath: dir + "/link.json", withDestinationPath: "dotfiles/repo/config.json")
         try manager.createSymbolicLink(atPath: dir + "/vestal/config.json", withDestinationPath: dir + "/link.json")
         let (resident, _) = makeWatching(dir + "/vestal/config.json") {
             ConfigLoader.load(environment: ["XDG_CONFIG_HOME": dir], home: "/nonexistent")
@@ -374,14 +374,23 @@ final class ResidentTests: XCTestCase {
         defer { resident.shutdown() }
         XCTAssertEqual(resident.loaded.config.hotkey, "f1")
 
-        try manager.moveItem(atPath: dir + "/repo/config.json", toPath: dir + "/away/config.json")
+        try manager.moveItem(atPath: dir + "/dotfiles/repo/config.json", toPath: dir + "/away/config.json")
         await waitUntil { resident.status().warnings.contains { $0.contains("repo/config.json, which is missing") } }
         XCTAssertEqual(resident.loaded.config.hotkey, "f1", "the running config stays")
 
         try write("f2", to: dir + "/away/config.json")
-        try manager.moveItem(atPath: dir + "/away/config.json", toPath: dir + "/repo/config.json")
+        try manager.moveItem(atPath: dir + "/away/config.json", toPath: dir + "/dotfiles/repo/config.json")
         await waitUntil { resident.loaded.config.hotkey == "f2" }
         XCTAssertFalse(resident.status().warnings.contains { $0.contains("missing") })
+
+        // git also deletes the folders a checkout leaves empty.
+        try manager.removeItem(atPath: dir + "/dotfiles")
+        await waitUntil { resident.status().warnings.contains { $0.contains("repo/config.json, which is missing") } }
+        try manager.createDirectory(atPath: dir + "/dotfiles/repo", withIntermediateDirectories: true)
+        try write("f3", to: dir + "/dotfiles/repo/config.json")
+        await waitUntil { resident.loaded.config.hotkey == "f3" }
+        try write("f4", to: dir + "/dotfiles/repo/config.json")
+        await waitUntil { resident.loaded.config.hotkey == "f4" }
 
         try manager.removeItem(atPath: dir + "/vestal/config.json")
         await waitUntil { resident.loaded.path == nil }

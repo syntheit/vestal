@@ -178,9 +178,15 @@ public enum ConfigLoader {
     }
 
     /// The paths to watch for the config at `path`: its own and, when it is a
-    /// link whose target is missing, the target's.
+    /// link whose target is missing, the target's, or that of the first
+    /// folder missing on the way to it.
     public static func watchedEntries(_ path: String) -> [String] {
-        [path] + (missingTarget(path).map { [$0] } ?? [])
+        guard var entry = missingTarget(path) else { return [path] }
+        while true {
+            let folder = (entry as NSString).deletingLastPathComponent
+            if folder.isEmpty || FileManager.default.fileExists(atPath: folder) { return [path, entry] }
+            entry = folder
+        }
     }
 
     /// Where the link at `path` leads, through any further links, when no
@@ -190,7 +196,8 @@ public enum ConfigLoader {
         var target = path
         for _ in 0..<40 {  // links may lead in a circle
             guard let next = try? FileManager.default.destinationOfSymbolicLink(atPath: target) else { break }
-            target = next.hasPrefix("/") ? next : (target as NSString).deletingLastPathComponent + "/" + next
+            let folder = (target as NSString).deletingLastPathComponent as NSString
+            target = next.hasPrefix("/") ? next : folder.appendingPathComponent(next)
         }
         return target == path ? nil : target
     }
