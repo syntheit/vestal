@@ -126,3 +126,4 @@
 - Linux: `vestal screenshot --strict` exits 3 when the render has diagnostics or the config errors, as on macOS. It exited 0.
 - Linux: `vestal screenshot` on a screen with a fractional scale such as 1.5 is the size of the screen in pixels. It was larger.
 - Linux: `vestal gallery --scale` is refused (exit 2). It had no effect, and `index.json` said it had. The `scale` there is now 1 on Linux.
+- Pictures take less memory: one is decoded at the size it is drawn, and vestal keeps at most about 64 MB of them. One of more than 52 million pixels is not decoded and draws the empty rectangle: a file of a few hundred KB could take gigabytes.
