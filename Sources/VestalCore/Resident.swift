@@ -274,13 +274,11 @@ public final class Resident {
     /// runtime's current data, off the main actor. The reply's `data` is the
     /// snapshot.
     private func render(_ request: IPCRequest, reply: @escaping IPCReply) {
+        if let failure = unknownView(request.view) { return reply(failure) }
         let now = request.at.map { Date(timeIntervalSince1970: $0) } ?? Date()
-        let view = request.view
         Task {
-            guard let snapshot = await renderSnapshot(view: view, at: now, press: request.press ?? []) else {
-                return reply(IPCResponse(ok: false, error: "no view named \"\(view ?? "")\"", code: IPCResponse.notFound))
-            }
-            let json = (try? RenderJSON.encoder.encode(snapshot)).flatMap(AnyJSON.decode)
+            let snapshot = await renderSnapshot(view: request.view, at: now, press: request.press ?? [])
+            let json = snapshot.flatMap { try? RenderJSON.encoder.encode($0) }.flatMap(AnyJSON.decode)
             reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json))
         }
     }
@@ -417,15 +415,15 @@ public final class Resident {
     private func press(_ key: String?, reply: @escaping IPCReply) {
         guard let key, !key.isEmpty else { return reply(.failure("press needs a key")) }
         guard isVisible else { return reply(.failure("the dashboard is hidden; run `vestal show` first")) }
-        engine.key(key)
-        reply(.ok)
+        engine.key(key) { [engine] bound in
+            reply(bound ? .ok : .failure("key \(RenderKeyMap.normalize(key)): not bound in view \(engine.view)"))
+        }
     }
 
     /// A failure reply for a view the config doesn't have (exit 4), or nil.
     private func unknownView(_ view: String?) -> IPCResponse? {
-        guard let view else { return nil }
-        guard !engine.hasView(view) else { return nil }
-        return IPCResponse(ok: false, error: "no view named \"\(view)\"", code: IPCResponse.notFound)
+        guard let view, let message = engine.unknownView(view) else { return nil }
+        return IPCResponse(ok: false, error: message, code: IPCResponse.notFound)
     }
 
     /// `.ok`, with the surface's notice and the new state when it has one:

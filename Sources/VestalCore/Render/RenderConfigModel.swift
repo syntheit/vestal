@@ -133,6 +133,14 @@ public final class RenderConfigModel: @unchecked Sendable {
         return written.filter { views[$0] != nil && seen.insert($0).inserted }
     }
 
+    /// Nil when the config has a view called `name`, else what to say: "no
+    /// view named "focsu"; did you mean "focus"? (the config has: focus, main)".
+    public func unknownView(_ name: String) -> String? {
+        guard views[name] == nil else { return nil }
+        let hint = DidYouMean.phrase(DidYouMean.suggestions(for: name, among: viewNames)).map { "; \($0)" } ?? ""
+        return "no view named \"\(name)\"\(hint) (the config has: \(viewNames.joined(separator: ", ")))"
+    }
+
     /// The views as the snapshot lists them.
     public var viewInfos: [RenderViewInfo] {
         infos(of: viewNames)

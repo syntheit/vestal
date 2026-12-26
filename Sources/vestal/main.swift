@@ -22,9 +22,8 @@ func emit(_ output: CLI.Output) -> Never {
     exit(output.status)
 }
 
-/// `show`/`toggle` with nothing running: start the dashboard, which comes up
-/// shown. On Linux that is bare `vestal`, started detached; with no display
-/// to connect to it would exit at once, so this says so instead.
+/// `show`/`toggle` with nothing running: start `vestal daemon`. On Linux, with
+/// no display to connect to it would exit at once, so this says so instead.
 func launchInstance() throws {
     #if os(macOS)
     try VestalApp.launchInstance()
@@ -33,7 +32,15 @@ func launchInstance() throws {
     guard !(environment["WAYLAND_DISPLAY"] ?? "").isEmpty || !(environment["DISPLAY"] ?? "").isEmpty else {
         throw LaunchError.noDisplay
     }
-    try CLI.spawnDetached(executable: CLI.executablePath)
+    try CLI.spawnDaemon(executable: CLI.executablePath)
+    #endif
+}
+
+func startService() -> Bool {
+    #if os(Linux)
+    return CLI.startService()
+    #else
+    return false
     #endif
 }
 
@@ -221,15 +228,11 @@ case .command(.subscribe(let arguments)):
 case .command(.capabilities(let arguments)):
     emit(CapabilitiesCommand.run(arguments, host: capabilitiesHost, client: { try IPCClient.send($0, timeout: $1) }))
 
-case .command(.sendRequest(let request)):
-    if let view = request.view, let failure = CLI.checkView(view) { emit(failure) }
-    emit(CLI.send(request, client: { try IPCClient.send($0) }, launch: launchInstance))
-
-case .command(.send(let command)):
-    emit(CLI.send(command, client: { try IPCClient.send($0) }, launch: launchInstance))
+case .command(.send(let request)):
+    emit(CLI.send(request, client: { try IPCClient.send($0) }, startService: startService, launch: launchInstance))
 
 case .command(.statusJSON):
-    emit(CLI.send(.status, json: true, client: { try IPCClient.send($0) }, launch: launchInstance))
+    emit(CLI.send(IPCRequest(.status), json: true, client: { try IPCClient.send($0) }, launch: launchInstance))
 
 case .command(.start(let hidden, let headlessFlag)):
     let headless = headlessFlag || ["1", "true", "yes"].contains(ProcessInfo.processInfo.environment["VESTAL_HEADLESS"]?.lowercased() ?? "")

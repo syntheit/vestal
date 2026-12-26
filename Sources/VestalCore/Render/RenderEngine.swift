@@ -198,8 +198,8 @@ public final class RenderEngine {
         }
     }
 
-    /// Whether the config has a view called `name`.
-    public func hasView(_ name: String) -> Bool { model.views[name] != nil }
+    /// See `RenderConfigModel.unknownView`.
+    public func unknownView(_ name: String) -> String? { model.unknownView(name) }
 
     /// Switches to `view` (and shows the dashboard's content for it).
     public func show(view: String?) {
@@ -281,12 +281,20 @@ public final class RenderEngine {
         interact { session, data, now in session.invoke(id, data: data, now: now) }
     }
 
-    public func key(_ key: String) {
-        interact { session, data, now in session.key(key, data: data, now: now) }
+    /// `bound` gets whether the key is bound to anything, before its action runs.
+    public func key(_ key: String, bound: (@MainActor @Sendable (Bool) -> Void)? = nil) {
+        interact { session, data, now in
+            if let bound {
+                let isBound = session.binding(for: key) != nil
+                Task { @MainActor in bound(isBound) }
+            }
+            return session.key(key, data: data, now: now)
+        }
     }
 
+    /// Also while a `show(view:)` is pending: its view is ahead on the queue.
     private func interact(_ body: @escaping (RenderSession, RenderData, Date) -> [RenderActionEffect]) {
-        guard isVisible else { return }
+        guard isVisible || pendingView != nil else { return }
         let inputs = collectInputs()
         let now = self.now()
         let generation = self.generation, revision = showRevision

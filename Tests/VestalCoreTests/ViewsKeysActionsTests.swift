@@ -311,6 +311,29 @@ final class ViewsKeysActionsTests: XCTestCase {
         }
     }
 
+    /// `show` and `press` right after each other: the key is pressed on the
+    /// view asked for, and `press` is answered.
+    @MainActor
+    func testAKeyWhileAShowIsPendingGoesToItsView() async {
+        let h = Harness(config: Self.pages.replacingOccurrences(of: #""children": ["b"] } },"#,
+                                                                with: #""keys": { "g": { "view": "b" } }, "children": ["b"] } },"#))
+        h.resident.start(hidden: true)
+        await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+        await settle()
+        let gate = DispatchSemaphore(value: 0)
+        h.engine.queue.async { gate.wait() }
+        h.resident.show(view: "c")
+        let replies = Locked<[IPCResponse]>([])
+        for key in ["q", "g"] {
+            var press = IPCRequest(.press)
+            press.key = key
+            h.resident.handle(press) { replies.append($0) }
+        }
+        gate.signal()
+        await waitUntil("view b") { h.engine.snapshot?.view == "b" }
+        XCTAssertEqual(replies.value, [.failure("key q: not bound in view c"), .ok])
+    }
+
     /// Hidden before the first evaluation ended: nobody hears "visible" last.
     @MainActor
     func testAHideDuringTheFirstEvaluationIsTheLastWord() async {
@@ -369,8 +392,9 @@ final class ViewsKeysActionsTests: XCTestCase {
         h.resident.handle(IPCRequest(.show, view: "nope")) { replies.append($0) }
         XCTAssertEqual(replies.value.last?.ok, false)
         XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
-        h.resident.handle(IPCRequest(.toggle, view: "nope")) { replies.append($0) }
+        h.resident.handle(IPCRequest(.toggle, view: "focsu")) { replies.append($0) }
         XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
+        XCTAssertEqual(replies.value.last?.error, "no view named \"focsu\"; did you mean \"focus\"? (the config has: focus, main)")
         XCTAssertTrue(h.resident.isVisible)
     }
 
@@ -409,8 +433,12 @@ final class ViewsKeysActionsTests: XCTestCase {
         var press = IPCRequest(.press)
         press.key = "2"
         h.resident.handle(press) { replies.append($0) }
-        XCTAssertEqual(replies.value.last, .ok)
         await waitUntil("press 2") { h.engine.snapshot?.view == "focus" }
+        XCTAssertEqual(replies.value, [.ok])
+        press.key = "Q"
+        h.resident.handle(press) { replies.append($0) }
+        await waitUntil("press q") { replies.value.count == 2 }
+        XCTAssertEqual(replies.value.last, .failure("key q: not bound in view focus"))
         h.resident.hide()
         h.resident.handle(press) { replies.append($0) }
         XCTAssertEqual(replies.value.last?.ok, false)

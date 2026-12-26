@@ -13,8 +13,8 @@ import Foundation
 //                           another build runs, ask it to quit and take over
 //   vestal toggle | show [view]
 //                           tell the running instance; with none, start one
-//                           (it comes up shown). A view must exist in the
-//                           config (exit 4 otherwise)
+//                           and show it. A view must exist in the config
+//                           (exit 4 otherwise)
 //   vestal hide | reload | status | quit
 //                           tell the running instance; with none, say so and
 //                           exit 1 (reload never starts one)
@@ -44,10 +44,8 @@ public enum CLI {
         /// Start the resident app: shown (bare `vestal`) or hidden (`daemon`);
         /// `headless` (`--headless`) without a UI even where there is one.
         case start(hidden: Bool, headless: Bool = false)
-        /// A command for the running instance.
-        case send(IPCCommand)
-        /// `show <view>` or `toggle <view>`.
-        case sendRequest(IPCRequest)
+        /// A request for the running instance.
+        case send(IPCRequest)
         /// `status --json`.
         case statusJSON
         case version
@@ -134,11 +132,11 @@ public enum CLI {
             }
         case "show" where !rest.isEmpty, "toggle" where !rest.isEmpty:
             guard rest.count == 1, !rest[0].hasPrefix("-") else { return .usageError("'\(name)' takes one view at most") }
-            return .command(.sendRequest(IPCRequest(IPCCommand(rawValue: name)!, view: rest[0])))
+            return .command(.send(IPCRequest(IPCCommand(rawValue: name)!, view: rest[0])))
         case "status" where rest == ["--json"]: return .command(.statusJSON)
         default:
             guard let ipc = IPCCommand(rawValue: name) else { return .usageError("unknown command '\(name)'") }
-            command = .send(ipc)
+            command = .send(IPCRequest(ipc))
         }
         guard rest.isEmpty else { return .usageError("'\(name)' takes no arguments") }
         return .command(command)
@@ -263,31 +261,52 @@ public enum CLI {
 
     // MARK: Commands for the running instance
 
-    /// Sends `command` with `client`. With no instance running, `show` and
-    /// `toggle` call `launch` to start one, and the others fail. `json`
-    /// prints a status as JSON (`status --json`). A reply's message goes to
-    /// stderr; it doesn't change the exit status.
-    public static func send(
-        _ command: IPCCommand,
-        json: Bool = false,
-        client: (IPCCommand) throws -> IPCResponse,
-        launch: () throws -> Void,
-        now: Date = Date()
-    ) -> Output {
-        send(IPCRequest(command), json: json, client: { try client($0.command) }, launch: launch, now: now)
-    }
-
-    /// `send` for a request with arguments (`show <view>`).
+    /// Sends `request` with `client`. With no instance running, `show` and
+    /// `toggle` start one, hidden, and tell it to show the view: with
+    /// `startService`, or with `launch` if that is false or the service
+    /// doesn't answer; the others fail. `json` prints a status as JSON
+    /// (`status --json`). A reply's message goes to stderr; it doesn't change
+    /// the exit status.
     public static func send(
         _ request: IPCRequest,
         json: Bool = false,
         client: (IPCRequest) throws -> IPCResponse,
+        checkView: (String) -> Output? = { CLI.checkView($0) },
+        startService: () -> Bool = { false },
         launch: () throws -> Void,
+        startTimeout: TimeInterval = 10,
+        uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
         now: Date = Date()
     ) -> Output {
         let command = request.command
         do {
-            let response = try client(request)
+            let response: IPCResponse
+            do {
+                response = try client(request)
+            } catch IPCError.notRunning, IPCError.closed {
+                guard command == .show || command == .toggle else {
+                    return Output(status: 1, stderr: "vestal: not running\n")
+                }
+                if let view = request.view, let failure = checkView(view) { return failure }
+                let show = IPCRequest(.show, view: request.view)
+                var reply: IPCResponse?
+                if startService() {
+                    reply = try firstReply(to: show, client: client, timeout: serviceTimeout, uptime: uptime, pause: pause)
+                }
+                if reply == nil {
+                    do {
+                        try launch()
+                    } catch {
+                        return Output(status: 1, stderr: "vestal: not running, and it could not be started: \(error)\n")
+                    }
+                    reply = try firstReply(to: show, client: client, timeout: startTimeout, uptime: uptime, pause: pause)
+                }
+                guard let reply else {
+                    return Output(status: 1, stderr: "vestal: started, but nothing answers after \(Int(startTimeout))s\n")
+                }
+                response = reply
+            }
             guard response.ok else {
                 return Output(status: response.code == IPCResponse.notFound ? 4 : 1,
                               stderr: "vestal: \(response.error ?? "\(command.rawValue) failed")\n")
@@ -301,35 +320,44 @@ public enum CLI {
                 return Output(status: 0, stdout: jsonText(status), stderr: notes)
             }
             return Output(status: 0, stdout: format(status, now: now), stderr: notes)
-        } catch IPCError.notRunning {
-            guard command == .show || command == .toggle else {
-                return Output(status: 1, stderr: "vestal: not running\n")
-            }
-            do {
-                try launch()
-                return Output(status: 0)
-            } catch {
-                return Output(status: 1, stderr: "vestal: not running, and it could not be started: \(error)\n")
-            }
         } catch {
             return Output(status: 1, stderr: "vestal: \(error)\n")
         }
     }
 
+    /// How long the service has to answer before `launch` is used: its daemon
+    /// exits when the display systemd knows of is an old one, or when the
+    /// compositor takes no clients yet.
+    private static let serviceTimeout: TimeInterval = 3
+
+    /// Sends `request` to an instance that is starting until it answers; nil
+    /// when it doesn't within `timeout`.
+    private static func firstReply(
+        to request: IPCRequest, client: (IPCRequest) throws -> IPCResponse,
+        timeout: TimeInterval, uptime: () -> TimeInterval, pause: (TimeInterval) -> Void
+    ) throws -> IPCResponse? {
+        let deadline = uptime() + timeout
+        repeat {
+            do {
+                let response = try client(request)
+                if response.code != IPCResponse.timedOut { return response }
+            } catch IPCError.notRunning, IPCError.closed, IPCError.timedOut {}
+            pause(0.02)
+        } while uptime() < deadline
+        return nil
+    }
+
     /// Nil when the config vestal loads has a view named `view`; otherwise
     /// exit 4 with a did-you-mean. Nil too when the file can't be read: the
-    /// running instance has the last good config, and checks the name itself.
+    /// instance checks the name itself.
     public static func checkView(
         _ view: String,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: String = CommandRunner.homeDirectory()
     ) -> Output? {
         guard case .success(let loaded) = SourceCommands.load(nil, environment: environment, home: home) else { return nil }
-        let views = loaded.config.views.keys.sorted()
-        guard !views.contains(view) else { return nil }
-        let hint = DidYouMean.phrase(DidYouMean.suggestions(for: view, among: views)).map { "; \($0)" } ?? ""
-        let known = views.isEmpty ? "none" : views.joined(separator: ", ")
-        return Output(status: 4, stderr: "vestal: no view named '\(view)'\(hint) (the config has: \(known))\n")
+        return RenderConfigModel(loaded: loaded).unknownView(view)
+            .map { Output(status: 4, stderr: "vestal: \($0)\n") }
     }
 
     // MARK: Starting
@@ -376,7 +404,7 @@ public enum CLI {
                     return response.ok
                         ? .exit(Output(status: 0))
                         : .exit(Output(status: 1, stderr: "vestal: \(response.error ?? "show failed")\n"))
-                } catch IPCError.notRunning {
+                } catch IPCError.notRunning, IPCError.closed {
                     continue
                 } catch {
                     return .exit(Output(status: 1, stderr: "vestal: another instance is running but did not answer: \(error)\n"))
@@ -390,7 +418,7 @@ public enum CLI {
                     return .exit(Output(status: 1, stderr: "vestal: another instance is running but did not report its status\n"))
                 }
                 running = status
-            } catch IPCError.notRunning {
+            } catch IPCError.notRunning, IPCError.closed {
                 continue
             } catch {
                 return .exit(Output(status: 1, stderr: "vestal: another instance is running but did not answer: \(error)\n"))
@@ -527,11 +555,29 @@ public enum CLI {
 
     // MARK: Starting an instance
 
-    /// Starts `executable` with no arguments, detached from this process
-    /// (stdio to /dev/null), and returns at once. It inherits the
-    /// environment, so $VESTAL_CONFIG carries over.
-    public static func spawnDetached(executable: String) throws {
-        try CommandRunner.process([executable]).run()
+    /// Linux: starts vestal's systemd service, so that vestal has the
+    /// service's environment and is started again after a crash. False when
+    /// the service isn't there or can't run now, and with $VESTAL_CONFIG,
+    /// which the service would not see.
+    public static func startService(environment: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
+        guard (environment["VESTAL_CONFIG"] ?? "").isEmpty else { return false }
+        func systemctl(_ arguments: String...) -> Bool {
+            guard let process = try? CommandRunner.process(["systemctl", "--user"] + arguments, environment: environment),
+                  (try? process.run()) != nil else { return false }
+            process.waitUntilExit()
+            return process.terminationStatus == 0
+        }
+        // After many crashes in a row systemd refuses to start it without this.
+        _ = systemctl("reset-failed", "vestal.service")
+        // `start` also succeeds when a condition of the unit keeps it from running.
+        return systemctl("start", "vestal.service") && systemctl("is-active", "--quiet", "vestal.service")
+    }
+
+    /// Starts `executable daemon`, detached from this process (stdio to
+    /// /dev/null), and returns at once. It inherits the environment, so
+    /// $VESTAL_CONFIG carries over.
+    public static func spawnDaemon(executable: String) throws {
+        try CommandRunner.process([executable, "daemon"]).run()
     }
 
     /// This program's own file, whatever path or name it was run by.

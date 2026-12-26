@@ -74,22 +74,22 @@ final class HeadlessTests: XCTestCase {
 
     func testParseStatusJSON() {
         XCTAssertEqual(CLI.parse(["status", "--json"]), .command(.statusJSON))
-        XCTAssertEqual(CLI.parse(["status"]), .command(.send(.status)))
+        XCTAssertEqual(CLI.parse(["status"]), .command(.send(IPCRequest(.status))))
         XCTAssertEqual(CLI.parse(["status", "--yaml"]), .usageError("'status' takes no arguments"))
         XCTAssertTrue(CLI.usage.contains("status [--json]"))
     }
 
     func testSendPrintsTheReplysMessage() {
         let reply = IPCResponse(ok: true, message: "no window (running headless); the dashboard is now shown")
-        let output = CLI.send(.show, client: { _ in reply }, launch: {})
+        let output = CLI.send(IPCRequest(.show), client: { _ in reply }, launch: {})
         XCTAssertEqual(output, CLI.Output(status: 0, stderr: "vestal: no window (running headless); the dashboard is now shown\n"))
-        XCTAssertEqual(CLI.send(.show, client: { _ in .ok }, launch: {}), CLI.Output(status: 0))
+        XCTAssertEqual(CLI.send(IPCRequest(.show), client: { _ in .ok }, launch: {}), CLI.Output(status: 0))
     }
 
     func testStatusTextAndJSON() throws {
         var status = IPCStatus(pid: 42, version: "0.5.0 (abc)", visible: false, stats: Self.sample)
         let now = Date(timeIntervalSince1970: 1_790_000_000)
-        let text = CLI.send(.status, client: { _ in .status(status) }, launch: {}, now: now).stdout
+        let text = CLI.send(IPCRequest(.status), client: { _ in .status(status) }, launch: {}, now: now).stdout
         XCTAssertTrue(text.hasSuffix("""
             stats:
               cpu: 12%
@@ -115,7 +115,7 @@ final class HeadlessTests: XCTestCase {
         XCTAssertTrue(lines.contains("  temperature: unknown"))
         XCTAssertTrue(lines.contains("  disks: / 75% used of 1.8T"))
 
-        let json = CLI.send(.status, json: true, client: { _ in .status(status) }, launch: {}).stdout
+        let json = CLI.send(IPCRequest(.status), json: true, client: { _ in .status(status) }, launch: {}).stdout
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
         XCTAssertEqual(object["pid"] as? Int, 42)
         let stats = try XCTUnwrap(object["stats"] as? [String: Any])
