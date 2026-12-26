@@ -112,6 +112,24 @@ final class CheckConfigV04Tests: XCTestCase {
         XCTAssertEqual(find(all, "/sources/b/history/p/value")?.code, "expr-syntax")
     }
 
+    func testUndefinedSecrets() throws {
+        let all = diagnose(#"""
+        {"secrets": {"token": {"env": "T"}},
+         "templates": {"api": {"params": {"q": {"type": "text"}},
+                               "source": {"type": "http", "url": "https://x.example/{{ $q }}/{{ $secrets.tokne }}"}}},
+         "sources": {
+          "a": {"type": "http", "url": "https://x.example/{{ $secrets.toekn | @uri }}", "headers": {"X": "{{ $secrets.token }}"}},
+          "b": {"type": "http", "url": "https://x.example", "method": "POST", "body": {"auth": ["{{ $secrets.gihtub }}"]}},
+          "c": {"type": "command", "argv": ["x"], "env": {"T": "{{ \"a\" + $secrets.github }}"}}},
+         "widgets": {"w": {"type": "text", "text": "x", "source": {"type": "file", "path": "{{ $secrets.zzzzzz }}"}}}}
+        """#).filter { $0.code == "unknown-secret" }
+        XCTAssertEqual(Set(all.map(\.pointer)), ["/sources/a/url", "/sources/b/body/auth/0", "/templates/api/source/url", "/widgets/w/source/path"])
+        XCTAssertTrue(all.allSatisfy { $0.severity == .error })
+        XCTAssertEqual(find(all, "/sources/a/url")?.message, "no secret named \"toekn\" (define it under \"secrets\")")
+        XCTAssertEqual(find(all, "/sources/a/url")?.suggestions, ["token"])
+        XCTAssertEqual(find(all, "/sources/b/body/auth/0")?.suggestions, ["github"], "the built-in one too")
+    }
+
     func testUserTemplateBodies() {
         let all = diagnose(#"""
         {"templates": {"metric": {

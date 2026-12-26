@@ -765,6 +765,7 @@ struct V04Checker {
         case .success(let compiled):
             guard checkVariables else { return }
             let known = scope.all
+            if known.contains("secrets") { undefinedSecrets(compiled, path: path) }
             for use in compiled.references.variables where !known.contains(use.name) {
                 let message: String
                 if Self.rowVariables.contains(use.name) {
@@ -780,6 +781,17 @@ struct V04Checker {
                 warning.exprOffset = offset + (Self.variableOffset(use.name, in: source) ?? 0)
                 warnings.append(warning)
             }
+        }
+    }
+
+    /// Load-time text that names a secret which neither the config nor
+    /// `DefaultSecrets` defines.
+    private mutating func undefinedSecrets(_ compiled: JQExpression, path: String) {
+        let defined = Set(top["secrets"]?.objectValue?.keys.map { $0 } ?? []).union(DefaultSecrets.definitions.keys)
+        for use in compiled.references.variables where use.name == "secrets" {
+            guard let name = use.path.first, !defined.contains(name) else { continue }
+            add(.missingReference, path, "no secret named \"\(name)\" (define it under \"secrets\")", code: "unknown-secret",
+                suggestions: DidYouMean.suggestions(for: name, among: Array(defined)))
         }
     }
 
@@ -810,7 +822,9 @@ struct V04Checker {
 public enum ConfigChecks {
     /// Problems in the built-in templates' bodies (none, or a bug here).
     public static func builtinTemplateProblems() -> [ConfigWarning] {
-        var checker = V04Checker(top: ["widgets": .object([:]), "sources": .object([:])], platform: .linux)
+        // The secret that `haStates` leaves to the config.
+        let secrets = AnyJSON.object(["homeAssistant": .object([:])])
+        var checker = V04Checker(top: ["widgets": .object([:]), "sources": .object([:]), "secrets": secrets], platform: .linux)
         for (name, template) in TemplateRegistry.standard.builtins.sorted(by: { $0.key < $1.key }) {
             let data = template.params.filter(\.value.isData).map(\.key)
             if let body = template.widget {

@@ -308,7 +308,8 @@ final class SourceValidationTests: XCTestCase {
 
     func testLiteralTokensAreFlagged() {
         let found = warnings("""
-        {"sources": {"a": {"type": "http", "url": "https://x.example/?api_key=abcdefghijklmnopqrstuvwxyz",
+        {"secrets": {"k": {"env": "K"}, "t": {"env": "T"}},
+         "sources": {"a": {"type": "http", "url": "https://x.example/?api_key=abcdefghijklmnopqrstuvwxyz",
                            "headers": {"Authorization": "Bearer abcdefghij0123456789ABCDEF"}},
                      "b": {"type": "http", "url": "https://x.example/?key={{ $secrets.k }}",
                            "headers": {"Authorization": "Bearer {{ $secrets.t }}"}},
