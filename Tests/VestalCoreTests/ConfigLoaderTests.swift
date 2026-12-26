@@ -201,6 +201,8 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(loaded.warnings.map(\.kind), [.invalidJSON])
         XCTAssertEqual(loaded.warnings.first?.description,
                        "line 1, column 16: invalid JSON: trailing comma")
+        XCTAssertEqual(loaded.runtimeWarnings,
+                       ["line 1, column 16: invalid JSON: trailing comma; using the built-in defaults"])
     }
 
     func testByteOrderMarkIsSkipped() {

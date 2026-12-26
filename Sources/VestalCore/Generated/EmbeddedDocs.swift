@@ -1054,7 +1054,7 @@ The same for every command:
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings may have been printed. |
-| 1 | Runtime failure: the config is missing, unreadable or not JSON (`vestal: <file>: <problem>`; no command answers from the built-in defaults instead), a fetch failed, or no instance runs where one is required. |
+| 1 | Runtime failure: the config is missing, unreadable or not JSON (`vestal: <file>: <problem>`; a command that reads the file itself never uses the built-in defaults instead; `sources` and `fetch` show what a running instance uses, and `vestal status` says when that is the defaults), a fetch failed, or no instance runs where one is required. |
 | 2 | Usage error. |
 | 3 | The config or expression has errors (`check-config`, `eval`, `render --strict`; with `check-config --strict`, warnings too). |
 | 4 | Not found: an unknown source, view, docs topic or icon. A did-you-mean goes to stderr. |
@@ -1074,7 +1074,7 @@ For `render`, `eval`, `explain` and `screenshot`, data comes from:
 | Mode | Option | |
 |---|---|---|
 | auto | (default) | The running instance's data when the config is its own (`explain` never asks it, but reads the cache it keeps); else the disk cache when the source's definition matches; else fetched now. |
-| cached | `--cached` | The disk cache only; missing sources are not loaded. |
+| cached | `--cached` | The disk cache only; missing sources are not loaded. It is kept by source name, so the data may come from an older definition or from another config's source of that name. |
 | fetch | `--fetch` | Fetch every source needed, now, in this process. |
 | fixtures | `--data <dir>` | `<dir>/<source>.json` (`.txt` for `parse: "raw"`, the type's name for inline sources, `<source>.error` for a failed fetch). Nothing is fetched. |
 
@@ -1106,7 +1106,7 @@ Every source (named, built-in, inline and adapter-made) with its type, refresh, 
 
 `vestal fetch <name> [--config <path>] [--raw] [--shape] [--json] [--cached] [--local] [--timeout <duration>] [--allow-commands] [--no-network]`
 
-Fetches a source now and prints its data, after `transform`, as pretty JSON with sorted keys. It asks the running instance when there is one; `--local` fetches in this process (a draft always does). `--raw`: the data before `transform`. `--cached`: the last data, without fetching. `--shape`: an outline of every path with its type and a sample value (`--shape --json`: `[{"path", "types", "nullable", "count", "sample"}]`). Exit 1 when the fetch fails (the error, with secrets scrubbed, on stderr), 4 for an unknown source.
+Fetches a source now and prints its data, after `transform`, as pretty JSON with sorted keys. It asks the running instance when there is one; `--local` fetches in this process (a draft always does). `--raw`: the data before `transform`. `--cached`: the last data, without fetching; the cache is kept by source name, so it may come from an older definition or another config. `--shape`: an outline of every path with its type and a sample value (`--shape --json`: `[{"path", "types", "nullable", "count", "sample"}]`). Exit 1 when the fetch fails (the error, with secrets scrubbed, on stderr), 4 for an unknown source.
 
 ## Writing a config
 
