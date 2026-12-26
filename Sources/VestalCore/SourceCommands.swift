@@ -180,10 +180,10 @@ public enum SourceCommands {
                 if let problem = fetcher.problem(with: resolved) { throw SourceError(problem) }
                 if source.type == "system" {
                     // Two samples 500 ms apart, so CPU and rates are real
-                    _ = try await fetcher.fetchResult(resolved)
+                    _ = try await fetcher.fetchResult(resolved, name: options.name)
                     try await Task.sleep(nanoseconds: 500_000_000)
                 }
-                return try await fetcher.fetchResult(resolved)
+                return try await fetcher.fetchResult(resolved, name: options.name)
             }
         }
         switch result {

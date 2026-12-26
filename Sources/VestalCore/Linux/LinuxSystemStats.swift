@@ -305,10 +305,11 @@ public final class LinuxSystemStats: SystemStatsProvider {
         return LinuxProc.batteryDetail(supplies: supplies)
     }
 
-    public func networkCounters(_ names: [String]?) -> NetworkCounters? {
+    public func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? {
         guard let text = files.read("/proc/net/dev") else { return nil }
         let selected = LinuxProc.selectInterfaces(LinuxProc.netDev(text), names: names, virtual: virtualInterfaces())
-        return NetworkCounters(bytesIn: selected.reduce(0) { $0 + $1.bytesIn }, bytesOut: selected.reduce(0) { $0 + $1.bytesOut })
+        return Dictionary(selected.map { ($0.name, NetworkCounters(bytesIn: $0.bytesIn, bytesOut: $0.bytesOut)) },
+                          uniquingKeysWith: { first, _ in first })
     }
 
     /// Every process's /proc/<pid>/stat, read once per call (a few hundred

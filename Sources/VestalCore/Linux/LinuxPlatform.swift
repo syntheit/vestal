@@ -15,8 +15,7 @@ public enum LinuxPlatform {
     /// long hide is still a delta), wpctl, playerctl.
     public static let sources = SourcePlatform(
         system: SystemSampler(stats: LinuxSystemStats(), audio: WirePlumberAudio(),
-                              stateDirectory: SnapshotCache.platformDirectory() + "/state",
-                              makeStats: { LinuxSystemStats() }),
+                              stateDirectory: SnapshotCache.platformDirectory() + "/state"),
         media: PlayerctlBackend())
 
     /// For `LinuxApp` and `HeadlessApp`: the sources above, the inotify config watcher, and

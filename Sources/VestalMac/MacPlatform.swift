@@ -20,8 +20,7 @@ enum MacPlatform {
     static let sources = SourcePlatform(
         calendar: calendar,
         system: SystemSampler(stats: MacSystemStats(), audio: CoreAudioOutput(),
-                              stateDirectory: SnapshotCache.platformDirectory() + "/state",
-                              makeStats: { MacSystemStats() }),
+                              stateDirectory: SnapshotCache.platformDirectory() + "/state"),
         media: AppleScriptBackend())
 }
 
@@ -117,18 +116,12 @@ final class MacSystemStats: SystemStatsProvider {
     func batteryDetail() -> BatteryDetail? { SystemBridge.getBatteryDetail() }
 
     /// Same interfaces as `interfaceRates`: a list as given, else all but
-    /// loopback that have carried traffic.
-    func networkCounters(_ names: [String]?) -> NetworkCounters? {
-        guard let totals = SystemBridge.getInterfaceTotals64() ?? SystemBridge.getInterfaceTotals() else { return nil }
-        let selected: Set<String>
-        if let names {
-            selected = Set(names)
-        } else {
-            selected = Set(totals.filter { $0.key != "lo0" && ($0.value.bytesIn > 0 || $0.value.bytesOut > 0) }.keys)
-        }
-        let chosen = totals.filter { selected.contains($0.key) }
-        return NetworkCounters(bytesIn: chosen.values.reduce(0) { $0 + $1.bytesIn },
-                               bytesOut: chosen.values.reduce(0) { $0 + $1.bytesOut })
+    /// loopback that have carried traffic. Never `getInterfaceTotals`, whose
+    /// 32-bit counters would read as a reboot.
+    func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? {
+        SystemBridge.getInterfaceTotals64()?
+            .filter { name, bytes in names?.contains(name) ?? (name != "lo0" && (bytes.bytesIn > 0 || bytes.bytesOut > 0)) }
+            .mapValues { NetworkCounters(bytesIn: $0.bytesIn, bytesOut: $0.bytesOut) }
     }
 
     func topProcesses(_ count: Int) -> [ProcessUsage]? {

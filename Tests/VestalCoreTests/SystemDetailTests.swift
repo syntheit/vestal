@@ -174,11 +174,11 @@ final class SystemDetailTests: XCTestCase {
         let stats = LinuxSystemStats(files: try dump("mantle-1.txt"))
         let all = try XCTUnwrap(stats.networkCounters(nil))
         let rates = try XCTUnwrap(stats.interfaceRates(nil))
-        XCTAssertGreaterThan(all.bytesIn, 0)
+        XCTAssertEqual(all.keys.sorted(), rates.map(\.name))
         XCTAssertEqual(rates.count, 2, "two physical interfaces")
         let named = try XCTUnwrap(stats.networkCounters(["wg0"]))
-        XCTAssertNotEqual(named, all, "a list means exactly those, virtual ones too")
-        XCTAssertEqual(stats.networkCounters(["nope"]), NetworkCounters(bytesIn: 0, bytesOut: 0))
+        XCTAssertEqual(Array(named.keys), ["wg0"], "a list means exactly those, virtual ones too")
+        XCTAssertEqual(stats.networkCounters(["nope"]), [:])
     }
 
     // MARK: Today's traffic
@@ -195,41 +195,72 @@ final class SystemDetailTests: XCTestCase {
         return calendar
     }
 
+    private func bytes(_ received: Int64, _ sent: Int64) -> NetworkCounters { NetworkCounters(bytesIn: received, bytesOut: sent) }
+
     func testNetworkDayAddsGrowthAndHandlesRebootAndMidnight() {
         let tracker = NetworkDay(directory: nil, calendar: utc)
-        let key = "*"
-        XCTAssertEqual(tracker.update(NetworkCounters(bytesIn: 1000, bytesOut: 100), key: key, now: day("2026-09-27T10:00:00Z")).rx, 0,
+        XCTAssertEqual(tracker.update(["en0": bytes(1000, 100)], now: day("2026-09-27T10:00:00Z")).rx, 0,
                        "the first reading has nothing to compare with")
-        var total = tracker.update(NetworkCounters(bytesIn: 1500, bytesOut: 150), key: key, now: day("2026-09-27T10:00:03Z"))
+        var total = tracker.update(["en0": bytes(1500, 150)], now: day("2026-09-27T10:00:03Z"))
         XCTAssertEqual(total.rx, 500)
         XCTAssertEqual(total.tx, 50)
         // Hidden for hours: the growth in between counts.
-        total = tracker.update(NetworkCounters(bytesIn: 9500, bytesOut: 950), key: key, now: day("2026-09-27T20:00:00Z"))
+        total = tracker.update(["en0": bytes(9500, 950)], now: day("2026-09-27T20:00:00Z"))
         XCTAssertEqual(total.rx, 8500)
         // Reboot: the counters start over, what they show now is new traffic.
-        total = tracker.update(NetworkCounters(bytesIn: 40, bytesOut: 4), key: key, now: day("2026-09-27T21:00:00Z"))
+        total = tracker.update(["en0": bytes(40, 4)], now: day("2026-09-27T21:00:00Z"))
         XCTAssertEqual(total.rx, 8540)
         // Midnight: the total starts over.
-        total = tracker.update(NetworkCounters(bytesIn: 140, bytesOut: 14), key: key, now: day("2026-09-28T00:00:05Z"))
+        total = tracker.update(["en0": bytes(140, 14)], now: day("2026-09-28T00:00:05Z"))
         XCTAssertEqual(total.rx, 0)
-        total = tracker.update(NetworkCounters(bytesIn: 240, bytesOut: 24), key: key, now: day("2026-09-28T00:00:08Z"))
+        total = tracker.update(["en0": bytes(240, 24)], now: day("2026-09-28T00:00:08Z"))
         XCTAssertEqual(total.rx, 100)
-        // Other interfaces: start over.
-        total = tracker.update(NetworkCounters(bytesIn: 9, bytesOut: 9), key: "en1", now: day("2026-09-28T00:00:11Z"))
-        XCTAssertEqual(total.rx, 0)
+    }
+
+    func testNetworkDayCountsEachInterfaceByItself() {
+        let tracker = NetworkDay(directory: nil, calendar: utc)
+        func update(_ counters: [String: NetworkCounters], _ time: String) -> [Int64] {
+            let total = tracker.update(counters, now: day("2026-09-27T\(time)Z"))
+            return [total.rx, total.tx]
+        }
+        XCTAssertEqual(update(["en0": bytes(9_000_000, 900_000), "usb0": bytes(5000, 500)], "10:00:00"), [0, 0])
+        XCTAssertEqual(update(["en0": bytes(9_000_100, 900_010), "usb0": bytes(5010, 501)], "10:00:03"), [110, 11])
+        // Unplugged: nothing but en0's growth.
+        XCTAssertEqual(update(["en0": bytes(9_000_200, 900_020)], "10:00:06"), [210, 21])
+        // Plugged back in, its counters going on, or started over.
+        XCTAssertEqual(update(["en0": bytes(9_000_200, 900_020), "usb0": bytes(5030, 503)], "10:00:09"), [230, 23])
+        XCTAssertEqual(update(["en0": bytes(9_000_200, 900_020)], "10:00:12"), [230, 23])
+        XCTAssertEqual(update(["en0": bytes(9_000_200, 900_020), "usb0": bytes(7, 1)], "10:00:15"), [237, 24])
+        // One that wasn't there before is all new.
+        XCTAssertEqual(update(["en0": bytes(9_000_200, 900_020), "wg0": bytes(1000, 100)], "10:00:18"), [1237, 124])
+    }
+
+    private func temporaryDirectory() -> String {
+        let directory = NSTemporaryDirectory() + "vestal-netday-\(UUID().uuidString)"
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: directory) }
+        return directory
     }
 
     func testNetworkDayPersistsAcrossRestarts() throws {
-        let directory = NSTemporaryDirectory() + "vestal-netday-\(UUID().uuidString)"
-        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let directory = temporaryDirectory()
         let first = NetworkDay(directory: directory, calendar: utc)
-        _ = first.update(NetworkCounters(bytesIn: 100, bytesOut: 10), key: "*", now: day("2026-09-27T10:00:00Z"))
-        _ = first.update(NetworkCounters(bytesIn: 600, bytesOut: 60), key: "*", now: day("2026-09-27T10:05:00Z"))
+        _ = first.update(["en0": bytes(100, 10)], now: day("2026-09-27T10:00:00Z"))
+        _ = first.update(["en0": bytes(600, 60)], now: day("2026-09-27T10:05:00Z"))
         // The save is throttled to a minute; this one was past it.
         let second = NetworkDay(directory: directory, calendar: utc)
-        let total = second.update(NetworkCounters(bytesIn: 700, bytesOut: 70), key: "*", now: day("2026-09-27T10:06:00Z"))
+        let total = second.update(["en0": bytes(700, 70)], now: day("2026-09-27T10:06:00Z"))
         XCTAssertEqual(total.rx, 600)
         XCTAssertEqual(total.tx, 60)
+    }
+
+    func testNetworkDayGoesOnFromTheFileOf050() throws {
+        let directory = temporaryDirectory()
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        try #"{"day":"2026-09-27","key":"*","rx":5000,"tx":50,"lastRx":900,"lastTx":90}"#
+            .write(toFile: directory + "/network-today.json", atomically: true, encoding: .utf8)
+        let tracker = NetworkDay(directory: directory, calendar: utc)
+        XCTAssertEqual(tracker.update(["en0": bytes(1000, 100)], now: day("2026-09-27T10:00:00Z")).rx, 5000)
+        XCTAssertEqual(tracker.update(["en0": bytes(1010, 100)], now: day("2026-09-27T10:00:03Z")).rx, 5010)
     }
 
     // MARK: The source
@@ -248,7 +279,7 @@ final class SystemDetailTests: XCTestCase {
         func swapUsage() -> SwapUsage? { SwapUsage(used: 1, total: 8) }
         func memoryState() -> String? { "normal" }
         func batteryDetail() -> BatteryDetail? { BatteryDetail(power: 9.44, health: 91, cycles: 212, temperature: 31.24) }
-        func networkCounters(_ names: [String]?) -> NetworkCounters? { NetworkCounters(bytesIn: 1000, bytesOut: 100) }
+        func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? { ["en0": NetworkCounters(bytesIn: 1000, bytesOut: 100)] }
         func disks(_ mountpoints: [String]) -> [MountUsage] { [MountUsage(mountpoint: "/", totalBytes: 100, freeBytes: 40, name: "Macintosh HD")] }
         func topProcesses(_ count: Int) -> [ProcessUsage]? {
             counted.count += 1
@@ -287,6 +318,58 @@ final class SystemDetailTests: XCTestCase {
             .object(["pid": .int(8), "name": .string("ps"), "cpu": .null, "memory": .int(5)]),
         ]))
         XCTAssertEqual(stats.counted.count, 1)
+    }
+
+    /// A machine whose `busy` of 100 CPU ticks went to work and whose
+    /// interfaces have received `en0` and `lo` bytes since boot.
+    private func machine(busy: Int, en0: Int, lo: Int) -> [String: String] {
+        let dev = "h\nh\n lo: \(lo) 0 0 0 0 0 0 0 \(lo)\n en0: \(en0) 0 0 0 0 0 0 0 \(en0)\n"
+        return ["/proc/stat": "cpu \(busy) 0 0 \(100 - busy)\n", "/proc/net/dev": dev]
+    }
+
+    func testSourcesWithTheSameOptionsHaveTheirOwnRates() async throws {
+        let files = SwitchableFiles(DumpFiles(machine(busy: 0, en0: 1000, lo: 0)))
+        nonisolated(unsafe) var time = 100.0
+        let fetcher = LiveFetcher(platform: SourcePlatform(system: SystemSampler(
+            stats: LinuxSystemStats(files: files, clock: { time }), audio: nil, os: "linux")))
+        func read(_ name: String) async throws -> [AnyJSON?] {
+            let data = AnyJSON.decode(try await fetcher.fetchResult(SourceConfig(type: "system"), name: name).data)?.objectValue
+            return [data?["cpu"]?.objectValue?["percent"], data?["network"]?.objectValue?["rx"]]
+        }
+        _ = try await read("system")
+        _ = try await read("stats")
+        time = 102
+        files.files["/proc/stat"] = "cpu 60 0 0 140\n"
+        files.files["/proc/net/dev"] = machine(busy: 0, en0: 5000, lo: 0)["/proc/net/dev"]
+        let first = try await read("system"), second = try await read("stats")
+        XCTAssertEqual(first, [.int(60), .int(2000)])
+        XCTAssertEqual(second, first)
+    }
+
+    func testTodaysTrafficIsKeptPerInterfaceListInAnyOrder() async throws {
+        let directory = temporaryDirectory()
+        let files = SwitchableFiles(DumpFiles(machine(busy: 0, en0: 1000, lo: 100)))
+        func sampler() -> SystemSampler {
+            SystemSampler(stats: LinuxSystemStats(files: files), audio: nil, os: "linux", stateDirectory: directory)
+        }
+        func today(_ sampler: SystemSampler, _ source: SourceConfig, _ name: String) async -> AnyJSON? {
+            await sampler.read(source, name: name).objectValue?["network"]?.objectValue?["today"]?.objectValue?["rx"]
+        }
+        let all = SourceConfig(type: "system"), loopback = SourceConfig(type: "system", interfaces: ["lo"])
+        let first = sampler()
+        var readings = [await today(first, all, "system"), await today(first, loopback, "lan")]
+        XCTAssertEqual(readings, [.int(0), .int(0)])
+        // Restarted, read the other way around.
+        files.files = machine(busy: 0, en0: 1500, lo: 107)
+        let second = sampler()
+        readings = [await today(second, loopback, "lan"), await today(second, all, "system")]
+        XCTAssertEqual(readings, [.int(7), .int(500)])
+        // Other options, or a second source: the same total.
+        let more = SourceConfig(type: "system", disks: ["/", "/home"], processes: 3)
+        readings = [await today(second, more, "system"), await today(second, more, "stats")]
+        XCTAssertEqual(readings, [.int(500), .int(500)])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory).sorted(),
+                       ["network-today-lo.json", "network-today.json"])
     }
 
     func testProcessesKeyIsDecodedAndCapped() throws {

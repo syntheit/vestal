@@ -31,8 +31,9 @@ public protocol SourceFetcher: Sendable {
     func fetch(_ source: SourceConfig) async throws -> Data
     /// Fetches once, with a note for `vestal sources` and status (an info
     /// diagnostic, such as ICS events left out). By default `fetch` with no
-    /// note.
-    func fetchResult(_ source: SourceConfig) async throws -> FetchResult
+    /// note. `name` is the source's: a `system` source's rates are since the
+    /// previous fetch under the same name.
+    func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult
     /// Follows the `player` lists of the `media` sources a shown dashboard
     /// reads (`MediaBackend.follow`); `changed` runs after a player changed,
     /// and `[]` stops. Nothing by default.
@@ -42,7 +43,7 @@ public protocol SourceFetcher: Sendable {
 extension SourceFetcher {
     public func problem(with source: SourceConfig) -> String? { nil }
 
-    public func fetchResult(_ source: SourceConfig) async throws -> FetchResult {
+    public func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult {
         FetchResult(data: try await fetch(source))
     }
 
@@ -164,7 +165,7 @@ public struct LiveFetcher: SourceFetcher {
         try await fetchResult(source).data
     }
 
-    public func fetchResult(_ source: SourceConfig) async throws -> FetchResult {
+    public func fetchResult(_ source: SourceConfig, name: String = "") async throws -> FetchResult {
         if let problem = problem(with: source) { throw SourceError(problem) }
         switch source.type {
         case "http": return FetchResult(data: try await fetchHTTP(source))
@@ -173,7 +174,7 @@ public struct LiveFetcher: SourceFetcher {
         case "flake": return try await readFlake(source)
         case "system":
             guard let system = platform.system else { throw SourceError("system stats are not supported on this platform") }
-            return FetchResult(data: await system.read(source).canonicalData())
+            return FetchResult(data: await system.read(source, name: name).canonicalData())
         case "timer":
             return FetchResult(data: TimerStore.shared.data(settings: TimerSettings(source), at: now()).canonicalData())
         case "media":
