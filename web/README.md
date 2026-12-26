@@ -14,7 +14,7 @@ const view = mount(element, snapshot, {
                                        // { name, color, wallpaper }, or (snapshot) => one of these
   onInput: (msg) => {},                // { cmd: "invoke", id } | { cmd: "key", key } | { cmd: "page", step } | { cmd: "snapshot" }
   views: { main: snapA, focus: snapB },// optional: lets the mount page between views by itself (static sites)
-  assets: { icons: "/fonts/", fonts: "/typefaces/", shaders: "/shaders/" },
+  assets: { icons: "/fonts/", fonts: "/typefaces/", shaders: "/shaders/" }, // woff2: true if the fonts there are .woff2
   resolveImage: (path) => url,         // `image` nodes; without it they draw the empty state
   observe: true,                       // false: the host says when the mount is on screen (setMotion)
   motion: { visible: true, background: true, coarse: false },
@@ -58,7 +58,7 @@ node web/build-gallery.mjs [--vestal .build/release/vestal] [--only clock aiUsag
 python3 -m http.server -d web 8000     # http://localhost:8000/gallery/   (?bg=blur, ?scale=2)
 ```
 
-The script runs `vestal render --json --config … --data … --at …` for every sample in `Resources/samples/` (TZ UTC, 24-hour locale, as `vestal gallery`), and writes `web/gallery/` (`index.html`, `data.json`, copied fonts and shaders; git-ignored). Deploy `web/` as a whole: the page imports `../renderer/`.
+The script (through `samples.mjs`, as the website's build does) runs `vestal render --json --config … --data … --at …` for every sample in `Resources/samples/` (TZ UTC, 24-hour locale, as `vestal gallery`), and writes `web/gallery/` (`index.html`, `data.json`, copied fonts and shaders; git-ignored). Deploy `web/` as a whole: the page imports `../renderer/`.
 
 ## Tests
 

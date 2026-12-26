@@ -6,30 +6,29 @@ A static site with no framework and no runtime dependencies. Every dashboard, wi
 
 ```sh
 swift build -c release                 # the binary the build renders with
-node site/build.mjs                    # writes site/dist/ and site/dist-preview.html
+node site/build.mjs                    # writes site/dist/
 python3 -m http.server -d site/dist 8000   # http://localhost:8000/
 ```
 
-`--vestal <path>` uses another binary; `--no-preview` skips the single-file preview; `--no-subset` copies the full Phosphor fonts. The build needs Node 18 or later and nothing from npm. It fails when a composed config, an agent request's result, a snippet in `site/snippets/` or a JSON example in `docs/guide/` does not pass `vestal check-config` (the guides' examples must also render from the test fixtures with no diagnostics), and warns when a render has diagnostics or (on macOS, where `vestal screenshot` draws offscreen) when a page clips at 1512x945.
+`--vestal <path>` uses another binary; `--no-subset` copies the full Phosphor fonts. The build needs Node 18 or later and nothing from npm. It fails when an agent request's result or a snippet in `site/snippets/` does not pass `vestal check-config`, when a page names the folder it was built in, and when a picture a render needs is missing. It warns when a render has diagnostics. It runs as many `vestal` processes at once as there are processors.
 
 What it does:
 
-1. Runs `web/build-gallery.mjs` into `site/.cache/gallery/`: one render model per sample, and one per page for samples with several views.
-2. Composes any starter that has no sample yet from widget samples (below), checks each config and renders each page with that page's own samples' data and time. The hero is the starters that `content.json` `hero.starters` names (each must have its sample), one page each: the first view of each, with a pages model and view list that name the starters, so the tabs, number keys, swipes and dots move between them and each keeps its own background, typefaces and blurred desktop (the renderer crossfades the background).
+1. Renders every sample (`web/samples.mjs`, which the gallery of `web/build-gallery.mjs` uses too): one render model per sample, and one per page for samples with several views.
+2. Takes the starters from their samples. The hero is the starters that `content.json` `hero.starters` names, one page each: the first view of each, with a pages model and view list that name the starters, so the tabs, number keys, swipes and dots move between them and each keeps its own background, typefaces and blurred desktop (the renderer crossfades the background).
 3. Runs the agent requests of `asks.json` for real (below) and puts their commands and output on the page.
 4. Draws each recipe of `AGENTS.md` from the test fixtures its test uses (`Tests/VestalCoreTests/Fixtures/full` with `showcase/<name>` over it), for the recipes page.
 5. Reads text from the repository: each widget's JSON from the first example under its heading in `docs/reference/presets.md` (or the sample's widget, whichever `check-config` accepts first), the backgrounds table in `docs/reference/styling.md`, the aurora's comment in `Resources/shaders/aurora.glsl`, and `vestal docs` for the agents section.
-6. Writes `site/dist/`: `index.html`, `site.css`, `site.js`, `common.js`, `mounts.js`, `data/`, `renderer/` (a copy of `web/renderer/`), `assets/icons/` (Phosphor fonts subset to every generated render model), `assets/fonts/` (the typefaces), `assets/shaders/` and `assets/samples/` (pictures sample data points at). The subsetter checks each used glyph's outline and advance against the source font before the build succeeds. `data/index.json` is everything the pages say and size (names, captions, JSON, render sizes, page lists); `data/<key>.json` holds the render models of one preview (`hero-<starter>`, `ask-<id>`, `starter-<id>`, `widget-<sample>` with its compact form, `recipe-<name>`), fetched when that preview first comes near. The home page carries the index and the hero's first page inline (`#vestal-data`), so its first paint fetches no data, and preloads every module from its head. Every script, stylesheet, icon font and the index is loaded with `?v=<hash of the site>` (module imports included), and each `data/<key>.json` with `?v=<hash of that file>` (from the index), so a browser never pairs a cached renderer with new data and keeps the previews that did not change.
+6. Writes `site/dist/`: `index.html`, `site.css`, `site.js`, `common.js`, `mounts.js`, `text.js`, `data/`, `renderer/` (a copy of `web/renderer/`), `assets/icons/<hash of the site>/` (Phosphor fonts subset to every generated render model), `assets/fonts/` (the typefaces, both as WOFF2 written by `woff2.mjs`), `assets/shaders/` and `assets/samples/` (pictures sample data points at). The subsetter checks each used glyph's outline and advance against the source font before the build succeeds. `data/index.json` is everything the pages say and size (names, captions, JSON, render sizes, page lists); `data/<key>.json` holds the render models of one preview (`hero-<starter>`, `ask-<id>`, `starter-<id>`, `widget-<sample>` with its compact form, `recipe-<name>`), fetched when that preview first comes near. The home page carries the index and the hero's first page inline (`#vestal-data`), so its first paint fetches no data, and preloads every module from its head. Every script, stylesheet and the index is loaded with `?v=<hash of the site>` (module imports included), and each `data/<key>.json` with `?v=<hash of that file>` (from the index), so a browser never pairs a cached renderer with new data and keeps the previews that did not change.
 7. Writes the docs (below), `llms.txt` and `llms-full.txt`.
-8. Writes `site/dist-preview.html`: the same page in one file, for places that allow no other fetches (the renderer and page script bundled into one module, the data, shaders, icon fonts and pictures inline; only Google Fonts is fetched). It has no `<html>`, `<head>` or `<body>`: it starts with `<title>` and `<style>`, for hosts that wrap a fragment.
 
-`site/.cache/`, `site/dist/` and `site/dist-preview.html` are git-ignored.
+`site/.cache/` and `site/dist/` are git-ignored.
 
 ## Docs
 
 `site/dist/docs/` has a page per Markdown file, generated by `site/markdown.mjs` (a small renderer; everything is escaped): the guides in `docs/guide/`, a recipes page (`docs/reference/recipes.md` followed by the recipes of `AGENTS.md`, each drawn live), `docs/CONFIG.md` as "Configuration: every key", every `docs/reference/*.md` (a new topic appears under Reference by itself), `docs/dev/expression-engine.md` and `AGENTS.md`. Each page is also served as `<page>.md`. Links between docs become links between pages; links to other files go to GitHub. A heading that names a preset with a sample (`### \`clock\``) is followed by that sample drawn live, a starter's heading in `starters.md` by the starter, a recipe's by the recipe. A JSON example followed by its Nix twin is shown side by side. `docs/search.json` indexes every heading for the search box (`/` focuses it).
 
-`llms.txt` follows the llms.txt convention (a title, a summary, then sections of links to the pages as Markdown); `llms-full.txt` is `AGENTS.md`, `docs/CONFIG.md`, every reference topic and the guides in one file. Their links are relative, so they work wherever the site is hosted.
+`llms.txt` follows the llms.txt convention (a title, a summary, then sections of links to the pages as Markdown); `llms-full.txt` is `AGENTS.md`, `docs/CONFIG.md`, every reference topic and the guides in one file.
 
 The guides are also `vestal docs first-dashboard` and `vestal docs config-syntax`: `nix/gen-docs.py` embeds `docs/guide/*.md` as topics, and the tests check their JSON examples like the reference's.
 
@@ -60,13 +59,14 @@ Every dashboard, starter, widget and background has an expand button (and a clic
 
 | File | |
 |---|---|
-| `build.mjs`, `fontsubset.mjs` | The build and dependency-free TrueType subsetter. |
-| `content.json` | What the page says that the repository can't: the hero's starters, the starters' names, pitches and pages, widget categories, labels for data sources, and the blurred-desktop wallpapers. |
+| `build.mjs`, `fontsubset.mjs`, `woff2.mjs` | The build, and its dependency-free TrueType subsetter and WOFF2 writer. |
+| `content.json` | What the page says that the repository can't: the hero's starters, the starters' names and pitches, widget categories, labels for data sources, and the blurred-desktop wallpapers. |
 | `asks.json` | The requests in "Asking an agent for a change" (below). |
 | `snippets/*.json` | Config snippets shown on the page (`data-snippet="<name>"` in the markup); each is checked. |
 | `src/index.html`, `src/site.css`, `src/site.js` | The page. `site.js` imports `./common.js`. |
 | `src/common.js` | What the home page and the docs share: the index and the per-preview data, drawing a render in a frame, page tabs, the lightbox. Imports `./renderer/index.js` and `./mounts.js`. |
 | `src/mounts.js` | The mount manager: which previews hold a live render and which of those move (below). Tests: `node --test site/src/*.test.mjs`. |
+| `src/text.js` | Escaping, and marking the words a search found. |
 | `src/docs.js`, `src/docs.css` | The docs pages' search, live examples and look (over `site.css`). |
 | `markdown.mjs` | The Markdown renderer the build uses for the docs. |
 
@@ -74,7 +74,7 @@ Every dashboard, starter, widget and background has an expand button (and a clic
 
 The site lives at https://vestal.matv.io. The build writes `robots.txt`, `sitemap.xml` and `og.png` (the social card, a 1200x630 render of `examples/full.json`; regenerate it with `vestal screenshot` at `--size 1200x630 --scale 1` and the fixture command in `AGENTS.md`-style flags when the look changes) into `site/dist/`, and every page carries a canonical URL and Open Graph tags. `llms.txt` links are absolute.
 
-`site/dist/` is the whole site: upload it to any static host. The page uses relative URLs only, so it works under a project path (`/vestal/`) as well as at a domain's root. Nothing on the page needs a server: no API, no cookies.
+`site/dist/` is the whole site: upload it to any static host. The page uses relative URLs only, so it works under a project path (`/vestal/`) as well as at a domain's root. Nothing on the page needs a server: no API, no cookies, and nothing from another site.
 
 The page checks nothing live. Rebuild and redeploy whenever samples, presets, docs or the renderer change.
 
@@ -90,13 +90,12 @@ Point any static server at `result/` (nginx: `root = inputs.vestal.packages.${pk
 
 ## When things change
 
-- **A starter lands** as `Resources/samples/starter-<id>/`: nothing to do. The build uses it in place of the composition with the same `id` in `content.json` (its pages, background and description come from the sample; the name and wallpaper from `content.json`). Remove the `pages` list from that starter's entry once its sample exists, if you like; it is no longer read. A starter sample with no entry in `content.json` is reported and left out: add an entry with its `id`, `name`, `pitch`, `background` and `wall`.
+- **A starter lands** as `Resources/samples/starter-<id>/`: add an entry to `content.json` `starters` with its `id`, `name`, `pitch` and `wall`; everything else comes from the sample. The build fails for an entry without a sample, and warns about a sample without an entry.
 - **An agent request is added**: add its sample as `Resources/samples/agent-<id>/` and its entry to `asks.json`. The build fails when a step's command fails or its `grep` matches nothing.
 - **A widget preset is added**: give it a sample (as every preset must) and it appears in the gallery, in the category of its first tag that `content.json` `categories` lists (else under "More"). Its JSON comes from its section in `docs/reference/presets.md`. If its data source reads badly, add the preset to `presetSources`.
 - **A background is added**: it appears when it has a row in the table under "Backgrounds" in `docs/reference/styling.md` and a `.glsl` file in `Resources/shaders/`.
 - **Commands or install steps change**: the install, hero and "For agents" text is in `src/index.html`.
 - **A doc is added**: a new `docs/reference/<topic>.md` shows up under Reference; a new `docs/guide/<name>.md` under Guides (run `python3 nix/gen-docs.py` so `vestal docs <name>` has it, and add its summary to `DocsCommand.summaries`).
-- **The renderer's font loading changes**: the preview replaces one line of `web/renderer/index.js` to load the icon fonts from bytes; the build stops with a message if that line is gone.
 
 ## Checking it
 

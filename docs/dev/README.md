@@ -82,7 +82,7 @@ Tried once on GitHub's `macos-15` runner (macOS 15.8, Apple M1 (Virtual), 3 core
 | `Sources/VestalLinux` | The Linux app: GTK 4 with layer shell. |
 | `Sources/CGtk4`, `CSQLite`, `CWaylandCapture` | C modules: GTK headers, the system SQLite (Thunderbird caches), Wayland screen capture for the Linux blurred backdrop. |
 | `Sources/vestal` | `main.swift`, the entry point. |
-| `web/renderer` | The web renderer used by the site and `vestal gallery`, dependency-free JavaScript. |
+| `web/renderer` | The web renderer used by the site and `web/build-gallery.mjs`, dependency-free JavaScript. |
 | `Resources` | Bundled fonts, Phosphor icons, background shaders, preset samples and starters. |
 | `nix` | Package checks, the Home Manager module, the site build and the generators below. |
 | `site` | The website; `node site/build.mjs` writes `site/dist`. See [site/README.md](../../site/README.md). |

@@ -8,9 +8,9 @@
 
 import { mount } from "./renderer/index.js";
 import { MountManager } from "./mounts.js";
+import { esc } from "./text.js";
 
-const S = globalThis.__VESTAL_SITE || {};
-const base = S.base || new URL("./", import.meta.url).href;
+const base = new URL("./", import.meta.url).href;
 // The build replaces this with a hash of the site's files, so a browser never
 // pairs a cached renderer with new data.
 const BUILD = "dev";
@@ -40,7 +40,6 @@ export const mounts = new MountManager({ eager: EAGER });
 // pages fetch data/index.json. Each preview's render models are
 // data/<key>.json, versioned by their own hash.
 const inline = (() => {
-  if (S.index) return { index: S.index, samples: S.samples || {} };
   const el = typeof document !== "undefined" && document.getElementById("vestal-data");
   return el ? JSON.parse(el.textContent) : null;
 })();
@@ -52,14 +51,10 @@ export async function boot() {
   ctx.data = inline ? inline.index : await (await fetch(new URL(`data/index.json?v=${BUILD}`, base))).json();
   if (inline) for (const [k, v] of Object.entries(inline.samples || {})) samples.set(k, v);
   ctx.walls = ctx.data.walls || {};
-  ctx.assets = S.assets || { icons: new URL("assets/icons/", base).href, fonts: new URL("assets/fonts/", base).href, shaders: new URL("assets/shaders/", base).href };
-  ctx.resolveImage = S.image || ((p) => (p.startsWith("Resources/samples/") ? new URL(`assets/samples/${p.slice(18)}`, base).href : null));
-  await fontsSettled();
+  ctx.assets = { icons: new URL(`assets/icons/${BUILD}/`, base).href, fonts: new URL("assets/fonts/", base).href, shaders: new URL("assets/shaders/", base).href, woff2: true };
+  ctx.resolveImage = (p) => (p.startsWith("Resources/samples/") ? new URL(`assets/samples/${p.slice(18)}`, base).href : null);
   return ctx.data;
 }
-
-/** The render models of a preview, if they are here already. */
-export const sampleNow = (key) => samples.get(key);
 
 /** The render models of a preview: data/<key>.json, fetched once. */
 export function sample(key) {
@@ -76,16 +71,7 @@ export function sample(key) {
 
 /** A JSON file next to this module (docs data), versioned like the scripts. */
 export async function fetchJSON(path) {
-  if (S.files && S.files[path]) return S.files[path];
   return (await fetch(new URL(`${path}?v=${BUILD}`, base))).json();
-}
-
-// Text is measured on a canvas: let the fallback fonts load first so the
-// layout is measured with the face that draws it.
-async function fontsSettled() {
-  if (!document.fonts || !document.fonts.load) return;
-  const loads = ["100 13px Geist", "400 13px Geist", "600 13px Geist", '400 13px "Geist Mono"'].map((f) => document.fonts.load(f).catch(() => null));
-  await Promise.race([Promise.all(loads), new Promise((r) => setTimeout(r, 2000))]);
 }
 
 // MARK: Mounting
@@ -263,11 +249,43 @@ export function pager(el, pages, ctl, { arrows = true } = {}) {
   return (current) => items.forEach((b, i) => b.setAttribute("aria-selected", String(pages[i].name === current)));
 }
 
+/** A dashboard with its page tabs in a page, which opens in the lightbox as `token`. */
+export function dashboard(frame, pagerEl, token, pages, o, label) {
+  let update = () => {};
+  const ctl = screen(frame, { ...o, onView: (v) => update(v) });
+  update = pager(pagerEl, pages, ctl);
+  update(ctl.current());
+  expandable(frame, token, { label });
+}
+
+/** The same dashboard in the lightbox: the largest that fits. */
+export const dashboardItem = (token, kind, d, render, extra = {}) => ({
+  token, kind, title: d.name, pages: d.pages, ...extra,
+  open: (box, onView) => screen(box, { size: ctx.data.screen, ...render, contain: true, now: true, animate: true, label: `${d.name} dashboard`, onView }),
+});
+
 export function button(cls, label, html, fn) {
   const b = document.createElement("button");
   b.type = "button"; b.className = cls; b.setAttribute("aria-label", label); b.innerHTML = html;
   if (fn) b.addEventListener("click", fn);
   return b;
+}
+
+/**
+ * Calls `step` with 1 or -1 for a horizontal swipe on `el` that starts where
+ * `accept(event)` is true. Returns whether an event is the click that ends one.
+ */
+export function onSwipe(el, step, accept) {
+  let from = null, swiped = 0;
+  el.addEventListener("pointerdown", (e) => { from = e.isPrimary && accept(e) ? { x: e.clientX, y: e.clientY, id: e.pointerId } : null; });
+  el.addEventListener("pointerup", (e) => {
+    if (!from || e.pointerId !== from.id) return;
+    const dx = e.clientX - from.x, dy = e.clientY - from.y;
+    from = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) { swiped = Date.now(); step(dx < 0 ? 1 : -1); }
+  });
+  el.addEventListener("pointercancel", () => { from = null; });
+  return () => Date.now() - swiped < 400;
 }
 
 // MARK: Lightbox
@@ -413,25 +431,14 @@ function buildLightbox() {
   const side = (d) => { if (items().length > 1) step(d); else ctl.key(d > 0 ? "ArrowRight" : "ArrowLeft"); };
   $(".lb-nav.prev").addEventListener("click", () => side(-1));
   $(".lb-nav.next").addEventListener("click", () => side(1));
-  let swiped = 0;
-  el.addEventListener("click", (e) => { if (Date.now() - swiped > 400 && (e.target === el || e.target === $(".lb-main") || e.target === stage)) close(); });
   // A horizontal touch swipe moves through the set. On a dashboard with
   // several pages the swipe belongs to the dashboard, which pages itself.
-  let swipe = null;
-  el.addEventListener("pointerdown", (e) => {
-    swipe = null;
-    if (e.pointerType === "mouse" || !e.isPrimary || e.target.closest("button, a, .lb-cap, .lb-pager")) return;
+  const swiped = onSwipe(el, step, (e) => {
+    if (e.pointerType === "mouse" || e.target.closest("button, a, .lb-cap, .lb-pager")) return false;
     const item = items().find((x) => x.token === state.token);
-    if (item && item.pages && item.pages.length > 1 && e.target.closest(".vr-root")) return;
-    swipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    return !(item && item.pages && item.pages.length > 1 && e.target.closest(".vr-root"));
   });
-  el.addEventListener("pointerup", (e) => {
-    if (!swipe || e.pointerId !== swipe.id) return;
-    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-    swipe = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) { swiped = Date.now(); step(dx < 0 ? 1 : -1); }
-  });
-  el.addEventListener("pointercancel", () => { swipe = null; });
+  el.addEventListener("click", (e) => { if (!swiped() && (e.target === el || e.target === $(".lb-main") || e.target === stage)) close(); });
   document.addEventListener("keydown", (e) => {
     if (el.hidden) return;
     if (e.key === "Escape") { e.preventDefault(); close(); return; }
@@ -469,17 +476,6 @@ function buildLightbox() {
 }
 
 // MARK: Helpers
-
-export function esc(s) {
-  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-}
-
-export function highlightJSON(text) {
-  return esc(text).replace(/(&quot;(?:[^&]|&(?!quot;))*?&quot;)(\s*:)?|\b(true|false|null|-?\d+(?:\.\d+)?)\b/g, (m, str, colon, lit) => {
-    if (str) return colon ? `<span class="k">${str}</span>${colon}` : `<span class="s">${str}</span>`;
-    return `<span class="n">${lit}</span>`;
-  });
-}
 
 export function wireCopy() {
   document.addEventListener("click", async (e) => {

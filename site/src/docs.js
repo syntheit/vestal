@@ -3,7 +3,8 @@
 // recipe drawn by web/renderer from its sample data, as on the home page, and
 // mounted, dropped and paused by the same manager.
 
-import { boot, fetchJSON, screen, pager, lightboxSet, expandable, wireHash, wireCopy, wireNavFade, esc } from "../common.js";
+import { boot, fetchJSON, screen, dashboard, dashboardItem, lightboxSet, expandable, wireHash, wireCopy, wireNavFade } from "../common.js";
+import { esc, mark } from "../text.js";
 
 main().catch((e) => console.error("vestal docs:", e));
 
@@ -28,16 +29,10 @@ async function live(lives) {
   const data = await boot();
   const recipes = data.recipes || {};
   const items = [];
-  const dashboard = (el, token, kind, d) => {
-    const frame = el.querySelector(".frame");
-    const render = { key: d.key, view: d.view, size: d.size || data.screen, background: d.background, wall: d.wall };
-    let update = () => {};
-    const ctl = screen(frame, { ...render, label: `${d.name} ${kind.toLowerCase()}`, onView: (v) => update(v) });
-    update = pager(el.querySelector(".pager"), d.pages, ctl);
-    update(ctl.current());
-    expandable(frame, token, { label: `Show ${d.name} larger` });
-    items.push({ token, kind, title: d.name, pages: d.pages,
-      open: (box, onView) => screen(box, { ...render, contain: true, now: true, animate: true, label: d.name, onView }) });
+  const add = (el, token, kind, d) => {
+    const render = { key: d.key, view: d.view, size: data.screen, background: d.background, wall: d.wall };
+    dashboard(el.querySelector(".frame"), el.querySelector(".pager"), token, d.pages, { ...render, label: `${d.name} ${kind.toLowerCase()}` }, `Show ${d.name} larger`);
+    items.push(dashboardItem(token, kind, d, render));
   };
   for (const el of lives) {
     if (el.dataset.widget) {
@@ -52,10 +47,10 @@ async function live(lives) {
         open: (box, onView) => screen(box, { ...render, contain: true, maxScale: 2.5, now: true, label: `${w.preset} widget`, onView }) });
     } else if (el.dataset.starter) {
       const s = data.starters.find((x) => x.id === el.dataset.starter);
-      if (s) dashboard(el, `starter-${s.id}`, "Starter", s);
+      if (s) add(el, `starter-${s.id}`, "Starter", s);
     } else if (el.dataset.recipe) {
       const r = recipes[el.dataset.recipe];
-      if (r) dashboard(el, `recipe-${el.dataset.recipe}`, "Recipe", r);
+      if (r) add(el, `recipe-${el.dataset.recipe}`, "Recipe", r);
     }
   }
   lightboxSet("docs", () => items);
@@ -71,11 +66,6 @@ function wireSearch() {
   let index = null, hits = [], at = -1;
   const load = () => (index ||= fetchJSON("docs/search.json").catch(() => []));
   const close = () => { out.hidden = true; input.setAttribute("aria-expanded", "false"); at = -1; };
-  const mark = (text, words) => {
-    let html = esc(text);
-    for (const w of words) html = html.replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "ig"), "<mark>$1</mark>");
-    return html;
-  };
   const show = async () => {
     const q = input.value.trim().toLowerCase();
     if (!q) { close(); return; }

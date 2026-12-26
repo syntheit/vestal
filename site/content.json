@@ -11,57 +11,22 @@
     "starters": ["default", "markets", "media"]
   },
   "starters": [
-    { "id": "default", "name": "Default", "background": "aurora", "wall": "blue",
-      "pitch": "The time, this machine, music, the agenda, your hosts and the weather.",
-      "pages": [
-        { "name": "main", "title": "Main", "key": "1", "samples": ["clock", "systemBar", "media", "agendaList", "systemHealth", "weatherCard"] },
-        { "name": "focus", "title": "Focus", "key": "2", "samples": ["focusTimer", "nextMeeting", "todoFile", "habits"] }
-      ] },
-    { "id": "minimal", "name": "Minimal", "background": "sky", "wall": "dune",
-      "pitch": "The clock, the date and the next event.",
-      "pages": [
-        { "name": "main", "title": "Main", "key": "1", "gap": 40, "at": "2026-09-27T10:30:00Z", "samples": ["clock", "nextMeeting"] }
-      ] },
-    { "id": "developer", "name": "Developer", "background": "topo", "wall": "moss",
-      "pitch": "Reviews waiting on you, CI per repo, plan usage and your commit rhythm.",
-      "pages": [
-        { "name": "main", "title": "Main", "key": "1", "samples": ["clock", "aiUsage", "reviewQueue", "ciStatus"] },
-        { "name": "reviews", "title": "Reviews", "key": "2", "samples": ["reviewQueue", "commitActivity"] },
-        { "name": "builds", "title": "Builds", "key": "3", "samples": ["ciStatus", "flakeInputs"] }
-      ] },
-    { "id": "homelab", "name": "Homelab", "background": "aurora", "wall": "night",
-      "pitch": "Hosts, uptime monitors, containers, backups and the tailnet in two columns.",
-      "pages": [
-        { "name": "overview", "title": "Overview", "key": "1", "layout": "grid", "columns": 2, "maxWidth": 1120, "gap": 36,
-          "samples": ["systemHealth", "containers", "uptimeMonitors", "backups", "diskBreakdown", "tailnet"] },
-        { "name": "nas", "title": "nas", "key": "2", "samples": ["containers", "transfers", "backups"] },
-        { "name": "network", "title": "Network", "key": "3", "samples": ["tailnet", "networkRates", "uptimeMonitors"] }
-      ] },
-    { "id": "markets", "name": "Markets", "background": "mesh", "wall": "blue",
-      "pitch": "A watchlist, crypto and exchange rates with intraday lines.",
-      "pages": [
-        { "name": "markets", "title": "Markets", "key": "1", "samples": ["clock", "watchlist", "cryptoTicker", "keyValueList"] },
-        { "name": "main", "title": "Main", "key": "2", "samples": ["clock", "systemBar", "agendaList", "weatherCard"] }
-      ] },
-    { "id": "focus", "name": "Focus", "background": "grain", "wall": "dune",
-      "pitch": "A focus timer, the current task, today's list and habits, with the main dashboard one Tab away.",
-      "pages": [
-        { "name": "focus", "title": "Focus", "key": "1", "samples": ["focusTimer", "nextMeeting", "todoFile", "habits"] },
-        { "name": "main", "title": "Main", "key": "2", "samples": ["clock", "systemBar", "agendaList", "weatherCard"] }
-      ] },
-    { "id": "media", "name": "Media", "background": "artmesh", "wall": "dune",
-      "pitch": "The playing track with its artwork and the forecast, over a background colored from the album art.",
-      "pages": [
-        { "name": "playing", "title": "Now playing", "key": "1", "samples": ["clock", "nowPlaying", "forecast"] },
-        { "name": "main", "title": "Main", "key": "2", "samples": ["clock", "systemBar", "agendaList", "weatherCard"] }
-      ] },
-    { "id": "agentops", "name": "Agent ops", "background": "flow", "wall": "night",
-      "pitch": "AI plan usage, the pull requests and builds your agents produce, and the reviews waiting on you.",
-      "pages": [
-        { "name": "ops", "title": "Ops", "key": "1", "samples": ["clock", "aiPlan", "reviewQueue", "ciStatus"] },
-        { "name": "main", "title": "Main", "key": "2", "samples": ["clock", "systemBar", "agendaList", "weatherCard"] },
-        { "name": "reviews", "title": "Reviews", "key": "3", "samples": ["reviewQueue", "commitActivity"] }
-      ] }
+    { "id": "default", "name": "Default", "wall": "blue",
+      "pitch": "The time, this machine, music, the agenda, your hosts and the weather." },
+    { "id": "minimal", "name": "Minimal", "wall": "dune",
+      "pitch": "The clock, the date and the next event." },
+    { "id": "developer", "name": "Developer", "wall": "moss",
+      "pitch": "Reviews waiting on you, CI per repo, plan usage and your commit rhythm." },
+    { "id": "homelab", "name": "Homelab", "wall": "night",
+      "pitch": "Hosts, uptime monitors, containers, backups and the tailnet in two columns." },
+    { "id": "markets", "name": "Markets", "wall": "blue",
+      "pitch": "A watchlist, crypto and exchange rates with intraday lines." },
+    { "id": "focus", "name": "Focus", "wall": "dune",
+      "pitch": "A focus timer, the current task, today's list and habits, with the main dashboard one Tab away." },
+    { "id": "media", "name": "Media", "wall": "dune",
+      "pitch": "The playing track with its artwork and the forecast, over a background colored from the album art." },
+    { "id": "agentops", "name": "Agent ops", "wall": "night",
+      "pitch": "AI plan usage, the pull requests and builds your agents produce, and the reviews waiting on you." }
   ],
   "categories": [
     { "id": "time", "label": "Time and day", "tags": ["time", "calendar", "focus", "tasks", "sky"] },

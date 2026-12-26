@@ -9,16 +9,12 @@
 //   python3 -m http.server -d web 8000   ->   http://localhost:8000/gallery/
 // Query: ?bg=blur (flat palette background), ?scale=2, #sample-name.
 
-import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, "..");
+import { cpSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { findVestal, root, sampleNames, vestal } from "./samples.mjs";
 
 function parseArgs(argv) {
-  const args = { vestal: null, out: join(here, "gallery"), only: [] };
+  const args = { vestal: null, out: join(root, "web", "gallery"), only: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--vestal") args.vestal = argv[++i];
@@ -27,42 +23,17 @@ function parseArgs(argv) {
     else if (a === "-h" || a === "--help") { console.log("usage: build-gallery.mjs [--vestal <path>] [--out <dir>] [--only <name>...]"); process.exit(0); }
     else { console.error(`build-gallery: unknown argument ${a}`); process.exit(2); }
   }
-  if (!args.vestal) {
-    const built = [".build/release/vestal", ".build/debug/vestal"].map((p) => join(root, p)).find(existsSync);
-    args.vestal = built || "vestal";
-  }
   return args;
 }
 
 const args = parseArgs(process.argv.slice(2));
-// The same environment `vestal gallery` draws in, so the text matches its PNGs.
-const env = { ...process.env, TZ: "UTC", VESTAL_LOCALE: process.env.VESTAL_LOCALE || "en_US@hours=h23" };
+const names = args.only.length ? args.only : sampleNames();
+for (const n of names) if (!sampleNames().includes(n)) { console.error(`build-gallery: no sample ${n}`); process.exit(4); }
 
-function render(extra) {
-  const out = execFileSync(args.vestal, ["render", "--json", ...extra], { env, encoding: "utf8", maxBuffer: 256 << 20, stdio: ["ignore", "pipe", "pipe"] });
-  return JSON.parse(out);
-}
-
-const samplesDir = join(root, "Resources", "samples");
-const names = readdirSync(samplesDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
-for (const n of args.only) if (!names.includes(n)) { console.error(`build-gallery: no sample ${n}`); process.exit(4); }
-
-const samples = [];
-for (const name of args.only.length ? args.only : names) {
-  const dir = join(samplesDir, name);
-  const meta = JSON.parse(readFileSync(join(dir, "sample.json"), "utf8"));
-  const base = ["--config", join(dir, "config.json"), "--at", meta.at];
-  if (existsSync(join(dir, "data"))) base.push("--data", join(dir, "data"));
-  const snapshot = render(base);
-  // Several views: one snapshot per view, so the mount can page between them offline.
-  let views = null;
-  if (snapshot.views && snapshot.views.length > 1) {
-    views = {};
-    for (const v of snapshot.views) views[v.name] = v.name === snapshot.view ? snapshot : render([...base, "--view", v.name]);
-  }
+const samples = await vestal(findVestal(args.vestal)).samples(names);
+for (const { name, size, views, snapshot } of samples) {
   const diagnostics = (snapshot.diagnostics || []).length;
-  console.log(`${name}: ${meta.size.join("x")}${views ? `, ${Object.keys(views).length} views` : ""}${diagnostics ? `, ${diagnostics} diagnostics` : ""}`);
-  samples.push({ name, kind: meta.kind, title: meta.title, description: meta.description, preset: meta.preset || null, tags: meta.tags || [], size: meta.size, at: meta.at, snapshot, views });
+  console.log(`${name}: ${size.join("x")}${views ? `, ${Object.keys(views).length} views` : ""}${diagnostics ? `, ${diagnostics} diagnostics` : ""}`);
 }
 
 rmSync(args.out, { recursive: true, force: true });
@@ -74,11 +45,7 @@ for (const f of readdirSync(join(root, "Resources", "icons")).filter((f) => f.en
   cpSync(join(root, "Resources", "icons", f), join(args.out, "assets", "icons", f));
 }
 cpSync(join(root, "Resources", "fonts"), join(args.out, "assets", "fonts"), { recursive: true });
-const shaders = join(root, "Resources", "shaders");
-if (existsSync(shaders)) {
-  mkdirSync(join(args.out, "assets", "shaders"), { recursive: true });
-  for (const f of readdirSync(shaders).filter((f) => f.endsWith(".glsl"))) cpSync(join(shaders, f), join(args.out, "assets", "shaders", f));
-}
+cpSync(join(root, "Resources", "shaders"), join(args.out, "assets", "shaders"), { recursive: true });
 
 writeFileSync(join(args.out, "index.html"), `<!doctype html>
 <html lang="en">

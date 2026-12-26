@@ -10,11 +10,10 @@
 import { heatmapPosition } from "./layout.js";
 import { cssColor, withAlpha } from "./color.js";
 import { fontShorthand } from "./text.js";
-import { analogSVG, matrixLayout, ringGeometry, ringMarksSVG } from "./clock.js";
+import { analogSVG, esc, matrixLayout, ringGeometry, ringMarksSVG } from "./clock.js";
 
 const f = (n) => Math.round(n * 1000) / 1000;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
-export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 const rect = (x, y, w, h, r, fill) =>
   `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="${f(r)}" ry="${f(r)}" fill="${fill}"/>`;

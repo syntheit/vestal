@@ -162,7 +162,7 @@ export function analogSVG(n, w, h, env) {
   return out + "</g>";
 }
 
-function esc(s) {
+export function esc(s) {
   return String(s).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
 }
 
