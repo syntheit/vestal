@@ -14,9 +14,16 @@ import Foundation
 
 public enum LinuxProc {
 
+    /// The lines of a file, or a line's fields, cut byte by byte: these run
+    /// every few seconds, and cutting by Character costs several times as much.
+    static func split<S: StringProtocol>(_ text: S, _ separator: Unicode.Scalar, max: Int = .max) -> [Substring]
+    where S.SubSequence == Substring {
+        text[...].utf8.split(separator: UInt8(ascii: separator), maxSplits: max).map { Substring($0) }
+    }
+
     // MARK: CPU (/proc/stat)
 
-    /// The aggregate "cpu" line of /proc/stat, in clock ticks.
+    /// A "cpu" line of /proc/stat, in clock ticks.
     public struct CPUTimes: Equatable, Sendable {
         public var busy: Int64
         public var total: Int64
@@ -27,22 +34,30 @@ public enum LinuxProc {
         }
     }
 
+    /// The aggregate "cpu" line (nil without one), and the "cpuN" lines of the
+    /// online CPUs by N.
+    ///
     /// Busy is user + nice + system + irq + softirq + steal; idle is idle +
     /// iowait (the CPU had nothing to run). guest and guest_nice are already
     /// counted in user and nice, so they are left out. The Mach counters the
     /// macOS provider reads have only user, system, nice and idle.
-    public static func cpuTimes(stat: String) -> CPUTimes? {
-        for line in stat.split(separator: "\n") {
-            let fields = line.split(separator: " ", omittingEmptySubsequences: true)
-            guard fields.first == "cpu" else { continue }
+    public static func cpuTimes(stat: String) -> (all: CPUTimes?, cores: [Int: CPUTimes]) {
+        var all: CPUTimes?
+        var cores: [Int: CPUTimes] = [:]
+        for line in split(stat, "\n") where line.hasPrefix("cpu") {
+            let fields = split(line, " ")
             let values = fields.dropFirst().map { Int64($0) ?? 0 }
-            guard values.count >= 4 else { return nil }
+            guard values.count >= 4 else { continue }
             func at(_ i: Int) -> Int64 { i < values.count ? values[i] : 0 }
             let busy = at(0) + at(1) + at(2) + at(5) + at(6) + at(7)
-            let idle = at(3) + at(4)
-            return CPUTimes(busy: busy, total: busy + idle)
+            let times = CPUTimes(busy: busy, total: busy + at(3) + at(4))
+            if fields[0] == "cpu" {
+                all = times
+            } else if let index = Int(fields[0].dropFirst(3)) {
+                cores[index] = times
+            }
         }
-        return nil
+        return (all, cores)
     }
 
     /// The busy share of the ticks between two readings, 0-100; with no
@@ -55,18 +70,6 @@ public enum LinuxProc {
         let busy = now.busy - previous.busy
         guard total > 0 else { return 0 }
         return min(100, max(0, Int(busy * 100 / total)))
-    }
-
-    /// Logical CPUs: the "cpuN" lines of /proc/stat (online CPUs, as
-    /// `nproc` counts them); nil if there are none.
-    public static func cpuCount(stat: String) -> Int? {
-        var count = 0
-        for line in stat.split(separator: "\n") {
-            let name = line.prefix { $0 != " " }
-            guard name.hasPrefix("cpu"), name.count > 3, name.dropFirst(3).allSatisfy(\.isNumber) else { continue }
-            count += 1
-        }
-        return count > 0 ? count : nil
     }
 
     // MARK: Load (/proc/loadavg)
@@ -85,12 +88,10 @@ public enum LinuxProc {
     /// as they are.
     public static func meminfo(_ text: String) -> [String: Int64] {
         var result: [String: Int64] = [:]
-        for line in text.split(separator: "\n") {
-            guard let colon = line.firstIndex(of: ":") else { continue }
-            let key = String(line[..<colon])
-            let fields = line[line.index(after: colon)...].split(separator: " ", omittingEmptySubsequences: true)
-            guard let first = fields.first, let value = Int64(first) else { continue }
-            result[key] = fields.count > 1 && fields[1] == "kB" ? value * 1024 : value
+        for line in split(text, "\n") {
+            let fields = split(line, " ")
+            guard fields.count > 1, fields[0].utf8.last == UInt8(ascii: ":"), let value = Int64(fields[1]) else { continue }
+            result[String(fields[0].dropLast())] = fields.count > 2 && fields[2] == "kB" ? value * 1024 : value
         }
         return result
     }
@@ -164,10 +165,10 @@ public enum LinuxProc {
     /// bytes first in each.
     public static func netDev(_ text: String) -> [InterfaceCounters] {
         var result: [InterfaceCounters] = []
-        for line in text.split(separator: "\n") {
-            guard let colon = line.firstIndex(of: ":") else { continue }
+        for line in split(text, "\n") {
+            guard let colon = line.utf8.firstIndex(of: UInt8(ascii: ":")) else { continue }
             let name = line[..<colon].trimmingCharacters(in: .whitespaces)
-            let fields = line[line.index(after: colon)...].split(separator: " ", omittingEmptySubsequences: true)
+            let fields = split(line[line.index(after: colon)...], " ")
             guard !name.isEmpty, fields.count >= 9,
                   let bytesIn = Int64(fields[0]), let bytesOut = Int64(fields[8]) else { continue }
             result.append(InterfaceCounters(name: name, bytesIn: bytesIn, bytesOut: bytesOut))
@@ -175,32 +176,21 @@ public enum LinuxProc {
         return result
     }
 
-    /// Bytes in and out over the interfaces that carry the machine's own
-    /// traffic: every interface except the virtual ones. `virtual` is the
-    /// listing of /sys/devices/virtual/net, where the kernel puts loopback,
-    /// bridges, veths, tun/tap, WireGuard, Tailscale and the like. Their
-    /// traffic either never leaves the machine or also crosses a physical
-    /// interface (a tunnel's packets go out encrypted on the NIC, a
-    /// container's through the bridge and the NIC), so counting them would
-    /// count bytes twice. The macOS provider counts all but loopback.
+    /// The interfaces `interfaceRates` reports and `networkRate` adds up.
+    /// `names`: exactly those, in that order, where they exist; virtual ones
+    /// and loopback too, since they were asked for by name.
+    ///
+    /// Nil: the ones that carry the machine's own traffic, by name, which is
+    /// every interface except the virtual ones. `virtual` is the listing of
+    /// /sys/devices/virtual/net, where the kernel puts loopback, bridges,
+    /// veths, tun/tap, WireGuard, Tailscale and the like. Their traffic either
+    /// never leaves the machine or also crosses a physical interface (a
+    /// tunnel's packets go out encrypted on the NIC, a container's through the
+    /// bridge and the NIC), so counting them would count bytes twice. The
+    /// macOS provider counts all but loopback.
     ///
     /// Without that listing (nil: /sys not mounted), interfaces are judged by
     /// name (`looksVirtual`).
-    public static func networkTotals(_ counters: [InterfaceCounters], virtual: Set<String>?) -> (bytesIn: Int64, bytesOut: Int64) {
-        var bytesIn: Int64 = 0
-        var bytesOut: Int64 = 0
-        for counter in counters {
-            guard !isVirtual(counter.name, virtual: virtual) else { continue }
-            bytesIn += counter.bytesIn
-            bytesOut += counter.bytesOut
-        }
-        return (bytesIn, bytesOut)
-    }
-
-    /// The interfaces `interfaceRates` reports. `names` nil: the ones
-    /// `networkTotals` counts (the physical ones), by name. A list: exactly
-    /// those, in that order, where they exist; virtual ones and loopback
-    /// too, since they were asked for by name.
     public static func selectInterfaces(_ counters: [InterfaceCounters], names: [String]?,
                                         virtual: Set<String>?) -> [InterfaceCounters] {
         guard let names else {
@@ -245,16 +235,18 @@ public enum LinuxProc {
 
     // MARK: Temperature (/sys/class/hwmon, /sys/class/thermal)
 
-    /// One `tempN_input` of a hwmon chip, with its `tempN_label` if any.
+    /// One `tempN_input` (`file`) of a hwmon chip, with its `tempN_label` if any.
     public struct HwmonSensor: Equatable, Sendable {
         public var chip: String
         public var label: String?
         public var milliCelsius: Int
+        public var file: String
 
-        public init(chip: String, label: String?, milliCelsius: Int) {
+        public init(chip: String, label: String?, milliCelsius: Int, file: String = "") {
             self.chip = chip
             self.label = label
             self.milliCelsius = milliCelsius
+            self.file = file
         }
     }
 
@@ -292,17 +284,7 @@ public enum LinuxProc {
     /// The CPU temperature in whole °C, rounded; nil if nothing reports it.
     /// Readings of 0 or below are sensors that are present but not working.
     public static func cpuTemperature(hwmon: [HwmonSensor], zones: [ThermalZone]) -> Int? {
-        func celsius(_ milli: Int) -> Int { Int((Double(milli) / 1000).rounded()) }
-        for (chip, labels) in cpuChips {
-            let sensors = hwmon.filter { $0.chip == chip && $0.milliCelsius > 0 }
-            guard !sensors.isEmpty else { continue }
-            for label in labels {
-                if let sensor = sensors.first(where: { $0.label == label }) { return celsius(sensor.milliCelsius) }
-            }
-            // A chip without the expected labels (old kernels label nothing):
-            // its first sensor.
-            return celsius(sensors[0].milliCelsius)
-        }
+        if let sensor = cpuSensor(hwmon) { return celsius(sensor.milliCelsius) }
         for type in cpuZones {
             if let zone = zones.first(where: { $0.type == type && $0.milliCelsius > 0 }) {
                 return celsius(zone.milliCelsius)
@@ -311,6 +293,21 @@ public enum LinuxProc {
         return nil
     }
 
+    static func cpuSensor(_ hwmon: [HwmonSensor]) -> HwmonSensor? {
+        for (chip, labels) in cpuChips {
+            let sensors = hwmon.filter { $0.chip == chip && $0.milliCelsius > 0 }
+            for label in labels {
+                if let sensor = sensors.first(where: { $0.label == label }) { return sensor }
+            }
+            // A chip without the expected labels (old kernels label nothing):
+            // its first sensor.
+            if let first = sensors.first { return first }
+        }
+        return nil
+    }
+
+    static func celsius(_ milli: Int) -> Int { Int((Double(milli) / 1000).rounded()) }
+
     // MARK: Battery (/sys/class/power_supply/*/uevent)
 
     /// A power supply's uevent as key-value pairs, without the
@@ -318,8 +315,8 @@ public enum LinuxProc {
     /// A repeated key keeps its first value.
     public static func uevent(_ text: String) -> [String: String] {
         var result: [String: String] = [:]
-        for line in text.split(separator: "\n") {
-            guard let equals = line.firstIndex(of: "=") else { continue }
+        for line in split(text, "\n") {
+            guard let equals = line.utf8.firstIndex(of: UInt8(ascii: "=")) else { continue }
             var key = String(line[..<equals])
             if key.hasPrefix("POWER_SUPPLY_") { key.removeFirst("POWER_SUPPLY_".count) }
             if result[key] == nil { result[key] = String(line[line.index(after: equals)...]) }
@@ -344,15 +341,9 @@ public enum LinuxProc {
     ///   over power (µWh / µW), or charge over current (µAh / µA), summed
     ///   over the packs, in minutes.
     public static func battery(supplies: [String: [String: String]]) -> BatteryInfo? {
-        let packs = supplies
-            .filter { $0.value["TYPE"] == "Battery" && $0.value["SCOPE"] != "Device" }
-            .sorted { $0.key < $1.key }
-            .map(\.value)
+        let packs = systemPacks(supplies)
         guard !packs.isEmpty else { return nil }
-        func sum(_ key: String) -> Double? {
-            let values = packs.map { $0[key].flatMap { Double($0) } }
-            return values.contains(where: { $0 == nil }) ? nil : values.reduce(0) { $0 + ($1 ?? 0) }
-        }
+        func sum(_ key: String) -> Double? { total(key, of: packs) }
         func ratio(_ now: String, _ full: String) -> Double? {
             guard let now = sum(now), let full = sum(full), full > 0 else { return nil }
             return now * 100 / full
@@ -388,6 +379,20 @@ public enum LinuxProc {
             timeRemaining: minutes.flatMap { $0 > 0 ? $0 : nil })
     }
 
+    /// The machine's own batteries, by name.
+    static func systemPacks(_ supplies: [String: [String: String]]) -> [[String: String]] {
+        supplies
+            .filter { $0.value["TYPE"] == "Battery" && $0.value["SCOPE"] != "Device" }
+            .sorted { $0.key < $1.key }
+            .map(\.value)
+    }
+
+    /// A value added up over the packs; nil unless each has it.
+    static func total(_ key: String, of packs: [[String: String]]) -> Double? {
+        let values = packs.compactMap { $0[key].flatMap { Double($0) } }
+        return values.count == packs.count ? values.reduce(0, +) : nil
+    }
+
     // MARK: Uptime (/proc/uptime)
 
     /// Seconds since boot: the first field.
@@ -412,8 +417,8 @@ public enum LinuxProc {
     /// Every mount. Spaces and other special characters in the fields are
     /// written as octal escapes (`\040`), which are decoded.
     public static func mounts(_ text: String) -> [Mount] {
-        text.split(separator: "\n").compactMap { line in
-            let fields = line.split(separator: " ", omittingEmptySubsequences: true)
+        split(text, "\n").compactMap { line in
+            let fields = split(line, " ", max: 3)
             guard fields.count >= 3 else { return nil }
             return Mount(device: unescapeMountField(fields[0]),
                          mountpoint: unescapeMountField(fields[1]),
@@ -422,7 +427,7 @@ public enum LinuxProc {
     }
 
     static func unescapeMountField(_ field: Substring) -> String {
-        guard field.contains("\\") else { return String(field) }
+        guard field.utf8.contains(UInt8(ascii: "\\")) else { return String(field) }
         var bytes: [UInt8] = []
         let utf8 = Array(field.utf8)
         var i = 0

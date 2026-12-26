@@ -23,25 +23,25 @@ final class LinuxStatsTests: XCTestCase {
 
     func testCPUTimesFromProcStat() throws {
         let stat = try dump("mantle-1.txt").file("/proc/stat")
-        let times = try XCTUnwrap(LinuxProc.cpuTimes(stat: stat))
+        let times = try XCTUnwrap(LinuxProc.cpuTimes(stat: stat).all)
         // cpu  26825754 8210172 19052460 546888766 274560662 2157937 976959 0 0 0
         XCTAssertEqual(times.busy, 26825754 + 8210172 + 19052460 + 2157937 + 976959)
         XCTAssertEqual(times.total, times.busy + 546888766 + 274560662)
     }
 
     func testCPUPercentSinceBootThenBetweenReadings() throws {
-        let first = try XCTUnwrap(LinuxProc.cpuTimes(stat: dump("harbor-1.txt").file("/proc/stat")))
-        let second = try XCTUnwrap(LinuxProc.cpuTimes(stat: dump("harbor-2.txt").file("/proc/stat")))
+        let first = try XCTUnwrap(LinuxProc.cpuTimes(stat: dump("harbor-1.txt").file("/proc/stat")).all)
+        let second = try XCTUnwrap(LinuxProc.cpuTimes(stat: dump("harbor-2.txt").file("/proc/stat")).all)
         XCTAssertEqual(LinuxProc.cpuPercent(from: nil, to: first), 4, "the first reading averages since boot")
         XCTAssertEqual(LinuxProc.cpuPercent(from: first, to: second), 10)
         XCTAssertEqual(LinuxProc.cpuPercent(from: second, to: second), 0, "no ticks, no load")
     }
 
     func testCPUTimesOnShortOrMissingLines() {
-        XCTAssertNil(LinuxProc.cpuTimes(stat: "intr 1 2 3\n"))
-        XCTAssertNil(LinuxProc.cpuTimes(stat: "cpu 1 2\n"))
+        XCTAssertNil(LinuxProc.cpuTimes(stat: "intr 1 2 3\n").all)
+        XCTAssertNil(LinuxProc.cpuTimes(stat: "cpu 1 2\n").all)
         // Kernels before 2.6.11 have no steal and later columns.
-        XCTAssertEqual(LinuxProc.cpuTimes(stat: "cpu 10 0 10 70 10\n"), LinuxProc.CPUTimes(busy: 20, total: 100))
+        XCTAssertEqual(LinuxProc.cpuTimes(stat: "cpu 10 0 10 70 10\n").all, LinuxProc.CPUTimes(busy: 20, total: 100))
     }
 
     // MARK: Memory
@@ -68,6 +68,12 @@ final class LinuxStatsTests: XCTestCase {
 
     // MARK: Network
 
+    /// As `networkRate` counts them.
+    private func total(_ counters: [LinuxProc.InterfaceCounters], virtual: Set<String>?) -> (bytesIn: Int64, bytesOut: Int64) {
+        LinuxProc.selectInterfaces(counters, names: nil, virtual: virtual)
+            .reduce((0, 0)) { ($0.0 + $1.bytesIn, $0.1 + $1.bytesOut) }
+    }
+
     func testNetDevCountsOnlyPhysicalInterfaces() throws {
         let harbor = try dump("harbor-1.txt")
         let counters = LinuxProc.netDev(try harbor.file("/proc/net/dev"))
@@ -80,7 +86,7 @@ final class LinuxStatsTests: XCTestCase {
             XCTAssertTrue(virtual.contains(name), name)
         }
         // enp4s0 and wlp5s0 (idle): the only interfaces with hardware behind them.
-        let totals = LinuxProc.networkTotals(counters, virtual: virtual)
+        let totals = total(counters, virtual: virtual)
         XCTAssertEqual(totals.bytesIn, 282340201419)
         XCTAssertEqual(totals.bytesOut, 253432888090)
     }
@@ -88,8 +94,8 @@ final class LinuxStatsTests: XCTestCase {
     func testNetDevNameHeuristicWithoutSys() throws {
         let counters = LinuxProc.netDev(try dump("mantle-1.txt").file("/proc/net/dev"))
         XCTAssertEqual(counters.map(\.name), ["lo", "enp34s0", "wlo1", "wg0", "tailscale0"])
-        let bySys = LinuxProc.networkTotals(counters, virtual: ["lo", "wg0", "tailscale0"])
-        let byName = LinuxProc.networkTotals(counters, virtual: nil)
+        let bySys = total(counters, virtual: ["lo", "wg0", "tailscale0"])
+        let byName = total(counters, virtual: nil)
         XCTAssertEqual(bySys.bytesIn, 88949605407 + 438266643)
         XCTAssertEqual(byName.bytesIn, bySys.bytesIn)
         XCTAssertEqual(byName.bytesOut, bySys.bytesOut)
@@ -139,6 +145,25 @@ final class LinuxStatsTests: XCTestCase {
         let files = try dump("harbor-1.txt").without(prefix: "/sys/class/hwmon")
         XCTAssertEqual(LinuxSystemStats(files: files).temperature(), 59)
         XCTAssertEqual(LinuxSystemStats(files: DumpFiles([:])).temperature(), 0, "0 when unknown")
+    }
+
+    func testTheFoundSensorIsReadAloneUntilItFails() throws {
+        let files = SwitchableFiles(try dump("harbor-1.txt"))
+        let counting = CountingFiles(files)
+        let stats = LinuxSystemStats(files: counting)
+        XCTAssertEqual(stats.temperature(), 54)
+        let sensor = try XCTUnwrap(counting.reads.first { files.read($0) == "54000\n" })
+        counting.reads = []
+        files.files[sensor] = "61000\n"
+        XCTAssertEqual(stats.temperature(), 61)
+        XCTAssertEqual(counting.reads, [sensor])
+        // Broken: the next sensor of the chip. Gone: the thermal zone.
+        files.files[sensor] = "0\n"
+        XCTAssertGreaterThan(stats.temperature(), 0)
+        files.files = try dump("harbor-1.txt").without(prefix: "/sys/class/hwmon").files
+        XCTAssertEqual(stats.temperature(), 59)
+        files.files = try dump("harbor-1.txt").files
+        XCTAssertEqual(stats.temperature(), 54)
     }
 
     // MARK: Battery
@@ -314,10 +339,10 @@ final class LinuxStatsTests: XCTestCase {
     // MARK: The `system` source's values
 
     func testCPUCount() throws {
-        XCTAssertEqual(LinuxProc.cpuCount(stat: try dump("harbor-1.txt").file("/proc/stat")), 20)
-        XCTAssertEqual(LinuxProc.cpuCount(stat: try dump("mantle-1.txt").file("/proc/stat")), 16)
-        XCTAssertNil(LinuxProc.cpuCount(stat: "cpu  1 2 3 4\nintr 5\n"), "the aggregate line is not a core")
-        XCTAssertNil(LinuxProc.cpuCount(stat: ""))
+        XCTAssertEqual(LinuxProc.cpuTimes(stat: try dump("harbor-1.txt").file("/proc/stat")).cores.count, 20)
+        XCTAssertEqual(LinuxProc.cpuTimes(stat: try dump("mantle-1.txt").file("/proc/stat")).cores.count, 16)
+        XCTAssertEqual(LinuxProc.cpuTimes(stat: "cpu  1 2 3 4\nintr 5\n").cores, [:], "the aggregate line is not a core")
+        XCTAssertNil(LinuxSystemStats(files: DumpFiles(["/proc/stat": "cpu  1 2 3 4\n"])).cpuCores())
     }
 
     func testLoadAverage() throws {
@@ -414,6 +439,19 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(files.reads, ["/proc/self/mounts"])
     }
 
+    func testASampleReadsEachFileOnce() async throws {
+        for machine in ["harbor", "mantle"] {
+            let files = CountingFiles(DumpFiles(try dump("\(machine)-3.txt").merged(over: try dump("\(machine)-1.txt").files)))
+            let usage: (String) -> DiskUsage? = { _ in DiskUsage(totalBytes: 10, freeBytes: 4) }
+            let sampler = SystemSampler(stats: LinuxSystemStats(files: files, clock: { 1 }, fileSystemUsage: usage), audio: nil, os: "linux")
+            for _ in 0..<2 {
+                files.reads = []
+                _ = try await sampler.read(SourceConfig(type: "system"), name: "system")
+                XCTAssertEqual(files.reads.sorted(), Set(files.reads).sorted())
+            }
+        }
+    }
+
     func testInterfaceRatesBetweenCaptures() throws {
         let files = SwitchableFiles(try dump("harbor-1.txt"))
         let stats = LinuxSystemStats(files: files, clock: { LinuxProc.uptime(files.read("/proc/uptime") ?? "") ?? 0 })
@@ -482,7 +520,7 @@ final class LinuxStatsTests: XCTestCase {
     func testLiveFilesReadProc() throws {
         let files = LiveLinuxFiles()
         let stat = try XCTUnwrap(files.read("/proc/stat"), "/proc files report size 0; they must still read")
-        XCTAssertNotNil(LinuxProc.cpuTimes(stat: stat))
+        XCTAssertNotNil(LinuxProc.cpuTimes(stat: stat).all)
         // The Nix build sandbox has no /sys.
         if FileManager.default.fileExists(atPath: "/sys/devices/virtual/net") {
             XCTAssertTrue(files.list("/sys/devices/virtual/net").contains("lo"))
@@ -956,19 +994,19 @@ final class SwitchableFiles: LinuxFiles, @unchecked Sendable {
 
 /// Records every path read.
 final class CountingFiles: LinuxFiles, @unchecked Sendable {
-    private let dump: DumpFiles
-    private(set) var reads: [String] = []
+    private let files: LinuxFiles
+    var reads: [String] = []
 
-    init(_ dump: DumpFiles) {
-        self.dump = dump
+    init(_ files: LinuxFiles) {
+        self.files = files
     }
 
     func read(_ path: String) -> String? {
         reads.append(path)
-        return dump.read(path)
+        return files.read(path)
     }
 
-    func list(_ directory: String) -> [String] { dump.list(directory) }
+    func list(_ directory: String) -> [String] { files.list(directory) }
 }
 
 /// Records every argv; `answer` gives a result, or nil for "failed" (exit 1).

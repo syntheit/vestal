@@ -8,24 +8,7 @@ import Foundation
 
 extension LinuxProc {
 
-    // MARK: Per core (/proc/stat)
-
-    /// The "cpuN" lines of /proc/stat as ticks, by N (the aggregate "cpu"
-    /// line is not included).
-    public static func perCoreTimes(stat: String) -> [Int: CPUTimes] {
-        var result: [Int: CPUTimes] = [:]
-        for line in stat.split(separator: "\n") {
-            let fields = line.split(separator: " ", omittingEmptySubsequences: true)
-            guard let name = fields.first, name.hasPrefix("cpu"), name.count > 3,
-                  let index = Int(name.dropFirst(3)) else { continue }
-            let values = fields.dropFirst().map { Int64($0) ?? 0 }
-            guard values.count >= 4 else { continue }
-            func at(_ i: Int) -> Int64 { i < values.count ? values[i] : 0 }
-            let busy = at(0) + at(1) + at(2) + at(5) + at(6) + at(7)
-            result[index] = CPUTimes(busy: busy, total: busy + at(3) + at(4))
-        }
-        return result
-    }
+    // MARK: Per core
 
     /// A kernel CPU list such as "0-7,16,18-19" as a set of numbers.
     public static func cpuList(_ text: String) -> Set<Int> {
@@ -108,15 +91,9 @@ extension LinuxProc {
     /// highest CYCLE_COUNT; temperature TEMP (tenths of a degree) of the
     /// first pack that has one.
     public static func batteryDetail(supplies: [String: [String: String]]) -> BatteryDetail? {
-        let packs = supplies
-            .filter { $0.value["TYPE"] == "Battery" && $0.value["SCOPE"] != "Device" }
-            .sorted { $0.key < $1.key }
-            .map(\.value)
+        let packs = systemPacks(supplies)
         guard !packs.isEmpty else { return nil }
-        func sum(_ key: String) -> Double? {
-            let values = packs.map { $0[key].flatMap { Double($0) } }
-            return values.contains(where: { $0 == nil }) ? nil : values.reduce(0) { $0 + ($1 ?? 0) }
-        }
+        func sum(_ key: String) -> Double? { total(key, of: packs) }
         var power: Double?
         if let micro = sum("POWER_NOW") {
             power = micro / 1_000_000
@@ -166,11 +143,12 @@ extension LinuxProc {
     /// and the last ")" and may hold spaces and parentheses. Nil when the
     /// line is cut short.
     public static func processStat(_ text: String) -> ProcessStat? {
-        guard let open = text.firstIndex(of: "("), let close = text.lastIndex(of: ")"), open < close,
+        guard let open = text.utf8.firstIndex(of: UInt8(ascii: "(")),
+              let close = text.utf8.lastIndex(of: UInt8(ascii: ")")), open < close,
               let pid = Int(text[..<open].trimmingCharacters(in: .whitespaces)) else { return nil }
         let comm = String(text[text.index(after: open)..<close])
         // Field 3 (state) is index 0 after the name.
-        let fields = text[text.index(after: close)...].split(separator: " ", omittingEmptySubsequences: true)
+        let fields = split(text[text.index(after: close)...], " ", max: 22)
         guard fields.count > 21, let utime = Int64(fields[11]), let stime = Int64(fields[12]),
               let start = Int64(fields[19]), let rss = Int64(fields[21]) else { return nil }
         return ProcessStat(pid: pid, comm: comm, ticks: utime + stime, start: start, rssPages: max(0, rss))
