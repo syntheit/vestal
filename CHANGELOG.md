@@ -123,3 +123,4 @@
 - Linux: the stepping second hand of an `analog` clock moves on the second, together with the digital clock. It was up to a second late.
 - Linux: `vestal screenshot --frames` marks what a popup's card cuts off as `clipped`.
 - `vestal render --format text --at <time>` draws `analog` clocks at that time. They showed the time of the run.
+- Linux: `vestal screenshot --strict` exits 3 when the render has diagnostics or the config errors, as on macOS. It exited 0.

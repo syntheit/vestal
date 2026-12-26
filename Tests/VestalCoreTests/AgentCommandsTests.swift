@@ -115,6 +115,19 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertTrue(output.stderr.contains("needs a Wayland session"), output.stderr)
     }
 
+    func testStrictScreenshotExitsThreeOnAnyProblem() throws {
+        let config = try makeTemporaryDirectory().appendingPathComponent("config.json")
+        for (text, status) in [("{{ 1 }}", Int32(0)), ("{{ error(1) }}", 3), ("{{ nothing( }}", 3)] {
+            try Data(#"{"widgets": {"w": {"type": "text", "text": "\#(text)"}}, "views": {"main": {"children": ["w"]}}}"#.utf8).write(to: config)
+            for strict in [false, true] {
+                let output = ScreenshotCommand.run(["-", "--frames", config.path + ".frames", "--config", config.path] + (strict ? ["--strict"] : []),
+                                                   platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "/x") },
+                                                   renderer: { _ in 0 }, fixedSize: false)
+                XCTAssertEqual(output.status, strict ? status : 0, text + output.stderr)
+            }
+        }
+    }
+
     func testScreenshotHandsTheRenderedModelToTheRenderer() throws {
         let directory = NSTemporaryDirectory() + "shot-\(UUID().uuidString.prefix(8))"
         try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
