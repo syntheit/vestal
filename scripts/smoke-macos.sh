@@ -172,6 +172,18 @@ eventually has_source two
 write_config three > "$config.new"
 mv "$config.new" "$config"
 eventually has_source three
+
+echo "== a linked config whose file goes away with its folder and comes back"
+mkdir "$HOME/dotfiles"
+write_config linked > "$HOME/dotfiles/linked.json"
+ln -sf "$HOME/dotfiles/linked.json" "$config"
+eventually has_source linked
+rm -r "$HOME/dotfiles"
+eventually status 'any(.warnings[]; contains("linked.json, which is missing"))'
+has_source linked || fail "the running config was dropped"
+mkdir "$HOME/dotfiles"
+write_config returned > "$HOME/dotfiles/linked.json"
+eventually has_source returned
 shown || fail "no window after a reload"
 
 echo "== hide"

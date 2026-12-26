@@ -84,6 +84,28 @@ final class ConfigLoaderTests: XCTestCase {
 
     // MARK: Resolution
 
+    func testALinkWithoutItsTargetIsAnUnreadableConfig() throws {
+        let dir = try makeTemporaryDirectory().path
+        let environment = ["XDG_CONFIG_HOME": dir]
+        try FileManager.default.createDirectory(atPath: dir + "/vestal", withIntermediateDirectories: true)
+        XCTAssertNil(ConfigLoader.load(environment: environment, home: "/home/me").path)
+
+        try FileManager.default.createSymbolicLink(atPath: dir + "/vestal/config.json", withDestinationPath: "../gone.json")
+        let loaded = ConfigLoader.load(environment: environment, home: "/home/me")
+        XCTAssertEqual(loaded.path, dir + "/vestal/config.json")
+        XCTAssertEqual(loaded.warnings.map(\.kind), [.unreadable])
+        XCTAssertEqual(loaded.warnings.first?.message,
+                       "a link to \(dir)/vestal/../gone.json, which is missing")
+        XCTAssertEqual(ConfigCommands.checkConfig([], environment: environment, home: "/home/me").status, 1)
+    }
+
+    func testARelativeLinkWithoutItsTargetLeadsToItsOwnFolder() throws {
+        let link = "vestal-test-\(UUID().uuidString).json"
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "gone.json")
+        defer { try? FileManager.default.removeItem(atPath: link) }
+        XCTAssertEqual(ConfigLoader.watchedEntries(link), [link, "gone.json"])
+    }
+
     func testVestalConfigWinsEvenWhenMissing() {
         let path = ConfigLoader.resolvePath(
             environment: ["VESTAL_CONFIG": "~/cfg/vestal.json", "XDG_CONFIG_HOME": "/xdg"],

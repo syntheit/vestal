@@ -25,7 +25,8 @@ import Foundation
 // changed and rebuilds the dashboard. A file that can't be read or parsed
 // changes nothing: the running config stays and `vestal status` says why.
 // Deleting the file (with no $VESTAL_CONFIG) goes back to the built-in
-// defaults, as a start without it would.
+// defaults, as a start without it would; a link whose target is missing is a
+// file that can't be read.
 
 /// The dashboard window, as the resident app drives it. Called on the main
 /// actor.
@@ -172,6 +173,12 @@ public final class Resident {
         started = true
         registerHotkey()
         registerGesture()
+        let path = watchedPath()
+        if watcher != nil, path == ConfigLoader.searchPath() {
+            // A first config is noticed only in a directory that exists.
+            try? FileManager.default.createDirectory(
+                atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        }
         watch()
         runtime.start()
         if !hidden { show() }
@@ -438,9 +445,10 @@ public final class Resident {
         pendingReload?.cancel()
         pendingReload = nil
         guard !stopped else { return .failure("vestal is quitting") }
-        let fresh = load()
         // An editor's save or Home Manager may have put a new file there.
+        // Watched before it is read, so that a save during the load counts.
         watch()
+        let fresh = load()
         if fresh.hasErrors {
             // The loader falls back to the defaults; a reload keeps what runs.
             let problems = fresh.warnings.filter(\.isError).map(\.description).joined(separator: "; ")
