@@ -695,6 +695,14 @@ final class LinuxCommandProviderTests: XCTestCase {
         XCTAssertEqual(sink.calls, ["get-volume", "set-mute", "get-volume"])
     }
 
+    func testAMuteDropsAVolumeReadJustBefore() async {
+        let sink = Sink(), audio = sink.audio
+        _ = await audio.readVolume()
+        audio.toggleMute()
+        let volume = await audio.readVolume()
+        XCTAssertEqual(volume, VolumeInfo(level: 62, muted: true))
+    }
+
     func testAFailedReadingReplacesTheOldVolumeAtOnce() async {
         let failing = Flag()
         let later = Flag()
