@@ -259,34 +259,23 @@ final class LibraryPass {
 // MARK: - Artwork colors
 
 enum ArtworkPixels {
-    /// The four colors of a picture (VestalCore tunes them), from an 8x8
-    /// sample of its pixels. Nil when GTK can't read the file.
+    /// The four colors of a picture (VestalCore tunes them), scaled down to
+    /// 8x8. Nil when gdk-pixbuf can't read the file or it is too large.
     static func colors(_ path: String) -> [[Float]]? {
-        var error: UnsafeMutablePointer<GError>?
-        guard let texture = gdk_texture_new_from_filename(path, &error) else {
-            if let error { g_error_free(error) }
-            return nil
-        }
-        defer { g_object_unref(UnsafeMutableRawPointer(texture)) }
-        let width = Int(gdk_texture_get_width(texture)), height = Int(gdk_texture_get_height(texture))
-        guard width > 0, height > 0, width <= 4096, height <= 4096 else { return nil }
-        // Native-endian premultiplied BGRA, four bytes a pixel.
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        gdk_texture_download(texture, &pixels, gsize(width * 4))
-        let grid = 8
-        var sample = [UInt8](repeating: 0, count: grid * grid * 4)
-        for y in 0..<grid {
-            for x in 0..<grid {
-                let source = ((y * height / grid + height / (2 * grid)) * width + (x * width / grid + width / (2 * grid))) * 4
-                let target = (y * grid + x) * 4
-                sample[target] = pixels[source + 2]
-                sample[target + 1] = pixels[source + 1]
-                sample[target + 2] = pixels[source]
-                sample[target + 3] = 255
+        let side = 8
+        guard let size = TextureFiles.size(path), !size.isTooLarge,
+              let pixbuf = gdk_pixbuf_new_from_file_at_scale(path, gint(side), gint(side), 0, nil) else { return nil }
+        defer { g_object_unref(UnsafeMutableRawPointer(pixbuf)) }
+        let pixels = gdk_pixbuf_read_pixels(pixbuf)!
+        let row = Int(gdk_pixbuf_get_rowstride(pixbuf)), channels = Int(gdk_pixbuf_get_n_channels(pixbuf))
+        var sample: [UInt8] = []
+        for y in 0..<side {
+            for x in 0..<side {
+                let pixel = pixels + y * row + x * channels
+                sample += [pixel[0], pixel[1], pixel[2], channels == 4 ? pixel[3] : 255]
             }
         }
-        let colours = Backgrounds.artworkColors(rgba: sample, width: grid, height: grid)
-        return colours.isEmpty ? nil : colours
+        return Backgrounds.artworkColors(rgba: sample, width: side, height: side)
     }
 }
 #endif
