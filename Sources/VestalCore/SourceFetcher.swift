@@ -478,11 +478,19 @@ public struct LiveFetcher: SourceFetcher {
                                                            timeout: source.timeoutSeconds)
         }
         if let names = source.calendars { result.entries.removeAll { !names.contains($0.calendar) } }
-        let skipped = result.skipped
-        let info = skipped.isEmpty ? nil
-            : "\(skipped.count) event\(skipped.count == 1 ? "" : "s") left out: " + skipped.prefix(3).joined(separator: "; ")
-                + (skipped.count > 3 ? "; …" : "")
-        return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(result.entries)), info: info)
+        var notes: [String] = []
+        if !result.skipped.isEmpty {
+            notes.append("\(result.skipped.count) event\(result.skipped.count == 1 ? "" : "s") left out: " + Self.examples(result.skipped))
+        }
+        if !result.unknownZones.isEmpty {
+            notes.append("unknown time zone \(Self.examples(result.unknownZones.sorted().map { "\"\($0)\"" }, ", ")): read as local time")
+        }
+        return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(result.entries)),
+                           info: notes.isEmpty ? nil : notes.joined(separator: "; "))
+    }
+
+    private static func examples(_ all: [String], _ separator: String = "; ") -> String {
+        (all.prefix(3) + (all.count > 3 ? ["…"] : [])).joined(separator: separator)
     }
 
     /// One `caldav` entry.

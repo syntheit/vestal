@@ -29,10 +29,14 @@ public enum ICSCalendar {
         public var entries: [CalendarEntry] = []
         /// One line per event left out, e.g. "Team sync: unsupported RRULE part BYWEEKNO".
         public var skipped: [String] = []
+        /// The TZIDs of `entries` that name no known zone and have no
+        /// VTIMEZONE: their times were read as local ones.
+        public var unknownZones: Set<String> = []
 
         static func += (result: inout Result, more: Result) {
             result.entries += more.entries
             result.skipped += more.skipped
+            result.unknownZones.formUnion(more.unknownZones)
         }
     }
 
@@ -120,6 +124,13 @@ private struct ICSExpander {
     func run(_ events: [ICSComponent]) -> ICSCalendar.Result {
         var entries: [CalendarEntry] = []
         var skipped: [String] = []
+        var unknownZones = Set<String>()
+        func add(_ new: [CalendarEntry], of event: ICSComponent) {
+            entries += new
+            if new.first?.allDay == false, let id = event.first("DTSTART")?.params["TZID"], zones.zone(id) == nil {
+                unknownZones.insert(id)
+            }
+        }
 
         var overrides: [String: [ICSComponent]] = [:]
         var masterUIDs = Set<String>()
@@ -146,7 +157,7 @@ private struct ICSExpander {
                     // Handled with its master; without one it is a plain
                     // single event.
                     if let uid, masterUIDs.contains(uid) { continue }
-                    if !event.isCancelled { entries += try single(event, master: nil) }
+                    if !event.isCancelled { add(try single(event, master: nil), of: event) }
                     continue
                 }
                 if event.isCancelled {
@@ -159,12 +170,12 @@ private struct ICSExpander {
                 }
                 let timing = try self.timing(of: event, fallback: nil)
                 let walls = try occurrences(of: event, timing: timing, overrides: own)
-                entries += self.entries(of: event, at: walls, timing, title: title)
+                add(self.entries(of: event, at: walls, timing, title: title), of: event)
 
                 guard let uid, settled.insert(uid).inserted else { continue }
                 for override in own where !override.isCancelled {
                     do {
-                        entries += try single(override, master: (timing, title))
+                        add(try single(override, master: (timing, title)), of: override)
                     } catch {
                         let name = override.first("SUMMARY")?.text ?? title
                         skipped.append("\(Self.label(name)): \(Self.reason(error))")
@@ -181,7 +192,7 @@ private struct ICSExpander {
             if a.title != b.title { return a.title < b.title }
             return a.end < b.end
         }
-        return ICSCalendar.Result(entries: entries, skipped: skipped)
+        return ICSCalendar.Result(entries: entries, skipped: skipped, unknownZones: unknownZones)
     }
 
     static func label(_ title: String) -> String {

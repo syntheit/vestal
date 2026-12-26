@@ -633,8 +633,8 @@ final class LiveFetcherSourceTests: XCTestCase {
         VERSION:2.0
         BEGIN:VEVENT
         UID:a
-        DTSTART:20261015T150000Z
-        DTEND:20261015T160000Z
+        DTSTART;TZID=Nowhere:20261015T150000
+        DTEND;TZID=Nowhere:20261015T160000
         SUMMARY:Dentist
         LOCATION:Main St
         END:VEVENT
@@ -648,7 +648,8 @@ final class LiveFetcherSourceTests: XCTestCase {
         """.write(to: calendarDir.appendingPathComponent("a.ics"), atomically: true, encoding: .utf8)
         let now = utc("2026-10-15T12:00:00Z")
         let fetcher = LiveFetcher(platform: SourcePlatform(), now: { now })
-        let source = SourceConfig(type: "calendar", days: 1, ics: [calendarDir.path, Fixture.url("ics/work.ics").path])
+        let source = SourceConfig(type: "calendar", days: 1, ics: [calendarDir.path, Fixture.url("ics/work.ics").path],
+                                  includePast: true)
         let result = try await fetcher.fetchResult(source)
         let entries = try CalendarEntry.decodeList(result.data)
         let dentist = try XCTUnwrap(entries.first { $0.title == "Dentist" })
@@ -658,7 +659,8 @@ final class LiveFetcherSourceTests: XCTestCase {
         XCTAssertEqual(sync.calendar, "Work")
         XCTAssertEqual(sync.start, utc("2026-10-15T13:00:00Z"))
         XCTAssertEqual(entries.map(\.start), entries.map(\.start).sorted())
-        XCTAssertEqual(result.info, "1 event left out: Fair: unsupported RRULE part BYWEEKNO")
+        XCTAssertEqual(result.info, "1 event left out: Fair: unsupported RRULE part BYWEEKNO; "
+            + "unknown time zone \"Nowhere\": read as local time")
 
         let onlyFamily = try await fetcher.fetch(SourceConfig(type: "calendar", calendars: ["Family"],
                                                               ics: [calendarDir.path, Fixture.url("ics/work.ics").path]))
