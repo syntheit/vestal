@@ -289,7 +289,8 @@ public enum CLI {
         do {
             let response = try client(request)
             guard response.ok else {
-                return Output(status: 1, stderr: "vestal: \(response.error ?? "\(command.rawValue) failed")\n")
+                return Output(status: response.code == IPCResponse.notFound ? 4 : 1,
+                              stderr: "vestal: \(response.error ?? "\(command.rawValue) failed")\n")
             }
             let notes = response.message.map { "vestal: \($0)\n" } ?? ""
             guard command == .status else { return Output(status: 0, stderr: notes) }
@@ -316,13 +317,15 @@ public enum CLI {
     }
 
     /// Nil when the config vestal loads has a view named `view`; otherwise
-    /// exit 4 with a did-you-mean. A name that isn't in the config is a mistake.
+    /// exit 4 with a did-you-mean. Nil too when the file can't be read: the
+    /// running instance has the last good config, and checks the name itself.
     public static func checkView(
         _ view: String,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: String = CommandRunner.homeDirectory()
     ) -> Output? {
-        let views = ConfigLoader.load(environment: environment, home: home).config.views.keys.sorted()
+        guard case .success(let loaded) = SourceCommands.load(nil, environment: environment, home: home) else { return nil }
+        let views = loaded.config.views.keys.sorted()
         guard !views.contains(view) else { return nil }
         let hint = DidYouMean.phrase(DidYouMean.suggestions(for: view, among: views)).map { "; \($0)" } ?? ""
         let known = views.isEmpty ? "none" : views.joined(separator: ", ")
