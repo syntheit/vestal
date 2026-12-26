@@ -642,7 +642,8 @@ public enum RedirectPolicy {
     /// The request to send for a redirect from `old` to `new`, or nil to
     /// refuse it: only `http` and `https` targets, never `https` to `http`.
     /// When the scheme, host or port changes, every header `old` carried
-    /// (credentials, tokens, cookies) is removed from `new`.
+    /// (credentials, tokens, cookies) is removed from `new`, and a `new` that
+    /// isn't a GET is refused: its body may hold a token too.
     public static func follow(from old: URLRequest, to new: URLRequest) -> URLRequest? {
         guard let a = old.url, let b = new.url,
               let from = a.scheme?.lowercased(), let to = b.scheme?.lowercased(),
@@ -650,6 +651,7 @@ public enum RedirectPolicy {
         if from == "https" && to == "http" { return nil }
         func port(_ url: URL, _ scheme: String) -> Int { url.port ?? (scheme == "https" ? 443 : 80) }
         if from == to, a.host?.lowercased() == toHost, port(a, from) == port(b, to) { return new }
+        guard (new.httpMethod ?? "GET") == "GET" else { return nil }
         var stripped = new
         let carried = Set((old.allHTTPHeaderFields ?? [:]).keys.map { $0.lowercased() } + ["authorization", "cookie", "proxy-authorization"])
         for name in (new.allHTTPHeaderFields ?? [:]).keys where carried.contains(name.lowercased()) {
@@ -724,12 +726,21 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
     }
 
     /// Redirects follow `RedirectPolicy`: a downgrade or a non-web target ends
-    /// the request (the 3xx response is the result); a new host loses the
-    /// headers the request carried. With `refusing`, a target it refuses
-    /// (a private host for a data-derived picture) ends the request too.
+    /// the request (the 3xx response is the result), and so does a POST to a
+    /// new host; a GET to one loses the headers the request carried. With
+    /// `refusing`, a target it refuses (a private host for a data-derived
+    /// picture) ends the request too.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         let from = task.currentRequest ?? task.originalRequest
+        var request = request
+        #if !canImport(Darwin)
+        // corelibs loses the last slash and the directory of a relative one.
+        if let location = response.value(forHTTPHeaderField: "Location"), let url = response.url,
+           let target = URL(string: location, relativeTo: url)?.absoluteURL {
+            request.url = target
+        }
+        #endif
         guard let next = from.flatMap({ RedirectPolicy.follow(from: $0, to: request) }) else {
             completionHandler(nil)
             return
