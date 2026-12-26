@@ -190,6 +190,30 @@ final class FeedParserTests: XCTestCase {
 
     // MARK: Not a feed
 
+    func testALongArticlesSummaryIsThatOfItsWholeText() throws {
+        let article = String(repeating: "<p class=\"x\">Some <b>bold</b> words &amp; more&#8230;</p>\n", count: 20_000)
+        XCTAssertGreaterThan(article.utf8.count, 1_000_000)
+        let bodies = [
+            article,
+            String(repeating: "&#1072;", count: 3000),
+            String(repeating: "&nbsp;", count: 5000) + article,
+            String(repeating: "&nbsp;", count: 5000) + "short",
+            String(repeating: "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} ", count: 3000),
+            String(repeating: "x", count: 7997) + "&#1072;y",
+        ]
+        for body in bodies {
+            let whole = FeedParser.plainText(body)
+            let expected = whole.count <= 500 ? whole : whole.prefix(499).trimmingCharacters(in: .whitespaces) + "…"
+            for feed in [
+                "<rss><channel><item><description><![CDATA[\(body)]]></description></item></channel></rss>",
+                "<feed><entry><content type=\"html\"><![CDATA[\(body)]]></content></entry></feed>",
+                String(decoding: AnyJSON.object(["items": .array([.object(["content_html": .string(body)])])]).canonicalData(), as: UTF8.self),
+            ] {
+                XCTAssertEqual(items(try parse(feed)).first?.objectValue?["summary"], .string(expected), String(body.prefix(20)))
+            }
+        }
+    }
+
     func testHTMLPageThrows() {
         assertNotAFeed("<!DOCTYPE html>\n<html><head><title>Hi</title></head><body><p>Hello<br></body></html>",
                        "HTML")
