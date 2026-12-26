@@ -531,13 +531,7 @@ public enum CLI {
     /// (stdio to /dev/null), and returns at once. It inherits the
     /// environment, so $VESTAL_CONFIG carries over.
     public static func spawnDetached(executable: String) throws {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = []
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try process.run()
+        try CommandRunner.process([executable]).run()
     }
 
     /// This program's own file, whatever path or name it was run by.
