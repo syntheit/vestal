@@ -145,7 +145,7 @@ public enum EvalCommand {
         let result = evaluate(expression, template: options.template, input: input, meta: options.source.flatMap { data.meta($0) },
                               extra: options.variables, model: model, data: data, now: now,
                               locale: SystemLocale.time(environment: environment))
-        return present(noting(names, in: data, result), expression: expression, options: options)
+        return present(noting(names, in: data, model: model, result), expression: expression, options: options)
     }
 
     /// Asks the running instance (its data, its permissions); nil when none
@@ -173,15 +173,19 @@ public enum EvalCommand {
         let result = evaluate(expression, template: template, input: source.flatMap { data.data($0) } ?? .null,
                               meta: source.flatMap { data.meta($0) }, extra: [:], model: model, data: data, now: now,
                               locale: SystemLocale.time())
-        return noting(TreeReaders.named(in: expression, model: model).union(source.map { [$0] } ?? []), in: data, result)
+        return noting(TreeReaders.named(in: expression, model: model).union(source.map { [$0] } ?? []), in: data,
+                      model: model, result)
     }
 
     /// `result` with a `warnings` line for each of `names` that has no data:
     /// `zpool: not loaded (draft: pass --allow-commands)`.
-    private static func noting(_ names: Set<String>, in data: RenderData, _ result: AnyJSON) -> AnyJSON {
+    private static func noting(_ names: Set<String>, in data: RenderData, model: RenderConfigModel, _ result: AnyJSON) -> AnyJSON {
         let missing = names.filter { data.sources[$0] == nil }.sorted()
         guard !missing.isEmpty, case .object(var object) = result else { return result }
         object["warnings"] = .array(missing.map { name in
+            guard model.sourceNames.contains(name) else {
+                return .string(SourceCommands.unknownSourceMessage(name, among: Array(model.sourceNames)))
+            }
             let error = data.metas[name]?.anyJSON.objectValue?["error"]?.stringValue
             return .string("\(name): \(data.problems[name]?.message ?? error ?? "no data yet")")
         })

@@ -161,8 +161,8 @@ final class CommandConfigTests: XCTestCase {
         // These never ask it.
         for command in [["explain", "w"], ["press", "k", "--dry-run"]] {
             asked.mutate { $0 = [] }
-            let out = run(command, environment: ["VESTAL_CONFIG": b], client: client)
-            XCTAssertTrue(out.stdout.contains("\"b\""), out.stdout + out.stderr)
+            let out = run(command, environment: ["VESTAL_CONFIG": a], client: client)
+            XCTAssertTrue(out.stdout.contains("\"a\""), out.stdout + out.stderr)
             XCTAssertEqual(asked.value, [.status])
         }
     }
@@ -224,6 +224,11 @@ final class CommandConfigTests: XCTestCase {
         XCTAssertEqual(eval(".", "--source", "here"), .init(status: 0, stdout: "[1]\n"))
         XCTAssertEqual(eval(".", "--source", "gone", "--cached").stderr, "vestal: gone: no data yet\n")
         XCTAssertTrue(eval(".", "--source", "bad").stderr.hasPrefix("vestal: bad: transform: "))
+        XCTAssertEqual(eval("$sources.zpol, meta(\"her\")", "-n").stderr, """
+            vestal: no source named "her"; did you mean "here"?
+            vestal: no source named "zpol"; did you mean "zpool"?
+
+            """)
         let failed = eval("tonumber", "--source", "zpool")
         XCTAssertEqual(failed.status, 3)
         XCTAssertTrue(failed.stderr.hasPrefix("vestal: \(note)\nvestal: "), failed.stderr)
