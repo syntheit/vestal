@@ -174,17 +174,8 @@ public enum SourceCommands {
                                   allowNetwork: !options.noNetwork, home: home)
         let secrets = SecretStore(config.secrets, environment: environment, home: home, allowCommands: allowCommands)
         let timeout = options.timeout ?? IPC.defaultFetchTimeout
-        let result = blocking { () -> Result<FetchResult, SourceError> in
-            await withTimeout(timeout) {
-                let resolved = try await secrets.resolve(source)
-                if let problem = fetcher.problem(with: resolved) { throw SourceError(problem) }
-                if source.type == "system" {
-                    // Two samples 500 ms apart, so CPU and rates are real
-                    _ = try await fetcher.fetchResult(resolved, name: options.name)
-                    try await Task.sleep(nanoseconds: 500_000_000)
-                }
-                return try await fetcher.fetchResult(resolved, name: options.name)
-            }
+        let result = blocking {
+            await fetchOnce(source, name: options.name, fetcher: fetcher, secrets: secrets, timeout: timeout)
         }
         switch result {
         case .success(let fetched):
@@ -192,7 +183,7 @@ public enum SourceCommands {
             if let info = fetched.info { output.stderr += "vestal: \(options.name): \(secrets.scrub(info))\n" }
             return output
         case .failure(let error):
-            return failure("\(options.name): \(secrets.scrub(error.description))", code: 1, options: options)
+            return failure("\(options.name): \(error.description)", code: 1, options: options)
         }
     }
 
@@ -341,22 +332,23 @@ public enum SourceCommands {
         return box.value!
     }
 
-    /// `body`'s result, or "timed out" after `seconds` (the work is
-    /// canceled).
-    static func withTimeout<T: Sendable>(
-        _ seconds: TimeInterval, _ body: @escaping @Sendable () async throws -> T
-    ) async -> Result<T, SourceError> {
-        let work = Task { try await body() }
-        let timer = Task {
-            try? await Task.sleep(nanoseconds: UInt64(max(seconds, 0.001) * 1_000_000_000))
-            work.cancel()
-        }
-        defer { timer.cancel() }
+    /// One fetch of `source` for a command, as `name`, failing after
+    /// `timeout`. The error holds no secret.
+    static func fetchOnce(_ source: SourceConfig, name: String, fetcher: LiveFetcher, secrets: SecretStore,
+                          timeout: TimeInterval) async -> Result<FetchResult, SourceError> {
         do {
-            return .success(try await work.value)
+            return .success(try await withTimeout(timeout) {
+                let resolved = try await secrets.resolve(source)
+                if let problem = fetcher.problem(with: resolved) { throw SourceError(problem) }
+                if source.type == "system" {
+                    // Two samples 500 ms apart, so CPU and rates are real
+                    _ = try await fetcher.fetchResult(resolved, name: name)
+                    try await Task.sleep(nanoseconds: 500_000_000)
+                }
+                return try await fetcher.fetchResult(resolved, name: name)
+            })
         } catch {
-            let message = AppRuntime.describe(error)
-            return .failure(SourceError(message == "cancelled" ? "timed out after \(CLI.age(seconds))" : message))
+            return .failure(SourceError(secrets.scrub(AppRuntime.describe(error))))
         }
     }
 

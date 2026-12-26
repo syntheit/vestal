@@ -196,11 +196,15 @@ public struct LiveFetcher: SourceFetcher {
         switch source.type {
         case "http": return FetchResult(data: try await fetchHTTP(source))
         case "command": return FetchResult(data: try await runCommand(source))
-        case "file": return FetchResult(data: try readFile(source))
+        case "file":
+            let path = CommandRunner.expandTilde(source.path ?? "", home: home)
+            return FetchResult(data: try await BlockingRead.run(path, timeout: source.timeoutSeconds) {
+                try Self.readFile(path, parse: source.parse)
+            })
         case "flake": return try await readFlake(source)
         case "system":
             guard let system = platform.system else { throw SourceError("system stats are not supported on this platform") }
-            return FetchResult(data: await system.read(source, name: name).canonicalData())
+            return FetchResult(data: try await system.read(source, name: name).canonicalData())
         case "timer":
             return FetchResult(data: TimerStore.shared.data(settings: TimerSettings(source), at: now()).canonicalData())
         case "media":
@@ -378,27 +382,26 @@ public struct LiveFetcher: SourceFetcher {
 
     /// `exists` never fails; the other modes fail when the file is missing,
     /// unreadable or above 10 MiB.
-    private func readFile(_ source: SourceConfig) throws -> Data {
-        let path = CommandRunner.expandTilde(source.path ?? "", home: home)
+    static func readFile(_ path: String, parse: String) throws -> Data {
         let attributes = try? FileManager.default.attributesOfItem(atPath: path)
-        if source.parse == "exists" {
+        if parse == "exists" {
             let modified = (attributes?[.modificationDate] as? Date).map { AnyJSON.int(Int($0.timeIntervalSince1970)) }
             return AnyJSON.object(["exists": .bool(attributes != nil), "modified": modified ?? .null]).canonicalData()
         }
         guard let attributes else { throw SourceError("no such file: \(path)") }
         var isDirectory: ObjCBool = false
         if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue {
-            guard source.parse == "json" else { throw SourceError("\(path) is a directory: only parse \"json\" reads one") }
-            return try Self.readJSONDirectory(path)
+            guard parse == "json" else { throw SourceError("\(path) is a directory: only parse \"json\" reads one") }
+            return try readJSONDirectory(path)
         }
-        if let size = (attributes[.size] as? NSNumber)?.intValue, size > Self.maxBytes {
+        if let size = (attributes[.size] as? NSNumber)?.intValue, size > maxBytes {
             throw SourceError("\(path) is larger than 10 MiB")
         }
-        if source.parse == "checklist" {
-            return TodoChecklist.shape(try Self.readLimited(path), path: path,
+        if parse == "checklist" {
+            return TodoChecklist.shape(try readLimited(path), path: path,
                                        modified: attributes[.modificationDate] as? Date).canonicalData()
         }
-        return try Self.parsed(try Self.readLimited(path), parse: source.parse)
+        return try parsed(try readLimited(path), parse: parse)
     }
 
     /// At most this many files of a directory are read.
@@ -489,20 +492,7 @@ public struct LiveFetcher: SourceFetcher {
                 throw SourceError("ics URL is not valid")
             } else {
                 let path = CommandRunner.expandTilde(location, home: home)
-                var isDirectory: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
-                    throw SourceError("no such file or directory: \(path)")
-                }
-                if isDirectory.boolValue {
-                    let name = (path as NSString).lastPathComponent
-                    let files = ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [])
-                        .filter { $0.lowercased().hasSuffix(".ics") }.sorted()
-                    for file in files {
-                        if let text = try? Self.readText("\(path)/\(file)") { documents.append((text, name)) }
-                    }
-                } else {
-                    documents.append((try Self.readText(path), Self.baseName((path as NSString).lastPathComponent)))
-                }
+                documents = try await BlockingRead.run(path, timeout: source.timeoutSeconds) { try Self.readCalendarFiles(path) }
             }
             for document in documents {
                 let result = ICSCalendar.events(in: document.text, defaultCalendar: document.name,
@@ -512,7 +502,8 @@ public struct LiveFetcher: SourceFetcher {
             }
         }
         if let profile = source.thunderbird {
-            let result = try await ThunderbirdCalendar.events(profile: profile, home: home, from: range.start, to: range.end)
+            let result = try await ThunderbirdCalendar.events(profile: profile, home: home, from: range.start, to: range.end,
+                                                                timeout: source.timeoutSeconds)
             entries += result.entries
             skipped += result.skipped
         }
@@ -521,6 +512,20 @@ public struct LiveFetcher: SourceFetcher {
             : "\(skipped.count) event\(skipped.count == 1 ? "" : "s") left out: " + skipped.prefix(3).joined(separator: "; ")
                 + (skipped.count > 3 ? "; …" : "")
         return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(entries)), info: info)
+    }
+
+    /// The text of the `.ics` file at `path`, or of each one in that
+    /// directory, with its default calendar name.
+    private static func readCalendarFiles(_ path: String) throws -> [(text: String, name: String)] {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+            throw SourceError("no such file or directory: \(path)")
+        }
+        let name = (path as NSString).lastPathComponent
+        guard isDirectory.boolValue else { return [(try readText(path), baseName(name))] }
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [])
+            .filter { $0.lowercased().hasSuffix(".ics") }.sorted()
+        return files.compactMap { file in (try? readText("\(path)/\(file)")).map { ($0, name) } }
     }
 
     private static func readText(_ path: String) throws -> String {
