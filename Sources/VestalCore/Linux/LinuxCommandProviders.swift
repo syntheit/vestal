@@ -24,11 +24,11 @@ public final class WirePlumberAudio: AudioProvider, @unchecked Sendable {
     public static let sink = "@DEFAULT_AUDIO_SINK@"
     /// Seconds after which a reading is taken again.
     static let maxAge: TimeInterval = 5
-    /// How long the system's numbers wait for that.
-    static let patience: TimeInterval = 0.1
 
     private let run: CommandRun
     private let clock: @Sendable () -> TimeInterval
+    /// How long the system's numbers wait for a newer reading.
+    private let patience: TimeInterval
     private let lock = NSLock()
     /// A failed reading counts too: its volume is nil.
     private var latest: (volume: VolumeInfo?, at: TimeInterval)?
@@ -37,9 +37,11 @@ public final class WirePlumberAudio: AudioProvider, @unchecked Sendable {
     private var changes = 0
 
     public init(run: @escaping CommandRun = LinuxCommands.live,
-                clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+                clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+                patience: TimeInterval = 0.1) {
         self.run = run
         self.clock = clock
+        self.patience = patience
     }
 
     /// The latest reading; level 0 and unmuted before the first one, or
@@ -55,18 +57,22 @@ public final class WirePlumberAudio: AudioProvider, @unchecked Sendable {
     /// Starts a reading unless one is running or the latest is recent.
     public func refresh() { _ = current() }
 
-    /// Nil if wpctl is missing, fails or says something else. Waits for wpctl
-    /// when nothing is known; a slow one is otherwise left to the next call.
+    /// Nil if wpctl is missing, fails or says something else. Waits up to 3
+    /// seconds when nothing is known, and else `patience`: a reading that
+    /// takes longer is left to the next call.
     public func readVolume() async -> VolumeInfo? {
         let (known, running) = current()
         guard let running else { return known?.volume }
-        guard let known else { return await running.value }
         let (results, result) = AsyncStream<VolumeInfo?>.makeStream()
         Task { result.yield(await running.value) }
-        return (try? await withTimeout(Self.patience) {
-            for await volume in results { return volume }
-            throw CancellationError()
-        }) ?? known.volume
+        do {
+            return try await withTimeout(known == nil ? 3 : patience) {
+                for await volume in results { return volume }
+                throw CancellationError()
+            }
+        } catch {
+            return known?.volume
+        }
     }
 
     /// What is known, and the running reading when that is nothing or too old.

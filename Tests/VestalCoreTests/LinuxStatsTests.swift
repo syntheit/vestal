@@ -598,20 +598,26 @@ final class LinuxCommandProviderTests: XCTestCase {
         XCTAssertEqual(offToo, .off)
     }
 
-    /// A sink that wpctl reads and mutes. While `stuck`, no wpctl ends.
+    /// A sink that wpctl reads and mutes. A stuck wpctl ends by its timeout.
     private final class Sink: @unchecked Sendable {
-        let stuck = Flag()
+        let readsStuck = Flag()
+        let changesStuck = Flag()
         let muted = Flag()
         nonisolated(unsafe) var time: TimeInterval = 100
         lazy var log = CommandLog { [muted] argv in
             if argv[1] == "set-mute" { muted.set() }
             return CommandResult(status: 0, stdout: Data("Volume: 0.62\(muted.isSet ? " [MUTED]" : "")\n".utf8), stderr: Data())
         }
-        lazy var audio = WirePlumberAudio(run: { [stuck, log] argv, timeout in
+        lazy var audio = WirePlumberAudio(run: { [readsStuck, changesStuck, log] argv, timeout in
             let result = try await log.run(argv, timeout)
-            while stuck.isSet { try? await Task.sleep(nanoseconds: 5_000_000) }
+            let stuck = argv[1] == "get-volume" ? readsStuck : changesStuck
+            let deadline = Date().addingTimeInterval(timeout)
+            while stuck.isSet {
+                if Date() > deadline { throw CommandError.timedOut(argv[0], timeout) }
+                try? await Task.sleep(nanoseconds: 5_000_000)
+            }
             return result
-        }, clock: { [unowned self] in time })
+        }, clock: { [weak self] in self?.time ?? 0 })
         var calls: [String] { log.calls.map { $0[1] } }
     }
 
@@ -639,35 +645,69 @@ final class LinuxCommandProviderTests: XCTestCase {
     func testAStuckWpctlDoesNotHoldTheNumbersBack() async {
         let sink = Sink(), audio = sink.audio
         _ = await audio.readVolume()
-        sink.stuck.set()
+        sink.readsStuck.set()
         sink.time += 60
+        let start = Date()
         for _ in 0..<3 {
             let volume = await audio.readVolume()
             XCTAssertEqual(volume, VolumeInfo(level: 62, muted: false))
         }
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2)
         XCTAssertEqual(sink.calls.count, 2, "one at a time")
-        sink.stuck.set(false)
+        sink.readsStuck.set(false)
+    }
+
+    func testStuckVolumeActionsHoldAReadingForThreeSecondsAtMost() async {
+        let sink = Sink(), audio = sink.audio
+        sink.changesStuck.set()
+        for _ in 0..<4 { audio.volumeUp() }
+        let start = Date()
+        let canceled = Task { await audio.readVolume() }
+        async let waiting = audio.readVolume()
+        canceled.cancel()
+        _ = await canceled.value
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2, "a caller's own limit counts")
+        let volume = await waiting
+        XCTAssertNil(volume)
+        XCTAssertLessThan(Date().timeIntervalSince(start), 6)
+        sink.changesStuck.set(false)
     }
 
     func testAVolumeReadAfterAMuteIsNeverTheOneFromBefore() async {
         let sink = Sink(), audio = sink.audio
-        _ = await audio.readVolume()
-        // A reading from before the mute still runs when it comes.
-        sink.stuck.set()
-        sink.time += 60
-        audio.refresh()
-        await waitForCalls(sink.log, 2)
+        sink.readsStuck.set()
+        sink.changesStuck.set()
+        async let before = audio.readVolume()
+        await waitForCalls(sink.log, 1)
         audio.toggleMute()
-        await waitForCalls(sink.log, 3)
-        XCTAssertNil(audio.lastKnown)
+        await waitForCalls(sink.log, 2)
+        sink.readsStuck.set(false)
+        let old = await before
+        XCTAssertEqual(old, VolumeInfo(level: 62, muted: false))
+        XCTAssertNil(audio.lastKnown, "read before the mute")
         async let after = audio.readVolume()
         try? await Task.sleep(nanoseconds: 200_000_000)
-        XCTAssertEqual(sink.calls, ["get-volume", "get-volume", "set-mute"], "the next reading waits for the mute")
-        sink.stuck.set(false)
+        XCTAssertEqual(sink.calls, ["get-volume", "set-mute"], "the next reading waits for the mute")
+        sink.changesStuck.set(false)
         let volume = await after
         XCTAssertEqual(volume, VolumeInfo(level: 62, muted: true))
         XCTAssertEqual(audio.lastKnown, VolumeInfo(level: 62, muted: true))
-        XCTAssertEqual(sink.calls, ["get-volume", "get-volume", "set-mute", "get-volume"])
+        XCTAssertEqual(sink.calls, ["get-volume", "set-mute", "get-volume"])
+    }
+
+    func testAFailedReadingReplacesTheOldVolumeAtOnce() async {
+        let failing = Flag()
+        let later = Flag()
+        let log = CommandLog { _ in
+            failing.isSet ? nil : CommandResult(status: 0, stdout: Data("Volume: 0.62\n".utf8), stderr: Data())
+        }
+        let audio = WirePlumberAudio(run: log.run, clock: { later.isSet ? 160 : 100 }, patience: 5)
+        let first = await audio.readVolume()
+        XCTAssertEqual(first, VolumeInfo(level: 62, muted: false))
+        failing.set()
+        later.set()
+        let second = await audio.readVolume()
+        XCTAssertNil(second)
     }
 
     func testNoVolumeWithoutWpctl() async {
@@ -684,14 +724,17 @@ final class LinuxCommandProviderTests: XCTestCase {
         XCTAssertEqual(failing.volume(), VolumeInfo(level: 0, muted: false))
     }
 
-    func testWirePlumberVolumeSteps() async {
-        let log = CommandLog { _ in CommandResult(status: 0, stdout: Data(), stderr: Data()) }
-        let audio = WirePlumberAudio(run: log.run)
+    func testWirePlumberVolumeStepsRunInOrder() async {
+        let sink = Sink(), audio = sink.audio
+        sink.changesStuck.set()
         audio.volumeUp()
-        await waitForCalls(log, 1)
+        await waitForCalls(sink.log, 1)
         audio.volumeDown()
-        await waitForCalls(log, 2)
-        XCTAssertEqual(log.calls, [
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertEqual(sink.calls.count, 1, "the second waits for the first")
+        sink.changesStuck.set(false)
+        await waitForCalls(sink.log, 2)
+        XCTAssertEqual(sink.log.calls, [
             ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+"],
             ["wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%-"],
         ])
