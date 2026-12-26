@@ -196,10 +196,9 @@ public enum ConfigExpansion {
     /// reload: a budget far under a frame.
     static let parameterEnvironment = ExprEnvironment(limits: JQLimits(maxSteps: 10_000, maxDuration: 0.005))
 
-    /// Source-definition text fields.
-    static let loadTimeFields = ["url", "path", "body"]
-    static let loadTimeLists = ["argv", "ics", "caldav", "also"]
-    static let loadTimeMaps = ["env", "headers"]
+    /// The source-definition fields whose strings are load-time text, as in
+    /// `SourceConfig.mapLoadTimeText`.
+    static let loadTimeFields = ["url", "path", "body", "argv", "ics", "caldav", "also", "env", "headers"]
 
     /// `source` with every `{{ }}` hole that reads only template
     /// parameters evaluated now, so the definition (and its inline name)
@@ -211,9 +210,8 @@ public enum ConfigExpansion {
         for (name, value) in params { variables[name] = JQValue(value) }
         let names = Set(params.keys).union(["params"])
         let environment = parameterEnvironment
-        func text(_ value: AnyJSON) -> AnyJSON {
-            guard case .string(let s) = value, TextTemplate.hasHoles(s),
-                  case .success(let template) = TextTemplate.parse(s) else { return value }
+        func text(_ text: String) -> String {
+            guard TextTemplate.hasHoles(text), case .success(let template) = TextTemplate.parse(text) else { return text }
             var out = ""
             var changed = false
             for part in template.parts {
@@ -246,24 +244,9 @@ public enum ConfigExpansion {
                     }
                 }
             }
-            return changed ? .string(out) : value
+            return changed ? out : text
         }
-        func deep(_ value: AnyJSON) -> AnyJSON {
-            switch value {
-            case .string: return text(value)
-            case .array(let items): return .array(items.map(deep))
-            case .object(let map): return .object(map.mapValues(deep))
-            default: return value
-            }
-        }
-        for field in loadTimeFields { if let v = members[field] { members[field] = field == "body" ? deep(v) : text(v) } }
-        for field in loadTimeLists {
-            if case .array(let items)? = members[field] { members[field] = .array(items.map(text)) }
-            else if let v = members[field] { members[field] = text(v) }
-        }
-        for field in loadTimeMaps {
-            if case .object(let map)? = members[field] { members[field] = .object(map.mapValues(text)) }
-        }
+        for field in loadTimeFields { members[field] = members[field]?.mapStrings(text) }
         // `transform` runs on every fetch, long after expansion: the
         // parameters it reads are bound in front of it as `(value) as $name | …`.
         if case .string(let transform)? = members["transform"], case .success(let compiled) = environment.compile(transform) {

@@ -84,6 +84,16 @@ extension AnyJSON {
         return nil
     }
 
+    /// This value with `change` applied to every string in it, keys aside.
+    func mapStrings(_ change: (String) throws -> String) rethrows -> AnyJSON {
+        switch self {
+        case .string(let text): return .string(try change(text))
+        case .array(let items): return .array(try items.map { try $0.mapStrings(change) })
+        case .object(let members): return .object(try members.mapValues { try $0.mapStrings(change) })
+        default: return self
+        }
+    }
+
     /// The JSON Schema name of this value's type: "string", "integer",
     /// "number", "boolean", "null", "array" or "object".
     public var jsonTypeName: String {

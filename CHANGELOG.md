@@ -73,3 +73,4 @@
 - Two `system` sources with the same `disks`, `interfaces` and `processes`, such as `stats` beside `system` in the CPU gauges recipe, each measure CPU and network rates for themselves. The second one used to show a rate of 0, or a CPU load over a few milliseconds.
 - Linux: `vestal status` lists the root disk of a system on ZFS.
 - A `run` action's `optimistic` data is no longer put through the source's `transform` a second time: a click in the `docker` recipe shows the container as restarting, where the list used to vanish until the command ended. With two such commands running for the same source, the data stays until both have ended.
+- The built-in `github` secret is also found when a source reads it in `also`, in a JSON `body` or inside a longer expression (`{{ "Bearer " + $secrets.github }}`). Those fetches used to fail with `no secret named "github"`. `vestal check-config --commands` lists `gh auth token` for them too.

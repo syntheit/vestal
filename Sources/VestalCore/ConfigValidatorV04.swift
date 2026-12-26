@@ -710,20 +710,7 @@ struct V04Checker {
             }
         }
         let scope = Scope(variables: params.union(["secrets", "env", "params"]))
-        for field in ConfigExpansion.loadTimeFields { text(source[field], path: "\(path).\(field)", scope: scope) }
-        if case .string? = source["body"] {} else { jsonText(source["body"], path: "\(path).body", scope: scope) }
-        for field in ConfigExpansion.loadTimeLists {
-            if case .array(let items)? = source[field] {
-                for (i, item) in items.enumerated() { text(item, path: "\(path).\(field)[\(i)]", scope: scope) }
-            } else {
-                text(source[field], path: "\(path).\(field)", scope: scope)
-            }
-        }
-        for field in ConfigExpansion.loadTimeMaps {
-            if case .object(let map)? = source[field] {
-                for key in map.keys.sorted() { text(map[key], path: "\(path).\(field).\(key)", scope: scope) }
-            }
-        }
+        for field in ConfigExpansion.loadTimeFields { loadTimeText(source[field], path: "\(path).\(field)", scope: scope) }
     }
 
     // MARK: Expressions
@@ -734,15 +721,15 @@ struct V04Checker {
         compile(source, path: path, offset: 0, scope: scope, checkVariables: checkVariables, legacyHint: true)
     }
 
-    /// The strings inside a JSON `body` (a plain-text body is a text field).
-    mutating func jsonText(_ value: AnyJSON?, path: String, scope: Scope) {
+    /// Every string in a load-time field: a text, a list, a map or a JSON `body`.
+    private mutating func loadTimeText(_ value: AnyJSON?, path: String, scope: Scope) {
         switch value {
         case .string?:
             text(value, path: path, scope: scope)
         case .array(let items)?:
-            for (i, item) in items.enumerated() { jsonText(item, path: "\(path)[\(i)]", scope: scope) }
+            for (i, item) in items.enumerated() { loadTimeText(item, path: "\(path)[\(i)]", scope: scope) }
         case .object(let members)?:
-            for key in members.keys.sorted() { jsonText(members[key], path: "\(path).\(key)", scope: scope) }
+            for key in members.keys.sorted() { loadTimeText(members[key], path: "\(path).\(key)", scope: scope) }
         default:
             break
         }
