@@ -90,6 +90,17 @@ public enum FeedParser {
         return cut + "…"
     }
 
+    /// `summary(plainText(html))`, without converting all of a long article:
+    /// its start is enough, unless that is mostly markup or entities.
+    static func summary(html: String) -> String? {
+        let limit = 8000
+        let start = stripTags(html, limit: limit)
+        let text = collapse(decodeEntities(start))
+        // Cut short, the last 32 characters may be half an entity.
+        if start.unicodeScalars.count >= limit, text.count <= maxSummary + 32 { return summary(plainText(html)) }
+        return summary(text)
+    }
+
     /// Nil for a missing or blank string, else the string trimmed.
     static func nonEmpty(_ s: String?) -> String? {
         guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
@@ -137,7 +148,7 @@ public enum FeedParser {
             if let text = nonEmpty(entry["summary"]?.stringValue) ?? nonEmpty(entry["content_text"]?.stringValue) {
                 item.summary = summary(collapse(text))
             } else if let html = entry["content_html"]?.stringValue {
-                item.summary = summary(plainText(html))
+                item.summary = summary(html: html)
             }
             items.append(item)
         }
@@ -191,7 +202,7 @@ public enum FeedParser {
             ?? (element.child("date")?.text).flatMap(FeedDate.rfc3339)
         item.author = nonEmpty(element.child("author")?.text) ?? nonEmpty(element.child("creator")?.text)
         if let description = nonEmpty(element.child("description")?.text) ?? nonEmpty(element.child("encoded")?.text) {
-            item.summary = summary(plainText(description))
+            item.summary = summary(html: description)
         }
         return item
     }
@@ -208,8 +219,7 @@ public enum FeedParser {
             item.date = (entry.child("published")?.text).flatMap(FeedDate.rfc3339)
                 ?? (entry.child("updated")?.text).flatMap(FeedDate.rfc3339)
             item.author = nonEmpty(entry.child("author")?.child("name")?.text) ?? feedAuthor
-            let text = entry.child("summary").map(atomText) ?? ""
-            item.summary = summary(text.isEmpty ? entry.child("content").map(atomText) ?? "" : text)
+            item.summary = entry.child("summary").flatMap(atomSummary) ?? entry.child("content").flatMap(atomSummary)
             return item
         }
         return feed(title: root.child("title").map(atomText), url: root.alternateHref, items: Array(items))
@@ -218,13 +228,18 @@ public enum FeedParser {
     /// An Atom text construct as plain text, by its `type`: `text` (the
     /// default), `html` (escaped markup) or `xhtml` (inline elements).
     static func atomText(_ element: Element) -> String {
+        atomHTML(element).map(plainText) ?? collapse(element.text)
+    }
+
+    static func atomSummary(_ element: Element) -> String? {
+        atomHTML(element).map(summary(html:)) ?? summary(collapse(element.text))
+    }
+
+    private static func atomHTML(_ element: Element) -> String? {
         switch element.attribute("type")?.lowercased() {
-        case "html", "text/html":
-            return plainText(element.text)
-        case "xhtml", "application/xhtml+xml":
-            return plainText(element.markup)
-        default:
-            return collapse(element.text)
+        case "html", "text/html": return element.text
+        case "xhtml", "application/xhtml+xml": return element.markup
+        default: return nil
         }
     }
 
@@ -406,9 +421,10 @@ public enum FeedParser {
 
     /// Markup removed: tags, comments, and the contents of `script` and
     /// `style`. A "<" not followed by a letter, "/", "!" or "?" is text.
-    static func stripTags(_ html: String) -> String {
+    /// Stops after `limit` scalars of text.
+    static func stripTags(_ html: String, limit: Int = .max) -> String {
         let scalars = Array(html.unicodeScalars)
-        var out = String.UnicodeScalarView()
+        var out: [Unicode.Scalar] = []
         var i = 0
         let n = scalars.count
 
@@ -429,7 +445,7 @@ public enum FeedParser {
             return nil
         }
 
-        while i < n {
+        while i < n, out.count < limit {
             let c = scalars[i]
             guard c == "<", i + 1 < n else { out.append(c); i += 1; continue }
             let next = scalars[i + 1]
@@ -472,7 +488,7 @@ public enum FeedParser {
             }
             if blockElements.contains(name) { out.append(" ") }
         }
-        return String(out)
+        return String(String.UnicodeScalarView(out))
     }
 
     static func lower(_ s: Unicode.Scalar) -> Unicode.Scalar {
