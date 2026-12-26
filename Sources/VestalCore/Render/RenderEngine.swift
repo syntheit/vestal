@@ -292,8 +292,9 @@ public final class RenderEngine {
         }
     }
 
+    /// Also while a `show(view:)` is pending: its view is ahead on the queue.
     private func interact(_ body: @escaping (RenderSession, RenderData, Date) -> [RenderActionEffect]) {
-        guard isVisible else { return }
+        guard isVisible || pendingView != nil else { return }
         let inputs = collectInputs()
         let now = self.now()
         let generation = self.generation, revision = showRevision
