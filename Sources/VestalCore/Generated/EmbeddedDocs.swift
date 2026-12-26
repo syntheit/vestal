@@ -1194,6 +1194,8 @@ The other topics go deeper: `sources`, `widgets`, `expressions`, `functions`, `t
 2. `$XDG_CONFIG_HOME/vestal/config.json` if `XDG_CONFIG_HOME` is an absolute path, otherwise `~/.config/vestal/config.json`, if the file exists.
 3. Otherwise the built-in defaults alone.
 
+A running vestal reads the file again when it is saved, replaced or first written; for that it creates the default `vestal` folder at the start when it is missing. A file that can't be read or parsed changes nothing, and `vestal status` says why. That includes a link whose target is missing, while a dotfiles repository switches branches for example: the running config stays, and the target's return is noticed. Without a running config to keep, the built-in defaults run. After you point a link to the whole folder somewhere else, run `vestal reload`.
+
 `vestal status` shows the file a running instance loaded (`config:`). If `~/.config/vestal/config.json` is a symlink into `/nix/store`, Home Manager writes it from `programs.vestal.settings`: edit that Nix source instead.
 
 ## Layers and merging

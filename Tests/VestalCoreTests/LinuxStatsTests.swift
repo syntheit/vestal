@@ -763,7 +763,7 @@ final class InotifyTests: XCTestCase {
 
     func testWhichEventsMeanTheConfigChanged() {
         func affects(_ event: Inotify.Event) -> Bool {
-            Inotify.affectsConfig(event, directoryWatch: 1, fileWatch: 2, fileName: "config.json")
+            Inotify.affectsConfig(event, names: [1: ["config.json"]], fileWatch: 2)
         }
         // Home Manager replaces the symlink; editors rename a temp file over it.
         XCTAssertTrue(affects(Inotify.Event(watch: 1, mask: Inotify.create, name: "config.json")))
@@ -779,7 +779,7 @@ final class InotifyTests: XCTestCase {
         XCTAssertTrue(affects(Inotify.Event(watch: -1, mask: Inotify.queueOverflow)))
         XCTAssertFalse(affects(Inotify.Event(watch: 9, mask: Inotify.modify, name: "config.json")))
         XCTAssertTrue(Inotify.affectsConfig(Inotify.Event(watch: 1, mask: Inotify.movedTo, name: "config.json"),
-                                            directoryWatch: 1, fileWatch: nil, fileName: "config.json"))
+                                            names: [1: ["config.json"]], fileWatch: nil))
     }
 
     #if os(Linux)

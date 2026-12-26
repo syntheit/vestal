@@ -7,6 +7,7 @@ import Foundation
 //      missing, the defaults run and a warning says so.
 //   2. $XDG_CONFIG_HOME/vestal/config.json, or ~/.config/vestal/config.json
 //      when XDG_CONFIG_HOME is unset, empty or relative, if the file exists.
+//      A link whose target is missing counts as a file that can't be read.
 //   3. No file: the built-in defaults alone.
 //
 // Layers, merged as JSON before decoding (see `merge`): the built-in defaults
@@ -139,7 +140,10 @@ public enum ConfigLoader {
     // MARK: Resolution
 
     /// Where vestal looks when $VESTAL_CONFIG is not set.
-    public static func searchPath(environment: [String: String], home: String) -> String {
+    public static func searchPath(
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        home: String = CommandRunner.homeDirectory()
+    ) -> String {
         let xdg = environment["XDG_CONFIG_HOME"] ?? ""
         let base = xdg.hasPrefix("/") ? xdg : "\(home)/.config"
         return "\(base)/vestal/config.json"
@@ -159,13 +163,36 @@ public enum ConfigLoader {
     public static func resolvePath(
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: String = CommandRunner.homeDirectory(),
-        fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+        fileExists: (String) -> Bool = { ConfigLoader.entryExists($0) }
     ) -> String? {
         if let explicit = environment["VESTAL_CONFIG"], !explicit.isEmpty {
             return CommandRunner.expandTilde(explicit, home: home)
         }
         let candidate = searchPath(environment: environment, home: home)
         return fileExists(candidate) ? candidate : nil
+    }
+
+    /// Whether anything is at `path`, even a link whose target is missing.
+    public static func entryExists(_ path: String) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: path)) != nil
+    }
+
+    /// The paths to watch for the config at `path`: its own and, when it is a
+    /// link whose target is missing, the target's.
+    public static func watchedEntries(_ path: String) -> [String] {
+        [path] + (missingTarget(path).map { [$0] } ?? [])
+    }
+
+    /// Where the link at `path` leads, through any further links, when no
+    /// file is there.
+    private static func missingTarget(_ path: String) -> String? {
+        guard !FileManager.default.fileExists(atPath: path) else { return nil }
+        var target = path
+        for _ in 0..<40 {  // links may lead in a circle
+            guard let next = try? FileManager.default.destinationOfSymbolicLink(atPath: target) else { break }
+            target = next.hasPrefix("/") ? next : (target as NSString).deletingLastPathComponent + "/" + next
+        }
+        return target == path ? nil : target
     }
 
     // MARK: Loading
@@ -188,10 +215,14 @@ public enum ConfigLoader {
         do {
             data = try Data(contentsOf: URL(fileURLWithPath: path))
         } catch {
-            let message = FileManager.default.fileExists(atPath: path)
-                ? "can't read the file (\(error.localizedDescription))"
-                : "no such file"
-            return failed(path: path, ConfigWarning(kind: .unreadable, message: message))
+            let problem = if FileManager.default.fileExists(atPath: path) {
+                "can't read the file (\(error.localizedDescription))"
+            } else if let target = missingTarget(path) {
+                "a link to \(target), which is missing"
+            } else {
+                "no such file"
+            }
+            return failed(path: path, ConfigWarning(kind: .unreadable, message: problem))
         }
         return load(data: data, path: path, platform: platform)
     }
