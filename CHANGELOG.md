@@ -106,3 +106,4 @@
 - A file, a calendar file or a disk that no longer answers, on a dead network mount for example, no longer stops the other sources one show after another until vestal is restarted. Its source fails after 10 s (a calendar's `timeout`) with `still reading <path>`, keeps its last data and works again when the mount does. `vestal fetch --timeout` and `vestal render --timeout` end on time for these sources too.
 - The agenda has the new day's events at midnight, and `astro` its sun and moon, instead of at the source's next `refresh`.
 - After a change of the system's time zone, the next show has the new time in the clocks and the agenda, and `network.today` starts at the new midnight. Linux needed a restart, macOS a reload.
+- macOS: sources that became due while the Mac slept are fetched when it wakes.
