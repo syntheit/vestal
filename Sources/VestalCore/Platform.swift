@@ -115,9 +115,9 @@ public protocol SystemStatsProvider {
     /// Power draw, health, cycles and temperature of the battery; nil
     /// without a battery or when none of them can be read.
     func batteryDetail() -> BatteryDetail?
-    /// Bytes since boot (the counters behind `interfaceRates`) over the
-    /// same interfaces, for the day's totals; nil if unknown.
-    func networkCounters(_ names: [String]?) -> NetworkCounters?
+    /// Bytes since boot of each interface `interfaceRates` reports, by name,
+    /// for the day's totals; nil if unknown.
+    func networkCounters(_ names: [String]?) -> [String: NetworkCounters]?
     /// The `count` busiest processes by CPU since this method's previous
     /// call (the first call has no CPU yet and ranks by memory). Nil if
     /// unknown. Only called when a source asks for processes.
@@ -148,7 +148,7 @@ extension SystemStatsProvider {
     public func swapUsage() -> SwapUsage? { nil }
     public func memoryState() -> String? { nil }
     public func batteryDetail() -> BatteryDetail? { nil }
-    public func networkCounters(_ names: [String]?) -> NetworkCounters? { nil }
+    public func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? { nil }
     public func topProcesses(_ count: Int) -> [ProcessUsage]? { nil }
 }
 

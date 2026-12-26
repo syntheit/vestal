@@ -450,13 +450,13 @@ public enum LinuxProc {
     /// device, the first mount of it (btrfs subvolumes and bind mounts, such
     /// as NixOS's read-only /nix/store, share their device with "/"), and
     /// ZFS pools only, not their datasets (a dataset shows its pool's free
-    /// space). Nothing under /nix/store, /proc, /sys, /dev or /run.
+    /// space) but the one at "/". Nothing under /nix/store, /proc, /sys, /dev or /run.
     public static func storageMounts(_ mounts: [Mount]) -> [Mount] {
         let hidden = ["/nix/store", "/proc", "/sys", "/dev", "/run"]
         let candidates = mounts.filter { mount in
             storageFileSystems.contains(mount.fsType)
                 && !hidden.contains { mount.mountpoint == $0 || mount.mountpoint.hasPrefix($0 + "/") }
-                && !(mount.fsType == "zfs" && mount.device.contains("/"))
+                && !(mount.fsType == "zfs" && mount.device.contains("/") && mount.mountpoint != "/")
         }
         // "/" claims its device before anything mounted ahead of it.
         let ordered = candidates.filter { $0.mountpoint == "/" } + candidates.filter { $0.mountpoint != "/" }

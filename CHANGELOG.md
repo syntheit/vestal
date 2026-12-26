@@ -69,3 +69,6 @@
 - Showing the dashboard no longer reads `system`, `file` and `timer` sources before anything else happens, which could freeze it. The first visit to a view may fill in a moment later.
 - Opening a view with an `enabled` expression no longer fetches for the view that was open before, and hiding or reloading right after `vestal show <view>` ends hidden or shown as asked.
 - After a restart, a source that is fetched only while shown (`flake`, or any with `"when": "visible"`) is not fetched again while its cached result is younger than `refresh`.
+- `network.today` no longer jumps by gigabytes when an interface is unplugged or a VPN ends, and no longer starts over after a restart, or after an edit of `disks` or `processes`, in a config with more than one `system` source. Traffic from while vestal was off counts on the same day; the docs said it did not.
+- Two `system` sources with the same `disks`, `interfaces` and `processes`, such as `stats` beside `system` in the CPU gauges recipe, each measure CPU and network rates for themselves. The second one used to show a rate of 0, or a CPU load over a few milliseconds.
+- Linux: `vestal status` lists the root disk of a system on ZFS.

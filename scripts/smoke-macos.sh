@@ -156,9 +156,10 @@ jq -r --argjson cores "$(sysctl -n hw.logicalcpu)" --argjson memory "$(sysctl -n
     "the busy loop in the core loads": ($loads | map(.percent) | add > 50),
     "the busy loop in the CPU load": (.cpu.percent | within(50 / $cores; 100)),
     "the busy loop in the processes": any(.processes[]; .pid == $busy and .name == "yes" and (.cpu | within(50; 110))),
-    "the transfer on lo0": ($lo.name == "lo0" and all($lo.rx, $lo.tx; . * $seconds / $bytes | within(0.9; 1.3)))
+    "the transfer on lo0": ($lo.name == "lo0" and all($lo.rx, $lo.tx; . * $seconds / $bytes | within(0.9; 1.3))),
+    "the transfer in the traffic of today": all(.network.today.rx, .network.today.tx; . / $bytes | within(1; 1.3))
   } | to_entries[] | "\(if .value then "ok  " else "FAIL" end) \(.key)"' "$TMPDIR/machine.json" | tee "$TMPDIR/checks"
-[ "$(grep -c '^ok' "$TMPDIR/checks")" = 10 ] || fail "wrong system values"
+[ "$(grep -c '^ok' "$TMPDIR/checks")" = 11 ] || fail "wrong system values"
 
 echo "== show"
 "$vestal" show

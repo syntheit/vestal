@@ -3,72 +3,64 @@ import Foundation
 // MARK: - Network traffic today
 //
 // The `system` source's `network.today`: bytes in and out since local
-// midnight. The OS counts since boot, so the tracker adds up the change
-// between reads, which also covers the time the dashboard was hidden (the
-// next read sees the counters' growth in one step). A counter that went
-// down means a reboot: what the counter shows now is taken as new
-// traffic. What happened while vestal
-// was not running is not counted, and neither is the part of a read that
-// falls across midnight. The total is kept in a small file so a restart
-// continues it.
+// midnight. The OS counts since boot, so the tracker adds up each
+// interface's change between reads, which also covers the time the dashboard
+// was hidden or vestal was not running (the next read sees the growth in one
+// step). A counter that went down means a reboot or a new device under the
+// old name: what it shows now is new traffic, as for an interface that
+// appears later. The part of a read that falls across midnight is not
+// counted. The total is kept in a small file so a restart continues it.
 
 public final class NetworkDay: @unchecked Sendable {
-    struct State: Codable, Equatable {
+    private struct State: Codable {
         var day: String
         var key: String
-        var rx: Int64
-        var tx: Int64
-        var lastRx: Int64
-        var lastTx: Int64
+        var rx: Int64 = 0
+        var tx: Int64 = 0
+        /// Every interface's last counters, those of absent ones too. Nil
+        /// before the first read, and in the files of vestal 0.5.0.
+        var last: [String: NetworkCounters]?
     }
 
     private var state: State?
+    private let key: String
     private let path: String?
     private let calendar: Calendar
     private var lastSave: Date?
-    private var loaded = false
 
     /// - Parameters:
     ///   - directory: where the total is kept; nil keeps it in memory.
-    ///   - name: the file's name, without `.json`.
+    ///   - interfaces: the source's `interfaces`; each list has its own file.
     ///   - calendar: decides what "today" is.
-    public init(directory: String?, name: String = "network-today", calendar: Calendar = .current) {
+    public init(directory: String?, interfaces: [String]? = nil, calendar: Calendar = .current) {
+        let name = (["network-today"] + (interfaces ?? [])).joined(separator: "-")
         let safe = String(name.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
         path = directory.map { "\($0)/\(safe).json" }
+        key = (interfaces ?? ["*"]).joined(separator: ",")
         self.calendar = calendar
     }
 
-    /// Adds the traffic since the previous read to today's total and
-    /// returns it. `key` names which interfaces the counters cover: a
-    /// different key starts over.
-    public func update(_ counters: NetworkCounters, key: String, now: Date = Date()) -> (rx: Int64, tx: Int64) {
-        if !loaded {
-            loaded = true
-            if let path, let data = FileManager.default.contents(atPath: path) {
-                state = try? JSONDecoder().decode(State.self, from: data)
-            }
+    /// Adds the traffic since the previous read to today's total and returns
+    /// it. `counters` are the interfaces' bytes since boot, by name.
+    public func update(_ counters: [String: NetworkCounters], now: Date = Date()) -> (rx: Int64, tx: Int64) {
+        if state == nil, let path, let data = FileManager.default.contents(atPath: path) {
+            state = try? JSONDecoder().decode(State.self, from: data)
         }
         let day = dayName(now)
-        guard var current = state, current.key == key else {
-            state = State(day: day, key: key, rx: 0, tx: 0, lastRx: counters.bytesIn, lastTx: counters.bytesOut)
-            save(now, force: true)
-            return (0, 0)
-        }
-        func grew(_ now: Int64, since last: Int64) -> Int64 {
-            if now >= last { return now - last }
-            return now
-        }
+        var current = state.flatMap { $0.key == key ? $0 : nil } ?? State(day: day, key: key)
         if current.day != day {
             current.day = day
             current.rx = 0
             current.tx = 0
-        } else {
-            current.rx += grew(counters.bytesIn, since: current.lastRx)
-            current.tx += grew(counters.bytesOut, since: current.lastTx)
+        } else if let last = current.last {
+            for (name, counter) in counters {
+                let before = last[name] ?? NetworkCounters(bytesIn: 0, bytesOut: 0)
+                current.rx += counter.bytesIn - (counter.bytesIn < before.bytesIn ? 0 : before.bytesIn)
+                current.tx += counter.bytesOut - (counter.bytesOut < before.bytesOut ? 0 : before.bytesOut)
+            }
         }
+        current.last = (current.last ?? [:]).merging(counters) { _, new in new }
         let rolled = state?.day != day
-        current.lastRx = counters.bytesIn
-        current.lastTx = counters.bytesOut
         state = current
         save(now, force: rolled)
         return (current.rx, current.tx)
@@ -79,8 +71,8 @@ public final class NetworkDay: @unchecked Sendable {
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
-    /// At most once a minute (and when the day or interfaces change); the
-    /// file is tiny, but the dashboard reads every few seconds.
+    /// At most once a minute (and when the day changes); the file is tiny,
+    /// but the dashboard reads every few seconds.
     private func save(_ now: Date, force: Bool) {
         guard let path, let state else { return }
         if !force, let lastSave, now.timeIntervalSince(lastSave) < 60 { return }

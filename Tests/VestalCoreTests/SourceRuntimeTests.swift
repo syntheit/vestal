@@ -18,7 +18,7 @@ private func configWithBar(_ sources: [String: SourceConfig], secrets: [String: 
 /// Every fetch succeeds with a note.
 private struct NoteFetcher: SourceFetcher {
     func fetch(_ source: SourceConfig) async throws -> Data { Data("[]".utf8) }
-    func fetchResult(_ source: SourceConfig) async throws -> FetchResult {
+    func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult {
         FetchResult(data: Data("[]".utf8), info: "2 events left out")
     }
 }

@@ -287,10 +287,10 @@ public enum RenderSources {
                                     let resolved = try await secrets.resolve(definition)
                                     if let problem = fetcher.problem(with: resolved) { throw SourceError(problem) }
                                     if definition.type == "system" {
-                                        _ = try await fetcher.fetchResult(resolved)
+                                        _ = try await fetcher.fetchResult(resolved, name: name)
                                         try await Task.sleep(nanoseconds: 500_000_000)
                                     }
-                                    let result = try await fetcher.fetchResult(resolved)
+                                    let result = try await fetcher.fetchResult(resolved, name: name)
                                     return SourceSnapshot(data: result.data, fetchedAt: Date(), info: result.info)
                                 }
                                 return (name, result.mapError { SourceError(secrets.scrub($0.description)) })

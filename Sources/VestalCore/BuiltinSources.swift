@@ -19,72 +19,52 @@ import Foundation
 /// serialized by a lock: the runtime's fetch tasks and the dashboard's
 /// synchronous first read may come from different threads.
 ///
-/// Sources that differ in `disks`, `interfaces` or `processes` each get a
-/// provider of their own when `makeStats` is given (the first one takes
-/// `stats`), so the CPU and network deltas of one are not cut short by a
-/// read of another.
+/// Each source has a provider of its own, so the CPU and network deltas of
+/// one are not cut short by a read of another. Today's traffic is kept once
+/// per `interfaces` list, for every source with that list.
 public final class SystemSampler: @unchecked Sendable {
-    /// One reader's state: its provider, and the day's network total.
-    private struct Reader {
-        var stats: SystemStatsProvider
-        var day: NetworkDay
-    }
-
-    private let stats: SystemStatsProvider
-    private let makeStats: (() -> SystemStatsProvider)?
+    private let makeStats: () -> SystemStatsProvider
     private let audio: AudioProvider?
     private let host: String
     private let os: String
     private let stateDirectory: String?
-    private var readers: [String: Reader] = [:]
+    private var providers: [String: SystemStatsProvider] = [:]
+    private var days: [[String]?: NetworkDay] = [:]
     private let lock = NSLock()
 
     /// - Parameters:
-    ///   - stats: this sampler's own provider (its rates are per instance).
-    ///   - makeStats: a new provider for each further kind of source (see
-    ///     above); nil shares `stats` between them.
+    ///   - stats: a provider, evaluated for each source (its rates are per
+    ///     instance).
     ///   - audio: the default output; nil reports `audio` fields as null.
     ///   - os: "macos" or "linux": which memory fields apply (5.4).
     ///   - stateDirectory: where today's network total is kept between
     ///     runs; nil keeps it in memory.
-    public init(stats: SystemStatsProvider, audio: AudioProvider?,
+    public init(stats: @escaping @autoclosure () -> SystemStatsProvider, audio: AudioProvider?,
                 host: String = LocalHost.shortName, os: String = ConfigPlatform.current.rawValue,
-                stateDirectory: String? = nil, makeStats: (() -> SystemStatsProvider)? = nil) {
-        self.stats = stats
-        self.makeStats = makeStats
+                stateDirectory: String? = nil) {
+        makeStats = stats
         self.audio = audio
         self.host = host
         self.os = os
         self.stateDirectory = stateDirectory
     }
 
-    /// One reading for `source` (its `disks` and `interfaces`). The volume
-    /// is read first, off the lock, since on Linux it is a process.
-    public func read(_ source: SourceConfig) async -> AnyJSON {
+    /// One reading for the source called `name` (its `disks` and
+    /// `interfaces`). The volume is read first, off the lock, since on Linux
+    /// it is a process.
+    public func read(_ source: SourceConfig, name: String = "") async -> AnyJSON {
         let volume = await audio?.readVolume()
-        return withLock { build(source, volume: volume) }
+        return withLock { build(source, name: name, volume: volume) }
     }
 
-    private func build(_ source: SourceConfig, volume: VolumeInfo?) -> AnyJSON {
-        let disks = source.disks ?? SourceConfig.defaultDisks
-        let processes = source.processes ?? 0
-        let reader = reader(disks: disks, interfaces: source.interfaces, processes: processes)
-        return Self.shape(stats: reader.stats, volume: volume, audioKnown: audio != nil,
-                          disks: disks, interfaces: source.interfaces,
-                          processes: processes, day: reader.day, host: host, os: os)
-    }
-
-    private func reader(disks: [String], interfaces: [String]?, processes: Int) -> Reader {
-        let key = [disks.joined(separator: ","), interfaces?.joined(separator: ",") ?? "*", String(processes)]
-            .joined(separator: "|")
-        if let existing = readers[key] { return existing }
-        // The first reader keeps `network-today.json`; the others name theirs by their interfaces.
-        let file = readers.isEmpty ? "network-today" : "network-today-" + (interfaces?.joined(separator: "-") ?? "all")
-        var provider = stats
-        if !readers.isEmpty, let makeStats { provider = makeStats() }
-        let created = Reader(stats: provider, day: NetworkDay(directory: stateDirectory, name: file))
-        readers[key] = created
-        return created
+    private func build(_ source: SourceConfig, name: String, volume: VolumeInfo?) -> AnyJSON {
+        let stats = providers[name] ?? makeStats()
+        providers[name] = stats
+        let day = days[source.interfaces] ?? NetworkDay(directory: stateDirectory, interfaces: source.interfaces)
+        days[source.interfaces] = day
+        return Self.shape(stats: stats, volume: volume, audioKnown: audio != nil,
+                          disks: source.disks ?? SourceConfig.defaultDisks, interfaces: source.interfaces,
+                          processes: source.processes ?? 0, day: day, host: host, os: os)
     }
 
     /// The `system` shape from one read of each of `stats`' values.
@@ -118,7 +98,7 @@ public final class SystemSampler: @unchecked Sendable {
         let counters = stats.networkCounters(interfaces)
         let today: AnyJSON = counters.flatMap { counters in
             day.map { tracker in
-                let total = tracker.update(counters, key: (interfaces ?? ["*"]).joined(separator: ","))
+                let total = tracker.update(counters)
                 return AnyJSON.object(["rx": .int(Int(total.rx)), "tx": .int(Int(total.tx))])
             }
         } ?? .null

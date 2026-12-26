@@ -395,7 +395,7 @@ public final class AppRuntime {
         let plan = job.plan
         if let problem = job.problem { return .failure(SourceError(problem)) }
         let start = nextStart()
-        let work = fetchTask(plan.source)
+        let work = fetchTask(plan.source, name: key.description)
         let limit = timeout.map { seconds in
             Task {
                 try await Task.sleep(nanoseconds: UInt64(max(seconds, 0.001) * 1_000_000_000))
@@ -534,7 +534,7 @@ public final class AppRuntime {
         let start = nextStart(at: now)
         job.lastStart = now
         job.running = start.number
-        let work = fetchTask(job.plan.source)
+        let work = fetchTask(job.plan.source, name: key.description)
         tasks[key] = work
         Task { [weak self] in
             let outcome = await work.value
@@ -554,17 +554,17 @@ public final class AppRuntime {
         return Start(number: lastStart, time: time ?? now())
     }
 
-    private func fetchTask(_ source: SourceConfig) -> Task<Outcome, Never> {
+    private func fetchTask(_ source: SourceConfig, name: String) -> Task<Outcome, Never> {
         let fetcher = self.fetcher, secrets = self.secrets, expressions = self.expressions
-        return Task { await Self.fetch(source, fetcher: fetcher, secrets: secrets, expressions: expressions) }
+        return Task { await Self.fetch(source, name: name, fetcher: fetcher, secrets: secrets, expressions: expressions) }
     }
 
     /// Off the main actor: load-time text, the fetch and the history values.
     nonisolated private static func fetch(
-        _ source: SourceConfig, fetcher: SourceFetcher, secrets: SecretStore, expressions: SourceExpressions
+        _ source: SourceConfig, name: String, fetcher: SourceFetcher, secrets: SecretStore, expressions: SourceExpressions
     ) async -> Outcome {
         do {
-            let result = try await fetcher.fetchResult(try await secrets.resolve(source))
+            let result = try await fetcher.fetchResult(try await secrets.resolve(source), name: name)
             return .fetched(result.data, info: result.info.map(secrets.scrub),
                             samples: samples(result.data, source: source, expressions: expressions))
         } catch {
