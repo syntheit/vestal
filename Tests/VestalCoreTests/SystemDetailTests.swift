@@ -9,8 +9,8 @@ final class SystemDetailTests: XCTestCase {
     // MARK: Per-core load
 
     func testPerCoreTimesAndLoads() throws {
-        let first = LinuxProc.perCoreTimes(stat: try dump("mantle-1.txt").file("/proc/stat"))
-        let second = LinuxProc.perCoreTimes(stat: try dump("mantle-2.txt").file("/proc/stat"))
+        let first = LinuxProc.cpuTimes(stat: try dump("mantle-1.txt").file("/proc/stat")).cores
+        let second = LinuxProc.cpuTimes(stat: try dump("mantle-2.txt").file("/proc/stat")).cores
         XCTAssertEqual(first.count, 16, "the aggregate line is not a core")
         XCTAssertEqual(Set(first.keys), Set(0..<16))
         XCTAssertEqual(first[0], LinuxProc.CPUTimes(busy: 1977480 + 836953 + 1412716 + 96596 + 208548,

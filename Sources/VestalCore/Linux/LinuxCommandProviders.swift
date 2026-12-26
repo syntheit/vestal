@@ -18,19 +18,30 @@ public enum LinuxCommands {
 
 // MARK: Audio (wpctl)
 
-/// The default sink's volume and mute. `AudioProvider.volume()` is
-/// synchronous and called on the main actor, and wpctl is a process, so it
-/// returns the latest reading and starts the next one in the background (one
-/// at a time); `readVolume()` waits for a fresh one.
+/// The default sink's volume and mute, one for the whole process. A reading is
+/// a wpctl process, so one is shared by everybody who asks within `maxAge`.
 public final class WirePlumberAudio: AudioProvider, @unchecked Sendable {
     public static let sink = "@DEFAULT_AUDIO_SINK@"
-    private let run: CommandRun
-    private let lock = NSLock()
-    private var latest: VolumeInfo?
-    private var reading = false
+    /// Seconds after which a reading is taken again.
+    static let maxAge: TimeInterval = 5
 
-    public init(run: @escaping CommandRun = LinuxCommands.live) {
+    private let run: CommandRun
+    private let clock: @Sendable () -> TimeInterval
+    /// How long the system's numbers wait for a newer reading.
+    private let patience: TimeInterval
+    private let lock = NSLock()
+    /// A failed reading counts too: its volume is nil.
+    private var latest: (volume: VolumeInfo?, at: TimeInterval)?
+    private var reading: Task<VolumeInfo?, Never>?
+    private var changing: Task<Void, Never>?
+    private var changes = 0
+
+    public init(run: @escaping CommandRun = LinuxCommands.live,
+                clock: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+                patience: TimeInterval = 0.1) {
         self.run = run
+        self.clock = clock
+        self.patience = patience
     }
 
     /// The latest reading; level 0 and unmuted before the first one, or
@@ -40,67 +51,88 @@ public final class WirePlumberAudio: AudioProvider, @unchecked Sendable {
         return lastKnown ?? VolumeInfo(level: 0, muted: false)
     }
 
-    /// The latest reading, nil if there is none yet (or no wpctl).
-    public var lastKnown: VolumeInfo? {
-        lock.lock()
-        defer { lock.unlock() }
-        return latest
-    }
+    /// The latest reading, nil if there is none (or no wpctl).
+    public var lastKnown: VolumeInfo? { lock.withLock { latest?.volume } }
 
-    /// Starts a reading unless one is running.
-    public func refresh() {
-        lock.lock()
-        let start = !reading
-        reading = true
-        lock.unlock()
-        guard start else { return }
-        Task.detached(priority: .utility) { [self] in
-            finishReading(await readVolume())
+    /// Starts a reading unless one is running or the latest is recent.
+    public func refresh() { _ = current() }
+
+    /// Nil if wpctl is missing, fails or says something else. Waits up to 3
+    /// seconds when nothing is known, and else `patience`: a reading that
+    /// takes longer is left to the next call.
+    public func readVolume() async -> VolumeInfo? {
+        let (known, running) = current()
+        guard let running else { return known?.volume }
+        let (results, result) = AsyncStream<VolumeInfo?>.makeStream()
+        Task { result.yield(await running.value) }
+        do {
+            return try await withTimeout(known == nil ? 3 : patience) {
+                for await volume in results { return volume }
+                throw CancellationError()
+            }
+        } catch {
+            return known?.volume
         }
     }
 
-    private func finishReading(_ volume: VolumeInfo?) {
-        lock.lock()
-        latest = volume
-        reading = false
-        lock.unlock()
+    /// What is known, and the running reading when that is nothing or too old.
+    private func current() -> (known: (volume: VolumeInfo?, at: TimeInterval)?, running: Task<VolumeInfo?, Never>?) {
+        lock.withLock {
+            if let latest, clock() - latest.at < Self.maxAge { return (latest, nil) }
+            if reading == nil {
+                reading = Task.detached(priority: .utility) { [self, changing, changes] in
+                    await changing?.value
+                    let at = clock()
+                    let result = try? await run(["wpctl", "get-volume", Self.sink], 3)
+                    let volume = result.flatMap { $0.status == 0 ? LinuxProc.wpctlVolume($0.stdoutString) : nil }
+                    finish(volume, at: at, changes: changes)
+                    return volume
+                }
+            }
+            return (latest, reading)
+        }
     }
 
-    /// Asks wpctl; nil if it is missing, fails or says something else.
-    public func readVolume() async -> VolumeInfo? {
-        guard let result = try? await run(["wpctl", "get-volume", Self.sink], 3), result.status == 0 else { return nil }
-        return LinuxProc.wpctlVolume(result.stdoutString)
+    private func finish(_ volume: VolumeInfo?, at: TimeInterval, changes before: Int) {
+        lock.withLock {
+            // Read before a change: it no longer holds.
+            guard changes == before else { return }
+            latest = (volume, at)
+            reading = nil
+        }
     }
 
-    /// Fire and forget; the next reading shows it.
     public func setMuted(_ muted: Bool) {
-        lock.lock()
-        if latest != nil { latest?.muted = muted }
-        lock.unlock()
-        fire(["wpctl", "set-mute", Self.sink, muted ? "1" : "0"])
+        change(["wpctl", "set-mute", Self.sink, muted ? "1" : "0"])
     }
 
     /// The `audio: toggleMute` action: wpctl flips the sink's own state, so
     /// a stale reading here can't make it mute twice.
     public func toggleMute() {
-        lock.lock()
-        if latest != nil { latest?.muted.toggle() }
-        lock.unlock()
-        fire(["wpctl", "set-mute", Self.sink, "toggle"])
+        change(["wpctl", "set-mute", Self.sink, "toggle"])
     }
 
     /// 5% up, at most 100% (`-l 1.0`: PipeWire would boost past it).
     public func volumeUp() {
-        fire(["wpctl", "set-volume", "-l", "1.0", Self.sink, "5%+"])
+        change(["wpctl", "set-volume", "-l", "1.0", Self.sink, "5%+"])
     }
 
     public func volumeDown() {
-        fire(["wpctl", "set-volume", "-l", "1.0", Self.sink, "5%-"])
+        change(["wpctl", "set-volume", "-l", "1.0", Self.sink, "5%-"])
     }
 
-    private func fire(_ argv: [String]) {
-        let run = self.run
-        Task.detached(priority: .utility) { _ = try? await run(argv, 3) }
+    /// Fire and forget. Nothing read before counts from now on, and the next
+    /// reading waits for the command.
+    private func change(_ argv: [String]) {
+        lock.withLock {
+            latest = nil
+            reading = nil
+            changes += 1
+            changing = Task.detached(priority: .utility) { [run, changing] in
+                await changing?.value
+                _ = try? await run(argv, 3)
+            }
+        }
     }
 }
 

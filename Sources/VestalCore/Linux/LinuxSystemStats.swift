@@ -77,6 +77,32 @@ public struct MountUsage: Codable, Equatable, Sendable {
     }
 }
 
+/// The files that several values come from, each read and parsed at most once.
+private final class LinuxReading {
+    private let files: LinuxFiles
+
+    init(_ files: LinuxFiles) { self.files = files }
+
+    lazy var cpu = LinuxProc.cpuTimes(stat: files.read("/proc/stat") ?? "")
+    lazy var meminfo = LinuxProc.meminfo(files.read("/proc/meminfo") ?? "")
+    lazy var memoryPSI = files.read("/proc/pressure/memory").flatMap(LinuxProc.psiSomeAvg10)
+    /// Every interface's counters; nil if they can't be read.
+    lazy var interfaces = files.read("/proc/net/dev").map(LinuxProc.netDev)
+    /// The listing of /sys/devices/virtual/net. Every system lists at least
+    /// `lo` there; an empty listing means /sys isn't there to ask (nil).
+    lazy var virtualInterfaces: Set<String>? = {
+        let listing = files.list("/sys/devices/virtual/net")
+        return listing.isEmpty ? nil : Set(listing)
+    }()
+    lazy var zramBytes: Int64 = files.list("/sys/block").filter { $0.hasPrefix("zram") }.reduce(0) { sum, device in
+        sum + (files.read("/sys/block/\(device)/mm_stat").flatMap(LinuxProc.zramMemoryUsed(mmStat:)) ?? 0)
+    }
+    /// Every power supply's uevent, by name.
+    lazy var supplies: [String: [String: String]] = files.list("/sys/class/power_supply").reduce(into: [:]) { result, name in
+        result[name] = files.read("/sys/class/power_supply/\(name)/uevent").map(LinuxProc.uevent)
+    }
+}
+
 public final class LinuxSystemStats: SystemStatsProvider {
     private let files: LinuxFiles
     private let clock: () -> TimeInterval
@@ -90,6 +116,11 @@ public final class LinuxSystemStats: SystemStatsProvider {
     private var lastCores: [Int: LinuxProc.CPUTimes] = [:]
     private var coreKinds: [Int: String]?
     private var lastProcesses: (time: TimeInterval, ticks: [Int: (start: Int64, ticks: Int64)])?
+    /// The CPU's sensor, once found.
+    private var temperatureFile: String?
+    /// What `reading` shares; nil outside it.
+    private var shared: LinuxReading?
+    private var current: LinuxReading { shared ?? LinuxReading(files) }
     private let clockTicks: Double
     private let pageSize: Int64
 
@@ -113,24 +144,28 @@ public final class LinuxSystemStats: SystemStatsProvider {
         self.pageSize = pageSize
     }
 
+    public func reading<T>(_ body: () -> T) -> T {
+        shared = LinuxReading(files)
+        defer { shared = nil }
+        return body()
+    }
+
     public func cpuPercent() -> Int {
-        guard let now = files.read("/proc/stat").flatMap(LinuxProc.cpuTimes(stat:)) else { return 0 }
+        guard let now = current.cpu.all else { return 0 }
         defer { lastCPU = now }
         return LinuxProc.cpuPercent(from: lastCPU, to: now)
     }
 
     public func memory() -> MemoryInfo {
-        let info = LinuxProc.meminfo(files.read("/proc/meminfo") ?? "")
-        var zram: Int64 = 0
-        for device in files.list("/sys/block") where device.hasPrefix("zram") {
-            zram += files.read("/sys/block/\(device)/mm_stat").flatMap(LinuxProc.zramMemoryUsed(mmStat:)) ?? 0
-        }
-        return LinuxProc.memory(meminfo: info, zramBytes: zram) ?? MemoryInfo(ramPercent: 0, pressurePercent: 0)
+        let reading = current
+        return LinuxProc.memory(meminfo: reading.meminfo, zramBytes: reading.zramBytes) ?? MemoryInfo(ramPercent: 0, pressurePercent: 0)
     }
 
     /// 0 if unknown, as the protocol says. Only the chips and zones that
-    /// `LinuxProc.cpuTemperature` would consider are read.
+    /// `LinuxProc.cpuTemperature` would consider are read, and once a chip's
+    /// sensor is found, that one alone for as long as it works.
     public func temperature() -> Int {
+        if let file = temperatureFile, let milli = number(file), milli > 0 { return LinuxProc.celsius(milli) }
         let wanted = Set(LinuxProc.cpuChips.map(\.chip))
         var sensors: [LinuxProc.HwmonSensor] = []
         for entry in files.list("/sys/class/hwmon") {
@@ -142,45 +177,42 @@ public final class LinuxSystemStats: SystemStatsProvider {
                 .filter { $0.hasPrefix("temp") && $0.hasSuffix("_input") }
                 .sorted { sensorIndex($0) < sensorIndex($1) }
             for file in inputs {
-                guard let milli = files.read("\(dir)/\(file)").flatMap({ Int(trimmed($0)) }) else { continue }
+                guard let milli = number("\(dir)/\(file)") else { continue }
                 let label = files.read("\(dir)/\(file.dropLast("_input".count))_label").map(trimmed)
-                sensors.append(LinuxProc.HwmonSensor(chip: chip, label: label, milliCelsius: milli))
+                sensors.append(LinuxProc.HwmonSensor(chip: chip, label: label, milliCelsius: milli, file: "\(dir)/\(file)"))
             }
         }
-        if let celsius = LinuxProc.cpuTemperature(hwmon: sensors, zones: []) { return celsius }
+        let sensor = LinuxProc.cpuSensor(sensors)
+        temperatureFile = sensor?.file
+        if let sensor { return LinuxProc.celsius(sensor.milliCelsius) }
 
         var zones: [LinuxProc.ThermalZone] = []
         for entry in files.list("/sys/class/thermal") where entry.hasPrefix("thermal_zone") {
             let dir = "/sys/class/thermal/\(entry)"
             guard let type = files.read("\(dir)/type").map(trimmed),
                   LinuxProc.cpuZones.contains(type),
-                  let milli = files.read("\(dir)/temp").flatMap({ Int(trimmed($0)) }) else { continue }
+                  let milli = number("\(dir)/temp") else { continue }
             zones.append(LinuxProc.ThermalZone(type: type, milliCelsius: milli))
         }
         return LinuxProc.cpuTemperature(hwmon: [], zones: zones) ?? 0
     }
 
     public func battery() -> BatteryInfo? {
-        var supplies: [String: [String: String]] = [:]
-        for name in files.list("/sys/class/power_supply") {
-            guard let text = files.read("/sys/class/power_supply/\(name)/uevent") else { continue }
-            supplies[name] = LinuxProc.uevent(text)
-        }
-        return LinuxProc.battery(supplies: supplies)
+        LinuxProc.battery(supplies: current.supplies)
     }
 
     public func networkRate() -> NetworkRate {
-        guard let text = files.read("/proc/net/dev") else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let totals = LinuxProc.networkTotals(LinuxProc.netDev(text), virtual: virtualInterfaces())
+        guard let selected = selectedInterfaces(nil) else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
+        let bytesIn = selected.reduce(0) { $0 + $1.bytesIn }, bytesOut = selected.reduce(0) { $0 + $1.bytesOut }
         let now = clock()
-        defer { lastNetwork = (now, totals.bytesIn, totals.bytesOut) }
+        defer { lastNetwork = (now, bytesIn, bytesOut) }
         // First call: no rate yet (as on macOS).
         guard let previous = lastNetwork else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
         let elapsed = now - previous.time
         guard elapsed > 0.1 else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
         return NetworkRate(
-            bytesIn: max(0, Int64(Double(totals.bytesIn - previous.bytesIn) / elapsed)),
-            bytesOut: max(0, Int64(Double(totals.bytesOut - previous.bytesOut) / elapsed)))
+            bytesIn: max(0, Int64(Double(bytesIn - previous.bytesIn) / elapsed)),
+            bytesOut: max(0, Int64(Double(bytesOut - previous.bytesOut) / elapsed)))
     }
 
     public func disk() -> DiskUsage? { fileSystemUsage("/") }
@@ -211,16 +243,17 @@ public final class LinuxSystemStats: SystemStatsProvider {
     }
 
     public func cpuCores() -> Int? {
-        files.read("/proc/stat").flatMap(LinuxProc.cpuCount(stat:))
+        let cores = current.cpu.cores.count
+        return cores > 0 ? cores : nil
     }
 
     public func memoryBytes() -> MemoryBytes? {
-        LinuxProc.memoryBytes(meminfo: LinuxProc.meminfo(files.read("/proc/meminfo") ?? ""))
+        LinuxProc.memoryBytes(meminfo: current.meminfo)
     }
 
     /// Nil on kernels built without PSI (no /proc/pressure).
     public func memoryPSI() -> Double? {
-        files.read("/proc/pressure/memory").flatMap(LinuxProc.psiSomeAvg10)
+        current.memoryPSI
     }
 
     /// Any file system the user names, not only `storageMounts`' kinds. A
@@ -240,9 +273,9 @@ public final class LinuxSystemStats: SystemStatsProvider {
     }
 
     public func interfaceRates(_ names: [String]?) -> [InterfaceRate]? {
-        guard let text = files.read("/proc/net/dev") else { return nil }
-        let counters = LinuxProc.netDev(text)
-        let selected = LinuxProc.selectInterfaces(counters, names: names, virtual: virtualInterfaces())
+        let reading = current
+        guard let counters = reading.interfaces else { return nil }
+        let selected = LinuxProc.selectInterfaces(counters, names: names, virtual: reading.virtualInterfaces)
         let now = clock()
         let previous = lastInterfaces
         // Every interface, so a different `names` next time still has a
@@ -259,8 +292,7 @@ public final class LinuxSystemStats: SystemStatsProvider {
     /// Performance cores first (Intel hybrid, Arm big.LITTLE), each with
     /// its load since the previous call.
     public func cpuCoreLoads() -> [CoreLoad]? {
-        guard let stat = files.read("/proc/stat") else { return nil }
-        let now = LinuxProc.perCoreTimes(stat: stat)
+        let now = current.cpu.cores
         guard !now.isEmpty else { return nil }
         defer { lastCores = now }
         if coreKinds == nil {
@@ -276,20 +308,13 @@ public final class LinuxSystemStats: SystemStatsProvider {
         return LinuxProc.coreLoads(previous: lastCores, now: now, kinds: coreKinds ?? [:])
     }
 
-    private func zramBytes() -> Int64 {
-        var zram: Int64 = 0
-        for device in files.list("/sys/block") where device.hasPrefix("zram") {
-            zram += files.read("/sys/block/\(device)/mm_stat").flatMap(LinuxProc.zramMemoryUsed(mmStat:)) ?? 0
-        }
-        return zram
-    }
-
     public func memoryParts() -> MemoryParts? {
-        LinuxProc.memoryParts(meminfo: LinuxProc.meminfo(files.read("/proc/meminfo") ?? ""), zramBytes: zramBytes())
+        let reading = current
+        return LinuxProc.memoryParts(meminfo: reading.meminfo, zramBytes: reading.zramBytes)
     }
 
     public func swapUsage() -> SwapUsage? {
-        LinuxProc.swapUsage(meminfo: LinuxProc.meminfo(files.read("/proc/meminfo") ?? ""))
+        LinuxProc.swapUsage(meminfo: current.meminfo)
     }
 
     public func memoryState() -> String? {
@@ -297,17 +322,11 @@ public final class LinuxSystemStats: SystemStatsProvider {
     }
 
     public func batteryDetail() -> BatteryDetail? {
-        var supplies: [String: [String: String]] = [:]
-        for name in files.list("/sys/class/power_supply") {
-            guard let text = files.read("/sys/class/power_supply/\(name)/uevent") else { continue }
-            supplies[name] = LinuxProc.uevent(text)
-        }
-        return LinuxProc.batteryDetail(supplies: supplies)
+        LinuxProc.batteryDetail(supplies: current.supplies)
     }
 
     public func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? {
-        guard let text = files.read("/proc/net/dev") else { return nil }
-        let selected = LinuxProc.selectInterfaces(LinuxProc.netDev(text), names: names, virtual: virtualInterfaces())
+        guard let selected = selectedInterfaces(names) else { return nil }
         return Dictionary(selected.map { ($0.name, NetworkCounters(bytesIn: $0.bytesIn, bytesOut: $0.bytesOut)) },
                           uniquingKeysWith: { first, _ in first })
     }
@@ -343,11 +362,10 @@ public final class LinuxSystemStats: SystemStatsProvider {
         }
     }
 
-    /// The listing of /sys/devices/virtual/net. Every system lists at least
-    /// `lo` there; an empty listing means /sys isn't there to ask (nil).
-    private func virtualInterfaces() -> Set<String>? {
-        let listing = files.list("/sys/devices/virtual/net")
-        return listing.isEmpty ? nil : Set(listing)
+    /// The counters of `names` (`LinuxProc.selectInterfaces`).
+    private func selectedInterfaces(_ names: [String]?) -> [LinuxProc.InterfaceCounters]? {
+        let reading = current
+        return reading.interfaces.map { LinuxProc.selectInterfaces($0, names: names, virtual: reading.virtualInterfaces) }
     }
 
     /// A file system's size: f_blocks and f_bavail times f_frsize.
@@ -361,6 +379,10 @@ public final class LinuxSystemStats: SystemStatsProvider {
     /// N of "tempN_input".
     private func sensorIndex(_ file: String) -> Int {
         Int(file.dropFirst("temp".count).prefix { $0.isNumber }) ?? Int.max
+    }
+
+    private func number(_ path: String) -> Int? {
+        files.read(path).flatMap { Int(trimmed($0)) }
     }
 
     private func trimmed(_ text: String) -> String {

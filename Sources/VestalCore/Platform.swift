@@ -8,9 +8,9 @@ import Foundation
 // playerctl (MPRIS). The value types they return are plain data, so they are
 // portable and testable.
 //
-// The synchronous reads are cheap (well under 1ms each) and may run on the
-// main actor. Anything that can block (Apple Events, calendar queries) is
-// `async` and runs off the main thread.
+// The synchronous reads take a few ms together, `topProcesses` alone several
+// on a machine with hundreds of processes. Anything that can block (Apple
+// Events, calendar queries) is `async` and runs off the main thread.
 
 // MARK: System stats
 
@@ -122,6 +122,10 @@ public protocol SystemStatsProvider {
     /// call (the first call has no CPU yet and ranks by memory). Nil if
     /// unknown. Only called when a source asks for processes.
     func topProcesses(_ count: Int) -> [ProcessUsage]?
+
+    /// Runs `body`, which calls the methods above for one reading: what
+    /// several of them need may then be read once.
+    func reading<T>(_ body: () -> T) -> T
 }
 
 extension SystemStatsProvider {
@@ -150,6 +154,7 @@ extension SystemStatsProvider {
     public func batteryDetail() -> BatteryDetail? { nil }
     public func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? { nil }
     public func topProcesses(_ count: Int) -> [ProcessUsage]? { nil }
+    public func reading<T>(_ body: () -> T) -> T { body() }
 }
 
 /// One logical core's load. `kind` is "performance" or "efficiency" where

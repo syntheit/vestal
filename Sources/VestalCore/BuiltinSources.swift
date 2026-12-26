@@ -66,9 +66,11 @@ public final class SystemSampler: @unchecked Sendable {
         providers[name] = stats
         let day = days[source.interfaces] ?? NetworkDay(directory: stateDirectory, interfaces: source.interfaces)
         days[source.interfaces] = day
-        return Self.shape(stats: stats, volume: volume, audioKnown: audio != nil,
-                          disks: disks, interfaces: source.interfaces,
-                          processes: source.processes ?? 0, day: day, host: host, os: os)
+        return stats.reading {
+            Self.shape(stats: stats, volume: volume, audioKnown: audio != nil,
+                       disks: disks, interfaces: source.interfaces,
+                       processes: source.processes ?? 0, day: day, host: host, os: os)
+        }
     }
 
     /// The `system` shape from one read of each of `stats`' values.
