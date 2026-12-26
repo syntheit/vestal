@@ -293,6 +293,8 @@ final class ICSCalendarTests: XCTestCase {
             event("Mozilla", "DTSTART;TZID=/mozilla.org/20050126_1/America/New_York:20261015T090000"),
             event("Unknown", "DTSTART;TZID=Somewhere Special:20261015T090000"))
         let result = events(text, from: "2026-10-15T00:00:00Z", to: "2026-10-16T00:00:00Z")
+        XCTAssertEqual(result.unknownZones, ["Somewhere Special"])
+        XCTAssertEqual(events(text, from: "2027-10-15T00:00:00Z", to: "2027-10-16T00:00:00Z").unknownZones, [], "only of events shown")
         XCTAssertEqual(result.entries.first { $0.title == "Mozilla" }?.start, utc("2026-10-15T13:00:00Z"))
         // No zone and no VTIMEZONE: read as floating, in the local zone.
         XCTAssertEqual(result.entries.first { $0.title == "Unknown" }?.start, utc("2026-10-15T08:00:00Z"))

@@ -107,3 +107,4 @@
 - Calendar files (`.ics`, CalDAV, Thunderbird) take a fraction of the CPU: about a twelfth for a 5 MB file, and long series in a time zone the file defines (Outlook) no longer take seconds. A title folded before an accent or an emoji variant is no longer cut there.
 - An all-day series whose last or skipped day is written as a time (`UNTIL=20261230T000000Z`, as some programs do) ends and skips on that day in every time zone. It ended a day early west of UTC, a day late east of it, and the skipped day still showed.
 - Recurring events with `BYSETPOS` show, such as the last weekday of the month or the first Monday as Outlook writes it. They were left out.
+- A calendar event whose time zone is unknown, and which was always read as local time, now gets a note in `vestal sources`.
