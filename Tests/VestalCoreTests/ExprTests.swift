@@ -400,11 +400,20 @@ final class ExprTests: XCTestCase {
         }
     }
 
+    func testRegexMatchesCountAsSteps() {
+        // Without `match`, whose `.[]` counts each match again.
+        let text = JQValue.string(String(repeating: "a", count: 3_000))
+        XCTAssertThrowsError(try JQExpression(#"_match_impl(""; "g"; false)"#, limits: JQLimits(maxSteps: 2_000, maxDuration: nil)).first(text)) { error in
+            XCTAssertEqual((error as? JQError)?.kind, .limit)
+        }
+    }
+
     func testReplacingManyMatchesIsLinear() throws {
-        // 500 matches in 50 KB: slicing the text for each took about a second.
-        let text = JQValue.string(String(repeating: "x" + String(repeating: "-", count: 99), count: 500))
-        XCTAssertEqual(try JQExpression(#"gsub("x"; "yy") | length"#, limits: JQLimits(maxDuration: 0.25)).first(text), .number(50_500))
-        XCTAssertEqual(try JQExpression(#"[splits("x")] | length"#, limits: JQLimits(maxDuration: 0.25)).first(text), .number(501))
+        // 4,000 matches in 400 KB: slicing the text for each takes over 7 s in a
+        // debug build, cutting it once about 0.25.
+        let text = JQValue.string(String(repeating: "x" + String(repeating: "-", count: 99), count: 4_000))
+        XCTAssertEqual(try JQExpression(#"gsub("x"; "yy") | length"#, limits: JQLimits(maxDuration: 2)).first(text), .number(404_000))
+        XCTAssertEqual(try JQExpression(#"[splits("x")] | length"#, limits: JQLimits(maxDuration: 2)).first(text), .number(4_001))
         // What no match gives stays inside the text.
         XCTAssertEqual(try JQExpression(#""abc" | _gaps([{offset: 1, length: -5}, {offset: nan, length: 1e300}, 3])"#).first(.null), ["a", "", "", ""])
     }
