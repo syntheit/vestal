@@ -98,3 +98,5 @@
 - `vestal init` takes effect at once on a running vestal, and a first config written by hand is noticed: vestal creates `~/.config/vestal` when it starts and the folder is missing.
 - A config that is a link whose target is missing, as while a dotfiles repository switches branches, no longer brings back the built-in defaults without a word. The running config stays, `vestal status` says why, and vestal notices when the target is back. `vestal check-config` fails (exit 1) on such a link; it used to say there is no config file.
 - Linux: a file that is written all the time next to the config no longer wakes vestal for every write or holds up the dashboard.
+- `vestal show <view>` and `toggle <view>` ask the running vestal whether it has the view. They read the config themselves before, which made a key bound to them slow and could refuse a view that vestal had. An unknown or disabled view exits 4 and names the views there are.
+- `vestal show <view>` and `toggle <view>` open that view also when they have to start vestal. They opened the default view.

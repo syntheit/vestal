@@ -172,10 +172,8 @@ public enum RenderCommands {
         case .success(let config): loaded = config
         }
         let model = RenderConfigModel(loaded: loaded)
-        if let view = options.view, model.views[view] == nil {
-            let close = DidYouMean.suggestions(for: view, among: model.viewNames)
-            return .failure(Failure(output: Output(status: 4, stderr: "vestal: no view named \"\(view)\""
-                + (close.isEmpty ? "" : "; did you mean \(close.map { "\"\($0)\"" }.joined(separator: " or "))?") + "\n")))
+        if let view = options.view, let message = model.unknownView(view) {
+            return .failure(Failure(output: Output(status: 4, stderr: "vestal: \(message)\n")))
         }
         let configErrors = loaded.warnings.filter { ConfigDiagnostics.severity(of: $0) == .error }
         let session = RenderSession(model: model, view: options.view)

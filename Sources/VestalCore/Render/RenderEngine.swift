@@ -198,8 +198,8 @@ public final class RenderEngine {
         }
     }
 
-    /// Whether the config has a view called `name`.
-    public func hasView(_ name: String) -> Bool { model.views[name] != nil }
+    /// See `RenderConfigModel.unknownView`.
+    public func unknownView(_ name: String) -> String? { model.unknownView(name) }
 
     /// Switches to `view` (and shows the dashboard's content for it).
     public func show(view: String?) {

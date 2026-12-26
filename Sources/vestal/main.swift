@@ -22,9 +22,8 @@ func emit(_ output: CLI.Output) -> Never {
     exit(output.status)
 }
 
-/// `show`/`toggle` with nothing running: start the dashboard, which comes up
-/// shown. On Linux that is bare `vestal`, started detached; with no display
-/// to connect to it would exit at once, so this says so instead.
+/// `show`/`toggle` with nothing running: start `vestal daemon`. On Linux with
+/// no display to connect to it would exit at once, so this says so instead.
 func launchInstance() throws {
     #if os(macOS)
     try VestalApp.launchInstance()
@@ -33,7 +32,7 @@ func launchInstance() throws {
     guard !(environment["WAYLAND_DISPLAY"] ?? "").isEmpty || !(environment["DISPLAY"] ?? "").isEmpty else {
         throw LaunchError.noDisplay
     }
-    try CLI.spawnDetached(executable: CLI.executablePath)
+    try CLI.spawnDaemon(executable: CLI.executablePath)
     #endif
 }
 
@@ -222,7 +221,6 @@ case .command(.capabilities(let arguments)):
     emit(CapabilitiesCommand.run(arguments, host: capabilitiesHost, client: { try IPCClient.send($0, timeout: $1) }))
 
 case .command(.send(let request)):
-    if let view = request.view, let failure = CLI.checkView(view) { emit(failure) }
     emit(CLI.send(request, client: { try IPCClient.send($0) }, launch: launchInstance))
 
 case .command(.statusJSON):

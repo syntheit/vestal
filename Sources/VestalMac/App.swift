@@ -45,20 +45,19 @@ public enum VestalApp {
     /// the CLI's own process (`--local`, or no instance running).
     public static var sourcePlatform: SourcePlatform { MacPlatform.sources }
 
-    /// Starts the dashboard for `vestal show` or `toggle` when none runs;
-    /// it comes up shown. From an app bundle this goes through LaunchServices,
-    /// so macOS treats the new process as Vestal itself: the calendar prompt
+    /// Starts `vestal daemon` for `vestal show` or `toggle` when none runs.
+    /// From an app bundle this goes through LaunchServices, so macOS treats the new process as Vestal itself: the calendar prompt
     /// names Vestal, not skhd or the terminal that ran the command. Outside a
     /// bundle (`swift build`) the binary runs itself again. Either way the
     /// environment carries over ($VESTAL_CONFIG, PATH).
     public static func launchInstance() throws {
         let bundle = Bundle.main.bundleURL
         guard bundle.pathExtension == "app" else {
-            try CLI.spawnDetached(executable: CLI.executablePath)
+            try CLI.spawnDaemon(executable: CLI.executablePath)
             return
         }
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.arguments = []
+        configuration.arguments = ["daemon"]
         configuration.environment = ProcessInfo.processInfo.environment
         configuration.activates = true
         configuration.addsToRecentItems = false

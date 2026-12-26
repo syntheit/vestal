@@ -72,34 +72,58 @@ final class CLITests: XCTestCase {
 
     func testShowAndToggleStartAnInstanceWhenNoneRuns() {
         for command in [IPCCommand.show, .toggle] {
+            // It starts hidden and takes a moment; `toggle` must not hide it again.
+            let client = ScriptedClient([.notRunning, .notRunning, .ok])
             var launched = 0
-            let output = CLI.send(IPCRequest(command), client: ScriptedClient([.notRunning]).send, launch: { launched += 1 })
+            let output = CLI.send(IPCRequest(command), client: client.send, launch: { launched += 1 }, pause: { _ in })
             XCTAssertEqual(output, CLI.Output(status: 0))
             XCTAssertEqual(launched, 1)
+            XCTAssertEqual(client.sent, [command, .show, .show])
         }
+        let silent = CLI.send(IPCRequest(.show), client: { _ in throw IPCError.notRunning(path: "/s") }, launch: {}, pause: { _ in })
+        XCTAssertEqual(silent, CLI.Output(status: 1, stderr: "vestal: started, but nothing answers after 10s\n"))
         let failed = CLI.send(IPCRequest(.show), client: ScriptedClient([.notRunning]).send, launch: { throw Failure("no bundle") })
         XCTAssertEqual(failed, CLI.Output(status: 1, stderr: "vestal: not running, and it could not be started: no bundle\n"))
     }
 
-    func testAViewGoesWithTheRequest() {
-        var sent: [IPCRequest] = []
-        let output = CLI.send(IPCRequest(.show, view: "focus"), client: { sent.append($0); return .ok },
-                              launch: { XCTFail("no launch") })
-        XCTAssertEqual(output, CLI.Output(status: 0))
-        XCTAssertEqual(sent, [IPCRequest(.show, view: "focus")])
+    /// The instance knows its own views, whatever this process's config says.
+    func testTheInstanceChecksTheView() {
+        for command in [IPCCommand.show, .toggle] {
+            var sent: [IPCRequest] = []
+            let output = CLI.send(IPCRequest(command, view: "focus"), client: { sent.append($0); return .ok },
+                                  checkView: { _ in XCTFail("no config is loaded here"); return nil },
+                                  launch: { XCTFail("no launch") })
+            XCTAssertEqual(output, CLI.Output(status: 0))
+            XCTAssertEqual(sent, [IPCRequest(command, view: "focus")])
+        }
     }
 
-    /// Views can't be switched yet, but one the config doesn't have is
-    /// "not found" (exit 4) already, with a did-you-mean.
+    func testStartingKeepsTheView() {
+        var sent: [IPCRequest] = []
+        var launched = 0
+        let output = CLI.send(IPCRequest(.toggle, view: "focus"),
+                              client: { sent.append($0); if launched == 0 { throw IPCError.notRunning(path: "/s") }; return .ok },
+                              checkView: { XCTAssertEqual($0, "focus"); return nil },
+                              launch: { launched += 1 })
+        XCTAssertEqual(output, CLI.Output(status: 0))
+        XCTAssertEqual(launched, 1)
+        XCTAssertEqual(sent, [IPCRequest(.toggle, view: "focus"), IPCRequest(.show, view: "focus")])
+
+        let unknown = CLI.Output(status: 4, stderr: "vestal: no\n")
+        XCTAssertEqual(CLI.send(IPCRequest(.show, view: "focsu"), client: { _ in throw IPCError.notRunning(path: "/s") },
+                                checkView: { _ in unknown }, launch: { XCTFail("nothing starts for a wrong name") }), unknown)
+    }
+
     func testAnUnknownViewExitsFour() throws {
         let dir = try makeTemporaryDirectory()
         let path = dir.appendingPathComponent("c.json").path
-        FileManager.default.createFile(atPath: path, contents: Data(#"{"views": {"focus": {"order": []}}}"#.utf8))
+        FileManager.default.createFile(atPath: path, contents: Data(#"{"views": {"focus": {"order": []}, "off": {"enabled": false, "order": []}}}"#.utf8))
         let environment = ["VESTAL_CONFIG": path]
         XCTAssertNil(CLI.checkView("main", environment: environment, home: dir.path))
         XCTAssertNil(CLI.checkView("focus", environment: environment, home: dir.path))
         XCTAssertEqual(CLI.checkView("focsu", environment: environment, home: dir.path),
-                       CLI.Output(status: 4, stderr: "vestal: no view named 'focsu'; did you mean \"focus\"? (the config has: focus, main)\n"))
+                       CLI.Output(status: 4, stderr: "vestal: no view named \"focsu\"; did you mean \"focus\"? (the config has: focus, main)\n"))
+        XCTAssertEqual(CLI.checkView("off", environment: environment, home: dir.path)?.status, 4, "a disabled view is none")
     }
 
     /// A file being edited says nothing about the views of the instance that

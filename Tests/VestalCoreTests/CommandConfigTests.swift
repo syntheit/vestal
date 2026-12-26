@@ -88,7 +88,7 @@ final class CommandConfigTests: XCTestCase {
             for environment in [[:], ["VESTAL_CONFIG": config]] {
                 let out = run(command + ["--view", "focsu"] + (environment.isEmpty ? ["--config", config] : []),
                               environment: environment)
-                XCTAssertEqual(out, .init(status: 4, stderr: "vestal: no view named \"focsu\"; did you mean \"focus\"?\n"),
+                XCTAssertEqual(out, .init(status: 4, stderr: "vestal: no view named \"focsu\"; did you mean \"focus\"? (the config has: focus, main)\n"),
                                "\(command)")
             }
         }

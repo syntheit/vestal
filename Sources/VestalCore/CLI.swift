@@ -13,8 +13,8 @@ import Foundation
 //                           another build runs, ask it to quit and take over
 //   vestal toggle | show [view]
 //                           tell the running instance; with none, start one
-//                           (it comes up shown). A view must exist in the
-//                           config (exit 4 otherwise)
+//                           and show it. A view must exist in the config
+//                           (exit 4 otherwise)
 //   vestal hide | reload | status | quit
 //                           tell the running instance; with none, say so and
 //                           exit 1 (reload never starts one)
@@ -262,19 +262,38 @@ public enum CLI {
     // MARK: Commands for the running instance
 
     /// Sends `request` with `client`. With no instance running, `show` and
-    /// `toggle` call `launch` to start one, and the others fail. `json`
-    /// prints a status as JSON (`status --json`). A reply's message goes to
-    /// stderr; it doesn't change the exit status.
+    /// `toggle` call `launch` to start one, hidden, and tell it to show the
+    /// view; the others fail. `json` prints a status as JSON
+    /// (`status --json`). A reply's message goes to stderr; it doesn't change
+    /// the exit status.
     public static func send(
         _ request: IPCRequest,
         json: Bool = false,
         client: (IPCRequest) throws -> IPCResponse,
+        checkView: (String) -> Output? = { CLI.checkView($0) },
         launch: () throws -> Void,
+        startTimeout: TimeInterval = 10,
+        pause: (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
         now: Date = Date()
     ) -> Output {
         let command = request.command
         do {
-            let response = try client(request)
+            let response: IPCResponse
+            do {
+                response = try client(request)
+            } catch IPCError.notRunning {
+                guard command == .show || command == .toggle else {
+                    return Output(status: 1, stderr: "vestal: not running\n")
+                }
+                if let view = request.view, let failure = checkView(view) { return failure }
+                do {
+                    try launch()
+                } catch {
+                    return Output(status: 1, stderr: "vestal: not running, and it could not be started: \(error)\n")
+                }
+                response = try firstReply(to: IPCRequest(.show, view: request.view), client: client,
+                                          timeout: startTimeout, pause: pause)
+            }
             guard response.ok else {
                 return Output(status: response.code == IPCResponse.notFound ? 4 : 1,
                               stderr: "vestal: \(response.error ?? "\(command.rawValue) failed")\n")
@@ -289,34 +308,40 @@ public enum CLI {
             }
             return Output(status: 0, stdout: format(status, now: now), stderr: notes)
         } catch IPCError.notRunning {
-            guard command == .show || command == .toggle else {
-                return Output(status: 1, stderr: "vestal: not running\n")
-            }
-            do {
-                try launch()
-                return Output(status: 0)
-            } catch {
-                return Output(status: 1, stderr: "vestal: not running, and it could not be started: \(error)\n")
-            }
+            return Output(status: 1, stderr: "vestal: started, but nothing answers after \(Int(startTimeout))s\n")
         } catch {
             return Output(status: 1, stderr: "vestal: \(error)\n")
         }
     }
 
+    /// Sends `request` to an instance that is starting, once it listens.
+    private static func firstReply(
+        to request: IPCRequest, client: (IPCRequest) throws -> IPCResponse,
+        timeout: TimeInterval, pause: (TimeInterval) -> Void
+    ) throws -> IPCResponse {
+        let step: TimeInterval = 0.02
+        var waited: TimeInterval = 0
+        while true {
+            do {
+                return try client(request)
+            } catch IPCError.notRunning where waited < timeout {
+                pause(step)
+                waited += step
+            }
+        }
+    }
+
     /// Nil when the config vestal loads has a view named `view`; otherwise
     /// exit 4 with a did-you-mean. Nil too when the file can't be read: the
-    /// running instance has the last good config, and checks the name itself.
+    /// instance checks the name itself.
     public static func checkView(
         _ view: String,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: String = CommandRunner.homeDirectory()
     ) -> Output? {
         guard case .success(let loaded) = SourceCommands.load(nil, environment: environment, home: home) else { return nil }
-        let views = loaded.config.views.keys.sorted()
-        guard !views.contains(view) else { return nil }
-        let hint = DidYouMean.phrase(DidYouMean.suggestions(for: view, among: views)).map { "; \($0)" } ?? ""
-        let known = views.isEmpty ? "none" : views.joined(separator: ", ")
-        return Output(status: 4, stderr: "vestal: no view named '\(view)'\(hint) (the config has: \(known))\n")
+        return RenderConfigModel(loaded: loaded).unknownView(view)
+            .map { Output(status: 4, stderr: "vestal: \($0)\n") }
     }
 
     // MARK: Starting
@@ -514,11 +539,11 @@ public enum CLI {
 
     // MARK: Starting an instance
 
-    /// Starts `executable` with no arguments, detached from this process
-    /// (stdio to /dev/null), and returns at once. It inherits the
-    /// environment, so $VESTAL_CONFIG carries over.
-    public static func spawnDetached(executable: String) throws {
-        try CommandRunner.process([executable]).run()
+    /// Starts `executable daemon`, detached from this process (stdio to
+    /// /dev/null), and returns at once. It inherits the environment, so
+    /// $VESTAL_CONFIG carries over.
+    public static func spawnDaemon(executable: String) throws {
+        try CommandRunner.process([executable, "daemon"]).run()
     }
 
     /// This program's own file, whatever path or name it was run by.
