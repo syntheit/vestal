@@ -25,14 +25,14 @@ public final class NetworkDay: @unchecked Sendable {
     private var state: State?
     private let key: String
     private let path: String?
-    private let calendar: Calendar
+    private let calendar: Calendar?
     private var lastSave: Date?
 
     /// - Parameters:
     ///   - directory: where the total is kept; nil keeps it in memory.
     ///   - interfaces: the source's `interfaces`; each list has its own file.
-    ///   - calendar: decides what "today" is.
-    public init(directory: String?, interfaces: [String]? = nil, calendar: Calendar = .current) {
+    ///   - calendar: decides what "today" is; nil follows the system's time zone.
+    public init(directory: String?, interfaces: [String]? = nil, calendar: Calendar? = nil) {
         let name = (["network-today"] + (interfaces ?? [])).joined(separator: "-")
         let safe = String(name.map { $0.isLetter || $0.isNumber || $0 == "-" ? $0 : "_" })
         path = directory.map { "\($0)/\(safe).json" }
@@ -67,7 +67,7 @@ public final class NetworkDay: @unchecked Sendable {
     }
 
     private func dayName(_ date: Date) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        let c = (calendar ?? .current).dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 

@@ -172,7 +172,7 @@ A directory with `parse` `json` reads every `*.json` file in it (at most 500, by
 
 ### `calendar`
 
-Events of the next `days` days, today being the first:
+Events of the next `days` days, today being the first (read again at local midnight, whatever `refresh` is):
 
 ```jsonc
 [ { "title": "Standup", "start": 1790000000, "end": 1790001800, "allDay": false, "calendar": "Work", "location": null,

@@ -500,6 +500,7 @@ public final class RenderEngine {
         let now = self.now()
         let generation = self.generation, revision = showRevision
         queue.async { [worker, weak self] in
+            if full { worker.followSystem() }
             let data = worker.data(inputs)
             let next = worker.session.render(data: data, now: now, changed: full ? nil : changed, tick: isTick)
             let usesNow = worker.session.usesNow
@@ -633,6 +634,15 @@ public final class RenderEngine {
         func reset(model: RenderConfigModel, view: String) {
             self.model = model
             session = RenderSession(model: model, view: view)
+            cache = RenderTransformCache()
+        }
+
+        /// Takes on the system's time zone and locale, before a full render.
+        func followSystem() {
+            session.locale = SystemLocale.time()
+            guard session.timeZone != .current else { return }
+            session.timeZone = .current
+            // A `transform` may format times.
             cache = RenderTransformCache()
         }
 
