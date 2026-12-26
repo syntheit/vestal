@@ -45,7 +45,6 @@ struct DAVResponse: Equatable {
 enum DAV {
     static let dav = "DAV:"
     static let caldav = "urn:ietf:params:xml:ns:caldav"
-    static let apple = "http://apple.com/ns/ical/"
 
     static func key(_ namespace: String, _ name: String) -> String { "{\(namespace)}\(name)" }
 
@@ -157,8 +156,6 @@ private final class MultiStatusParser: NSObject, XMLParserDelegate {
 public struct CalDAVCalendar: Equatable, Sendable {
     public var url: URL
     public var name: String
-    /// `calendar-color` (Apple's namespace) as the server gave it; the agenda does not draw it yet.
-    public var color: String?
 }
 
 /// Discovered calendar lists, kept in memory per entry for the life of the
@@ -222,7 +219,9 @@ public struct CalDAVClient: Sendable {
     // MARK: Events
 
     /// Occurrences overlapping `start..<end` in the entry's calendars named
-    /// in `names` (nil: all). Entries carry the calendar's display name.
+    /// in `names` (nil: all). Entries carry the calendar's display name. A
+    /// calendar that the server answers with an error is one of the result's
+    /// `failures`, unless all are.
     public func events(calendars names: [String]?, from start: Date, to end: Date) async throws -> ICSCalendar.Result {
         let key = SHA256.hex(location.display + "\n" + (location.authorization ?? ""))
         var discovered = cache.get(key, now: now())
@@ -231,41 +230,45 @@ public struct CalDAVClient: Sendable {
             discovered = try await discover()
             cache.set(key, discovered ?? [], now: now())
         }
-        var result = ICSCalendar.Result(entries: [], skipped: [])
+        var result = ICSCalendar.Result()
         var calendars = discovered ?? []
         var index = 0
+        var anyRead = false
         while index < calendars.count {
             let calendar = calendars[index]
             guard names == nil || names?.contains(calendar.name) == true else { index += 1; continue }
             do {
-                let part = try await query(calendar, from: start, to: end)
-                result.entries += part.entries
-                result.skipped += part.skipped
-                index += 1
-            } catch let missing as CalendarGone {
+                result += try await query(calendar, from: start, to: end)
+                anyRead = true
+            } catch is CalendarGone where !rediscovered {
                 // The cached list is stale: discover once more and start over.
-                guard !rediscovered else {
-                    throw SourceError("caldav \(location.display) : calendar \(missing.name) not found (HTTP 404)")
-                }
                 rediscovered = true
                 cache.remove(key)
                 calendars = try await discover()
                 cache.set(key, calendars, now: now())
-                result = ICSCalendar.Result(entries: [], skipped: [])
+                result = ICSCalendar.Result()
+                anyRead = false
                 index = 0
+                continue
+            } catch is CalendarGone {
+                result.failures.append(SourceError("caldav \(location.display) : calendar \(calendar.name) not found (HTTP 404)"))
+            } catch var error as SourceError where error.answered {
+                error.description += " (calendar \(calendar.name))"
+                result.failures.append(error)
             }
+            index += 1
         }
-        result.entries.sort { ($0.start, $0.title) < ($1.start, $1.title) }
+        if !anyRead, let error = result.failures.first { throw error }
         return result
     }
 
-    private struct CalendarGone: Error { var name: String }
+    private struct CalendarGone: Error {}
 
     private func query(_ calendar: CalDAVCalendar, from start: Date, to end: Date) async throws -> ICSCalendar.Result {
         let (data, status) = try await send("REPORT", calendar.url, depth: "1", body: Self.queryBody(from: start, to: end))
-        if status == 404 { throw CalendarGone(name: calendar.name) }
+        if status == 404 { throw CalendarGone() }
         let responses = try multiStatus(data, status: status, step: "calendar-query of \(calendar.name)")
-        var result = ICSCalendar.Result(entries: [], skipped: [])
+        var result = ICSCalendar.Result()
         for response in responses {
             if let code = response.status, !(200..<300).contains(code) { continue }
             guard let text = response.properties[DAV.key(DAV.caldav, "calendar-data")]?.text,
@@ -273,8 +276,7 @@ public struct CalDAVClient: Sendable {
             var part = ICSCalendar.events(in: text, defaultCalendar: calendar.name, from: start, to: end)
             // The display name, as for EventKit, even where the document carries X-WR-CALNAME.
             for i in part.entries.indices { part.entries[i].calendar = calendar.name }
-            result.entries += part.entries
-            result.skipped += part.skipped
+            result += part
         }
         return result
     }
@@ -286,7 +288,6 @@ public struct CalDAVClient: Sendable {
         let all = Self.propfindBody([
             (DAV.dav, "resourcetype"), (DAV.dav, "displayname"), (DAV.dav, "current-user-principal"),
             (DAV.caldav, "calendar-home-set"), (DAV.caldav, "supported-calendar-component-set"),
-            (DAV.apple, "calendar-color"),
         ])
         let first = try await propfind(base, depth: "0", body: all, step: "PROPFIND on the URL")
         guard let root = first else {
@@ -331,7 +332,7 @@ public struct CalDAVClient: Sendable {
         }
         let listing = Self.propfindBody([
             (DAV.dav, "resourcetype"), (DAV.dav, "displayname"),
-            (DAV.caldav, "supported-calendar-component-set"), (DAV.apple, "calendar-color"),
+            (DAV.caldav, "supported-calendar-component-set"),
         ])
         let (data, status) = try await send("PROPFIND", homeURL, depth: "1", body: listing)
         let responses = try multiStatus(data, status: status, step: "listing the calendars")
@@ -459,9 +460,7 @@ public struct CalDAVClient: Sendable {
         let display = response.properties[DAV.key(DAV.dav, "displayname")]?.text
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let fallback = url.pathComponents.last(where: { $0 != "/" }) ?? url.host ?? "calendar"
-        let color = response.properties[DAV.key(DAV.apple, "calendar-color")]?.text
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return CalDAVCalendar(url: url, name: display.isEmpty ? fallback : display, color: color?.isEmpty == false ? color : nil)
+        return CalDAVCalendar(url: url, name: display.isEmpty ? fallback : display)
     }
 
     // MARK: Request bodies
@@ -500,39 +499,5 @@ public struct CalDAVClient: Sendable {
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
         return String(format: "%04d%02d%02dT%02d%02d%02dZ", c.year ?? 1970, c.month ?? 1, c.day ?? 1,
                       c.hour ?? 0, c.minute ?? 0, c.second ?? 0)
-    }
-}
-
-// MARK: - The calendar source
-
-extension LiveFetcher {
-    /// The `caldav` entries of a calendar source, plus its `ics` ones: as
-    /// with `ics` alone, either replaces the platform's calendar.
-    func readCalDAV(_ locations: [String], source: SourceConfig, range: (start: Date, end: Date)) async throws -> FetchResult {
-        guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
-        var entries: [CalendarEntry] = []
-        var skipped: [String] = []
-        for location in locations {
-            guard let remote = ICSLocation(location) else {
-                // Not a usable URL; it may still hold a password, so say no more.
-                throw SourceError("caldav URL is not valid")
-            }
-            let client = CalDAVClient(location: remote, timeout: source.timeoutSeconds, headers: source.headers ?? [:])
-            let result = try await client.events(calendars: source.calendars, from: range.start, to: range.end)
-            entries += result.entries
-            skipped += result.skipped
-        }
-        var notes: [String] = []
-        if !skipped.isEmpty {
-            notes.append("\(skipped.count) event\(skipped.count == 1 ? "" : "s") left out: " + skipped.prefix(3).joined(separator: "; ")
-                         + (skipped.count > 3 ? "; …" : ""))
-        }
-        if !(source.ics ?? []).isEmpty || source.thunderbird != nil {
-            let more = try await readICS(source.ics ?? [], source: source, range: range)
-            entries += try CalendarEntry.decodeList(more.data)
-            if let info = more.info { notes.append(info) }
-        }
-        return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(entries)),
-                           info: notes.isEmpty ? nil : notes.joined(separator: "; "))
     }
 }

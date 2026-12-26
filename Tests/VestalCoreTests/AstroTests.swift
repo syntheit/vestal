@@ -146,6 +146,17 @@ final class AstroTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(number(october["dayLengthChange"])), -150, "autumn: about -3m 50s a day")
     }
 
+    func testTheUsersCalendarSystemDoesNotMatter() throws {
+        let now = Date(timeIntervalSince1970: 1_718_967_600)
+        let data = try [Calendar.Identifier.gregorian, .buddhist, .hebrew, .islamicCivil].map { identifier in
+            var calendar = Calendar(identifier: identifier)
+            calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Bangkok"))
+            return Astro.data(latitude: 13.75, longitude: 100.5, now: now, calendar: calendar)
+        }
+        XCTAssertEqual(data[0].objectValue?["date"], .string("2024-06-21"))
+        for other in data.dropFirst() { XCTAssertEqual(other, data[0]) }
+    }
+
     func testPolarDataHasNoArc() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))

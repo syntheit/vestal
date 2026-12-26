@@ -1634,7 +1634,7 @@
           "x-vestal-since": "0.4"
         },
         "ics": {
-          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYSETPOS, BYWEEKNO, ...) are left out.",
+          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out.",
           "examples": [
             [
               "~/.calendars/work",
@@ -5188,7 +5188,7 @@
           "x-vestal-since": "0.4"
         },
         "ics": {
-          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYSETPOS, BYWEEKNO, ...) are left out.",
+          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out.",
           "examples": [
             [
               "~/.calendars/work",

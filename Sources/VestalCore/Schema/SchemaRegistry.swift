@@ -412,7 +412,7 @@ public enum SchemaRegistry {
             SchemaKey("ics", .any, kind: .text, since: "0.4",
                       examples: [.array([.string("~/.calendars/work"), .string("https://example.com/cal.ics")])],
                       "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and "
-                      + "Linux yields no events. Recurrences with unsupported rules (BYSETPOS, BYWEEKNO, ...) are left out."),
+                      + "Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out."),
             SchemaKey("caldav", .any, kind: .text, since: "0.4",
                       examples: [.array([.string("https://me:{{ $secrets.dav }}@dav.example.com/")])],
                       "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are "

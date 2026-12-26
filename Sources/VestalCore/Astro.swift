@@ -142,13 +142,16 @@ public enum Astro {
 
     // MARK: The source's data
 
-    /// The `astro` shape for the local calendar day of `now` in `calendar`.
+    /// The `astro` shape for the local day of `now` in `calendar`'s time
+    /// zone. `sun` takes Gregorian dates, whatever calendar the user reads.
     public static func data(latitude: Double, longitude: Double, now: Date, calendar: Calendar) -> AnyJSON {
-        let parts = calendar.dateComponents([.year, .month, .day], from: now)
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let parts = gregorian.dateComponents([.year, .month, .day], from: now)
         let year = parts.year ?? 1970, month = parts.month ?? 1, day = parts.day ?? 1
         let today = sun(latitude: latitude, longitude: longitude, year: year, month: month, day: day)
-        let yesterdayDate = calendar.date(byAdding: .day, value: -1, to: now) ?? now
-        let before = calendar.dateComponents([.year, .month, .day], from: yesterdayDate)
+        let yesterdayDate = gregorian.date(byAdding: .day, value: -1, to: now) ?? now
+        let before = gregorian.dateComponents([.year, .month, .day], from: yesterdayDate)
         let yesterday = sun(latitude: latitude, longitude: longitude,
                             year: before.year ?? year, month: before.month ?? month, day: before.day ?? day)
         func time(_ value: Double?) -> AnyJSON { value.map { .int(Int($0.rounded())) } ?? .null }

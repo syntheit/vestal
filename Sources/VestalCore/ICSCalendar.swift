@@ -3,17 +3,17 @@ import Foundation
 // MARK: - iCalendar (.ics) documents
 //
 // The portable reader behind the `calendar` source's `ics` key:
-// the text of one .ics document in, the occurrences
+// the bytes of one .ics document in, the occurrences
 // of its events in a time range out. Reading files, directories and URLs is
 // the caller's job.
 //
 // Supported: VEVENT with DTSTART and DTEND or DURATION (dates, UTC, TZID and
 // floating times), SUMMARY, LOCATION and STATUS:CANCELLED; RRULE with FREQ
 // DAILY, WEEKLY, MONTHLY or YEARLY and INTERVAL, COUNT, UNTIL, BYDAY,
-// BYMONTHDAY, BYMONTH and WKST; EXDATE, RDATE and RECURRENCE-ID overrides.
-// A TZID is looked up in the system's zone database first, then built from
-// the document's VTIMEZONE. An event whose rule uses anything else (BYSETPOS,
-// BYWEEKNO, FREQ=HOURLY, ...) is left out with a line in `skipped` rather
+// BYMONTHDAY, BYMONTH, BYSETPOS and WKST; EXDATE, RDATE and RECURRENCE-ID
+// overrides. A TZID is looked up in the system's zone database first, then
+// built from the document's VTIMEZONE. An event whose rule uses anything else
+// (BYWEEKNO, FREQ=HOURLY, ...) is left out with a line in `skipped` rather
 // than expanded wrongly.
 //
 // Recurrence is expanded on wall-clock time in the event's own zone, so a
@@ -26,9 +26,21 @@ public enum ICSCalendar {
 
     public struct Result: Equatable, Sendable {
         /// Occurrences overlapping the range, sorted by (start, title).
-        public var entries: [CalendarEntry]
-        /// One line per event left out, e.g. "Team sync: unsupported RRULE part BYSETPOS".
-        public var skipped: [String]
+        public var entries: [CalendarEntry] = []
+        /// One line per event left out, e.g. "Team sync: unsupported RRULE part BYWEEKNO".
+        public var skipped: [String] = []
+        /// The TZIDs of `entries` that name no known zone and have no
+        /// VTIMEZONE: their times were read as local ones.
+        public var unknownZones: Set<String> = []
+        /// Why whole calendars are missing; only from the readers of several.
+        public var failures: [SourceError] = []
+
+        static func += (result: inout Result, more: Result) {
+            result.entries += more.entries
+            result.skipped += more.skipped
+            result.unknownZones.formUnion(more.unknownZones)
+            result.failures += more.failures
+        }
     }
 
     /// Parses one .ics document and returns the occurrences of its events
@@ -37,6 +49,13 @@ public enum ICSCalendar {
     /// without .ics). `localZone` is used for floating times and all-day
     /// dates.
     public static func events(in text: String, defaultCalendar: String, from start: Date, to end: Date,
+                              localZone: TimeZone = .current) -> Result {
+        events(in: Array(text.utf8), defaultCalendar: defaultCalendar, from: start, to: end, localZone: localZone)
+    }
+
+    /// The document as UTF-8. A fold may split a character, so a file or a
+    /// download comes here undecoded.
+    public static func events(in document: [UInt8], defaultCalendar: String, from start: Date, to end: Date,
                               localZone: TimeZone = .current) -> Result {
         var calendarName: String?
         var events: [ICSComponent] = []
@@ -52,14 +71,14 @@ public enum ICSCalendar {
                 if let id = component.value("TZID"), timezones[id] == nil { timezones[id] = component }
             default:
                 if component.name == "VCALENDAR", calendarName == nil,
-                   let name = component.first("X-WR-CALNAME")?.text.trimmingCharacters(in: .whitespaces),
+                   let name = component.first("X-WR-CALNAME")?.text.trimmed,
                    !name.isEmpty {
                     calendarName = name
                 }
                 for child in component.children { collect(child) }
             }
         }
-        for component in ICSParser.components(text) { collect(component) }
+        for component in ICSParser.components(document) { collect(component) }
 
         let expander = ICSExpander(
             zones: ICSZoneResolver(timezones),
@@ -101,9 +120,20 @@ private struct ICSExpander {
     /// its event is given up on.
     static let maximumSteps = 100_000
 
+    /// Wall clocks are at most 14 hours off UTC: further than this from a
+    /// UTC limit, a wall-clock time can be compared with it unconverted.
+    static let margin = 2 * 86_400
+
     func run(_ events: [ICSComponent]) -> ICSCalendar.Result {
         var entries: [CalendarEntry] = []
         var skipped: [String] = []
+        var unknownZones = Set<String>()
+        func add(_ new: [CalendarEntry], of event: ICSComponent) {
+            entries += new
+            if new.first?.allDay == false, let id = event.first("DTSTART")?.params["TZID"], zones.zone(id) == nil {
+                unknownZones.insert(id)
+            }
+        }
 
         var overrides: [String: [ICSComponent]] = [:]
         var masterUIDs = Set<String>()
@@ -130,7 +160,7 @@ private struct ICSExpander {
                     // Handled with its master; without one it is a plain
                     // single event.
                     if let uid, masterUIDs.contains(uid) { continue }
-                    if !event.isCancelled, let entry = try single(event, master: nil) { entries.append(entry) }
+                    if !event.isCancelled { add(try single(event, master: nil), of: event) }
                     continue
                 }
                 if event.isCancelled {
@@ -143,13 +173,12 @@ private struct ICSExpander {
                 }
                 let timing = try self.timing(of: event, fallback: nil)
                 let walls = try occurrences(of: event, timing: timing, overrides: own)
-                let location = event.location, url = event.link, notes = event.notes
-                entries += walls.compactMap { entry(at: $0, timing, title: title, location: location, url: url, notes: notes) }
+                add(self.entries(of: event, at: walls, timing, title: title), of: event)
 
                 guard let uid, settled.insert(uid).inserted else { continue }
                 for override in own where !override.isCancelled {
                     do {
-                        if let entry = try single(override, master: (timing, title)) { entries.append(entry) }
+                        add(try single(override, master: (timing, title)), of: override)
                     } catch {
                         let name = override.first("SUMMARY")?.text ?? title
                         skipped.append("\(Self.label(name)): \(Self.reason(error))")
@@ -166,7 +195,7 @@ private struct ICSExpander {
             if a.title != b.title { return a.title < b.title }
             return a.end < b.end
         }
-        return ICSCalendar.Result(entries: entries, skipped: skipped)
+        return ICSCalendar.Result(entries: entries, skipped: skipped, unknownZones: unknownZones)
     }
 
     static func label(_ title: String) -> String {
@@ -221,13 +250,18 @@ private struct ICSExpander {
 
     /// The wall-clock starts of an event's occurrences, in order: DTSTART,
     /// the RRULE's instances and the RDATEs, less the EXDATEs and the
-    /// instances that `overrides` replace. The rule stops at the end of the
-    /// range, so the list may be short of the full set.
+    /// instances that `overrides` replace. The rule's instances well outside
+    /// the range are left out.
     func occurrences(of event: ICSComponent, timing t: ICSTiming, overrides: [ICSComponent]) throws -> [Int] {
         if event.first("EXRULE") != nil { throw ICSUnsupported("unsupported EXRULE") }
         let rules = event.all("RRULE")
         guard rules.count <= 1 else { throw ICSUnsupported("more than one RRULE") }
-        var walls = try rules.first.map { try expand(ICSRule.parse($0.value), t) } ?? [t.wall]
+        var walls = [t.wall]
+        if let property = rules.first {
+            var rule = try ICSRule.parse(property.value)
+            if t.allDay, let until = rule.until { rule.until = ICSTime(day: day(of: until)) }
+            walls = try expand(rule, t)
+        }
 
         let timeOfDay = floorMod(t.wall, 86_400)
         let rdates = event.all("RDATE")
@@ -235,26 +269,26 @@ private struct ICSExpander {
             throw ICSUnsupported("more than 10000 RDATE values")
         }
         if rdates.contains(where: { $0.value.contains("/") }) { throw ICSUnsupported("unsupported RDATE PERIOD value") }
-        for property in rdates {
-            for time in times(property) {
-                if time.isDate {
-                    walls.append(time.day * 86_400 + (t.allDay ? 0 : timeOfDay))
-                } else {
-                    let wall = t.zone.wall(fromUTC: time.utc(floatingIn: t.zone))
-                    walls.append(t.allDay ? floorDiv(wall, 86_400) * 86_400 : wall)
-                }
+        for time in rdates.flatMap(times) {
+            if t.allDay {
+                walls.append(day(of: time) * 86_400)
+            } else if time.isDate {
+                walls.append(time.day * 86_400 + timeOfDay)
+            } else {
+                walls.append(t.zone.wall(fromUTC: time.utc(floatingIn: t.zone)))
             }
         }
 
-        // An EXDATE or RECURRENCE-ID that is a date removes that whole day;
-        // a date-time removes the instance starting at that instant.
+        // An EXDATE or RECURRENCE-ID of an all-day event, or one that is a
+        // date, removes that whole day; another removes the instance
+        // starting at that instant.
         var removedDays = Set<Int>()
         var removedInstants = Set<Int>()
         let removed = event.all("EXDATE").flatMap(times)
             + overrides.compactMap { $0.first("RECURRENCE-ID").flatMap { times($0).first } }
         for time in removed {
-            if time.isDate {
-                removedDays.insert(time.day)
+            if t.allDay || time.isDate {
+                removedDays.insert(day(of: time))
             } else {
                 removedInstants.insert(time.utc(floatingIn: t.zone))
             }
@@ -264,17 +298,26 @@ private struct ICSExpander {
         }
     }
 
+    /// The day an UNTIL, EXDATE, RDATE or RECURRENCE-ID of an all-day event
+    /// means. RFC 5545 wants a date there, but some programs write a time:
+    /// the day in UTC (its first or last second), or local midnight as UTC.
+    func day(of time: ICSTime) -> Int {
+        guard case .utc? = time.zone, ![0, 86_399].contains(floorMod(time.wall, 86_400)) else { return time.day }
+        return floorDiv(local.wall(fromUTC: time.wall), 86_400)
+    }
+
     /// DTSTART, which always counts as the first instance (RFC 5545 3.8.5.3),
     /// then the rule's instances after it, up to COUNT, UNTIL or the first
-    /// one that starts at or after the end of the range.
+    /// one that starts at or after the end of the range. Those that ended
+    /// before the range only count.
     func expand(_ rule: ICSRule, _ t: ICSTiming) throws -> [Int] {
         let seed = ICSSeed(wall: t.wall)
-        var walls = [t.wall]
+        let firstWall = Int(rangeStart) - t.days * 86_400 - t.seconds - Self.margin
+        let end = Int(rangeEnd.rounded(.up))
+        var walls = t.wall >= firstWall ? [t.wall] : []
         var count = 1
         let utc = { (wall: Int) in t.zone.utc(fromWall: wall) }
-        // Wall clocks are at most 14 hours off UTC; two days of margin is
-        // plenty to know a period starts after the range.
-        let lastDay = floorDiv(Int(rangeEnd.rounded(.up)), 86_400) + 2
+        let lastDay = floorDiv(end + Self.margin, 86_400)
         for step in 0..<Self.maximumSteps {
             let period = rule.period(step, seed)
             if period.first > lastDay { return walls }
@@ -284,8 +327,8 @@ private struct ICSExpander {
                 guard rule.allows(wall: wall, utc: utc) else { return walls }
                 count += 1
                 if let limit = rule.count, count > limit { return walls }
-                if Double(utc(wall)) >= rangeEnd { return walls }
-                walls.append(wall)
+                if wall > end - Self.margin, Double(utc(wall)) >= rangeEnd { return walls }
+                if wall >= firstWall { walls.append(wall) }
             }
         }
         throw ICSUnsupported("recurrence too long to expand")
@@ -294,33 +337,36 @@ private struct ICSExpander {
     /// An override, or an event without a master: one occurrence with its
     /// own times, title, location and status. A master with a
     /// RANGE=THISANDFUTURE override is left out (`run`).
-    func single(_ event: ICSComponent, master: (timing: ICSTiming, title: String)?) throws -> CalendarEntry? {
+    func single(_ event: ICSComponent, master: (timing: ICSTiming, title: String)?) throws -> [CalendarEntry] {
         let fallback = master.map { (days: $0.timing.days, seconds: $0.timing.seconds) }
         let timing = try self.timing(of: event, fallback: fallback)
         let title = event.first("SUMMARY")?.text ?? master?.title ?? ""
-        return entry(at: timing.wall, timing, title: title, location: event.location, url: event.link, notes: event.notes)
+        return entries(of: event, at: [timing.wall], timing, title: title)
     }
 
-    /// The entry for one occurrence, or nil when it misses the range. A
-    /// zero-length occurrence counts when it starts inside the range.
-    func entry(at wall: Int, _ t: ICSTiming, title: String, location: String?, url: String? = nil,
-               notes: String? = nil) -> CalendarEntry? {
+    /// The entries of `event` for its occurrences at `walls` that are in the
+    /// range. Most events of a calendar have none, so their other texts are
+    /// read last.
+    func entries(of event: ICSComponent, at walls: [Int], _ t: ICSTiming, title: String) -> [CalendarEntry] {
+        let spans = walls.compactMap { span(at: $0, t) }
+        guard !spans.isEmpty else { return [] }
+        let location = event.location, url = event.link, notes = event.notes
+        return spans.map { start, end in
+            CalendarEntry(title: title, start: Date(timeIntervalSince1970: start), end: Date(timeIntervalSince1970: end),
+                          allDay: t.allDay, calendar: calendar, location: location, url: url, notes: notes)
+        }
+    }
+
+    /// The start and end of the occurrence at `wall`, or nil when it misses
+    /// the range. A zero-length one counts when it starts inside the range.
+    func span(at wall: Int, _ t: ICSTiming) -> (start: Double, end: Double)? {
         let start = t.zone.utc(fromWall: wall)
         let dayEnd = t.days != 0 ? t.zone.utc(fromWall: wall + t.days * 86_400) : start
         let end = max(dayEnd + t.seconds, start)
         let s = Double(start)
         let e = Double(end)
         let overlaps = e > s ? (e > rangeStart && s < rangeEnd) : (s >= rangeStart && s < rangeEnd)
-        guard overlaps else { return nil }
-        return CalendarEntry(
-            title: title,
-            start: Date(timeIntervalSince1970: s),
-            end: Date(timeIntervalSince1970: e),
-            allDay: t.allDay,
-            calendar: calendar,
-            location: location,
-            url: url,
-            notes: notes)
+        return overlaps ? (s, e) : nil
     }
 }
 
@@ -355,6 +401,8 @@ private struct ICSRule {
     var byDay: [(ordinal: Int, weekday: Int)] = []
     var byMonthDay: [Int] = []
     var byMonth: [Int] = []
+    /// BYSETPOS: which of a period's days count; 1 the first, -1 the last.
+    var bySetPosition: [Int] = []
     var weekStart = 1
 
     static let weekdays = ["SU": 0, "MO": 1, "TU": 2, "WE": 3, "TH": 4, "FR": 5, "SA": 6]
@@ -373,11 +421,11 @@ private struct ICSRule {
         for part in value.split(separator: ";") {
             let pair = part.split(separator: "=", maxSplits: 1)
             guard pair.count == 2 else {
-                if part.trimmingCharacters(in: .whitespaces).isEmpty { continue }
+                if part.trimmed.isEmpty { continue }
                 throw invalid(part)
             }
-            let key = pair[0].trimmingCharacters(in: .whitespaces).uppercased()
-            let text = pair[1].trimmingCharacters(in: .whitespaces).uppercased()
+            let key = pair[0].trimmed.uppercased()
+            let text = pair[1].trimmed.uppercased()
             switch key {
             case "FREQ":
                 guard let f = Frequency(rawValue: text) else { throw ICSUnsupported("unsupported RRULE FREQ=\(text)") }
@@ -404,6 +452,8 @@ private struct ICSRule {
                 rule.byMonthDay = try integers(text, in: -31...31, part)
             case "BYMONTH":
                 rule.byMonth = Array(Set(try integers(text, in: 1...12, part))).sorted()
+            case "BYSETPOS":
+                rule.bySetPosition = try integers(text, in: -366...366, part)
             case "WKST":
                 guard let weekday = weekdays[text] else { throw invalid(part) }
                 rule.weekStart = weekday
@@ -430,14 +480,23 @@ private struct ICSRule {
     func allows(wall: Int, utc: (Int) -> Int) -> Bool {
         guard let until else { return true }
         if until.isDate { return floorDiv(wall, 86_400) <= until.day }
-        guard let zone = until.zone else { return wall <= until.wall }
-        return utc(wall) <= zone.utc(fromWall: until.wall)
+        if until.zone == nil || abs(wall - until.wall) > ICSExpander.margin { return wall <= until.wall }
+        return utc(wall) <= until.wall
     }
 
     /// The candidate days of the `step`th period after DTSTART's (a day,
     /// week, month or year, `interval` apart), in order, and the period's
     /// first day. Candidates before DTSTART are the caller's to drop.
     func period(_ step: Int, _ seed: ICSSeed) -> (first: Int, days: [Int]) {
+        let (first, days) = wholePeriod(step, seed)
+        if bySetPosition.isEmpty { return (first, days) }
+        return (first, days.enumerated().filter { index, _ in
+            bySetPosition.contains(index + 1) || bySetPosition.contains(index - days.count)
+        }.map(\.element))
+    }
+
+    /// `period` without BYSETPOS.
+    private func wholePeriod(_ step: Int, _ seed: ICSSeed) -> (first: Int, days: [Int]) {
         switch frequency {
         case .daily:
             let day = seed.day + step * interval
@@ -586,7 +645,7 @@ private final class ICSZoneResolver {
     }
 
     private func resolve(_ tzid: String) -> ICSZone? {
-        let id = tzid.trimmingCharacters(in: .whitespaces)
+        let id = tzid.trimmed
         guard !id.isEmpty else { return nil }
         if let zone = TimeZone(identifier: id) { return .system(zone) }
         let parts = id.split(separator: "/")
@@ -661,7 +720,7 @@ private struct ICSVTimeZone {
             let year = ICSCivil.date(floorDiv(utc + observance.from, 86_400)).year
             let years = Set([year - 1, year].map { min($0, observance.lastYear ?? .max) })
             for candidate in years.sorted() where candidate >= observance.seed.year {
-                for day in rule.yearDays(candidate, observance.seed) {
+                for day in rule.period(candidate - observance.seed.year, observance.seed).days {
                     let wall = day * 86_400 + observance.seed.second
                     guard wall >= observance.start,
                           rule.allows(wall: wall, utc: { $0 - observance.from })
@@ -690,10 +749,15 @@ private struct ICSTime {
 
     var day: Int { floorDiv(wall, 86_400) }
 
+    init(day: Int) {
+        wall = day * 86_400
+        isDate = true
+    }
+
     /// "20260927", "20260927T090000" or "20260927T090000Z". A trailing Z
     /// wins over `zone`.
     init?(_ raw: String, zone: ICSZone?) {
-        let bytes = Array(raw.trimmingCharacters(in: .whitespaces).utf8)
+        let bytes = Array(raw.trimmed.utf8)
         func number(_ range: Range<Int>) -> Int? {
             var n = 0
             for i in range {
@@ -777,6 +841,16 @@ private func floorMod(_ a: Int, _ b: Int) -> Int {
 
 // MARK: - Parsing
 
+private extension StringProtocol {
+    /// Without the spaces around it. Foundation's trimming is most of the
+    /// time a large document takes, and hardly any value needs it.
+    var trimmed: String {
+        let text = String(self), visible: ClosedRange<UInt8> = 0x21...0x7E
+        if let first = text.utf8.first, let last = text.utf8.last, visible.contains(first), visible.contains(last) { return text }
+        return text.trimmingCharacters(in: .whitespaces)
+    }
+}
+
 private struct ICSProperty {
     var name: String
     /// Parameter names upper-cased, values with their quotes removed.
@@ -802,7 +876,7 @@ private struct ICSComponent {
 
     /// A property's raw value, trimmed; nil when absent or empty.
     func value(_ name: String) -> String? {
-        guard let value = first(name)?.value.trimmingCharacters(in: .whitespaces), !value.isEmpty else { return nil }
+        guard let value = first(name)?.value.trimmed, !value.isEmpty else { return nil }
         return value
     }
 
@@ -819,7 +893,7 @@ private struct ICSComponent {
     /// CONFERENCE, or the Google and Microsoft ones).
     var link: String? {
         for name in ["URL", "CONFERENCE", "X-GOOGLE-CONFERENCE", "X-MICROSOFT-SKYPETEAMSMEETINGURL"] {
-            if let text = first(name)?.text.trimmingCharacters(in: .whitespaces), !text.isEmpty,
+            if let text = first(name)?.text.trimmed, !text.isEmpty,
                text.lowercased().hasPrefix("http") {
                 return text
             }
@@ -837,7 +911,7 @@ private enum ICSParser {
     /// skipped, an END closes the nearest open component of that name, and
     /// components still open at the end are kept. Components nested deeper
     /// than 32 are left out: a hostile document can nest them without end.
-    static func components(_ text: String) -> [ICSComponent] {
+    static func components(_ document: [UInt8]) -> [ICSComponent] {
         var roots: [ICSComponent] = []
         var stack: [ICSComponent] = []
         var tooDeep = 0
@@ -849,20 +923,20 @@ private enum ICSParser {
                 stack[stack.count - 1].children.append(component)
             }
         }
-        for line in unfold(text) {
-            guard let property = contentLine(line) else { continue }
+        forEachLine(document) { line in
+            guard let property = contentLine(line) else { return }
             switch property.name {
             case "BEGIN" where tooDeep > 0 || stack.count == 32:
                 tooDeep += 1
             case "END" where tooDeep > 0:
                 tooDeep -= 1
             case _ where tooDeep > 0:
-                continue
+                return
             case "BEGIN":
-                stack.append(ICSComponent(name: property.value.trimmingCharacters(in: .whitespaces).uppercased()))
+                stack.append(ICSComponent(name: property.value.trimmed.uppercased()))
             case "END":
-                let name = property.value.trimmingCharacters(in: .whitespaces).uppercased()
-                guard let index = stack.lastIndex(where: { $0.name == name }) else { continue }
+                let name = property.value.trimmed.uppercased()
+                guard let index = stack.lastIndex(where: { $0.name == name }) else { return }
                 while stack.count > index { close() }
             default:
                 if !stack.isEmpty { stack[stack.count - 1].properties.append(property) }
@@ -874,83 +948,83 @@ private enum ICSParser {
 
     /// Logical lines: CRLF, LF or CR line ends, a line starting with a space
     /// or tab continuing the one before (RFC 5545 3.1), a leading BOM dropped.
-    static func unfold(_ text: String) -> [String] {
-        var body = text
-        if body.unicodeScalars.first == "\u{FEFF}" { body = String(body.unicodeScalars.dropFirst()) }
-        var lines: [String] = []
-        let physical = body.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" || $0 == "\r" }
-        for line in physical {
-            if let first = line.first, first == " " || first == "\t" {
-                if !lines.isEmpty { lines[lines.count - 1] += line.dropFirst() }
-            } else if !line.isEmpty {
-                lines.append(String(line))
+    /// By bytes: a fold may come before a combining mark, which Swift would
+    /// join to the space, or inside a character.
+    static func forEachLine(_ document: [UInt8], _ body: (ArraySlice<UInt8>) -> Void) {
+        var line: [UInt8] = []
+        var i = document.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
+        while i < document.count {
+            let start = i
+            while i < document.count, document[i] != UInt8(ascii: "\n"), document[i] != UInt8(ascii: "\r") { i += 1 }
+            let physical = document[start..<i]
+            i += 1  // The LF of a CRLF then ends an empty line, which is skipped.
+            guard let first = physical.first else { continue }
+            if first == UInt8(ascii: " ") || first == UInt8(ascii: "\t") {
+                if !line.isEmpty { line += physical.dropFirst() }
+            } else {
+                if !line.isEmpty { body(line[...]) }
+                line.removeAll(keepingCapacity: true)
+                line += physical
             }
         }
-        return lines
+        if !line.isEmpty { body(line[...]) }
     }
 
     /// `NAME;PARAM=value;PARAM="quoted:value":value`. Nil for a line without
     /// a colon.
-    static func contentLine(_ line: String) -> ICSProperty? {
-        let end = line.endIndex
-        var i = line.startIndex
-        while i < end, line[i] != ";", line[i] != ":" { i = line.index(after: i) }
-        guard i < end else { return nil }
-        let name = line[..<i].trimmingCharacters(in: .whitespaces).uppercased()
-        var params: [String: String] = [:]
-        while line[i] == ";" {
-            i = line.index(after: i)
-            let keyStart = i
-            while i < end, line[i] != "=", line[i] != ";", line[i] != ":" { i = line.index(after: i) }
-            guard i < end else { return nil }
-            let key = line[keyStart..<i].trimmingCharacters(in: .whitespaces).uppercased()
-            var value = ""
-            if line[i] == "=" {
-                i = line.index(after: i)
-                let valueStart = i
-                var quoted = false
-                while i < end {
-                    let c = line[i]
-                    if c == "\"" {
-                        quoted.toggle()
-                    } else if !quoted, c == ";" || c == ":" {
-                        break
-                    }
-                    i = line.index(after: i)
-                }
-                guard i < end else { return nil }
-                value = line[valueStart..<i].replacingOccurrences(of: "\"", with: "")
-            }
-            params[key] = value
+    static func contentLine(_ line: ArraySlice<UInt8>) -> ICSProperty? {
+        let colon = UInt8(ascii: ":"), semicolon = UInt8(ascii: ";"), equals = UInt8(ascii: "="), quote = UInt8(ascii: "\"")
+        func name(_ bytes: ArraySlice<UInt8>) -> String {
+            String(decoding: bytes, as: UTF8.self).trimmed.uppercased()
         }
-        return ICSProperty(name: name, params: params, value: String(line[line.index(after: i)...]))
+        guard var i = line.firstIndex(where: { $0 == semicolon || $0 == colon }) else { return nil }
+        let property = name(line[..<i])
+        var params: [String: String] = [:]
+        while line[i] == semicolon {
+            let rest = line[(i + 1)...]
+            guard let keyEnd = rest.firstIndex(where: { $0 == equals || $0 == semicolon || $0 == colon }) else { return nil }
+            i = keyEnd
+            var value: [UInt8] = []
+            if line[i] == equals {
+                var quoted = false
+                i += 1
+                while i < line.endIndex, quoted || (line[i] != semicolon && line[i] != colon) {
+                    if line[i] == quote { quoted.toggle() } else { value.append(line[i]) }
+                    i += 1
+                }
+                guard i < line.endIndex else { return nil }
+            }
+            params[name(rest[..<keyEnd])] = String(decoding: value, as: UTF8.self)
+        }
+        return ICSProperty(name: property, params: params, value: String(decoding: line[(i + 1)...], as: UTF8.self))
     }
 
     /// TEXT escapes: `\n` or `\N` is a line break, `\,` `\;` `\\` the
     /// character itself.
     static func unescape(_ text: String) -> String {
-        guard text.contains("\\") else { return text }
-        var result = ""
+        let backslash = UInt8(ascii: "\\")
+        guard text.utf8.contains(backslash) else { return text }
+        var result: [UInt8] = []
         var escaping = false
-        for c in text {
+        for byte in text.utf8 {
             if escaping {
-                result.append(c == "n" || c == "N" ? "\n" : c)
+                result.append(byte == UInt8(ascii: "n") || byte == UInt8(ascii: "N") ? UInt8(ascii: "\n") : byte)
                 escaping = false
-            } else if c == "\\" {
+            } else if byte == backslash {
                 escaping = true
             } else {
-                result.append(c)
+                result.append(byte)
             }
         }
-        if escaping { result.append("\\") }
-        return result
+        if escaping { result.append(backslash) }
+        return String(decoding: result, as: UTF8.self)
     }
 
     /// A DURATION such as "PT1H30M", "P1D", "P1W" or "-PT15M": weeks and
     /// days (nominal) apart from hours, minutes and seconds (exact). Nil when
     /// invalid or over a century, so that sums with it can't overflow.
     static func duration(_ raw: String) -> (days: Int, seconds: Int)? {
-        var text = Substring(raw.trimmingCharacters(in: .whitespaces).uppercased())
+        var text = Substring(raw.trimmed.uppercased())
         var sign = 1
         if text.hasPrefix("-") {
             sign = -1
@@ -991,7 +1065,7 @@ private enum ICSParser {
 
     /// A UTC offset such as "-0500", "+0530" or "+013000", in seconds.
     static func utcOffset(_ raw: String) -> Int? {
-        let text = raw.trimmingCharacters(in: .whitespaces)
+        let text = raw.trimmed
         guard let sign = text.first, sign == "+" || sign == "-" else { return nil }
         let digits = Array(text.dropFirst())
         guard digits.count == 4 || digits.count == 6, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
