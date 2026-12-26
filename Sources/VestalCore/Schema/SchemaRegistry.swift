@@ -423,7 +423,7 @@ public enum SchemaRegistry {
                       "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its "
                       + "calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, "
                       + "and adds to ics and caldav when set."),
-            timeout("For ics and caldav URLs."),
+            timeout("Reading a file, a directory, a Thunderbird profile or a URL fails after this long."),
         ] + common("30m", "always")),
         SchemaEntityType("file", since: "0.4", "Reads a file.", keys: [
             SchemaKey("path", .string, kind: .text, required: true, examples: [.string("~/.local/state/notes.json")],

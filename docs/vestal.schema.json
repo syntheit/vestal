@@ -1708,7 +1708,7 @@
             }
           ],
           "default": "10s",
-          "description": "For ics and caldav URLs.",
+          "description": "Reading a file, a directory, a Thunderbird profile or a URL fails after this long.",
           "examples": [
             "5s"
           ],
