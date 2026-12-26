@@ -603,5 +603,7 @@ final class ClockFacesTests: XCTestCase {
         XCTAssertTrue(ringTree.contains("dot ticks=24 labels=[00,06,12,18]"), ringTree)
         let picture = RenderText.picture(s)
         XCTAssertTrue(picture.contains("17:03 22"), picture)
+        let analog = RenderText.picture(render(#"{ "type": "analog", "zone": "Asia/Tokyo" }"#), now: Self.now)
+        XCTAssertTrue(analog.contains("◷02:03"), analog)
     }
 }
