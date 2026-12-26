@@ -15,16 +15,7 @@ public enum VestalApp {
     /// which holds the socket already. Does not return; the app ends through
     /// `NSApp.terminate` (Escape only hides it).
     public static func run(hidden: Bool, server: IPCServer) -> Never {
-        // Its warnings are what `vestal check-config` prints. The messages
-        // quote config values, so they go in as arguments, never as the
-        // format string.
-        let loaded = ConfigLoader.load()
-        let config = loaded.config
-        NSLog("%@", "[vestal] config \(loaded.path ?? "(built-in defaults)"): \(config.sources.count) sources, \(config.widgets.count) widgets, \(config.views.count) views, \(loaded.warnings.count) warnings")
-        for warning in loaded.runtimeWarnings {
-            NSLog("%@", "[vestal] config warning: \(warning)")
-        }
-
+        let loaded = ResidentApp.loadConfig()
         // Called from main.swift's top-level code, which Swift 5 mode treats as
         // nonisolated; it does run on the main thread, so claim the main actor.
         MainActor.assumeIsolated {
@@ -110,15 +101,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     /// A show waits for the engine's first snapshot before it fades in, so
     /// the first frame is complete (no rows appearing a moment later).
     private var fadeInPending = false
-    /// Fetches sources and host health.
-    private var runtime: AppRuntime?
-    private var resident: Resident?
-    private let cache = SnapshotCache()
-    private let hotkeys = CarbonHotkeys()
-    private let gestures = MultitouchGestures()
-    private let watcher = DispatchConfigWatcher()
-    /// SIGTERM and SIGHUP, alive for the life of the app.
-    private var signals: [SignalWatch] = []
+    private var app: ResidentApp?
+    private var resident: Resident? { app?.resident }
     /// Bumped by every show and hide, so the end of an older fade-out
     /// doesn't take away a dashboard that was shown again meanwhile.
     private var fade = 0
@@ -136,14 +120,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // `vestal status` reports stats from a provider of its own: CPU and
+        // network are rates since the previous reading, and the `system`
+        // source keeps its own. Read once now, so the first status has rates
+        // since the start.
+        let statusStats = MacSystemStats()
+        _ = statusStats.cpuPercent()
+        _ = statusStats.networkRate()
         // The runtime serves its disk cache at once, so the model's first
         // values, and with them the first frame, already have data.
-        let runtime = AppRuntime(config: loaded.config, fetcher: LiveFetcher(platform: MacPlatform.sources), cache: cache)
-        self.runtime = runtime
+        let app = ResidentApp(
+            loaded: loaded, server: server,
+            platform: HeadlessPlatform(
+                sources: MacPlatform.sources, watcher: { DispatchConfigWatcher() },
+                stats: { SystemStatsSample.read(statusStats, volume: MacPlatform.audio.volume()) },
+                audio: MacPlatform.audio),
+            surface: self, hotkeys: CarbonHotkeys(), gestures: MultitouchGestures())
+        self.app = app
         // Spotify and Music say when they change: the `media` sources read
         // it at once while the dashboard is shown, instead of at their next
         // poll (which answers from it too, without asking the player).
-        (MacPlatform.sources.media as? AppleScriptBackend)?.listen { [weak runtime] _ in
+        (MacPlatform.sources.media as? AppleScriptBackend)?.listen { [weak runtime = app.runtime] _ in
             guard let runtime, runtime.isVisible else { return }
             for key in runtime.keys where runtime.source(key)?.type == "media" {
                 Task { _ = await runtime.fetchNow(key) }
@@ -165,45 +162,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         window.isReleasedWhenClosed = false
         self.window = window
 
-        // SIGTERM (pkill, launchd) quits; SIGHUP reloads the config.
-        signals = [
-            SignalWatch(SIGTERM) { NSApp.terminate(nil) },
-            SignalWatch(SIGHUP) { [weak self] in self?.resident?.scheduleReload() },
-        ]
-        // Another instance took the socket over (its files were deleted and
-        // a second vestal started): this one can't be reached any more.
-        server.onLostOwnership = { NSApp.terminate(nil) }
         // Temp cleaners may run while the Mac sleeps.
         let server = self.server
         _ = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
         ) { _ in server.checkSocket() }
 
-        // `vestal status` reports stats from a provider of its own: CPU and
-        // network are rates since the previous reading, and the `system`
-        // source keeps its own. Read once now, so the first status has rates
-        // since the start.
-        let statusStats = MacSystemStats()
-        _ = statusStats.cpuPercent()
-        _ = statusStats.networkRate()
-        let resident = Resident(loaded: loaded, runtime: runtime, surface: self,
-                                hotkeys: hotkeys, gestures: gestures, watcher: watcher,
-                                stats: { SystemStatsSample.read(statusStats, volume: MacPlatform.audio.volume()) },
-                                actions: RenderActionRunner(media: MacPlatform.sources.media, audio: MacPlatform.audio))
-        self.resident = resident
-        attach(resident.engine)
+        attach(app.resident.engine)
         buildDashboard(loaded)
         installKeyMonitor()
-        resident.start(hidden: startHidden)
-        ResidentInbox.shared.attach(resident)
+        app.start(hidden: startHidden)
     }
 
-    /// Every way out (SIGTERM, `vestal quit`) ends here. The socket goes
-    /// first, so a new instance can start at once; running fetches are
-    /// canceled and running commands killed.
+    /// Every way out (SIGTERM, `vestal quit`) ends here.
     func applicationWillTerminate(_ notification: Notification) {
-        server.stop()
-        resident?.shutdown()
+        app?.shutdown()
     }
 
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }

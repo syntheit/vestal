@@ -52,55 +52,20 @@ public enum LinuxApp {
             exit(1)
         }
 
-        let loaded = ConfigLoader.load()
-        let config = loaded.config
-        uiLog("config \(loaded.path ?? "(built-in defaults)"): \(config.sources.count) sources, \(config.widgets.count) widgets, \(config.views.count) views, \(loaded.warnings.count) warnings")
-        for warning in loaded.runtimeWarnings { uiLog("config warning: \(warning)") }
-        let platform = LinuxPlatform.headless()
-
+        let loaded = ResidentApp.loadConfig()
         // Called from main.swift's top-level code, on the main thread.
         MainActor.assumeIsolated {
-            let runtime = AppRuntime(config: config, fetcher: LiveFetcher(platform: platform.sources), cache: SnapshotCache())
             let surface = LinuxSurface()
-            // media: playerctl, audio: wpctl (RenderActionRunner runs them).
-            let resident = Resident(loaded: loaded, runtime: runtime, surface: surface,
-                                    watcher: platform.watcher?(), stats: platform.stats,
-                                    actions: RenderActionRunner(media: platform.sources.media, audio: platform.audio))
-            surface.attach(resident)
-            let quit: @MainActor () -> Void = {
-                // The socket goes first, so a new instance can start at once;
-                // running fetches are canceled and running commands killed.
-                server.stop()
-                resident.shutdown()
-                uiLog("quit")
-                exit(0)
-            }
-            surface.onQuit = quit
-            Holder.shared.surface = surface
-            Holder.shared.resident = resident
-            Holder.shared.signals = [
-                SignalWatch(SIGTERM) { MainActor.assumeIsolated { quit() } },
-                SignalWatch(SIGINT) { MainActor.assumeIsolated { quit() } },
-                SignalWatch(SIGHUP) { MainActor.assumeIsolated { resident.scheduleReload() } },
-            ]
-            server.onLostOwnership = { MainActor.assumeIsolated { quit() } }
+            // media: playerctl, audio: wpctl.
+            let app = ResidentApp(loaded: loaded, server: server, platform: LinuxPlatform.headless(), surface: surface)
+            surface.attach(app.resident)
+            surface.onQuit = app.quit
             uiLog("running with the GTK dashboard (\(surface.dashboard.usesLayerShell ? "layer shell" : "fullscreen window")); pid \(ProcessInfo.processInfo.processIdentifier), socket \(server.path)")
-            resident.start(hidden: hidden)
-            ResidentInbox.shared.attach(resident)
+            app.start(hidden: hidden)
             if hidden { LinuxDashboard.prepareGL() }
         }
         MainLoop.run()
         exit(0)
-    }
-
-    /// Keeps the app's objects alive for the life of the process (the
-    /// resident holds its surface weakly).
-    @MainActor
-    private final class Holder {
-        static let shared = Holder()
-        var surface: LinuxSurface?
-        var resident: Resident?
-        var signals: [SignalWatch] = []
     }
 }
 

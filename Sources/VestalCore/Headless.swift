@@ -1,10 +1,4 @@
-import Dispatch
 import Foundation
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#endif
 
 // MARK: - Headless resident app
 //
@@ -40,7 +34,7 @@ public final class HeadlessSurface: ResidentSurface {
     public var notice: String? { "no window (running headless)" }
 }
 
-/// What the headless and GTK apps take from the platform.
+/// What `ResidentApp` takes from the platform.
 public struct HeadlessPlatform {
     /// What the built-in source types read (calendar, system, media).
     public var sources: SourcePlatform
@@ -70,49 +64,23 @@ public enum HeadlessApp {
     /// return. `server` holds the socket already, and hands its commands to
     /// `ResidentInbox.shared` on the main queue.
     public static func run(hidden: Bool, server: IPCServer, platform: HeadlessPlatform) -> Never {
-        let loaded = ConfigLoader.load()
-        let config = loaded.config
-        vestalLog("config \(loaded.path ?? "(built-in defaults)"): \(config.sources.count) sources, \(config.widgets.count) widgets, \(config.views.count) views, \(loaded.warnings.count) warnings")
-        for warning in loaded.runtimeWarnings { vestalLog("config warning: \(warning)") }
+        let loaded = ResidentApp.loadConfig()
         vestalLog("running headless; pid \(ProcessInfo.processInfo.processIdentifier), socket \(server.path)")
 
         // Called from main.swift's top-level code, on the main thread.
         MainActor.assumeIsolated {
-            let runtime = AppRuntime(config: config, fetcher: LiveFetcher(platform: platform.sources), cache: SnapshotCache())
-            let surface = HeadlessSurface()
             // The render engine runs too, with no UI observing: `vestal show
-            // <view>`, `vestal press` and actions work (copy falls back to
-            // wl-copy).
-            let resident = Resident(loaded: loaded, runtime: runtime, surface: surface,
-                                    watcher: platform.watcher?(), stats: platform.stats,
-                                    actions: RenderActionRunner(media: platform.sources.media, audio: platform.audio))
-            let quit: @MainActor () -> Void = {
-                // The socket goes first, so a new instance can start at once;
-                // running fetches are canceled and running commands killed.
-                server.stop()
-                resident.shutdown()
-                vestalLog("quit")
-                exit(0)
-            }
-            surface.onQuit = quit
+            // <view>`, `vestal press` and actions work.
+            let surface = HeadlessSurface()
+            let app = ResidentApp(loaded: loaded, server: server, platform: platform, surface: surface)
+            surface.onQuit = app.quit
             // No UI in this process takes a `copy`: without a subscribed UI
             // that can, the engine's action runner does (wl-copy).
-            SubscriptionHub.shared.copyFallback = { [weak resident] text in
-                guard let engine = resident?.engine else { return }
+            SubscriptionHub.shared.copyFallback = { [weak app] text in
+                guard let engine = app?.resident.engine else { return }
                 engine.actions?.perform(.copy(text), engine: engine)
             }
-            // The resident keeps its surface weakly.
-            Holder.shared.surface = surface
-            Holder.shared.resident = resident
-            Holder.shared.signals = [
-                SignalWatch(SIGTERM) { MainActor.assumeIsolated { quit() } },
-                SignalWatch(SIGINT) { MainActor.assumeIsolated { quit() } },
-                SignalWatch(SIGHUP) { MainActor.assumeIsolated { resident.scheduleReload() } },
-            ]
-            // Another instance took the socket over: this one can't be reached.
-            server.onLostOwnership = { MainActor.assumeIsolated { quit() } }
-            resident.start(hidden: hidden)
-            ResidentInbox.shared.attach(resident)
+            app.start(hidden: hidden)
         }
         // The main run loop, not dispatchMain(): on Linux dispatchMain() ends
         // the main thread and drains the main queue on another one, where
@@ -121,14 +89,5 @@ public enum HeadlessApp {
         while true {
             _ = RunLoop.main.run(mode: .default, before: .distantFuture)
         }
-    }
-
-    /// Keeps the app's objects alive for the life of the process.
-    @MainActor
-    private final class Holder {
-        static let shared = Holder()
-        var surface: HeadlessSurface?
-        var resident: Resident?
-        var signals: [SignalWatch] = []
     }
 }
