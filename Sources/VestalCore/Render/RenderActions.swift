@@ -124,9 +124,11 @@ extension RenderSession {
     /// What key `key` does: widget keys (the popup's
     /// first), the view's `keys`, global `keys` and view shorthands, then
     /// `tab` cycling. `escape` closes the popup, else hides; `alt+i` opens
-    /// or closes the info popup.
-    public func key(_ key: String, data: RenderData, now: Date) -> [RenderActionEffect] {
+    /// or closes the info popup. A repeat of a held key only moves through
+    /// the pages or does what `repeats` allows.
+    public func key(_ key: String, isRepeat: Bool = false, data: RenderData, now: Date) -> [RenderActionEffect] {
         let key = RenderKeyMap.normalize(key)
+        if isRepeat, key == "escape" || key == "alt+i" { return [] }
         if key == "escape" {
             if popup != nil {
                 closePopup()
@@ -144,7 +146,7 @@ extension RenderSession {
         }
         guard let resolved = binding(for: key) else { return [] }
         if let id = resolved.id, let binding = actions[id] {
-            return perform(binding, data: data, now: now)
+            return perform(binding, isRepeat: isRepeat, data: data, now: now)
         }
         if resolved.level == "tab" || resolved.level == "page", let target = resolved.action.objectValue?["view"]?.stringValue {
             // Tab and the arrow keys move through the pages: the direction
@@ -154,7 +156,7 @@ extension RenderSession {
             return [.changed]
         }
         return perform(RenderActionBinding(action: resolved.action, dot: .null, variables: [:], source: nil),
-                       data: data, now: now)
+                       isRepeat: isRepeat, data: data, now: now)
     }
 
     /// The built-in info popup (`vestal.info`): version, build, the
@@ -196,8 +198,16 @@ extension RenderSession {
             """
     }
 
-    /// An action or a list of them, in order.
-    func perform(_ binding: RenderActionBinding, data: RenderData, now: Date) -> [RenderActionEffect] {
+    /// Whether a held key runs an action again: its `repeat`, else only a
+    /// change of view or of the volume.
+    private static func repeats(_ action: [String: AnyJSON]) -> Bool {
+        if case .bool(let explicit)? = action["repeat"] { return explicit }
+        return action["view"] != nil || ["volumeUp", "volumeDown"].contains(action["audio"]?.stringValue)
+    }
+
+    /// An action or a list of them, in order; for the repeat of a held key,
+    /// those that repeat.
+    private func perform(_ binding: RenderActionBinding, isRepeat: Bool = false, data: RenderData, now: Date) -> [RenderActionEffect] {
         let pass = RenderPass(model: model, data: data, now: now, view: view, timeZone: timeZone, locale: locale, os: os)
         var scope = pass.baseScope()
         scope.dot = binding.dot
@@ -211,7 +221,7 @@ extension RenderSession {
         }
         var effects: [RenderActionEffect] = []
         for action in list {
-            guard case .object(let members) = action else { continue }
+            guard case .object(let members) = action, !isRepeat || Self.repeats(members) else { continue }
             effects += perform(members, pass: pass, scope: scope)
         }
         return effects

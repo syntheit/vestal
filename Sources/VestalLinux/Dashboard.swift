@@ -86,6 +86,9 @@ public final class LinuxDashboard {
     private var fadeTick: guint = 0
     /// A two-finger swipe in progress.
     private var swipe: PageSwipe?
+    /// The keycode of the last key pressed, until it is released: its next
+    /// press is the keyboard's repeat.
+    private var heldKey: guint?
     /// A screenshot is being taken (see `capture`).
     private var capturing = false
     /// The last `setKeyboard`: the keyboard while shown, and on demand
@@ -420,6 +423,7 @@ public final class LinuxDashboard {
         guard isVisible else { return }
         stage.endMotion(keepDrag: false)
         swipe = nil
+        heldKey = nil
         fadeGeneration += 1
         let generation = fadeGeneration
         isVisible = false
@@ -547,13 +551,29 @@ public final class LinuxDashboard {
 
     private func installKeys() {
         let controller = gtk_event_controller_key_new()!
-        let pressed: @convention(c) (UnsafeMutableRawPointer?, guint, guint, GdkModifierType, gpointer?) -> gboolean = { _, keyval, _, state, data in
+        let pressed: @convention(c) (UnsafeMutableRawPointer?, guint, guint, GdkModifierType, gpointer?) -> gboolean = { _, keyval, keycode, state, data in
             guard let name = KeyNames.name(keyval: keyval, state: state) else { return 0 }
-            Box<(String) -> Void>.from(data)(name)
+            Box<(String, guint) -> Void>.from(data)(name, keycode)
             return 1
         }
-        let send: (String) -> Void = { [weak self] name in self?.context.send(.key(name)) }
-        connectSignal(UnsafeMutableRawPointer(controller), "key-pressed", pressed, data: Box(send).retained())
+        let released: @convention(c) (UnsafeMutableRawPointer?, guint, guint, GdkModifierType, gpointer?) -> Void = { _, _, keycode, _, data in
+            Box<(guint) -> Void>.from(data)(keycode)
+        }
+        let unfocused: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, gpointer?) -> Void = { _, _, data in
+            Box<VoidHandler>.from(data)()
+        }
+        let press: (String, guint) -> Void = { [weak self] name, keycode in
+            guard let self else { return }
+            let isRepeat = keycode == self.heldKey
+            self.heldKey = keycode
+            self.context.send(.key(name, isRepeat: isRepeat))
+        }
+        let release: (guint) -> Void = { [weak self] keycode in if keycode == self?.heldKey { self?.heldKey = nil } }
+        // Without the focus there is no release to hear of.
+        let forget: VoidHandler = { [weak self] in self?.heldKey = nil }
+        connectSignal(UnsafeMutableRawPointer(controller), "key-pressed", pressed, data: Box(press).retained())
+        connectSignal(UnsafeMutableRawPointer(controller), "key-released", released, data: Box(release).retained())
+        connectSignal(window, "notify::is-active", unfocused, data: Box(forget).retained())
         gtk_widget_add_controller(window, controller)
     }
 

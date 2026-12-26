@@ -952,6 +952,36 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(session.key("q", data: d, now: Self.now), [])
     }
 
+    func testAHeldKeyRepeatsOnlyWhatMayRepeat() {
+        let m = model("""
+            { "widgets": { "w": { "type": "text", "text": "w", "key": "w", "action": { "copy": "w" } } },
+              "keys": {
+                "o": { "open": "https://example.com" },
+                "m": { "audio": "toggleMute" },
+                "u": [ { "audio": "volumeUp" }, { "run": ["osd"] } ],
+                "d": { "audio": "volumeDown", "repeat": false },
+                "b": { "run": ["brightness"], "repeat": true },
+                "p": { "popup": { "type": "text", "text": "p" } },
+                "v": { "view": "other" } },
+              "views": { "main": { "children": ["w"] }, "other": { "children": ["w"] } } }
+            """)
+        let session = self.session(m)
+        let d = data(m, [:])
+        _ = session.render(data: d, now: Self.now)
+        func held(_ key: String) -> [RenderActionEffect] { session.key(key, isRepeat: true, data: d, now: Self.now) }
+        for key in ["w", "o", "m", "d", "p", "escape", "alt+i"] { XCTAssertEqual(held(key), [], key) }
+        XCTAssertNil(session.popup)
+        XCTAssertEqual(held("u"), [.audio("volumeUp", source: nil)])
+        XCTAssertEqual(held("b"), session.key("b", data: d, now: Self.now))
+        XCTAssertEqual(held("b").count, 1)
+        XCTAssertEqual(held("v"), [.changed])
+        XCTAssertEqual(session.view, "other")
+        XCTAssertEqual(held("tab"), [.changed])
+        XCTAssertEqual(session.view, "main")
+        XCTAssertEqual(held("right"), [.changed])
+        XCTAssertEqual(session.view, "other")
+    }
+
     func testRunAndOtherActionEffects() {
         let m = model("""
             { "sources": { "s": { "type": "file", "path": "/s", "parse": "exists" } },

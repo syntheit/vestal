@@ -8,3 +8,4 @@ CI compiles the macOS app, runs its tests and compares pictures with the base of
 - [ ] Starting at login: turn Vestal's login item on, log out and in. The dashboard stays hidden, `vestal status` answers, the hotkey and the pinch open it, and `vestal quit` ends it.
 - [ ] Sleep: give a source `"when": "always"` and `"refresh": "20m"`, wait for a fetch, and let the Mac sleep for half an hour. Within seconds of waking, before the dashboard is shown, `vestal sources` gives it an age of a few seconds.
 - [ ] Time zone: with vestal running and hidden, change the zone in System Settings and show the dashboard. The digital clock and an `analog` one both have the new time.
+- [ ] Held keys: with `"keys": { "o": { "run": ["say", "one"] }, "p": { "run": ["say", "two"], "repeat": true } }` hold `o`, then `p`. The first speaks once, the second over and over. Holding tab still moves through the pages.

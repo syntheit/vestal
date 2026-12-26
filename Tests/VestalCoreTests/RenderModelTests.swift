@@ -102,6 +102,11 @@ final class RenderModelTests: XCTestCase {
     func testInputMessages() throws {
         XCTAssertEqual(try encode(RenderInput.invoke(id: "main/systems/1/@nas")), #"{"cmd":"invoke","id":"main/systems/1/@nas"}"#)
         XCTAssertEqual(try encode(RenderInput.key("shift+tab")), #"{"cmd":"key","key":"shift+tab"}"#)
+        for (json, input) in [(#"{"cmd":"key","key":"u","repeat":true}"#, RenderInput.key("u", isRepeat: true)),
+                              (#"{"cmd":"key","key":"u"}"#, .key("u"))] {
+            XCTAssertEqual(try encode(input), json)
+            XCTAssertEqual(try RenderJSON.decoder.decode(RenderInput.self, from: Data(json.utf8)), input)
+        }
         XCTAssertEqual(try encode(RenderInput.hide), #"{"cmd":"hide"}"#)
         let decoded = try RenderJSON.decoder.decode(RenderInput.self, from: Data(#"{"cmd":"view","name":"work"}"#.utf8))
         XCTAssertEqual(decoded, .view(name: "work"))

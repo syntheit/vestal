@@ -72,6 +72,18 @@ A `run` that toggles something and shows it at once (the privacy toggle of the `
 }
 ```
 
+A key that is held down runs its action once. Only moving through the pages, `view` and the volume steps of `audio` go on. `"repeat": true` makes any action go on, and `"repeat": false` stops one that would:
+
+```json
+{
+  "version": 1,
+  "keys": {
+    "up": { "run": ["brightnessctl", "set", "5%+"], "repeat": true },
+    "down": { "run": ["brightnessctl", "set", "5%-"], "repeat": true }
+  }
+}
+```
+
 Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one; `vestal docs cli` says what it misses.
 
 """#,
@@ -2050,6 +2062,8 @@ Where bindings come from, highest precedence first:
 
 `escape` (close the popup, else hide the dashboard) and `alt+i` (the info popup) are reserved: binding them is an error.
 
+Holding a key runs its action once, except for moving through the pages, `view` actions and volume steps, which go on. For another action to go on, such as a brightness command, give it `"repeat": true` (`vestal docs actions`).
+
 A widget's key is bound only while that widget is drawn on the current view, and widget keys beat the view's `keys` and the top-level ones, so a preset can bind plain keys without taking them from other pages: `focusTimer` binds space, `R` and `N`, and a top-level `r` still works on every view without it. In a view that does have the widget, the widget wins.
 
 `"key": "auto"` gives a widget the first letter of its `keyHint` (letters only, in order) that no other binding took. Explicit keys are assigned first, then `auto` ones in tree order. `auto` never assigns `i` or `p` (the info and privacy keys). The `systemHealth` preset gives each host `auto` with its name as the hint, so `h` opens `harbor`.
@@ -3099,7 +3113,7 @@ While the dashboard is hidden nothing is evaluated and no patches are sent (unle
 | Command | When |
 |---|---|
 | `{"cmd": "invoke", "id": "<node id>"}` | A click on a node with `action: true`. |
-| `{"cmd": "key", "key": "h"}` | Every key press the UI doesn't handle itself, in the key grammar (`"shift+tab"`, `"escape"`). The core decides what it means, Escape included. |
+| `{"cmd": "key", "key": "h"}` | Every key press the UI doesn't handle itself, in the key grammar (`"shift+tab"`, `"escape"`). The core decides what it means, Escape included. Add `"repeat": true` when the key is held and this is the keyboard's repeat of it: then most actions don't run again. |
 | `{"cmd": "hide"}` | The window went away on its own. |
 | `{"cmd": "view", "name": "focus"}` | A switcher in the UI. |
 | `{"cmd": "page", "step": 1}` | A swipe: go one page on (`1`) or back (`-1`); nothing past an end unless `pages.wrap` (`vestal docs views`). |

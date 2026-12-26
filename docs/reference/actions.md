@@ -65,4 +65,16 @@ A `run` that toggles something and shows it at once (the privacy toggle of the `
 }
 ```
 
+A key that is held down runs its action once. Only moving through the pages, `view` and the volume steps of `audio` go on. `"repeat": true` makes any action go on, and `"repeat": false` stops one that would:
+
+```json
+{
+  "version": 1,
+  "keys": {
+    "up": { "run": ["brightnessctl", "set", "5%+"], "repeat": true },
+    "down": { "run": ["brightnessctl", "set", "5%-"], "repeat": true }
+  }
+}
+```
+
 Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one; `vestal docs cli` says what it misses.
