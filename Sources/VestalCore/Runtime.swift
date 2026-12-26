@@ -418,7 +418,9 @@ public final class AppRuntime {
                 return .failure(SourceError(Self.describe(error)))
             }
         } else {
-            outcome = await fetch()
+            // Not canceled with the caller: PlayerctlBackend answers a cancel
+            // with "no player", and that would land as data.
+            outcome = await Task(operation: fetch).value
         }
         if !stopped, let current = self.job(key), current.plan.fetchesSame(as: plan) {
             land(key, current, start, outcome)
