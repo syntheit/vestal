@@ -24,25 +24,34 @@ final class LocalDayTests: XCTestCase {
         try XCTUnwrap(ISO8601DateFormatter().date(from: iso))
     }
 
+    /// With a widget that reads the visible-only `astro`.
+    private func config(_ sources: [String: SourceConfig]) -> Config {
+        expanded(Config(sources: sources, widgets: ["sky": WidgetConfig(type: "text", source: "astro")],
+                        views: ["main": ViewConfig(order: ["sky"])]))
+    }
+
     @MainActor
-    func testACalendarIsReadAgainAtMidnight() async throws {
+    func testCalendarAndAstroAreReadAgainAtMidnight() async throws {
         // Santiago's day starts at 01:00 when its clocks go forward.
         for (zone, night) in [("Europe/Lisbon", "2026-12-26T23:58:00Z"), ("America/Santiago", "2026-09-06T03:58:00Z")] {
             start(in: zone)
             let clock = FakeClock(try date(night)), fetcher = FakeFetcher()
-            let runtime = AppRuntime(config: runtimeConfig(sources: [
+            let runtime = AppRuntime(config: config([
                 "calendar": SourceConfig(type: "calendar", refresh: "30m"),
+                "astro": SourceConfig(type: "astro", refresh: "30m"),
                 "other": http("https://a.example"),
             ]), fetcher: fetcher, cache: nil, now: { clock.now })
+            runtime.setVisible(true)
             runtime.startDueJobs()
-            await waitUntil { runtime.snapshot(.source("calendar"))?.data != nil }
+            await waitUntil { ["calendar", "astro"].allSatisfy { runtime.snapshot(.source($0))?.data != nil } }
             clock.advance(119)
             runtime.startDueJobs()
             await settle()
             XCTAssertEqual(fetcher.count("calendar"), 1, zone)
+            XCTAssertEqual(fetcher.count("astro"), 1, zone)
             clock.advance(1)
             runtime.startDueJobs()
-            await waitUntil("\(zone): midnight") { fetcher.count("calendar") == 2 }
+            await waitUntil("\(zone): midnight") { fetcher.count("calendar") == 2 && fetcher.count("astro") == 2 }
             await settle()
             clock.advance(1799)
             runtime.startDueJobs()
@@ -53,6 +62,80 @@ final class LocalDayTests: XCTestCase {
             runtime.startDueJobs()
             await waitUntil("\(zone): 30 minutes later") { fetcher.count("calendar") == 3 }
         }
+    }
+
+    /// A visible-only source's `refresh` counts from the end of its read, the
+    /// day from its start.
+    @MainActor
+    func testAReadThatRunsOverMidnightIsRepeated() async throws {
+        start(in: "Europe/Lisbon")
+        let clock = FakeClock(try date("2026-12-26T23:59:59Z")), fetcher = FakeFetcher()
+        fetcher.reply("astro", .hold)
+        let runtime = AppRuntime(config: config(["astro": SourceConfig(type: "astro", refresh: "30m")]),
+                                 fetcher: fetcher, cache: nil, now: { clock.now })
+        runtime.start()
+        runtime.setVisible(true)
+        await waitUntil { fetcher.count("astro") == 1 }
+        clock.advance(5)
+        fetcher.release("astro")
+        await waitUntil("the new day") { fetcher.count("astro") == 2 }
+        await settle()
+        XCTAssertEqual(fetcher.count("astro"), 2)
+        runtime.shutdown()
+    }
+
+    @MainActor
+    func testANewTimeZoneRepeatsARunningReadButNotBeforeRetryAfter() async throws {
+        start(in: "America/Argentina/Buenos_Aires")
+        let clock = FakeClock(try date("2026-12-26T07:26:00Z")), fetcher = FakeFetcher()
+        var busy = SourceError("HTTP 429")
+        busy.retryAfter = 3600
+        fetcher.reply("calendar", .failure(busy))
+        fetcher.reply("astro", .hold)
+        let runtime = AppRuntime(config: config([
+            "calendar": SourceConfig(type: "calendar", refresh: "30m"),
+            "astro": SourceConfig(type: "astro", refresh: "30m"),
+        ]), fetcher: fetcher, cache: nil, now: { clock.now })
+        runtime.start()
+        runtime.setVisible(true)
+        await waitUntil { fetcher.count("astro") == 1 && runtime.snapshot(.source("calendar"))?.lastError != nil }
+        runtime.setVisible(false)
+
+        travel(to: "Asia/Tokyo")
+        clock.advance(60)
+        runtime.setVisible(true)
+        await waitUntil("Tokyo's read") { fetcher.count("astro") == 2 && fetcher.cancelledKeys == ["astro"] }
+        fetcher.release("astro")
+        await waitUntil { runtime.snapshot(.source("astro"))?.data != nil }
+        await settle()
+        XCTAssertEqual(fetcher.count("astro"), 2)
+        XCTAssertEqual(fetcher.count("calendar"), 1)
+        clock.advance(3540)
+        runtime.startDueJobs()
+        await waitUntil("Retry-After") { fetcher.count("calendar") == 2 }
+        runtime.shutdown()
+    }
+
+    @MainActor
+    func testAShowChecksEnabledInTheNewTimeZone() async throws {
+        start(in: "America/Argentina/Buenos_Aires")
+        let loaded = ConfigLoader.load(data: Data(#"""
+            { "version": 1,
+              "widgets": { "zone": { "type": "text", "text": "{{ $tz }}" } },
+              "views": { "main": { "children": ["zone"] },
+                         "work": { "enabled": "$tz == \"Asia/Tokyo\"", "children": ["zone"] } } }
+            """#.utf8), path: "/c.json")
+        let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
+        let engine = RenderEngine(runtime: runtime, loaded: loaded)
+        engine.show(view: "work")
+        await waitUntil { engine.snapshot?.view == "main" }
+        engine.setVisible(false)
+
+        travel(to: "Asia/Tokyo")
+        engine.show(view: "work")
+        await waitUntil("the view of Tokyo") { engine.snapshot?.view == "work" }
+        engine.setVisible(false)
+        runtime.shutdown()
     }
 
     /// The timer itself, not a test's call, starts the read.

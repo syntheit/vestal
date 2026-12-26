@@ -17,16 +17,17 @@ import Foundation
 //     AppleScript or command never runs back to back; showing the dashboard
 //     fetches it at once when it is stale. A fetch in flight ends and is kept
 //     whatever is on screen by then; only a reload that changes or removes its
-//     source cancels it. Its last good result is kept on disk (SnapshotCache)
-//     unless `cache` is false, and served on the next start unless it is older
-//     than `maxAge`.
+//     source, or for `calendar` and `astro` a new time zone, cancels it. Its
+//     last good result is kept on disk (SnapshotCache) unless `cache` is
+//     false, and served on the next start unless it is older than `maxAge`.
 //   - a host's health (`host:<name>`), for each foyer host the main view
 //     shows: the command `foyer-api --host <url> /api/health`, every
 //     `interval`, visible-only as above, served from the cache on the next
 //     start if it is less than 30 minutes old.
 //
 // A job is due when it isn't running, it may run now and its interval has
-// passed. After an error it waits 60 s, twice as long after each further one
+// passed; `calendar` and `astro` also once the local day of their last start
+// is over. After an error it waits 60 s, twice as long after each further one
 // up to 15 minutes, but never longer than the interval, ±10% jitter; showing
 // the dashboard tries again at once. It never asks before a server's
 // Retry-After.
@@ -341,12 +342,14 @@ public final class AppRuntime {
     }
 
     /// Foundation keeps the zone it read first until told (macOS tells it).
-    /// What covers the local day is due at once in another zone.
+    /// What covers the local day is due at once in another zone, unless the
+    /// server said to wait. A read still running is for the old one.
     private func followTimeZone() {
         NSTimeZone.resetSystemTimeZone()
         guard timeZone != .current else { return }
         timeZone = .current
-        for job in jobs.values where job.plan.source.endsWithDay {
+        for (key, job) in jobs where job.plan.source.endsWithDay && job.retryAfter ?? .distantPast <= now() {
+            cancel(key)
             job.lastStart = nil
             job.lastEnd = nil
         }

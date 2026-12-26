@@ -209,8 +209,11 @@ public final class RenderEngine {
         if target != currentView, model.enabledExpressions[target] != nil {
             pendingView = target
             let generation = self.generation, revision = showRevision
-            let inputs = collectInputs(), now = self.now()
+            let inputs = collectInputs(), now = self.now(), hidden = !isVisible
+            // `enabled` may depend on the local time.
+            if hidden { NSTimeZone.resetSystemTimeZone() }
             queue.async { [worker, weak self] in
+                if hidden { worker.followSystem() }
                 let data = worker.data(inputs)
                 worker.session.refreshEnabled(data: data, now: now, changed: nil, tick: false)
                 let enabled = worker.session.isActive(target)
