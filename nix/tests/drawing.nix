@@ -118,13 +118,22 @@ in
 
   clicks =
     (drawing "clicks" [ pkgs.wtype tools ] ''
-      # A link and a key. The sandbox has no xdg-open: this one writes down what it is asked to open.
+      # The dashboard is vestal-ui, so that commands don't load GTK.
+      ${pkgs.glibc.bin}/bin/ldd ${vestal}/libexec/vestal/vestal > "$HOME/libraries"
+      if grep libgtk "$HOME/libraries"; then exit 1; fi
+
+      # A link, a key, and a named time zone, which ends a vestal-ui that runs
+      # against nixpkgs' own Foundation. The sandbox has no xdg-open: this one
+      # writes down what it is asked to open.
       mkdir -p "$HOME/.config/vestal"
       cat > "$HOME/.config/vestal/config.json" <<'JSON'
       {
-        "widgets": { "link": { "type": "text", "text": "A link", "action": { "open": "https://example.com/click" } } },
+        "widgets": {
+          "link": { "type": "text", "text": "A link", "action": { "open": "https://example.com/click" } },
+          "tokyo": { "type": "text", "text": "{{ now | fmt_time(\"HH:mm\"; \"Asia/Tokyo\") }}" }
+        },
         "keys": { "o": { "open": "https://example.com/key" } },
-        "views": { "main": { "children": ["clock", "link"] } }
+        "views": { "main": { "children": ["clock", "link", "tokyo"] } }
       }
       JSON
       bin=$(dirname "$(command -v gh)")
