@@ -348,8 +348,8 @@ public enum ThunderbirdCalendar {
     // MARK: prefs.js
 
     /// The enabled calendars, in prefs.js order. Only the
-    /// `calendar.registry.<id>.name`, `.type`, `.disabled` and `.color`
-    /// lines are looked at; every other line is skipped unread, and `.uri`
+    /// `calendar.registry.<id>.name`, `.type` and `.disabled` lines are
+    /// looked at; every other line is skipped unread, and `.uri`
     /// is never read.
     public static func registered(_ prefs: String) -> [Registered] {
         var order: [String] = []
@@ -364,7 +364,7 @@ public enum ThunderbirdCalendar {
             guard let dot = key.lastIndex(of: ".") else { continue }
             let id = String(key[..<dot])
             let field = key[key.index(after: dot)...]
-            guard ["name", "type", "disabled", "color"].contains(field) else { continue }
+            guard ["name", "type", "disabled"].contains(field) else { continue }
             if !order.contains(id) { order.append(id) }
             var value = rest[rest.index(after: quote)...].drop(while: { $0 == "," || $0 == " " })
             switch field {
