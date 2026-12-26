@@ -253,7 +253,10 @@ case .command(.start(let hidden, let headlessFlag)):
         // Bare `vestal` shows the instance that runs.
         if !hidden {
             do {
-                if try IPCClient.send(.show).ok { emit(CLI.Output(status: 0)) }
+                let reply = try IPCClient.send(.show)
+                emit(reply.ok
+                    ? CLI.Output(status: 0)
+                    : CLI.Output(status: 1, stderr: "vestal: \(reply.error ?? "show failed")\n"))
             } catch let error as IPCError {
                 // It hangs: vestal-ui would only wait for it again.
                 if case .timedOut = error {
