@@ -102,3 +102,4 @@
 - `vestal show <view>` and `toggle <view>` open that view also when they have to start vestal. They opened the default view.
 - Linux: `vestal toggle` and `show` with nothing running start the systemd service when there is one. After a crash they started a copy outside it, which had another `PATH` and was not started again after the next crash. They still do when the service does not answer within 3 seconds, because systemd knows of another display for example.
 - `vestal press <key>` exits 1 and says so when the running dashboard has nothing bound to the key. It exited 0.
+- Linux: `vestal toggle` and the other commands start in less than half the time, as only the dashboard loads GTK now. It is a program of its own, `libexec/vestal/vestal-ui` in the package, that `vestal` turns into: the process id and the service stay the same, but the process is now called `vestal-ui`, so use `vestal quit` rather than `pkill -x vestal`.

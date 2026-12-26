@@ -3,9 +3,6 @@ import VestalCore
 #if os(macOS)
 import VestalMac
 #endif
-#if os(Linux)
-import VestalLinux
-#endif
 
 // MARK: - Entry
 //
@@ -13,14 +10,22 @@ import VestalLinux
 // carries it out); with none, or with `daemon`, it becomes the resident app:
 // the dashboard (SwiftUI on macOS, GTK on Linux), or with `--headless` (or
 // VESTAL_HEADLESS=1) the headless app, which runs the sources without a UI.
+// On Linux the dashboard is a program of its own beside this one, `vestal-ui`
+// (Sources/vestal-ui), so that commands don't load GTK.
 // A running instance is found through its unix socket (VestalCore's IPC),
 // which also keeps it single: no pid files.
 
-func emit(_ output: CLI.Output) -> Never {
-    FileHandle.standardOutput.write(Data(output.stdout.utf8))
-    FileHandle.standardError.write(Data(output.stderr.utf8))
-    exit(output.status)
+func emit(_ output: CLI.Output) -> Never { CLI.emit(output) }
+
+#if os(Linux)
+let uiProgram = URL(fileURLWithPath: CLI.executablePath).deletingLastPathComponent().appendingPathComponent("vestal-ui")
+
+/// Goes on as `vestal-ui`, with the same arguments and process id.
+func becomeUI() -> Never {
+    execv(uiProgram.path, CommandLine.unsafeArgv)
+    emit(CLI.Output(status: 1, stderr: "vestal: can't start \(uiProgram.path): \(String(cString: strerror(errno)))\n"))
 }
+#endif
 
 /// `show`/`toggle` with nothing running: start `vestal daemon`. On Linux, with
 /// no display to connect to it would exit at once, so this says so instead.
@@ -93,9 +98,9 @@ var capabilitiesHost: CapabilitiesCommand.Host {
 /// `vestal screenshot` on Linux: the portable ScreenshotCommand, drawn by
 /// the running dashboard (LinuxApp) when one answers: offscreen, and while
 /// it is hidden without anything appearing on screen, also from an SSH
-/// shell. Otherwise the GTK UI's render-file command draws it the same way
-/// in this process, which needs a Wayland session. Both draw the screen as it is (no `--size`, `--scale` or
-/// `--background`). macOS has its own (MacScreenshotCommand).
+/// shell. Otherwise `vestal-ui render-file` draws it the same way, which
+/// needs a Wayland session. Both draw the screen as it is (no `--size`,
+/// `--scale` or `--background`). macOS has its own (MacScreenshotCommand).
 var linuxScreenshotRenderer: (renderer: ScreenshotCommand.Renderer?, unsupported: String?) {
     #if os(Linux)
     let wayland = ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"].map { !$0.isEmpty } ?? false
@@ -107,7 +112,14 @@ var linuxScreenshotRenderer: (renderer: ScreenshotCommand.Renderer?, unsupported
             FileHandle.standardError.write(Data("vestal: screenshot: no running dashboard draws it, and the GTK renderer needs a Wayland session (WAYLAND_DISPLAY is not set)\n".utf8))
             return 5
         }
-        return RenderFileCommand.run(arguments)
+        do {
+            let ui = try Process.run(uiProgram, arguments: ["render-file"] + arguments)
+            ui.waitUntilExit()
+            return ui.terminationStatus
+        } catch {
+            FileHandle.standardError.write(Data("vestal: can't start \(uiProgram.path): \(error)\n".utf8))
+            return 1
+        }
     }, nil)
     #else
     return (nil, "this build has no renderer")
@@ -120,7 +132,7 @@ var linuxScreenshotRenderer: (renderer: ScreenshotCommand.Renderer?, unsupported
 // it is a development tool. `vestal screenshot` shares its drawing code.
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "render-file" {
     #if os(Linux)
-    exit(RenderFileCommand.run(Array(CommandLine.arguments.dropFirst(2))))
+    becomeUI()
     #elseif os(macOS)
     exit(MacRenderFileCommand.run(Array(CommandLine.arguments.dropFirst(2))))
     #endif
@@ -236,29 +248,20 @@ case .command(.statusJSON):
 
 case .command(.start(let hidden, let headlessFlag)):
     let headless = headlessFlag || ["1", "true", "yes"].contains(ProcessInfo.processInfo.environment["VESTAL_HEADLESS"]?.lowercased() ?? "")
-    // Take the socket before any window exists, so a second `vestal` never
-    // opens one. Commands that come in before the app is up wait in the
-    // inbox; the handler runs on the main queue.
-    let server = IPCServer.forRequests(queue: .main) { request, reply in
-        MainActor.assumeIsolated { ResidentInbox.shared.deliver(request, reply: reply) }
+    #if os(Linux)
+    if !headless {
+        // Bare `vestal` shows the instance that runs.
+        if !hidden, (try? IPCClient.send(.show))?.ok == true { emit(CLI.Output(status: 0)) }
+        becomeUI()
     }
-    // `subscribe` streams the render model of the engine the app attaches
-    // to SubscriptionHub.shared.
-    server.subscriptionHandler = { request, stream in
-        MainActor.assumeIsolated { SubscriptionHub.shared.add(request, stream) }
-    }
-    switch CLI.claim(hidden: hidden, start: { try server.start() }, client: { try IPCClient.send($0) }) {
-    case .run:
-        #if os(macOS)
-        if headless { HeadlessApp.run(hidden: hidden, server: server, platform: HeadlessPlatform(sources: VestalApp.sourcePlatform)) }
-        VestalApp.run(hidden: hidden, server: server)
-        #elseif os(Linux)
-        if headless { HeadlessApp.run(hidden: hidden, server: server, platform: LinuxPlatform.headless()) }
-        LinuxApp.run(hidden: hidden, server: server)
-        #else
-        HeadlessApp.run(hidden: hidden, server: server, platform: HeadlessPlatform())
-        #endif
-    case .exit(let output):
-        emit(output)
-    }
+    #endif
+    let server = ResidentInbox.takeSocket(hidden: hidden)
+    #if os(macOS)
+    if headless { HeadlessApp.run(hidden: hidden, server: server, platform: HeadlessPlatform(sources: VestalApp.sourcePlatform)) }
+    VestalApp.run(hidden: hidden, server: server)
+    #elseif os(Linux)
+    HeadlessApp.run(hidden: hidden, server: server, platform: LinuxPlatform.headless())
+    #else
+    HeadlessApp.run(hidden: hidden, server: server, platform: HeadlessPlatform())
+    #endif
 }

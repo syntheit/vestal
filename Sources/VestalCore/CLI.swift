@@ -360,6 +360,13 @@ public enum CLI {
             .map { Output(status: 4, stderr: "vestal: \($0)\n") }
     }
 
+    /// Prints `output` and exits with its status.
+    public static func emit(_ output: Output) -> Never {
+        FileHandle.standardOutput.write(Data(output.stdout.utf8))
+        FileHandle.standardError.write(Data(output.stderr.utf8))
+        exit(output.status)
+    }
+
     // MARK: Starting
 
     public enum Startup: Equatable, Sendable {

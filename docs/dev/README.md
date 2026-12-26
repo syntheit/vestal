@@ -82,6 +82,7 @@ Tried once on GitHub's `macos-15` runner (macOS 15.8, Apple M1 (Virtual), 3 core
 | `Sources/VestalLinux` | The Linux app: GTK 4 with layer shell. |
 | `Sources/CGtk4`, `CSQLite`, `CWaylandCapture` | C modules: GTK headers, the system SQLite (Thunderbird caches), Wayland screen capture for the Linux blurred backdrop. |
 | `Sources/vestal` | `main.swift`, the entry point. |
+| `Sources/vestal-ui` | The GTK program, Linux only. `vestal` replaces itself with it for the dashboard and starts it to draw a screenshot, so commands do not load GTK. It has to be in the same directory. |
 | `web/renderer` | The web renderer used by the site and `web/build-gallery.mjs`, dependency-free JavaScript. |
 | `Resources` | Bundled fonts, Phosphor icons, background shaders, preset samples and starters. |
 | `nix` | Package checks, the Home Manager module, the site build and the generators below. |
