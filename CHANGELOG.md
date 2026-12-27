@@ -156,3 +156,8 @@
 - A library background whose `value` calls `now` moves with the clock. It moved only when a widget did.
 - Escape hides the dashboard when the open popup shows nothing (its `when` is false or its source has no data). It took a second Escape.
 - `check-config` warns about a view named `popup`: the ids of its widgets are also those of an open popup's.
+- A preset's parameter may be computed also where the preset works with it: `"color": {"expr": …}` on a `badge`, or a color with `steps` and `of`, and `"size": {"expr": …}` on a `stat`. They passed `check-config` and then failed to draw. `check-config` warns when such a value needs `$value`, which isn't known yet there.
+- A `section`, or a preset made of one such as `agendaList` and `systemHealth`, works inside a `section`. It was refused as "uses itself".
+- `systemHealth` hosts with a `url` are fetched wherever the widget is: in a stack, a view, a popup or a template. Only a widget written directly under `widgets` had data. `check-config --commands` lists what they run.
+- `check-config` reports a preset whose default source the config doesn't define, such as `sunMoon` without an `astro` source, instead of leaving it to the render.
+- `check-config` knows the parameters of a widget template in an inline source of its body: `"path": "{{ $dir }}/x"` was an error.

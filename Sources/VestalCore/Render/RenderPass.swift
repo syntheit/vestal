@@ -1186,7 +1186,8 @@ final class RenderPass {
         var pending = vars.keys.sorted()
         var dependencies: [String: Set<String>] = [:]
         for name in pending {
-            if case .string(let expression)? = vars[name], case .success(let compiled) = model.environment.compile(expression) {
+            if let expression = vars[name]?.stringValue ?? vars[name]?.objectValue?["expr"]?.stringValue,
+               case .success(let compiled) = model.environment.compile(expression) {
                 dependencies[name] = compiled.references.variableNames.intersection(vars.keys).subtracting([name])
             }
         }

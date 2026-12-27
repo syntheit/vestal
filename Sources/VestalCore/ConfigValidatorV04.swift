@@ -17,8 +17,8 @@ import Foundation
 struct V04Checker {
     var warnings: [ConfigWarning] = []
     /// Inline source objects found under widgets, for the legacy walker's
-    /// source checks: (definition, path).
-    var inlineSources: [(AnyJSON, String)] = []
+    /// source checks, with the template parameters in scope.
+    var inlineSources: [(definition: AnyJSON, path: String, params: Set<String>)] = []
     private var unsetVariables: Set<String> = []
 
     let top: [String: AnyJSON]
@@ -278,11 +278,8 @@ struct V04Checker {
                     add(.missingReference, "\(path).source", "no source named \"\(name)\"", code: "unknown-source",
                         severity: .error, suggestions: DidYouMean.suggestions(for: name, among: Array(sourceNames)))
                 }
-            case .object(let definition):
-                if !(inTemplate && containsParameter(source)) {
-                    inlineSources.append((source, "\(path).source"))
-                }
-                sourceFields(definition, path: "\(path).source", params: inTemplate ? outer.variables : [])
+            case .object:
+                inlineSource(source, path: "\(path).source", scope: outer, inTemplate: inTemplate)
             default:
                 break
             }
@@ -440,12 +437,16 @@ struct V04Checker {
                     if case .string(let name) = value, !inTemplate, !sourceNames.contains(name) {
                         add(.missingReference, fieldPath, "no source named \"\(name)\"", code: "unknown-source", severity: .error,
                             suggestions: DidYouMean.suggestions(for: name, among: Array(sourceNames)))
-                    } else if case .object(let definition) = value {
-                        inlineSources.append((value, fieldPath))
-                        sourceFields(definition, path: fieldPath, params: inTemplate ? inner.variables : [])
+                    } else if case .object = value {
+                        inlineSource(value, path: fieldPath, scope: inner, inTemplate: inTemplate)
                     }
                 default:
-                    break
+                    literal(value, path: fieldPath, scope: rowScope(inner), inTemplate: inTemplate)
+                }
+                if template.comesTooLate(key, value) {
+                    add(.invalidValue, fieldPath, "\(template.name) reads this before it can be computed; "
+                        + (value.objectValue?["steps"] == nil ? "write the value, or an expression without $value" : "give the steps an \"of\""),
+                        severity: .warning)
                 }
             } else if WidgetTypes.commonFields.contains(key) {
                 commons[key] = value
@@ -453,10 +454,28 @@ struct V04Checker {
         }
         common(commons, path: path, scope: outer.adding(data).adding(bodyVars), inTemplate: inTemplate)
         // Its own `source` replaces the body's.
-        if w["source"] == nil { builtinSecrets(of: template, path: path) }
+        if w["source"] == nil {
+            builtinSecrets(of: template, path: path)
+            if let param = template.params["source"], param.type == "source", case .string(let name)? = param.defaultValue,
+               !inTemplate, !sourceNames.contains(name) {
+                add(.missingReference, path, "no source named \"\(name)\", which \(template.name) reads by default"
+                    + (param.description.map { " (\($0))" } ?? "") + ": define it under \"sources\", or give the widget a \"source\"",
+                    code: "unknown-source", severity: .error)
+            }
+        }
         for key in WidgetTypes.styleShorthands where template.params[key] == nil {
             if key == "color" { color(w[key], path: "\(path).color", scope: outer, inTemplate: inTemplate) }
             else { literal(w[key], path: "\(path).\(key)", scope: outer, inTemplate: inTemplate) }
+        }
+    }
+
+    /// A definition with `{"param"}` in it can't be checked as a source yet.
+    private mutating func inlineSource(_ source: AnyJSON, path: String, scope: Scope, inTemplate: Bool) {
+        let params = inTemplate ? scope.variables : []
+        if inTemplate, containsParameter(source) {
+            sourceFields(source.objectValue ?? [:], path: path, params: params)
+        } else {
+            inlineSources.append((source, path, params))
         }
     }
 
@@ -931,6 +950,9 @@ public enum ConfigChecks {
             guard let template = compact.builtins[name], let body = template.widget else { continue }
             let data = template.params.filter(\.value.isData).map(\.key)
             checker.templateBody(body, path: "templates.\(name).widget (compact)", scope: V04Checker.baseScope.adding(data))
+        }
+        for source in checker.inlineSources {
+            checker.sourceFields(source.definition.objectValue ?? [:], path: source.path, params: source.params)
         }
         return checker.warnings
     }

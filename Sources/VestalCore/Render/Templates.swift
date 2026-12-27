@@ -28,9 +28,10 @@ public enum WidgetTypes {
     public static let styleShorthands: Set<String> = ["size", "weight", "color"]
 
     /// Keys the expansion adds to a widget: the data parameters in scope
-    /// (`$params`), the template chain (`$template`) and the `widgets` key
-    /// it came from (`$widget`). Never written by users.
-    public static let internalKeys: Set<String> = ["$params", "$template", "$widget", "$error"]
+    /// (`$params`; computed ones are in `$vars` until they join `vars`), the
+    /// template chain (`$template`) and the `widgets` key it came from
+    /// (`$widget`). Never written by users.
+    public static let internalKeys: Set<String> = ["$params", "$vars", "$template", "$widget", "$error"]
 }
 
 /// One parameter of a template.
@@ -140,6 +141,66 @@ public struct TemplateDefinition: Equatable, Sendable {
         source = object["source"]
         self.builtin = builtin
         override = object["override"] == .bool(true)
+    }
+
+    /// The bodies of a widget template.
+    private var bodies: [AnyJSON] { [widget].compactMap { $0 } + variants.values }
+
+    /// The expression of a computed value (`{"expr"}`, a color's `steps` with
+    /// `of`) for a parameter that a body reads as `$name`: it is evaluated where
+    /// the instance starts. Nil for one that is only put in place with
+    /// `{"param"}`, which is evaluated there, and for one that comes too late.
+    func expression(for name: String, _ value: AnyJSON) -> String? {
+        comesTooLate(name, value) ? nil : computed(name, value)
+    }
+
+    /// Whether a body reads `$name` before it can be computed: it needs the
+    /// `$value` of a widget inside, or the data that the body's `input` makes with it.
+    func comesTooLate(_ name: String, _ value: AnyJSON) -> Bool {
+        guard let text = computed(name, value) else { return false }
+        return Self.reads("value", in: .string(text)) || bodies.contains { Self.reads(name, in: $0.objectValue?["input"] ?? .null) }
+    }
+
+    private func computed(_ name: String, _ value: AnyJSON) -> String? {
+        guard let type = params[name]?.type, type != "source", case .object(let members) = value,
+              bodies.contains(where: { Self.reads(name, in: $0) }) else { return nil }
+        if members.count == 1, let expression = members["expr"]?.stringValue { return expression }
+        guard type == "color", case .array(let stops)? = members["steps"] else { return nil }
+        // A step may be a computed color itself, which `step` can't evaluate.
+        guard stops.allSatisfy({ $0.arrayValue?.last?.stringValue != nil }) else { return nil }
+        return "(\(members["of"]?.stringValue ?? "$value")) | step(\(AnyJSON.array(stops).canonicalText()))"
+    }
+
+    /// Whether a text in `json` has the variable `$name`. A popup's don't count:
+    /// a color it is given there is computed on the popup's own data.
+    private static func reads(_ name: String, in json: AnyJSON) -> Bool {
+        switch json {
+        case .string(let text):
+            return text.components(separatedBy: "$" + name).dropFirst().contains { rest in
+                rest.first.map { !($0.isLetter || $0.isNumber || $0 == "_") } ?? true
+            }
+        case .array(let items): return items.contains { reads(name, in: $0) }
+        case .object(let members): return members.contains { $0.key != "popup" && reads(name, in: $0.value) }
+        default: return false
+        }
+    }
+
+    /// The types of the widgets its body and its parameters' defaults hold. A
+    /// popup's are left out: it is expanded when it opens. `*` is any type, one
+    /// that a parameter gives.
+    fileprivate var typesUsed: Set<String> {
+        var types = Set<String>()
+        func walk(_ json: AnyJSON) {
+            switch json {
+            case .array(let items): items.forEach(walk)
+            case .object(let members):
+                if let type = members["type"] { types.insert(type.stringValue.map(OriginalWidgets.canonicalType) ?? "*") }
+                for (key, member) in members where key != "popup" { walk(member) }
+            default: break
+            }
+        }
+        (bodies + params.values.compactMap(\.defaultValue)).forEach(walk)
+        return types
     }
 
     /// The JSON as written, for `print-config --templates` and `vestal docs`.
@@ -252,6 +313,16 @@ public struct TemplateRegistry: Equatable, Sendable {
     /// The template called `name`, the user's first.
     public func lookup(_ name: String) -> TemplateDefinition? {
         user[name] ?? builtins[name]
+    }
+
+    /// Whether expanding `name` leads back to it.
+    func usesItself(_ name: String) -> Bool {
+        var seen = Set<String>(), left = [name]
+        while let types = left.popLast().map({ lookup($0)?.typesUsed ?? [] }) {
+            if types.contains(name) || types.contains("*") { return true }
+            for type in types where seen.insert(type).inserted { left.append(type) }
+        }
+        return false
     }
 
     public var names: [String] { Array(Set(builtins.keys).union(user.keys)).sorted() }
