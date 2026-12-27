@@ -56,8 +56,11 @@ public struct RenderPalette: Equatable, Sendable {
     /// A color value as a node carries it: a palette name as is,
     /// anything else as `#rrggbbaa`. Nil when it isn't a color.
     public func resolve(_ text: String) -> String? {
+        if colors[text] != nil { return text }
+        if let color = RGBA(text, palette: colors) { return color.hex }
+        // Trimming is slow, and hardly any color needs it.
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        return colors[trimmed] != nil ? trimmed : RGBA(trimmed, palette: colors)?.hex
+        return trimmed == text ? nil : resolve(trimmed)
     }
 
     /// The color itself, for one computed from it.
@@ -93,6 +96,7 @@ struct TextStyle: Equatable {
     /// (`"display, Inter Tight"`). Nothing usable: `sans`. Nil for an empty
     /// value.
     static func font(_ spec: String, display: String?) -> String? {
+        if spec != "display", fonts.contains(spec) { return spec }
         var sawDisplay = false
         for part in spec.split(separator: ",") {
             let name = part.trimmingCharacters(in: .whitespaces)
