@@ -371,7 +371,7 @@ public enum ConfigLoader {
         let block = base.removeValue(forKey: "platform")
         // As an `order`, the default list gives way to either name, and
         // `children: null` brings it back.
-        var merged = mapViews(defaults) { _, view in view["order"] = view.removeValue(forKey: "children") }
+        var merged = mapViews(withBuiltinTemplates(defaults, user: user, platform: platform)) { _, view in view["order"] = view.removeValue(forKey: "children") }
         merged = merge(merged, .object(base))
         if var overlay = block?.objectValue?[platform.rawValue]?.objectValue {
             overlay["platform"] = nil   // blocks don't nest
@@ -384,6 +384,20 @@ public enum ConfigLoader {
                 view["order"] = nil
             }
         }
+    }
+
+    /// `defaults` with the built-in templates they mean, also those whose
+    /// names templates of the user take (`NewerNames`).
+    private static func withBuiltinTemplates(_ defaults: AnyJSON, user: [String: AnyJSON], platform: ConfigPlatform) -> AnyJSON {
+        let own = objects("templates", of: user, platform: platform).joined().filter { $0.value.objectValue?["override"] != .bool(true) }
+        let taken = NewerNames.current.templates.intersection(own.map(\.key))
+        guard !taken.isEmpty, case .object(var top) = defaults, let widgets = top["widgets"]?.objectValue else { return defaults }
+        top["widgets"] = .object(widgets.mapValues { widget in
+            guard case .object(var members) = widget, let type = members["type"]?.stringValue, taken.contains(type) else { return widget }
+            members["type"] = .string("_" + type)
+            return .object(members)
+        })
+        return .object(top)
     }
 
     private static func mapViews(_ config: AnyJSON, _ change: (String, inout [String: AnyJSON]) -> Void) -> AnyJSON {

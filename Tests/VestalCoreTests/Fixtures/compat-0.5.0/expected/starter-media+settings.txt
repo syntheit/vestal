@@ -1,7 +1,9 @@
 check-config --platform linux
-  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+  {"counts":{"error":0,"info":1,"warning":0},"status":"ok"}
+  {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 check-config --platform macos
-  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
+  {"counts":{"error":0,"info":1,"warning":0},"status":"ok"}
+  {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 sources
   {"definition":{"days":2,"refresh":"5m","type":"eventkit"},"name":"calendar","origin":"config","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda","old/agenda"],"when":"always"}
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}

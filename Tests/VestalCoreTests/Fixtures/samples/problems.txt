@@ -1,0 +1,13 @@
+stack v gap=24 align=center w=fill maxWidth=680 [main]
+  stack v gap=4 w=fill [main/problems]
+    stack v gap=4 w=fill [main/problems/0]
+      stack h gap=8 w=fill [main/problems/0/@calendar]
+        text "calendar" size=12 weight=500 color=warn lines=1 [main/problems/0/@calendar/0]
+        text "work.ics: no such file" size=12 color=subtle lines=2 w=fill [main/problems/0/@calendar/1]
+      stack h gap=8 w=fill [main/problems/0/@prices]
+        text "prices" size=12 weight=500 color=warn lines=1 [main/problems/0/@prices/0]
+        text "timed out after 15 seconds" size=12 color=subtle lines=2 w=fill [main/problems/0/@prices/1]
+      stack h gap=8 w=fill [main/problems/0/@weather]
+        text "weather" size=12 weight=500 color=warn lines=1 [main/problems/0/@weather/0]
+        text "HTTP 503" size=12 color=subtle lines=2 w=fill [main/problems/0/@weather/1]
+diagnostics: 0

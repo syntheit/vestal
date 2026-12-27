@@ -629,7 +629,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 4. the top-level `keys`, and the views' `key` shorthands;
 5. `left` and `right` paging, and `tab` and `shift+tab` view cycling.
 
-`escape` (close the popup, else hide) and `alt+i` (the info popup) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys); `$boundKey` is the letter it got. `vestal render --press <key>` shows what a key does to the model, without running commands.
+`escape` (close the popup, else hide) and `alt+i` (the info popup: version, config file and the sources that fail) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys); `$boundKey` is the letter it got. `vestal render --press <key>` shows what a key does to the model, without running commands.
 
 ```json
 {
@@ -979,6 +979,8 @@ A strip of `weeks` (5) days per habit from a JSON file `{"habits": [{"name", "co
 
 Six presets draw the detail fields of the [`system` source](#system) (`vestal docs presets` has their parameters; `vestal docs samples` lists their samples): `cpuCores` (load per core, performance and efficiency apart), `memoryBreakdown` (app, wired, compressed, cached, free, and the pressure state), `diskBreakdown` (the mounted volumes, and what fills the first by category when given a `diskUsage` source as `usage`), `networkRates` (down and up with three minutes of history and today's totals), `topProcesses` (the busiest processes by CPU; it reads its own `system` source with `processes` set) and `batteryPower` (charge, time left, watts over time, health, cycles, temperature). A widget whose data the machine can't give is hidden. `diskUsage` is a source template, described under [sources](#source-templates).
 
+`problems` lists the sources on your dashboard that fail, with the reason and the age of the data still shown, and is hidden when all is well. The default view and each starter end with it, as the widget `sourceProblems`.
+
 ### Homelab presets
 
 Five widgets for a home server or a few machines, each reading a data pack (a built-in source template). A widget whose program is missing, or whose server doesn't answer, stays hidden; `vestal check-config --commands` and `vestal capabilities` list the programs they run. `vestal docs presets` has the details, the formats and wrappers for backup tools; each has a sample (`vestal gallery --only containers tailnet uptimeMonitors backups transfers`).
@@ -1069,11 +1071,12 @@ The bottom layer (`Sources/VestalCore/DefaultConfig.swift`): a generic dashboard
         "sunrise": ".weather[0].astronomy[0].sunrise",
         "sunset": ".weather[0].astronomy[0].sunset"
       }
-    }
+    },
+    "sourceProblems": { "type": "problems" }
   },
   "views": {
     "main": {
-      "children": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
+      "children": ["clock", "systemBar", "media", "agenda", "systems", "weather", "sourceProblems"],
       "layout": "stack"
     }
   }

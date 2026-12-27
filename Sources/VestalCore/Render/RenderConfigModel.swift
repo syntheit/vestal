@@ -42,6 +42,7 @@ public final class RenderConfigModel: @unchecked Sendable {
     private let lock = NSLock()
     private var textCache: [String: Result<TextTemplate, ExprError>] = [:]
     private var codeCache: Set<String>?
+    private var readableCache: [String: String]?
 
     public convenience init(loaded: LoadedConfig) {
         self.init(expanded: loaded.expanded, path: loaded.path)
@@ -180,6 +181,27 @@ public final class RenderConfigModel: @unchecked Sendable {
         return code
     }
 
+    /// The sources that something reachable can read, and what people call
+    /// each: an inline one has a hash for a name.
+    var readableSources: [String: String] {
+        lock.lock()
+        let cached = readableCache
+        lock.unlock()
+        if let cached { return cached }
+        let labels = Dictionary(uniqueKeysWithValues: TreeReaders(model: self).reachable.map { ($0, label(ofSource: $0)) })
+        lock.lock()
+        defer { lock.unlock() }
+        readableCache = labels
+        return labels
+    }
+
+    private func label(ofSource name: String) -> String {
+        if name.hasPrefix("host:") { return String(name.dropFirst("host:".count)) }
+        guard name.hasPrefix("inline:"), let source = sources[name] else { return name }
+        let file = source.path ?? source.argv?.first
+        return source.url.flatMap { ConfigReach.Address($0).host } ?? file.map { ($0 as NSString).lastPathComponent } ?? source.type
+    }
+
     /// A text field parsed once.
     func template(_ text: String) -> Result<TextTemplate, ExprError> {
         lock.lock()
@@ -274,6 +296,16 @@ public final class RenderData: ExprData {
     public func history(_ source: String, _ name: String) -> [HistorySample] {
         reads.insert(source)
         return histories[source]?[name] ?? []
+    }
+
+    /// Any change of any source can change the answer, but none is read.
+    public func failures() -> [SourceFailure] {
+        reads.insert("*")
+        return Set(metas.keys).union(problems.keys).compactMap { name in
+            let meta = metas[name]?.objectValue
+            guard let error = problems[name]?.message ?? meta?["error"]?.stringValue else { return nil }
+            return SourceFailure(source: name, error: error, fetchedAt: meta?["fetchedAt"]?.numberValue)
+        }
     }
 
     func resetReads() { reads = [] }

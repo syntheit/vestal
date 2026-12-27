@@ -36,7 +36,7 @@ A small pill: `text` (size 10, semibold) in `color`, on `color` at 15%, with an 
 
 ## System
 
-Widgets over the detail fields of the `system` source (`vestal docs source/system`). All but `topProcesses` take `source` (default `system`: any source in the `system` shape, such as a named copy or a remote host mapped to it) and hide themselves when the machine can't give their data.
+Widgets over the detail fields of the `system` source (`vestal docs source/system`), and `problems`. All but `topProcesses` and `problems` take `source` (default `system`: any source in the `system` shape, such as a named copy or a remote host mapped to it) and hide themselves when the machine can't give their data.
 
 ### `cpuCores`
 
@@ -146,6 +146,24 @@ A ring with the charge and "On battery", "Charging" or "Plugged in" under it; th
 
 ```nix
 programs.vestal.settings.views.main.children = [ { type = "batteryPower"; } ];
+```
+
+### `problems`
+
+The sources that fail, one per row: its name, the reason, and the age of the data still shown when that is a minute or more. A widget without data is hidden, so this is where you see that it is broken and not empty. It lists only sources that something on your dashboard can read, on any view, and never makes vestal fetch one. Hidden when all is well.
+
+The default dashboard and the first or main page of every starter end with it, as the widget `sourceProblems`; `"widgets": {"sourceProblems": null}` removes it. In a view with its own `children`, add `"sourceProblems"` at the end. `alt+i` shows the same rows.
+
+| Parameter | Default | |
+|---|---|---|
+| `limit` | `5` | At most this many sources; the rest are counted. |
+
+```json
+{ "type": "problems" }
+```
+
+```nix
+programs.vestal.settings.views.main.children = [ "clock" "agenda" "sourceProblems" ];
 ```
 
 ## Developer widgets

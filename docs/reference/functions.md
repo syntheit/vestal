@@ -57,6 +57,7 @@ Arguments see the piped input, not the row: inside `now | fmt_time("HH:mm"; …)
 | `meeting_link` | a calendar entry (`url`, `location`, `notes`) or text → the link that joins the meeting, or `null`. Links to Zoom, Google Meet, Microsoft Teams, Webex and a few other call services win, wherever they are, else the first `http(s)` link; fields are scanned in the order url, location, notes. | `{url: null, notes: "Join: https://us02web.zoom.us/j/123."} \| meeting_link` → `"https://us02web.zoom.us/j/123"` |
 | `pct(part; whole)` | `100 * part / whole`, `null` when `whole` is 0 | `pct(.used; .total)` |
 | `meta(name)` | a source's metadata, as `$meta`: `{name, fetchedAt, age, ok, error, stale, loaded}` | `meta("weather").age` |
+| `problems` | the sources that fail among those that a view, popup, key or the background can read: `[{name, label, error, fetchedAt, age}]`, sorted by `label` (the `name`, or for an inline source its host, file or program). It doesn't count as reading them. The [`problems`](presets.md#problems) preset draws it | `problems \| length` |
 | `history(source; name)` | the same as `$history[source][name]` | `history("stats"; "cpu") \| last` |
 | `history_times(source; name)` | the epoch times of those samples | |
 | `path_get(path)` | resolves a dot path (`rates.EUR`, `list[0].x`) against the input | `path_get("rates.EUR")` |

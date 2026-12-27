@@ -4,11 +4,11 @@ import Foundation
 //
 // The functions vestal adds to jq, registered through the engine's hook
 // (JQFunctions). Most are pure. The ones that read other sources (`meta`,
-// `history`, `history_times`, `host_health`, `kv_legacy`) find the data
+// `problems`, `history`, `history_times`, `host_health`, `kv_legacy`) find the data
 // through `ExprData`, which the caller puts in the evaluation context's
 // `userInfo` under `VestalFunctions.dataKey`. Others read the context's time
 // zone (`fmt_time`, `sun_context`), clock (`fmt_relative`, `sun_context`),
-// locale (`localeKey`) and palette (`paletteKey`).
+// locale (`localeKey`), palette (`paletteKey`) and config (`modelKey`).
 //
 // Conventions: numbers may arrive as JSON numbers or numeric strings, times
 // as epoch seconds or ISO 8601 strings. A formatter given `null` returns
@@ -41,6 +41,19 @@ public protocol ExprData: AnyObject {
     func meta(_ source: String) -> JQValue?
     /// A named history of a source, oldest first; empty when there is none.
     func history(_ source: String, _ name: String) -> [HistorySample]
+    /// Every source whose last fetch or `transform` failed. Reads none.
+    func failures() -> [SourceFailure]
+}
+
+extension ExprData {
+    public func failures() -> [SourceFailure] { [] }
+}
+
+public struct SourceFailure: Equatable, Sendable {
+    public var source: String
+    public var error: String
+    /// When its data came (epoch seconds); nil without any.
+    public var fetchedAt: Double?
 }
 
 public enum VestalFunctions {
@@ -53,13 +66,18 @@ public enum VestalFunctions {
     /// → `#rrggbbaa`) that `color_mix` and `alpha` resolve color names with
     /// (default: `RenderTheme.tokyoNight`).
     public static let paletteKey = "vestal.palette"
+    /// `JQEvalContext.userInfo` key of the `RenderConfigModel`, for the
+    /// sources that `problems` may name.
+    static let modelKey = "vestal.model"
 
     /// Registers every function (legacy helpers included).
     public static func register(into functions: inout JQFunctions) {
         for entry in table {
-            let name = entry.name, body = entry.body
-            functions.register(name, arity: entry.arity) { input, args, context in
-                [try body(input, args, context)]
+            let body = entry.body
+            for name in NewerNames.current.functions.contains(entry.name) ? [entry.name, "_" + entry.name] : [entry.name] {
+                functions.register(name, arity: entry.arity) { input, args, context in
+                    [try body(input, args, context)]
+                }
             }
         }
         functions.registerClosure("uniq_by", arity: 1) { input, args, _ in
@@ -257,6 +275,18 @@ public enum VestalFunctions {
         f("meta", 1) { _, args, context in
             guard let name = args[0].stringValue else { throw JQError.runtime("meta: the name must be a string") }
             return data(context)?.meta(name) ?? .null
+        },
+        f("problems", 0) { _, _, context in
+            guard let all = data(context)?.failures(), !all.isEmpty, let model = context.userInfo[modelKey] as? RenderConfigModel else { return .array([]) }
+            let failures = all.compactMap { failure in model.readableSources[failure.source].map { (label: $0, failure: failure) } }
+            return .array(failures.sorted { ($0.label, $0.failure.source) < ($1.label, $1.failure.source) }.map { label, failure in
+                // The clock counts as read only where an age is shown.
+                let age = failure.fetchedAt.map { max(0, context.currentTime() - $0).rounded(.down) }
+                return .object(JQObject([
+                    ("name", .string(failure.source)), ("label", .string(label)), ("error", .string(failure.error)),
+                    ("fetchedAt", failure.fetchedAt.map(JQValue.number) ?? .null), ("age", age.map(JQValue.number) ?? .null),
+                ]))
+            })
         },
         f("history", 2) { _, args, context in
             let (source, name) = try historyNames(args, "history")

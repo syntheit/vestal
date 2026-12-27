@@ -151,7 +151,8 @@
         "clock",
         "systemBar",
         "agenda",
-        "weather"
+        "weather",
+        "sourceProblems"
       ]
     }
   }

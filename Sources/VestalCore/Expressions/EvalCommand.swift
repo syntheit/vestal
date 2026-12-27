@@ -218,7 +218,7 @@ public enum EvalCommand {
         func context() -> JQEvalContext {
             JQEvalContext(now: now, userInfo: [
                 VestalFunctions.dataKey: data, VestalFunctions.localeKey: locale,
-                VestalFunctions.paletteKey: model.palette.colors,
+                VestalFunctions.paletteKey: model.palette.colors, VestalFunctions.modelKey: model,
             ])
         }
         func failure(_ error: ExprError) -> AnyJSON {

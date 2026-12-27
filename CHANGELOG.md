@@ -206,5 +206,6 @@
 - `#rgba` works in every color field, as it did in `color_mix` and `alpha`: `"color": "#fff8"` is `#ffffff88`. It was an unknown color.
 - A `theme.colors` entry at an opacity of an entry that names a third one keeps that opacity: with `"brand": "good"`, `"soft": "brand@0.5"` was drawn opaque. A hex color at an opacity (`"glass": "#ffffff@0.2"`) works there too, as the docs said.
 - macOS: the text and bars of a popup no longer cast a shadow on its card, a gray smudge with a light palette.
-- A template, function or palette of your own keeps its name when a later vestal adds a built-in one of that name: yours is used, and `check-config` has an info note. Names that 0.5.0 already had are still errors.
+- A source that stops working is named at the bottom of the default dashboard and of each starter's main page, with the reason and the age of its data, and in `alt+i`. Only sources that something on your dashboard can read are listed, and nothing shows when all is well. It is the new preset `problems`, over the new function `problems`; `"widgets": {"sourceProblems": null}` removes it, and `"sourceProblems"` in a view's `children` adds it to a dashboard of your own.
+- A template, function or palette of your own keeps its name when a later vestal adds a built-in one of that name: yours is used, and `check-config` has an info note. `problems` is the first. Names that 0.5.0 already had are still errors.
 - Setting a widget to `null` also takes it out of the views that list it. It used to leave a warning in `check-config` and a diagnostic in `render`.

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "sources": {
+    "prices": {
+      "type": "http",
+      "url": "https://api.example.com/prices",
+      "refresh": "5m"
+    }
+  },
+  "widgets": {
+    "prices": {
+      "type": "text",
+      "source": "prices",
+      "text": "BTC {{ .btc }}"
+    },
+    "problems": {
+      "type": "problems"
+    }
+  },
+  "views": {
+    "main": {
+      "children": [
+        "weather",
+        "agenda",
+        "prices",
+        "problems"
+      ],
+      "padding": 24
+    }
+  }
+}

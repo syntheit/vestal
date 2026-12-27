@@ -1,0 +1,14 @@
+{
+  "kind": "widget",
+  "title": "Problems",
+  "preset": "problems",
+  "description": "The sources that fail, with the reason. The widgets that read them have nothing to show and are hidden.",
+  "size": [
+    680,
+    110
+  ],
+  "at": "2026-09-27T17:03:22Z",
+  "tags": [
+    "system"
+  ]
+}

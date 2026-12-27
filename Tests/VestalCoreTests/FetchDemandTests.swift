@@ -54,6 +54,13 @@ final class FetchDemandTests: XCTestCase {
         await check("{}", hidden: ["weather", "calendar"], shown: ["system", "inline media"])
     }
 
+    /// The list of failing sources makes none of them fetched.
+    @MainActor
+    func testTheDefaultsWithoutTheListOfFailingSources() async {
+        await check(#"{ "widgets": { "sourceProblems": null } }"#, hidden: ["weather", "calendar"], shown: ["system", "inline media"])
+        await check(#"{ "views": { "main": { "children": ["sourceProblems"] } } }"#, shown: [])
+    }
+
     @MainActor
     func testAViewOfItsOwnLeavesTheDefaultWidgetsSourcesAlone() async {
         await check(#"{ "views": { "main": { "children": ["clock"] } } }"#, shown: [])

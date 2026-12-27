@@ -136,7 +136,8 @@
         "agenda",
         "systems",
         "exchange",
-        "weather"
+        "weather",
+        "sourceProblems"
       ]
     },
     "focus": {

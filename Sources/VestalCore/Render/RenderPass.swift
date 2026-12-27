@@ -1291,6 +1291,7 @@ final class RenderPass {
             VestalFunctions.dataKey: data,
             VestalFunctions.localeKey: locale,
             VestalFunctions.paletteKey: model.palette.colors,
+            VestalFunctions.modelKey: model,
         ])
         let result: Result<[JQValue], ExprError>
         if all {
