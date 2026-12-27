@@ -109,8 +109,9 @@ public final class AppRuntime {
     /// `maxRetryDelay`. The job's interval, if shorter, wins.
     static let firstRetryDelay: TimeInterval = 60
     static let maxRetryDelay: TimeInterval = 900
-    /// A source refreshing faster than this writes its cache at most this
-    /// often: the cache only serves the next start.
+    /// A source refreshing faster than this writes its cache and its
+    /// histories at most this often: they serve the next start. What is left
+    /// of the histories is written on hide, reload and quit.
     static let minCacheInterval: TimeInterval = 30
 
     public private(set) var isVisible = false
@@ -256,6 +257,7 @@ public final class AppRuntime {
         timer = nil
         for key in Array(tasks.keys) { cancel(key) }
         syncFollow()
+        histories.flush()
         CommandRunner.killRunningChildren()
         SnapshotCache.flush()
     }
@@ -270,6 +272,8 @@ public final class AppRuntime {
         if visible {
             shownAt = now()
             followTimeZone()
+        } else {
+            histories.flush()
         }
         replan()
     }
@@ -294,6 +298,7 @@ public final class AppRuntime {
     /// next needed. A source that failed is due at once, unless the server said
     /// to wait.
     public func apply(_ config: Config) {
+        histories.flush()
         self.config = config
         readers = TreeReaders(config: config)
         let oldSecrets = secrets
@@ -590,8 +595,8 @@ public final class AppRuntime {
             if histories.append(source: key, name: history, value: value, at: time) { appended = true }
         }
         // `"cache": false` keeps its histories in memory too.
-        guard appended, cache != nil, jobs[key]?.source.cache ?? false else { return }
-        histories.save(key)
+        guard appended, cache != nil, let source = jobs[key]?.source, source.cache else { return }
+        histories.save(key, at: time, interval: source.refreshSeconds < Self.minCacheInterval ? Self.minCacheInterval : 0)
     }
 
     private func configureHistories() {

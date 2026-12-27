@@ -156,6 +156,33 @@ public struct SnapshotCache: Sendable {
         return SHA256.hex(source.canonicalJSON + String(decoding: (try? encoder.encode(read)) ?? Data(), as: UTF8.self))
     }
 
+    // MARK: Leftovers of inline sources
+
+    /// Removes, in the background, the cache and history files of inline
+    /// sources that `loaded` doesn't have (each edit of one makes a new name)
+    /// and that are over 30 days old. Does nothing unless `loaded` is the
+    /// user's usual config, read without a warning: with another one, or with
+    /// a source it can't use, live files would look unused.
+    public func removeLeftovers(
+        of loaded: LoadedConfig, environment: [String: String] = ProcessInfo.processInfo.environment, now: Date = Date()
+    ) {
+        guard (environment["VESTAL_CONFIG"] ?? "").isEmpty, loaded.path != nil, loaded.warnings.isEmpty else { return }
+        // A live source's file can be old too: it is written when the data changes.
+        let used = Set(loaded.config.sources.keys.map { "\($0).json" })
+        Self.writes.async {
+            let manager = FileManager.default
+            for directory in [directory, "\(directory)/history"] {
+                for file in (try? manager.contentsOfDirectory(atPath: directory)) ?? []
+                where file.hasPrefix("inline:") && file.hasSuffix(".json") && !used.contains(file) {
+                    let path = "\(directory)/\(file)"
+                    guard let modified = (try? manager.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
+                          now.timeIntervalSince(modified) > 30 * 86_400 else { continue }
+                    try? manager.removeItem(atPath: path)
+                }
+            }
+        }
+    }
+
     // MARK: Trimming
 
     /// Trims at most once a minute per process: listing the directory on

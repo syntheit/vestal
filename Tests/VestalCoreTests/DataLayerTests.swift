@@ -72,7 +72,7 @@ final class SourceDefinitionTests: XCTestCase {
         XCTAssertEqual(short.canonicalJSON, long.canonicalJSON)
         XCTAssertEqual(short.inlineName, long.inlineName)
         XCTAssertTrue(short.inlineName.hasPrefix("inline:"))
-        XCTAssertEqual(short.inlineName.count, "inline:".count + 8)
+        XCTAssertEqual(short.inlineName, "inline:38c8c4dc", "another name loses the cache and the histories")
         XCTAssertNotEqual(short.inlineName, try decode(#"{"type": "media", "player": "Music"}"#).inlineName)
         // Text is hashed as written: a secret counts by its name.
         let a = try decode(#"{"type": "http", "url": "https://x.example/?k={{ $secrets.k }}"}"#)
@@ -389,6 +389,47 @@ final class CachePrivacyTests: XCTestCase {
         XCTAssertFalse(manager.fileExists(atPath: "\(dir)/old.json"))
         XCTAssertTrue(manager.fileExists(atPath: "\(dir)/middle.json"))
         XCTAssertTrue(manager.fileExists(atPath: "\(dir)/new.json"))
+    }
+
+    func testOnlyOldFilesOfUnusedInlineSourcesAreRemovedAndOnlyForTheUsualConfig() throws {
+        let dir = try makeTemporaryDirectory().path, manager = FileManager.default
+        let cache = SnapshotCache(directory: dir), now = Date()
+        func load(_ text: String?) throws -> LoadedConfig {
+            guard let text else { return ConfigLoader.load(path: nil) }
+            let path = try makeTemporaryDirectory().appendingPathComponent("config.json").path
+            try text.write(toFile: path, atomically: true, encoding: .utf8)
+            return ConfigLoader.load(path: path)
+        }
+        let config = """
+            {"widgets": {"a": {"type": "text", "text": "x", "source": {"type": "file", "path": "/a.json"}}},
+             "views": {"main": {"children": ["a"]}}}
+            """
+        let used = SourceConfig(type: "file", path: "/a.json").inlineName
+        XCTAssertNotNil(try load(config).config.sources[used])
+
+        let leftovers = ["inline:0a1b2c3d.json", "history/inline:0a1b2c3d.json"]
+        let kept = ["\(used).json", "history/\(used).json", "gone.json", "history/gone.json", "host:nas.json",
+                    "media:spotify.json", "state/network-today.json", "state/inline:0a1b2c3d.json", "images/0a1b2c3d"]
+        for folder in ["history", "state", "images"] {
+            try manager.createDirectory(atPath: "\(dir)/\(folder)", withIntermediateDirectories: true)
+        }
+        for (files, days) in [(leftovers + kept, 31.0), (["inline:11111111.json", "history/inline:11111111.json"], 29.0)] {
+            for file in files {
+                try Data("{}".utf8).write(to: URL(fileURLWithPath: "\(dir)/\(file)"))
+                try manager.setAttributes([.modificationDate: now - days * 86_400], ofItemAtPath: "\(dir)/\(file)")
+            }
+        }
+        let all = Set(try manager.subpathsOfDirectory(atPath: dir))
+        func left(_ loaded: LoadedConfig, _ environment: [String: String] = [:]) throws -> Set<String> {
+            cache.removeLeftovers(of: loaded, environment: environment, now: now)
+            SnapshotCache.flush()
+            return Set(try manager.subpathsOfDirectory(atPath: dir))
+        }
+        XCTAssertEqual(try left(load(config), ["VESTAL_CONFIG": "/other.json"]), all, "another config")
+        XCTAssertEqual(try left(load(config + "}")), all, "a broken one")
+        XCTAssertEqual(try left(load(config.replacingOccurrences(of: "\"file\"", with: "\"flie\""))), all, "a mistyped source")
+        XCTAssertEqual(try left(load(nil)), all, "none")
+        XCTAssertEqual(try left(load(config), ["VESTAL_CONFIG": ""]), all.subtracting(leftovers))
     }
 }
 
