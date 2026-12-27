@@ -167,6 +167,19 @@ final class PresetOptionsTests: XCTestCase {
         }
     }
 
+    /// check-config reports such a name, but 0.5.0 draws the template with it.
+    func testAParameterOfYourOwnTemplateMayHaveAReservedName() throws {
+        let loaded = ConfigLoader.load(data: Data(#"""
+            { "templates": { "my": { "params": { "value": { "type": "number" }, "tz": { "type": "string" }, "item": { "type": "string" } },
+                                     "widget": { "type": "text", "text": "{{ $value }} {{ $tz }} {{ $item }} {{ $params.value }}" } } },
+              "widgets": { "w": { "type": "my", "value": 42, "tz": "Pacific/Kiritimati", "item": "I" } }, "views": { "main": { "children": ["w"] } } }
+            """#.utf8), platform: .linux)
+        let snapshot = RenderSession(model: RenderConfigModel(loaded: loaded)).render(data: RenderData(sources: [:], names: []), now: FixtureRender.at)
+        XCTAssertEqual(snapshot.diagnostics, [])
+        guard case .text(let text)? = snapshot.root.children.first?.content else { return XCTFail("no text") }
+        XCTAssertEqual(text.text, "42 Pacific/Kiritimati I 42")
+    }
+
     func testALimitBelowOneIsReportedAsMaxEventsIs() {
         for key in ["limit", "maxEvents"] {
             XCTAssertTrue(load(#"{ "type": "agendaList", "\#(key)": 0 }"#).warnings.contains { $0.path == "widgets.w.\(key)" }, key)

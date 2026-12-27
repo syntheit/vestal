@@ -608,7 +608,7 @@ struct Expander {
         var params = carried["$params"]?.objectValue ?? [:], vars = carried["$vars"]?.objectValue ?? [:]
         for (name, value) in resolved where template.params[name]?.isData == true {
             ComputedValue.collectCode(value, into: &code)
-            if ExprEnvironment.reservedVariables.contains(name) { continue }  // clockAnalog's `tz`
+            if template.builtin, ExprEnvironment.reservedVariables.contains(name) { continue }  // clockAnalog's `tz`
             if var computed = template.expression(for: name, value) {
                 // On one root with the template around it, `$name` in it is that one's.
                 if TemplateDefinition.reads(name, in: .string(computed)),
