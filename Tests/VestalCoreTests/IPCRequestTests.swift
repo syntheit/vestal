@@ -8,6 +8,9 @@ final class IPCRequestTests: XCTestCase {
         XCTAssertEqual(IPCRequest(.show).wireLine, "show", "no arguments: the bare word every server knows")
         XCTAssertEqual(IPCRequest(.toggle, view: "focus").wireLine, #"{"cmd":"toggle","view":"focus"}"#)
         XCTAssertEqual(IPCRequest(.show, view: "a\"b").wireLine, #"{"cmd":"show","view":"a\"b"}"#)
+        var endless = IPCRequest(.render)
+        endless.at = .infinity
+        XCTAssertEqual(IPCRequest.parse(endless.wireLine), .failure(IPCRequestError("invalid request: \"at\" has the wrong type")))
     }
 
     /// The lines that the commands and the daemon of 0.5.0 (70cc196, headless)
@@ -22,7 +25,6 @@ final class IPCRequestTests: XCTestCase {
         }
     }
 
-    /// What the instance gives itself is always less than what the client waits.
     func testDeadlines() {
         XCTAssertEqual(IPCRequest(.toggle).replyTimeout, 4)
         XCTAssertEqual(IPCRequest(.render).replyTimeout, 14)
@@ -30,6 +32,33 @@ final class IPCRequestTests: XCTestCase {
         XCTAssertEqual(IPCRequest(.fetch, timeout: 600).fetchTimeout, 300)
         XCTAssertEqual(IPCRequest(.fetch, timeout: 600).replyTimeout, 302)
         XCTAssertEqual(IPCRequest(.fetch, timeout: -1).replyTimeout, 2)
+    }
+
+    /// A server whose handler never replies.
+    private func startSilentServer(replyTimeout: TimeInterval? = nil) throws -> String {
+        let path = try makeSocketPath()
+        let server = IPCServer(paths: [path], queue: DispatchQueue(label: "vestal.tests.ipc-silent"), replyTimeout: replyTimeout) { _, _ in }
+        try server.start()
+        addTeardownBlock { server.stop() }
+        return path
+    }
+
+    func testTheServerGivesUpAtTheRequestsDeadlineBeforeTheClient() throws {
+        let path = try startSilentServer()
+        XCTAssertEqual(try IPCClient.send(IPCRequest(.fetch, timeout: 0), paths: [path]).code, IPCResponse.timedOut)
+    }
+
+    func testTheClientWaitsASecondLongerThanTheRequestsDeadline() throws {
+        let path = try startSilentServer(replyTimeout: 10)
+        XCTAssertThrowsError(try IPCClient.send(IPCRequest(.fetch, timeout: 0), paths: [path])) {
+            XCTAssertEqual($0 as? IPCError, .timedOut(seconds: 3))
+        }
+    }
+
+    func testAReplyIsReadAlthoughTheServerHungUpDuringTheRequest() throws {
+        let path = try startSilentServer()
+        let request = IPCRequest(.fetch, source: String(repeating: "x", count: 1 << 20))
+        XCTAssertEqual(try IPCClient.send(request, paths: [path]).error, "request too long (limit 16384 bytes)")
     }
 
     func testParsing() {

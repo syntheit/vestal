@@ -169,6 +169,7 @@ final class SubscribeTests: XCTestCase {
     }
 
     func testSubscribersDoNotKeepCommandsOut() throws {
+        continueAfterFailure = false  // without the limit, SubscribeCommand.run below streams forever
         let path = try makeSocketPath()
         let server = makeServer(path) { _, reply in reply(.ok) }
         server.subscriptionHandler = { _, stream in stream.send(line: "hello") }
