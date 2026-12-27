@@ -137,6 +137,29 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(mac.map(\.severity), [.warning, .error], "an old config's wrong key is no error")
     }
 
+    /// Whatever the widget's type, also in a popup it opens.
+    func testAnInlineSourceTemplatesParameters() {
+        for type in ["agendaList", "text"] {
+            for (before, after, pointer) in [("", "", "/widgets/w/source"),
+                                             (#""action": {"popup": {"type": "text", "text": "x", "#, "}}", "/widgets/w/action/popup/source")] {
+                func check(_ source: String) -> [ConfigDiagnostic] {
+                    diagnose(#"""
+                        {"templates": {"rss": {"params": {"url": {"type": "string", "required": true}}, "source": {"type": "http", "url": {"param": "url"}}}},
+                         "widgets": {"w": {"type": "\#(type)", "text": "x", \#(before)"source": \#(source)\#(after)}},
+                         "views": {"main": {"children": ["w"]}}}
+                        """#, platform: .linux).filter { $0.pointer.hasPrefix(pointer) }
+                }
+                let missing = check(#"{"type": "rss"}"#)
+                XCTAssertEqual(missing.map(\.message), [#"rss needs "url""#], pointer)
+                XCTAssertEqual(missing.map(\.severity), [.error])
+                XCTAssertEqual(missing.map(\.line), [2])
+                let unknown = check(#"{"type": "rss", "url": "https://a.example", "foo": 1}"#)
+                XCTAssertEqual(unknown.map(\.pointer), [pointer + "/foo"])
+                XCTAssertEqual(unknown.map(\.severity), [.warning])
+            }
+        }
+    }
+
     // MARK: Codes, suggestions, expected and found
 
     func testCodesAndDetails() {

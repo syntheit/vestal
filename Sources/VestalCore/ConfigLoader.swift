@@ -319,7 +319,7 @@ public enum ConfigLoader {
         let config = decode(expanded)
         // A top-level widget of a legacy type is checked by the validator, with
         // the original messages and severities; the expansion's findings about the
-        // same instance would repeat them.
+        // same instance would repeat them, except those about its source.
         let v03 = Set(SchemaRegistry.widgetTypes.flatMap { [$0.name] + $0.aliases })
         // So is one without a type (the validator reports the missing type).
         let legacyWidgets = (merged.objectValue?["widgets"]?.objectValue ?? [:]).compactMap { key, value -> String? in
@@ -327,7 +327,7 @@ public enum ConfigLoader {
             return v03.contains(type) ? key : nil
         }
         let expansionWarnings = expanded.warnings.filter { warning in
-            !legacyWidgets.contains { key in
+            expanded.sourceWarnings.contains(warning) || !legacyWidgets.contains { key in
                 let base = "widgets.\(key)"
                 return warning.path == base || warning.path.hasPrefix(base + ".") || warning.path.hasPrefix(base + "[")
             }

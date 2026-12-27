@@ -22,6 +22,11 @@ public struct ExpandedConfig: Equatable, Sendable {
     public var registry: TemplateRegistry
     /// Template and adapter problems (errors and warnings).
     public var warnings: [ConfigWarning]
+    /// Those of them about a source written in a widget, a view or a key.
+    var sourceWarnings: [ConfigWarning] = []
+    /// Where each inline source was first met, as a path in `tree`; for one of
+    /// a popup, that starts with the widget or key that opens it.
+    var inlineSourcePaths: [String: String] = [:]
     /// `legacy` info diagnostics: each coupling the adapter applied.
     public var notes: [ConfigWarning]
     /// The view names the user's own layers (the file and its platform block)
@@ -60,6 +65,7 @@ public enum ConfigExpansion {
         // Inline sources the user wrote are named first, so that a template
         // parameter holds the name.
         expander.nameWrittenSources(&top)
+        let sourceWarnings = Array(expander.warnings.dropFirst(registry.problems.count))
 
         // Sources: source templates, named and adapter-made.
         if case .object(var sources) = top["sources"] {
@@ -100,9 +106,9 @@ public enum ConfigExpansion {
         for _ in 0..<maxClicks {
             let popups = next
             next = []
-            for widget in popups where seen.count < maxPopups && !seen.contains(widget) {
+            for (widget, path) in popups where seen.count < maxPopups && !seen.contains(widget) {
                 seen.append(widget)
-                let popup = popup(widget, registry: registry, widgets: expander.raw) { _, _ in ComputedValue.unknown }
+                let popup = popup(widget, path: path, registry: registry, widgets: expander.raw) { _, _ in ComputedValue.unknown }
                 drawn.append(popup.widget)
                 next += popup.expander.popups
                 expander.addSources(of: popup.expander)
@@ -112,7 +118,10 @@ public enum ConfigExpansion {
         sources.merge(expander.inlineSources) { named, _ in named }
         registerSparklineHistories(drawn, in: &sources)
         if !sources.isEmpty { top["sources"] = .object(sources) }
-        return ExpandedConfig(tree: .object(top), registry: registry, warnings: warnings, notes: notes)
+        var expanded = ExpandedConfig(tree: .object(top), registry: registry, warnings: warnings, notes: notes)
+        expanded.sourceWarnings = sourceWarnings
+        expanded.inlineSourcePaths = expander.sourcePaths
+        return expanded
     }
 
     /// A source definition decoded; nil when it has no `type`.
@@ -139,8 +148,8 @@ public enum ConfigExpansion {
     /// fetched value ends up in a URL, a command, a path or a header.
     static func isComputed(source: AnyJSON) -> Bool {
         guard case .object(let members) = source else { return false }
-        return ComputedValue.isIn(source) || members.contains { key, member in
-            key != "body" && ComputedValue.hasExpression(member)  // a body is data, which may have an `expr`
+        return ComputedValue.isIn(source) || (loadTimeFields + ["transform"]).contains { key in
+            key != "body" && members[key].map(ComputedValue.hasExpression) == true  // a body is data, which may have an `expr`
         }
     }
 
@@ -153,7 +162,7 @@ public enum ConfigExpansion {
     /// The widget of a popup, expanded. `compute` gives what a field worked out
     /// at the click holds: an `{"expr"}`, or the text of a template's data
     /// parameter with holes.
-    static func popup(_ widget: AnyJSON, registry: TemplateRegistry, widgets: [String: AnyJSON],
+    static func popup(_ widget: AnyJSON, path: String = "popup", registry: TemplateRegistry, widgets: [String: AnyJSON],
                       compute: (_ field: String, _ written: AnyJSON) -> AnyJSON) -> (widget: AnyJSON, expander: Expander) {
         var members = widget.objectValue ?? [:]
         let template = members["type"]?.stringValue.flatMap(registry.lookup)
@@ -162,8 +171,8 @@ public enum ConfigExpansion {
             if isText || ComputedValue.isExpression(value) { members[key] = compute(key, value) }
         }
         var expander = Expander(registry: registry, raw: widgets)
-        let expanded = expander.widget(.object(members), path: "popup", depth: 0, chain: [])
-        return (expander.nameSources(expanded, path: "popup", inPopup: true), expander)
+        let expanded = expander.widget(.object(members), path: path, depth: 0, chain: [])
+        return (expander.nameSources(expanded, path: path, inPopup: true), expander)
     }
 
     /// The history name a sparkline's `value` + `history` records under.
@@ -303,8 +312,11 @@ struct Expander {
     var warnings: [ConfigWarning] = []
     /// The `{"expr"}` and `{"of"}` code in the parameters given to templates.
     private(set) var code: Set<String> = []
-    /// The widgets of the popups `nameSources` met, as they are written.
-    private(set) var popups: [AnyJSON] = []
+    /// The widgets of the popups `nameSources` met, as they are written, and
+    /// their paths.
+    private(set) var popups: [(widget: AnyJSON, path: String)] = []
+    /// The path of each inline source, where it was met first.
+    private(set) var sourcePaths: [String: String] = [:]
     /// The definitions of the inline sources by name; apart, those found only
     /// in popups and without a `when`.
     private var namedSources: [String: AnyJSON] = [:]
@@ -327,7 +339,6 @@ struct Expander {
     /// Names the inline sources of a config before anything is expanded.
     mutating func nameWrittenSources(_ top: inout [String: AnyJSON]) {
         for key in Self.sourceRoots { top[key] = top[key].map { nameSources($0, path: key, written: true) } }
-        popups = []  // met again once the templates around them are filled in
         raw = top["widgets"]?.objectValue ?? [:]
     }
 
@@ -345,6 +356,7 @@ struct Expander {
                     guard !ConfigExpansion.isComputed(source: definition), let decoded = ConfigExpansion.decodeSource(definition),
                           written || ConfigExpansion.isUsable(decoded) else { continue }
                     members[key] = .string(decoded.inlineName)
+                    if sourcePaths[decoded.inlineName] == nil { sourcePaths[decoded.inlineName] = memberPath }
                     if inPopup, definition.objectValue?["when"] == nil {
                         popupSources[decoded.inlineName] = definition
                     } else {
@@ -353,7 +365,8 @@ struct Expander {
                 } else {
                     let isPopup = key == "popup" && member.objectValue != nil
                     members[key] = nameSources(member, path: memberPath, written: written, inPopup: inPopup || isPopup)
-                    if isPopup { popups.append(members[key]!) }
+                    if isPopup { popups.append((members[key]!, memberPath)) }
+                    if key == "$params" { members[key] = ComputedValue.raw(members[key]!) }
                 }
             }
             return .object(members)
@@ -367,6 +380,7 @@ struct Expander {
     mutating func addSources(of other: Expander) {
         namedSources.merge(other.namedSources) { own, _ in own }
         popupSources.merge(other.popupSources) { own, _ in own }
+        sourcePaths.merge(other.sourcePaths) { own, _ in own }
     }
 
     /// What `nameSources` named. A source that only popups read is fetched
@@ -532,7 +546,7 @@ struct Expander {
         var data: [String: AnyJSON] = [:]
         for (name, value) in resolved where template.params[name]?.isData == true {
             ComputedValue.collectCode(value, into: &code)
-            data[name] = ComputedValue.raw(value)
+            data[name] = value  // with its marks, until `nameSources` has passed them by
         }
         root = bindSourceParameters(root, resolved.filter { template.params[$0.key]?.isData == true })
         for (key, value) in common {

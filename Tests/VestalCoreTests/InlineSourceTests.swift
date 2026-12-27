@@ -45,7 +45,10 @@ final class InlineSourceTests: XCTestCase {
             XCTAssertEqual(snapshot.popup?.node.allTexts, texts, config)
             XCTAssertEqual(snapshot.diagnostics, [], config)
         }
-        let nested = load(#"{ "keys": { "o": { "popup": { "type": "text", "text": "x", "action": { "popup": \#(preset) } } } }, \#(Self.clock) }"#)
+        let nested = load(#"""
+            { "templates": { "mid": { "widget": { "type": "text", "text": "x", "action": { "popup": \#(preset) } } } },
+              "keys": { "o": { "popup": { "type": "mid" } } }, \#(Self.clock) }
+            """#)
         XCTAssertEqual(nested.config.sources.values.filter { $0.argv?.first == "docker" }.count, 2)
     }
 
@@ -142,11 +145,87 @@ final class InlineSourceTests: XCTestCase {
               "widgets": { "w": { "type": "text", "text": "x", "action": { "popup": { "type": "text", "source": { "type": "dockerPs", "program": "nerdctl" }, "text": "x" } } } },
               "views": { "main": { "children": ["w"] } } }
             """#.utf8))?.objectValue ?? [:]
-        let commands = ConfigCommands.commandEntries(user: user, platform: .linux, environment: [:])
-        XCTAssertEqual(commands.map { "\($0.pointer) \($0.argv[0]) \($0.argv[1]): \($0.trigger)" }.sorted(), [
+        func commands(_ user: [String: AnyJSON]) -> [String] {
+            ConfigCommands.commandEntries(user: user, platform: .linux, environment: [:])
+                .map { "\($0.pointer) \($0.argv[0]) \($0.argv[1]): \($0.trigger)" }.sorted()
+        }
+        XCTAssertEqual(commands(user), [
             "/keys/o podman ps: an inline source of key \"o\", every 15s, while the dashboard is shown",
             "/keys/o podman stats: an inline source of key \"o\", every 15s, while the dashboard is shown",
             "/widgets/w nerdctl ps: an inline source of widget \"w\", every 15s, while the dashboard is shown",
         ])
+        // Where nothing on screen reads it, and under names with a slash.
+        func popup(_ program: String) -> String { #"{ "popup": { "type": "text", "source": { "type": "dockerPs", "program": "\#(program)" }, "text": "x" } }"# }
+        let odd = AnyJSON.decode(Data(#"""
+            { "keys": { "/": \#(popup("a")), "ctrl+/": \#(popup("b")) },
+              "widgets": { "unlisted": { "type": "text", "text": "x", "action": \#(popup("c")) }, "x/y": { "type": "text", "text": "x", "action": \#(popup("d")) } },
+              "views": { "main": { "children": ["x/y"], "keys": { "/": \#(popup("e")) } },
+                         "off": { "enabled": false, "children": ["clock", { "type": "text", "text": "x", "action": \#(popup("f")) }] } } }
+            """#.utf8))?.objectValue ?? [:]
+        XCTAssertEqual(commands(odd), [
+            "/keys/ctrl+~1 b ps: an inline source of key \"ctrl+/\", every 15s, while the dashboard is shown",
+            "/keys/~1 a ps: an inline source of key \"/\", every 15s, while the dashboard is shown",
+            "/views/main/keys/~1 e ps: an inline source of view \"main\", every 15s, while the dashboard is shown",
+            "/views/off/children/1 f ps: an inline source of view \"off\", every 15s",
+            "/widgets/unlisted c ps: an inline source of widget \"unlisted\", every 15s",
+            "/widgets/x~1y d ps: an inline source of widget \"x/y\", every 15s, while the dashboard is shown",
+        ])
+    }
+
+    /// The fetched data a popup is given stays as it is.
+    func testAValueWithASourceIsNoSource() throws {
+        let data = try makeTemporaryDirectory()
+        let def = #"{"source":{"type":"http","url":"http://x.invalid/"},"system":{"source":{"type":"system"}}}"#
+        try Data(#"{ "def": \#(def) }"#.utf8).write(to: data.appendingPathComponent("feed.json"))
+        let loaded = load(#"""
+            { "sources": { "feed": { "type": "file", "path": "/feed" } },
+              "templates": { "t": { "params": { "a": { "type": "any" } }, "widget": { "type": "stack", "children": [
+                { "type": "text", "text": "{{ $a | tojson }}" }, { "type": "inner", "b": { "param": "a" } }] } },
+                "inner": { "params": { "b": { "type": "any" } }, "widget": { "type": "text", "text": "{{ $b.source.type }}" } } },
+              "widgets": { "w": { "type": "text", "source": "feed", "text": "x", "key": "o", "action": { "popup": { "type": "t", "a": { "expr": ".def" } } } } },
+              "views": { "main": { "children": ["w"] } } }
+            """#)
+        XCTAssertEqual(inline(loaded), [:])
+        XCTAssertEqual(try press("o", loaded, data: data).popup?.node.allTexts, [def, "http"])
+    }
+
+    /// The scheduler looks into a popup as the load did.
+    func testAPopupWithAComputedChoiceReadsItsSource() {
+        let loaded = load(#"""
+            { "sources": { "feed": { "type": "file", "path": "/feed" }, "other": { "type": "file", "path": "/other" } },
+              "templates": { "e": { "params": { "mode": { "type": "string", "enum": ["a", "b"] } },
+                "widget": { "type": "text", "text": "{{ $mode }}", "source": { "type": "file", "path": "/e" } } } },
+              "keys": { "o": { "popup": { "type": "e", "mode": "{{ $sources.feed.mode }}" } }, "i": { "popup": { "type": "e", "mode": { "expr": "$sources.other" } } } }, \#(Self.clock) }
+            """#)
+        let readers = TreeReaders(config: loaded.config)
+        let name = loaded.config.sources.first { $0.value.path == "/e" }?.key ?? ""
+        XCTAssertEqual(readers.readers(of: name), ["keys/i", "keys/o"])
+        XCTAssertEqual(readers.readers(of: "feed"), ["keys/o"])
+        XCTAssertEqual(readers.readers(of: "other"), ["keys/i"])
+        XCTAssertEqual(readers.readers(of: "weather"), [])
+    }
+
+    /// An `{"expr"}` written in a definition matters where it says what to fetch.
+    func testAnExpressionInADefinition() throws {
+        func sources(_ definition: String) throws -> (Int, [String]) {
+            let loaded = load(#"{ "views": { "main": { "children": [{ "type": "text", "text": "x", "loading": "show", "source": \#(definition) }] } } }"#)
+            let count = inline(loaded).count
+            return (count, try FixtureRender(loaded, data: makeTemporaryDirectory()).render().diagnostics.map(\.code))
+        }
+        for kept in [#"{ "type": "http", "url": "https://a.example", "method": "POST", "body": { "q": { "expr": "x" } } }"#,
+                     #"{ "type": "file", "path": "/a", "when": { "expr": "1" } }"#,
+                     #"{ "type": "file", "path": "/a", "history": { "cpu": { "expr": ".x" } } }"#] {
+            let (count, codes) = try sources(kept)
+            XCTAssertEqual(count, 1, kept)
+            XCTAssertEqual(codes, [], kept)
+        }
+        for refused in [#"{ "type": "http", "url": { "expr": "1" } }"#,
+                        #"{ "type": "http", "url": "https://a.example", "headers": { "X": { "expr": "1" } } }"#] {
+            let (count, codes) = try sources(refused)
+            XCTAssertEqual(count, 0, refused)
+            XCTAssertEqual(codes, ["unknown-source"], refused)
+        }
+        // One the user left unfinished stays, for its error.
+        XCTAssertEqual(try sources(#"{ "type": "http" }"#).0, 1)
     }
 }

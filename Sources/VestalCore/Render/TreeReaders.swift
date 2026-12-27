@@ -192,15 +192,20 @@ private struct SourceScan {
         }
     }
 
-    /// A popup is expanded when it opens, so here too.
+    /// A popup is expanded when it opens, so here too, as it was when the
+    /// config loaded. What works its values out reads sources of its own.
     private mutating func collect(_ popup: Popup) {
-        let opened = ConfigExpansion.popup(popup.widget, registry: model.expanded.registry, widgets: model.widgets) { $1 }
-        collect(opened.widget, Scope(params: popup.hosts.map { ["hosts": $0] } ?? [:]))
+        var computed: [AnyJSON] = []
+        let opened = ConfigExpansion.popup(popup.widget, registry: model.expanded.registry, widgets: model.widgets) { _, written in
+            computed.append(written)
+            return ComputedValue.unknown
+        }
+        collect(.array(computed + [opened.widget]), Scope(params: popup.hosts.map { ["hosts": $0] } ?? [:]))
     }
 
     /// Whether a popup works the value out when it opens.
     private static func isComputed(_ value: AnyJSON) -> Bool {
-        value.stringValue.map(TextTemplate.hasHoles) ?? (value.objectValue?["expr"] != nil)
+        value.stringValue.map(TextTemplate.hasHoles) ?? (value.objectValue?["expr"] != nil || ComputedValue.value(of: value) != nil)
     }
 
     /// The items a literal `show` leaves out of the built-in presets that
