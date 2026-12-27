@@ -31,7 +31,9 @@ For `render`, `eval`, `explain` and `screenshot`, data comes from:
 | auto | (default) | The running instance's data when the config is its own (`explain` never asks it, but reads the cache it keeps); else the disk cache when the source's definition matches; else fetched now. |
 | cached | `--cached` | The disk cache only; missing sources are not loaded. It is kept by source name, so the data may come from an older definition or from another config's source of that name. |
 | fetch | `--fetch` | Fetch every source needed, now, in this process. |
-| fixtures | `--data <dir>` | `<dir>/<source>.json` (`.txt` for `parse: "raw"`, the type's name for inline sources, `<source>.error` for a failed fetch). Nothing is fetched. |
+| fixtures | `--data <dir>` | `<dir>/<source>.json` (`.txt` for `parse: "raw"`; an inline source may be named after its source template or its type; `<source>.error` for a failed fetch). Nothing is fetched. A folder that doesn't exist is an error (exit 1). |
+
+What is fetched is what the render read and has no data for. The render is then done again, as a source inside another one's widget only turns up once that one has loaded: at most four times, all within `--timeout` (10 s). A running instance answers from its data; the command has it fetch what was missing, then asks again. With `--no-network` it doesn't. A source that still has no data is named on stderr with the reason, or with the fixture file that is missing (`vestal: hn: no fixture (hn.json)`); the exit code stays the same.
 
 A draft makes HTTP requests and reads files, but its `command` sources and `command` secrets stay "not loaded" unless you pass `--allow-commands`. `--no-network` skips HTTP too. Actions never run from `render`, `eval` or `check-config`.
 
@@ -96,9 +98,11 @@ Evaluates a jq expression exactly as a widget would: the vestal functions, the c
 
 ## Seeing the result
 
-`vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>]`
+`vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]`
 
-Builds the render model once and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
+Builds the render model and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
+
+`--record <dir>` also keeps the data as fixtures for `--data`. It fetches every source the render reads, in this process, and writes them as they were before `transform`, with each failed fetch's error and the recorded histories. `<dir>` must not exist yet; only you can open it (0700, files 0600). The values of the config's `secrets` are replaced by `<secret>`, but the files hold your real data: read them before you share them. It ends with the `--data` and `--at` that render the same again; a history's samples come back evenly spaced.
 
 `vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
 

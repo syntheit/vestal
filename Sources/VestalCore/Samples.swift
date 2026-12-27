@@ -32,8 +32,12 @@ public struct Sample: Equatable, Sendable {
     public var tags: [String]
 
     public var configPath: String { directory + "/config.json" }
-    /// May not exist: a sample with no source data has no `data/`.
-    public var dataPath: String { directory + "/data" }
+    /// A sample with no source data has no `data/`: its own directory, which
+    /// has no fixtures either.
+    public var dataPath: String {
+        let data = directory + "/data"
+        return FileManager.default.fileExists(atPath: data) ? data : directory
+    }
     public var atDate: Date? { RenderCommands.parseTime(at) }
 
     public static func == (a: Sample, b: Sample) -> Bool {
@@ -205,10 +209,7 @@ public enum SampleLibrary {
         options.configPath = sample.configPath
         options.mode = .fixtures(sample.dataPath)
         options.at = at
-        // Fixture data never reads the cache; the directory is only a place to name.
-        let cache = SnapshotCache(directory: FileManager.default.temporaryDirectory.appendingPathComponent("vestal-samples-cache").path)
-        switch RenderCommands.prepare(options, platform: platform, client: { _, _ in throw IPCError.notRunning(path: "") },
-                                      cache: cache) {
+        switch RenderCommands.prepare(options, platform: platform, client: { _, _ in throw IPCError.notRunning(path: "") }) {
         case .failure(let failure):
             report.failure = failure.output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
         case .success(let prepared):

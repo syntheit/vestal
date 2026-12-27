@@ -258,6 +258,11 @@ public final class Resident {
     /// For a surface that draws something other than what is on screen (a
     /// screenshot while hidden). Nil for a view the config doesn't have.
     public func renderSnapshot(view: String?, at now: Date = Date(), press: [String] = []) async -> RenderSnapshot? {
+        await rendered(view: view, at: now, press: press)?.snapshot
+    }
+
+    /// The same, with the sources it read that have no data.
+    private func rendered(view: String?, at now: Date, press: [String]) async -> (snapshot: RenderSnapshot, missing: [String])? {
         let model = RenderConfigModel(loaded: loaded)
         if let view, model.views[view] == nil { return nil }
         let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
@@ -266,11 +271,9 @@ public final class Resident {
             let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
             let session = RenderSession(model: model, view: view)
             session.notices = notices
-            var snapshot = session.render(data: data, now: now)
-            for key in press where session.key(key, data: data, now: now).contains(.changed) {
-                snapshot = session.render(data: data, now: now)
-            }
-            return snapshot
+            let (snapshot, reads) = session.render(data: data, now: now, pressing: press,
+                                                   readers: TreeReaders(model: model, actions: !press.isEmpty))
+            return (snapshot, data.missing(reads))
         }.value
     }
 
@@ -281,9 +284,9 @@ public final class Resident {
         if let failure = unknownView(request.view) { return reply(failure) }
         let now = request.at.map { Date(timeIntervalSince1970: $0) } ?? Date()
         Task {
-            let snapshot = await renderSnapshot(view: request.view, at: now, press: request.press ?? [])
-            let json = snapshot.flatMap { try? RenderJSON.encoder.encode($0) }.flatMap(AnyJSON.decode)
-            reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json))
+            let rendered = await rendered(view: request.view, at: now, press: request.press ?? [])
+            let json = rendered.flatMap { try? RenderJSON.encoder.encode($0.snapshot) }.flatMap(AnyJSON.decode)
+            reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json, missing: rendered?.missing))
         }
     }
 
@@ -302,7 +305,8 @@ public final class Resident {
         Task.detached {
             let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
             let result = EvalCommand.evaluate(expression, template: template, source: source, model: model, data: data, now: now)
-            reply(IPCResponse(ok: true, data: result))
+            let names = EvalCommand.names(expression, source: source, model: model).union(data.reads)
+            reply(IPCResponse(ok: true, data: result, missing: data.missing(names)))
         }
     }
 

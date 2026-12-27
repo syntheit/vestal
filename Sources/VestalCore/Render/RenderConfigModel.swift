@@ -278,6 +278,11 @@ public final class RenderData: ExprData {
 
     func resetReads() { reads = [] }
 
+    /// Those of `names` that the config defines and that have no data.
+    func missing(_ names: Set<String>) -> [String] {
+        names.filter { self.names.contains($0) && sources[$0] == nil && problems[$0] == nil }.sorted()
+    }
+
     /// `$sources`: every defined source, null when it has no data.
     lazy var sourcesValue: JQValue = {
         var object: [String: AnyJSON] = [:]

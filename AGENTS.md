@@ -219,6 +219,7 @@ diagnostics: 0
 - `--view <name>` renders another view; `--press <key>` presses keys first (switch views, open popups; nothing is run).
 - `--data <dir>` renders from fixture files (`<dir>/<source>.json`) instead of live data, to test states you can't produce: a CPU at 95%, an empty list, a failed source (`<dir>/<source>.error`). `--at <time>` freezes the clock.
 - Anything but `diagnostics: 0` is a problem: an expression that failed at runtime, an unknown icon or color. `--strict` exits 3 on any.
+- A line on stderr such as `vestal: prs: not loaded (draft: pass --allow-commands)` names a source that had no data: its widgets are missing from the outline, which `diagnostics: 0` doesn't tell.
 
 To see what a key does, without running anything: `vestal press <key> --dry-run --config /tmp/vestal-draft.json` prints its binding (widget, view or global) and each effect (`run [argv]`, `open <url>`, `show view …`). `vestal press <key>` sends it to the running dashboard for real.
 
@@ -310,10 +311,12 @@ Common mistakes:
 
 ## 4. Test data
 
-Write fixtures to test looks and edge cases without waiting for live data: a directory with `<source name>.json` (the data before `transform`; for `parse: "lines"` a JSON list of strings; a `.txt` for `parse: "raw"`), `<source>.error` holding an error message for a failed source, and the built-ins as `system.json`, `media.json`, `calendar.json`, `claude.json`. An inline source reads the file named after its type (`file.json`). `<source>.history.json` fills the histories sparklines record: `{".network.rx": [1200, 3400, …]}`, oldest first.
+Write fixtures to test looks and edge cases without waiting for live data: a directory with `<source name>.json` (the data before `transform`; for `parse: "lines"` a JSON list of strings; a `.txt` for `parse: "raw"`), `<source>.error` holding an error message for a failed source, and the built-ins as `system.json`, `media.json`, `calendar.json`, `claude.json`. An inline source reads the file named after its source template (`dockerPs.txt`) or its type (`file.json`). A missing file is named on stderr; one of a source that shows only inside another comes up once that one has its file. `<source>.history.json` fills the histories sparklines record: `{".network.rx": [1200, 3400, …]}`, oldest first.
+
+Start from the live data. `render --record` writes the files for everything the view reads into a new folder; they hold the user's real data, so don't share or commit them. A single one is `vestal fetch <name> --raw` (without `--raw` the data is after `transform`, which a fixture must not be).
 
 ```text
-$ mkdir /tmp/fx && vestal fetch system --local > /tmp/fx/system.json
+$ vestal render --config /tmp/vestal-draft.json --allow-commands --record /tmp/fx
 $ (edit /tmp/fx/system.json: "cpu": {"percent": 95, …})
 $ vestal render --config /tmp/vestal-draft.json --data /tmp/fx --at 2026-09-27T17:03:22Z
 ```

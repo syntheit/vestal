@@ -53,12 +53,14 @@ let
     for size in 1280x720 1920x1080; do
       swaymsg "output * mode --custom $size"
       for sample in ${../../Resources}/samples/{starter-*,${lib.concatStringsSep "," samples}}; do
-        vestal screenshot - --frames "$TMPDIR/frames.json" --config "$sample/config.json" --data "$sample/data" \
+        data=$sample/data
+        [ -d "$data" ] || data=$sample
+        vestal screenshot - --frames "$TMPDIR/frames.json" --config "$sample/config.json" --data "$data" \
           --at "$(jq -r .at "$sample/sample.json")" 2>&1 > /dev/null | tee "$TMPDIR/log" >&2
         # A failed expression leaves a widget out: that is not a layout to compare.
         if grep -q "diagnostics;" "$TMPDIR/log"; then
           echo "''${sample##*/} at $size has diagnostics. Rendered again:" >&2
-          vestal render --config "$sample/config.json" --data "$sample/data" \
+          vestal render --config "$sample/config.json" --data "$data" \
             --at "$(jq -r .at "$sample/sample.json")" | sed -n '/^diagnostics/,$p' >&2
           exit 1
         fi

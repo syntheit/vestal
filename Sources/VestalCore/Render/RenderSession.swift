@@ -107,6 +107,8 @@ public final class RenderSession {
         Dictionary(widgetKeys.map { ($1, $0) }, uniquingKeysWith: min)
     }
     public private(set) var actions: [String: RenderActionBinding] = [:]
+    /// What the action of the last key or click read.
+    var actionReads: Set<String> = []
 
     public init(model: RenderConfigModel, view: String? = nil) {
         self.model = model
@@ -310,6 +312,27 @@ public final class RenderSession {
         child.sources.formUnion(old.sources)
         child.readsBoundKey = new.readsBoundKey || old.readsBoundKey
         return child
+    }
+
+    /// `render`, then each of `keys` pressed in order, with the sources all
+    /// of it takes: those it read. A widget that asks `$sources` for every name
+    /// reads them all and may need none, so for it they are those `readers`
+    /// knows of.
+    func render(data: RenderData, now: Date, pressing keys: [String], readers: TreeReaders) -> (RenderSnapshot, reads: Set<String>) {
+        var snapshot = render(data: data, now: now)
+        var known = readers.sources(in: view)
+        func taken(_ read: Set<String>) -> Set<String> { read.contains("*") ? known : read }
+        func drawn() -> Set<String> { rendered.reduce(into: []) { $0.formUnion(taken($1.sources)) } }
+        var reads = drawn()
+        for key in keys {
+            let effects = self.key(key, data: data, now: now)
+            reads.formUnion(taken(actionReads))
+            guard effects.contains(.changed) else { continue }
+            snapshot = render(data: data, now: now)
+            known = readers.sources(in: view)
+            reads.formUnion(drawn())
+        }
+        return (snapshot, reads)
     }
 
     /// Every source read for the last render.

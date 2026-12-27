@@ -79,22 +79,30 @@ public enum PressCommand {
         case .failure(let error): return Output(status: 2, stderr: "vestal: \(error.description)\n\(usage)\n")
         case .success(let parsed): options = parsed
         }
-        let prepared: RenderCommands.Prepared
-        switch RenderCommands.prepare(options, local: true, runsNothing: true, environment: environment, home: home,
-                                      platform: platform, client: client) {
-        case .failure(let failure): return failure.output
-        case .success(let p): prepared = p
-        }
-        guard let session = prepared.session, let data = prepared.data else { return Output(status: 1) }
         let normalized = RenderKeyMap.normalize(key)
-        guard let binding = session.binding(for: normalized) else {
-            let text = "key \(normalized): not bound in view \(session.view)\n"
-            return json ? Output(status: 1, stdout: AnyJSON.object(["key": .string(normalized), "binding": .null]).canonicalText() + "\n")
-                        : Output(status: 1, stdout: text)
+        var outcome: (view: String, binding: RenderKeyBinding?, does: [String]) = ("", nil, [])
+        let notes: String
+        switch RenderCommands.prepare(options, local: true, runsNothing: true, environment: environment, home: home,
+                                      platform: platform, client: client, then: { session, data, now in
+                                          outcome = (session.view, session.binding(for: normalized), [])
+                                          let popupBefore = session.popupShows
+                                          outcome.does = session.key(normalized, data: data, now: now).map {
+                                              describe($0, session: session, popupBefore: popupBefore)
+                                          }
+                                          let reads = session.actionReads
+                                          guard reads.contains("*"), let action = outcome.binding?.action else { return reads }
+                                          return reads.union(TreeReaders.reads(["action": action], model: session.model))
+                                      }) {
+        case .failure(let failure): return failure.output
+        case .success(let prepared): notes = prepared.notes
         }
-        let popupBefore = session.popupShows
-        let effects = session.key(normalized, data: data, now: prepared.now)
-        let described = effects.map { describe($0, session: session, popupBefore: popupBefore) }
+        guard let binding = outcome.binding else {
+            let text = "key \(normalized): not bound in view \(outcome.view)\n"
+            return json ? Output(status: 1, stdout: AnyJSON.object(["key": .string(normalized), "binding": .null]).canonicalText() + "\n",
+                                 stderr: notes)
+                        : Output(status: 1, stdout: text, stderr: notes)
+        }
+        let described = outcome.does
         if json {
             var object: [String: AnyJSON] = [
                 "key": .string(normalized),
@@ -102,14 +110,14 @@ public enum PressCommand {
                 "does": .array(described.map(AnyJSON.string)),
             ]
             if let id = binding.id { object["binding"] = .object(["level": .string(binding.level), "id": .string(id), "action": binding.action]) }
-            return Output(status: 0, stdout: AnyJSON.object(object).canonicalText() + "\n")
+            return Output(status: 0, stdout: AnyJSON.object(object).canonicalText() + "\n", stderr: notes)
         }
         var lines = ["key: \(normalized)",
                      "binding: \(binding.level)" + (binding.id.map { " \($0)" } ?? ""),
                      "action: \(binding.action.canonicalText())"]
         lines += described.map { "does: \($0)" }
         if described.isEmpty { lines.append("does: nothing") }
-        return Output(status: 0, stdout: lines.joined(separator: "\n") + "\n")
+        return Output(status: 0, stdout: lines.joined(separator: "\n") + "\n", stderr: notes)
     }
 
     /// One effect in words.

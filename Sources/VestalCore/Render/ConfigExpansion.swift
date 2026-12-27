@@ -29,6 +29,8 @@ public struct ExpandedConfig: Equatable, Sendable {
     /// `tree`; for one of a popup, that starts with the widget or key that
     /// opens it.
     var inlineSourcePaths: [String: String] = [:]
+    /// The source template each inline source was written with, if any.
+    var inlineSourceTemplates: [String: String] = [:]
     /// `legacy` info diagnostics: each coupling the adapter applied.
     public var notes: [ConfigWarning]
     /// The view names the user's own layers (the file and its platform block)
@@ -76,7 +78,7 @@ public enum ConfigExpansion {
         if case .object(var sources) = top["sources"] {
             for name in sources.keys.sorted() {
                 guard let definition = sources[name] else { continue }
-                sources[name] = expander.source(definition, path: "sources.\(name)", depth: 0)
+                sources[name] = expander.source(definition, path: "sources.\(name)", depth: 0).removing("$template").rest
             }
             top["sources"] = .object(sources)
         }
@@ -128,6 +130,7 @@ public enum ConfigExpansion {
         var expanded = ExpandedConfig(tree: .object(top), registry: registry, warnings: warnings, notes: notes + expander.notes)
         expanded.sourceWarnings = sourceWarnings
         expanded.inlineSourcePaths = expander.sourcePaths
+        expanded.inlineSourceTemplates = expander.sourceTemplates
         return expanded
     }
 
@@ -350,6 +353,7 @@ struct Expander {
     private(set) var popups: [(widget: AnyJSON, path: String)] = []
     /// The path of each inline source and remote host, where it was met first.
     private(set) var sourcePaths: [String: String] = [:]
+    private(set) var sourceTemplates: [String: String] = [:]
     /// The definitions of these sources by name; apart, those found only
     /// in popups and without a `when`.
     private var namedSources: [String: AnyJSON] = [:]
@@ -385,11 +389,12 @@ struct Expander {
             for key in members.keys.sorted() {
                 let member = members[key]!, memberPath = "\(path).\(key)"
                 if key == "source", member.objectValue?["type"]?.stringValue != nil {
-                    let definition = source(member, path: memberPath, depth: 0)
+                    let (definition, template) = source(member, path: memberPath, depth: 0).removing("$template")
                     guard !ConfigExpansion.isComputed(source: definition), let decoded = ConfigExpansion.decodeSource(definition),
                           written || ConfigExpansion.isUsable(decoded) else { continue }
                     members[key] = .string(decoded.inlineName)
                     if sourcePaths[decoded.inlineName] == nil { sourcePaths[decoded.inlineName] = memberPath }
+                    if let template = template?.stringValue { sourceTemplates[decoded.inlineName] = template }
                     if inPopup, definition.objectValue?["when"] == nil {
                         popupSources[decoded.inlineName] = definition
                     } else {
@@ -414,6 +419,7 @@ struct Expander {
         namedSources.merge(other.namedSources) { own, _ in own }
         popupSources.merge(other.popupSources) { own, _ in own }
         sourcePaths.merge(other.sourcePaths) { own, _ in own }
+        sourceTemplates.merge(other.sourceTemplates) { own, _ in own }
     }
 
     /// What `nameSources` named. A source that only popups read is fetched
@@ -642,7 +648,7 @@ struct Expander {
                 "type": .string(values["provider"]?.stringValue ?? OriginalWidgets.healthProvider),
                 "url": .string(url),
                 "refresh": .string(interval ?? OriginalWidgets.healthInterval),
-            ]), path: "sources.\(sourceName)", depth: 0)
+            ]), path: "sources.\(sourceName)", depth: 0).removing("$template").rest
             sourcePaths[sourceName] = "\(path).hosts[\(i)].url"
             made.append(sourceName)
         }
@@ -658,7 +664,8 @@ struct Expander {
 
     // MARK: Sources
 
-    /// A source definition with source templates expanded.
+    /// A source definition with source templates expanded, and the name of
+    /// the outermost in `$template`.
     mutating func source(_ value: AnyJSON, path: String, depth: Int) -> AnyJSON {
         guard case .object(let members) = value, let type = members["type"]?.stringValue,
               SourceConfig.keysByType[SourceConfig.canonicalType(type)] == nil,
@@ -677,7 +684,7 @@ struct Expander {
         }
         var values: [String: AnyJSON] = [:]
         var overrides: [String: AnyJSON] = [:]
-        for (key, member) in members where key != "type" {
+        for (key, member) in members where key != "type" && key != "$template" {
             if template.params[key] != nil {
                 values[key] = member
             } else if Self.commonSourceKeys.contains(key) {
@@ -713,6 +720,8 @@ struct Expander {
         let data = resolved.filter { template.params[$0.key]?.isData == true }
         root = ConfigExpansion.bindParameters(.object(root), data).objectValue ?? root
         for (key, v) in overrides { root[key] = v }
+        // The name the config uses: `inlineSourceTemplates`.
+        root["$template"] = members["$template"] ?? .string(type)
         return source(.object(root), path: path, depth: depth + 1)
     }
 

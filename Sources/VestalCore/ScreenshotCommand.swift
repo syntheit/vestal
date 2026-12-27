@@ -205,7 +205,7 @@ public enum ScreenshotCommand {
             if options.scale == nil, let w = width, w > 0 { scale = pixels.0 / w }
         }
         let failed = options.render.strict && !(built.snapshot.diagnostics.isEmpty && built.configErrors.isEmpty)
-        var notes = failed ? built.configErrors.map { "vestal: config error: \($0)\n" }.joined() : ""
+        var notes = built.notes + (failed ? built.configErrors.map { "vestal: config error: \($0)\n" }.joined() : "")
         if !built.snapshot.diagnostics.isEmpty {
             notes += "vestal: \(built.snapshot.diagnostics.count) diagnostics; `vestal render` lists them\n"
         }

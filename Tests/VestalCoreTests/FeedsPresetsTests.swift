@@ -44,10 +44,7 @@ final class FeedsPresetsTests: XCTestCase {
         let loaded = ConfigLoader.load(path: path.path)
         XCTAssertFalse(loaded.hasErrors, "\(loaded.warnings)")
         let model = RenderConfigModel(loaded: loaded)
-        let data = RenderSources.load(
-            model: model, view: model.defaultView, mode: .fixtures(Fixture.url("feeds").path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: try makeTemporaryDirectory().path), allowCommands: false, allowNetwork: false,
-            timeout: 1, now: Date(timeIntervalSince1970: at), needed: [name])
+        let data = RenderLoader(model: model, mode: .fixtures(Fixture.url("feeds").path), now: Date(timeIntervalSince1970: at)).data
         return try XCTUnwrap(data.data(name)).anyJSON
     }
 
@@ -127,10 +124,7 @@ final class FeedsPresetsTests: XCTestCase {
         let model = RenderConfigModel(loaded: loaded)
         let session = RenderSession(model: model, view: nil)
         let now = Date(timeIntervalSince1970: at)
-        let data = RenderSources.load(
-            model: model, view: session.view, mode: .fixtures(dir.path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: try makeTemporaryDirectory().path), allowCommands: false, allowNetwork: false,
-            timeout: 1, now: now)
+        let data = RenderLoader(model: model, mode: .fixtures(dir.path), now: now).data
         _ = session.render(data: data, now: now)
         return (session, data, now)
     }
