@@ -28,10 +28,9 @@ extension DefaultPresets {
           "source": { "param": "source" },
           "vars": {
             "fmt": "if $hour12 then \"h:mm a\" else \"HH:mm\" end",
-            "day": "now | fmt_time(\"yyyy-MM-dd'T'00:00:00xxx\") | to_epoch",
-            "begin": "([0, ([(now | fmt_time(\"H\") | tonumber) - $lead, 24 - $hours] | min)] | max)",
-            "from": "$day + $begin * 3600",
-            "events": "[.[]? | select(.allDay | not) | select(.end > $day and .start < $day + 86400)] | sort_by(.start)",
+            "days": "def midnight: fmt_time(\"yyyy-MM-dd'T'00:00:00\") as $d | $d + ($d + fmt_time(\"xxx\") | to_epoch | fmt_time(\"xxx\")) | to_epoch; (now | midnight) as $today | [$today, ($today + 129600 | midnight)]",
+            "from": "[$days[0], ([(now | fmt_time(\"yyyy-MM-dd'T'HH:00:00xxx\") | to_epoch) - $lead * 3600, $days[1] - $hours * 3600] | min)] | max",
+            "events": "[.[]? | select(.allDay | not) | select(.end > $days[0] and .start < $days[1])] | sort_by(.start)",
             "overlaps": "[$events | to_entries[] | .key as $i | .value as $e | select([$events | to_entries[] | select(.key != $i and .value.start < $e.end and .value.end > $e.start)] | length > 0)] | length",
             "status": "([$events[] | select(.start <= now and .end > now) | .end] | max) as $busy | ([$events[] | select(.start > now) | .start] | min) as $next | if $busy != null then \"busy until \" + ($busy | fmt_time($fmt)) elif $next != null then \"free until \" + ($next | fmt_time($fmt)) else \"free for the rest of the day\" end"
           },

@@ -168,7 +168,7 @@ extension DefaultPresets {
 
       "keyValueList": {
         "type": "list", "items": "$rows", "direction": "row", "gap": 20, "rowId": ".label", "spaceBefore": 14, "width": "fill",
-        "vars": { "rows": "$items | map(kv_legacy(.; $source)) | map(select(. != null))" },
+        "vars": { "rows": "\#(OriginalWidgets.keyValueRows)" },
         "when": "$rows | length > 0",
         "row": { "type": "row", "gap": 6, "align": "baseline", "children": [
           { "type": "text", "text": "{{ .label }}", "style": { "size": 11, "weight": "semibold", "color": "dim" } },
@@ -197,7 +197,7 @@ extension DefaultPresets {
             "children": [
               { "type": "icon", "size": 10, "weight": "fill", "color": "subtle",
                 "name": { "expr": "if .muted then \"speaker-x\" else ((.volume // 0) | step([[0, \"speaker-none\"], [1, \"speaker-low\"], [66, \"speaker-high\"]])) end" } },
-              { "type": "text", "text": "{{ .volume // 0 }}%", "when": ".muted | not", "style": { "size": 11, "font": "mono", "color": "subtle" } }
+              { "type": "text", "text": "{{ .volume }}%", "when": "(.muted | not) and .volume != null", "style": { "size": 11, "font": "mono", "color": "subtle" } }
             ] }
         ]
       },
@@ -314,7 +314,7 @@ extension DefaultPresets {
       "systemHealth": {
         "type": "list", "gap": 3, "width": "fill", "spaceBefore": 16,
         "vars": {
-          "rows": "$hosts | map(select(.name != null)) | uniq_by(.name) | map(. + host_health(.; $provider)) | map(select(.seen))",
+          "rows": "\#(OriginalWidgets.healthRows)",
           "nameWidth": "[52, ($rows | map(.name | tostring | length) | max // 0) * 7.5 | ceil] | max"
         },
         "items": "$rows",

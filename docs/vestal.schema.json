@@ -758,15 +758,15 @@
           },
           "default": {
             "main": {
-              "layout": "stack",
-              "order": [
+              "children": [
                 "clock",
                 "systemBar",
                 "media",
                 "agenda",
                 "systems",
                 "weather"
-              ]
+              ],
+              "layout": "stack"
             }
           },
           "description": "Named views. The dashboard opens on defaultView; pages and keys move to the others.",
@@ -7363,7 +7363,7 @@
         },
         "scale": {
           "default": 1,
-          "description": "Multiplies every text, icon and fixed size (not gaps or padding).",
+          "description": "Multiplies every text, icon and fixed size, corner radii and line widths included (not gaps, padding, borders or dividers).",
           "examples": [
             1.25
           ],
@@ -7549,7 +7549,7 @@
         },
         "order": {
           "default": [],
-          "description": "Widget keys, top to bottom. Each key may appear once. The older name for children: only the first listed entry gets no space before it.",
+          "description": "The older name for children.",
           "examples": [
             [
               "clock",
@@ -7911,7 +7911,7 @@
       "description": "The next events from a calendar source.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -8115,6 +8115,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -8130,6 +8149,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -8371,7 +8409,7 @@
       "description": "Claude and Codex plan windows as full-width bars with when each resets and an even-pace tick for the weekly ones",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -8618,6 +8656,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -8633,6 +8690,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -8882,7 +8958,7 @@
       "description": "One service's plan windows as full-width bars: percent, when it resets and, for weekly windows, an even-pace tick",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -9081,6 +9157,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -9096,6 +9191,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -9350,7 +9464,7 @@
       "description": "Claude and Codex plan usage in one row: the 5-hour and weekly windows as small bars, with when each resets",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -9545,6 +9659,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -9560,6 +9693,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -9809,7 +9961,7 @@
       "description": "One plan-usage window: a small bar with its percentage, then when it resets",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -10007,6 +10159,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -10022,6 +10193,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -10263,7 +10453,7 @@
       "description": "A round clock the UI draws and runs itself.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -10495,6 +10685,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -10510,6 +10719,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -10886,7 +11114,7 @@
       "description": "Last run, result and next run of each backup job, from a directory of small JSON status files; failures say why",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -11102,6 +11330,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -11117,6 +11364,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -11346,7 +11612,7 @@
       "description": "A small pill of text",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -11544,6 +11810,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -11559,6 +11844,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -11801,7 +12105,7 @@
       "description": "A bar chart from an array of numbers or of {value, label, color}.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -12111,6 +12415,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -12126,6 +12449,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -12418,7 +12760,7 @@
       "description": "Charge, time left, power draw over time and the battery's health",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -12595,6 +12937,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -12610,6 +12971,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -12848,7 +13228,7 @@
       "description": "The latest GitHub Actions results per repository and branch: a state icon, the last results as colored cells and how long the newest took",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -13025,6 +13405,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -13040,6 +13439,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -13312,7 +13730,7 @@
       "description": "An icon and 'session% / weekly%' from a claude or codex source ('–' for a window it doesn't report; only weekly% without a 5-hour window)",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -13502,6 +13920,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -13517,6 +13954,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -13746,7 +14202,7 @@
       "description": "Claude plan usage, 5-hour and weekly percentages, from the claude source.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -13936,6 +14392,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -13951,6 +14426,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -14205,7 +14699,7 @@
       "description": "The local time and date.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -14465,6 +14959,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -14480,6 +14993,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -14809,7 +15341,7 @@
       "description": "The clock's analog faces: a round dial the UI draws and runs, with the date under it",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -15012,6 +15544,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -15027,6 +15578,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -15317,7 +15887,7 @@
       "description": "The clock's split-flap face: tiles that fold over when a digit changes, with the date and am or pm under them",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -15529,6 +16099,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -15544,6 +16133,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -15795,7 +16403,7 @@
       "description": "The clock's dot-matrix face: a 5 by 7 dot grid or seven-segment digits the UI draws, unlit cells faintly visible, with the date under them",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -16016,6 +16624,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -16031,6 +16658,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -16282,7 +16928,7 @@
       "description": "The clock's day ring: the time inside a ring that fills from midnight to midnight, or across your working hours",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -16468,6 +17114,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -16483,6 +17148,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -16713,7 +17397,7 @@
       "description": "Commits per day across your repositories, as GitHub draws them, with the total and the current streak",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -16953,6 +17637,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -16968,6 +17671,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -17240,7 +17962,7 @@
       "description": "Containers of a Docker or Podman host: how many run and have exited, each one's state, CPU and memory",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -17442,6 +18164,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -17457,6 +18198,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -17725,7 +18485,7 @@
       "description": "Days until the dates you care about, with how much of the wait has passed",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -17929,6 +18689,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -17944,6 +18723,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -18173,7 +18971,7 @@
       "description": "Load per core, performance and efficiency cores apart, with the CPU total, the load average and the core layout",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -18350,6 +19148,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -18365,6 +19182,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -18603,7 +19439,7 @@
       "description": "Prices with 24-hour change and a day of history for a few coins (CoinGecko, no key)",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -18806,6 +19642,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -18821,6 +19676,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -19050,7 +19924,7 @@
       "description": "Today's events on a strip with a now line: overlaps on rows of their own, finished events dimmed, and a summary under it",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -19269,6 +20143,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -19284,6 +20177,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -19537,7 +20449,7 @@
       "description": "The mounted volumes with their use, and for the first one what fills it by category (from a diskUsage source)",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -19714,6 +20626,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -19729,6 +20660,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -19967,7 +20917,7 @@
       "description": "A rule.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -20186,6 +21136,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -20201,6 +21170,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -20450,7 +21438,7 @@
       "description": "How old each locked input of a Nix flake is, colored by age, and with behind: true how many commits each GitHub input has gained since",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -20679,6 +21667,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -20694,6 +21701,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -20978,7 +22004,7 @@
       "description": "Split-flap tiles: one per character, changed ones fold over.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -21193,6 +22219,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -21208,6 +22253,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -21517,7 +22581,7 @@
       "description": "A pomodoro ring with the round and the task, driven from the keyboard (the timer source keeps the state)",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -21712,6 +22776,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -21727,6 +22810,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -22008,7 +23110,7 @@
       "description": "Hourly temperature bars with the rain chance marked, and the coming days as low-to-high range bars (Open-Meteo)",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -22211,6 +23313,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -22226,6 +23347,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -22451,7 +23591,7 @@
       "description": "A ring with center text.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -22763,6 +23903,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -22789,6 +23948,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -23155,7 +24333,7 @@
       "description": "Children row by row in aligned columns.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -23388,6 +24566,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -23403,6 +24600,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -23652,7 +24868,7 @@
       "description": "Weeks of days per habit as a strip, with the current streak; today's cell is outlined until the habit is done",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -23857,6 +25073,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -23872,6 +25107,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -24150,10 +25404,10 @@
     },
     "widget.headlines": {
       "additionalProperties": false,
-      "description": "Top stories: rank, title, points and comments, source badges and the data's age; a row or its key opens the link",
+      "description": "Top stories: key, title, points and comments, source badges and the data's age; a row or its key opens the link",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -24370,6 +25624,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -24385,6 +25658,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -24614,7 +25906,7 @@
       "description": "A grid of cells colored by value.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -24863,6 +26155,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -24888,6 +26199,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -25215,7 +26545,7 @@
       "description": "A grid of Home Assistant entities as tiles: icon, label, state with unit, a second line, colored by state or thresholds",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -25418,6 +26748,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -25433,6 +26782,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -25712,7 +27080,7 @@
       "description": "A host's detail popup: CPU, RAM, GPU, pools or mounts, network and services",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -25897,6 +27265,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -25912,6 +27299,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -26154,7 +27560,7 @@
       "description": "A glyph from the bundled Phosphor set.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -26348,6 +27754,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -26363,6 +27788,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -26655,7 +28099,7 @@
       "description": "A picture from a file or an http(s) URL.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -26856,6 +28300,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -26871,6 +28334,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -27112,7 +28594,7 @@
       "description": "Labeled values side by side.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -27374,6 +28856,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -27389,6 +28890,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -27637,7 +29157,7 @@
       "description": "Labeled values picked out of JSON sources, such as exchange rates.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -27835,6 +29355,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -27850,6 +29389,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -28090,7 +29648,7 @@
       "description": "An array as rows, with filter, sort and limit.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -28407,6 +29965,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -28422,6 +29999,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -28714,7 +30310,7 @@
       "description": "A dot matrix or seven-segment display the UI draws, unlit cells faintly visible.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -28933,6 +30529,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -28948,6 +30563,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -29226,7 +30860,7 @@
       "description": "What a music player is playing, with play/pause and the output volume.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -29416,6 +31050,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -29431,6 +31084,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -29674,7 +31346,7 @@
       "description": "Where the RAM goes (app, wired, compressed, cached, free) and the memory pressure state",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -29851,6 +31523,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -29866,6 +31557,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -30091,7 +31801,7 @@
       "description": "The moon's phase drawn as the lit part of a disc, on the side the phase says.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -30286,6 +31996,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -30301,6 +32030,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -30575,7 +32323,7 @@
       "description": "Download and upload rates with a few minutes of history, and today's totals",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -30752,6 +32500,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -30767,6 +32534,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -31018,7 +32804,7 @@
       "description": "The next meeting with a countdown, and keys that open (J) or copy (C) its call link",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -31234,6 +33020,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -31249,6 +33054,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -31487,7 +33311,7 @@
       "description": "Album art, title, artist and album, progress with times, and previous / pause / next",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -31690,6 +33514,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -31705,6 +33548,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -31952,7 +33814,7 @@
       },
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -33352,6 +35214,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -33377,6 +35258,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -34978,7 +36878,7 @@
       "description": "A horizontal bar with an optional label, value text and overlay.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -35268,6 +37168,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -35294,6 +37213,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -35701,7 +37639,7 @@
       "description": "Pull requests waiting on your review, newest first: repository and number, title, size, author and age, with a summary",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -35891,6 +37829,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -35906,6 +37863,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -36178,7 +38154,7 @@
       "description": "Children left to right.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -36446,6 +38422,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -36461,6 +38456,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -36690,7 +38704,7 @@
       "description": "A titled block: upper-case header with a rule, then the children",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -36896,6 +38910,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -36911,6 +38944,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -37153,7 +39205,7 @@
       "description": "Flexible space along the parent's axis (a fixed gap with width or height).",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -37330,6 +39382,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -37365,6 +39436,25 @@
           "description": "The least space.",
           "examples": [
             8
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -37594,7 +39684,7 @@
       "description": "A line from an array or a history.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -37877,6 +39967,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -37902,6 +40011,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -38173,7 +40301,7 @@
       "description": "Children top to bottom.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -38440,6 +40568,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -38455,6 +40602,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -38684,7 +40850,7 @@
       "description": "One bar split into colored segments.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -38917,6 +41083,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -38932,6 +41117,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -39206,7 +41410,7 @@
       "description": "A big value, a label and an optional colored delta",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -39456,6 +41660,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -39471,6 +41694,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -39764,7 +42006,7 @@
       "description": "The sun's place on today's arc, sunrise and sunset, day length and its daily change, and the moon's phase",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -39954,6 +42196,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -39969,6 +42230,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -40194,7 +42474,7 @@
       "description": "One child picked by a value.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -40417,6 +42697,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -40432,6 +42731,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -40673,7 +42991,7 @@
       "description": "A row of system stats.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -40868,6 +43186,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -40883,6 +43220,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -41197,7 +43553,7 @@
       "description": "CPU, memory, temperature and uptime of hosts.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -41397,6 +43753,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -41412,6 +43787,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -41667,7 +44061,7 @@
       "description": "A list whose columns line up across rows.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -41952,6 +44346,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -41967,6 +44380,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -42270,7 +44702,7 @@
       "description": "Your Tailscale devices: online state, address and roles such as exit node and subnet router",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -42460,6 +44892,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -42475,6 +44926,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -42826,7 +45296,7 @@
       "description": "Text, with an optional leading icon and a formatted value.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -43183,6 +45653,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -43198,6 +45687,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -43525,7 +46033,7 @@
       "description": "A time axis with items as bars and markers.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -43736,6 +46244,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -43751,6 +46278,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -44038,7 +46584,7 @@
       "description": "The tasks of a markdown checklist, each open one with a key that ticks it off in the file",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -44241,6 +46787,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -44256,6 +46821,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -44537,7 +47121,7 @@
       "description": "The busiest processes by CPU, with their memory",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -44727,6 +47311,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -44742,6 +47345,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -44984,7 +47606,7 @@
       "description": "Downloads and long jobs with a bar, speed and time left (an aria2 source, or any list of {name, percent, detail, right})",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -45174,6 +47796,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -45189,6 +47830,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -45418,7 +48078,7 @@
       "description": "Status dots, 45 bars of history, uptime and the current or latest incident for each monitored service (an uptimeKuma or healthchecks source)",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -45608,6 +48268,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -45623,6 +48302,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -45865,7 +48563,7 @@
       "description": "A short stock list with intraday lines and the day's change; the market state under it (Yahoo Finance, no key)",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -46068,6 +48766,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -46083,6 +48800,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -46312,7 +49048,7 @@
       "description": "Current weather from a JSON source; the fields are paths, so any weather API works.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -46507,6 +49243,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -46522,6 +49277,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -46781,7 +49555,7 @@
       "description": "Cities side by side: local time there, day or night, the offset from here and whether it is working hours",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
           "examples": [
             {
               "open": "{{ .url }}"
@@ -47032,6 +49806,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -47047,6 +49840,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -47624,15 +50436,15 @@
       },
       "default": {
         "main": {
-          "layout": "stack",
-          "order": [
+          "children": [
             "clock",
             "systemBar",
             "media",
             "agenda",
             "systems",
             "weather"
-          ]
+          ],
+          "layout": "stack"
         }
       },
       "description": "Named views. The dashboard opens on defaultView; pages and keys move to the others.",

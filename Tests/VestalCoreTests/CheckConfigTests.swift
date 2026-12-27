@@ -80,13 +80,16 @@ final class CheckConfigTests: XCTestCase {
     }
 
     func testFindingsInTheDefaultsLayer() {
-        // Deleting a default widget leaves the default order naming it.
+        // Deleting a default widget leaves the default list naming it.
         let deleted = diagnose(#"{"widgets": {"media": null}}"#, platform: .macos)
-        XCTAssertEqual(deleted.map(\.pointer), ["/views/main/order/2"])
+        XCTAssertEqual(deleted.map(\.pointer), ["/views/main/children/2"])
         XCTAssertEqual(deleted.map(\.layer), [.defaults])
         XCTAssertNil(deleted[0].line, "no position outside the user's file")
         XCTAssertEqual(deleted[0].code, "unknown-widget")
-        XCTAssertEqual(deleted[0].hint, "at /views/main/order/2 (in the built-in defaults)")
+        XCTAssertEqual(deleted[0].hint, "at /views/main/children/2 (in the built-in defaults)")
+        let restored = diagnose(#"{"widgets": {"media": null}, "views": {"main": {"children": null}}}"#, platform: .macos)
+        XCTAssertEqual(restored, deleted, "the default list, brought back")
+        XCTAssertEqual(deleted.map(\.severity), [.warning])
 
         // A key the user deleted is theirs, at the null.
         let views = diagnose("{\n  \"views\": null\n}", platform: .macos)
@@ -118,6 +121,61 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(ConfigDiagnostics.segments(of: "a.b.c[0]", in: tree), ["a.b", "c", "0"])
         XCTAssertEqual(ConfigDiagnostics.segments(of: "a.x", in: tree), ["a", "x"])
         XCTAssertEqual(ConfigDiagnostics.segments(of: "missing.q[3].r", in: tree), ["missing", "q", "3", "r"])
+    }
+
+    /// What is wrong in a view's list is reported where the file has it.
+    func testAWrongEntryInAnOrder() {
+        let text = """
+        {"views": {"main": {"order": ["clock", "agnda"]}, "two": {"children": ["clok"]}},
+         "platform": {"linux": {"views": {
+           "main": {"order": [{"type": "text", "text": "x", "colr": "red"}, "wether"]}}}}}
+        """
+        let linux = diagnose(text, platform: .linux)
+        XCTAssertEqual(linux.map(\.pointer), ["/platform/linux/views/main/order/0/colr", "/platform/linux/views/main/order/1", "/views/two/children/0"])
+        XCTAssertEqual(linux.map(\.line), [3, 3, 1])
+        XCTAssertEqual(linux.map(\.warning.path), ["views.main.order[0].colr", "views.main.order[1]", "views.two.children[0]"])
+        XCTAssertEqual(linux.last?.severity, .error)
+        let mac = diagnose(text, platform: .macos).filter { $0.warning.platform == nil }
+        XCTAssertEqual(mac.map(\.pointer), ["/views/main/order/1", "/views/two/children/0"])
+        XCTAssertEqual(mac.map(\.severity), [.warning, .error], "an old config's wrong key is no error")
+
+        // What only the expansion finds is named alike, and nothing twice.
+        for list in ["order", "children"] {
+            let found = diagnose(#"""
+                {"templates": {"t": {"params": {"a": {"type": "string", "required": true}}, "widget": {"type": "text", "text": "x"}}},
+                 "views": {"main": {"\#(list)": ["clock", 3, {"type": "t"}]}}}
+                """#, platform: .linux)
+            XCTAssertEqual(found.map(\.pointer), ["/views/main/\(list)/1", "/views/main/\(list)/2"])
+            XCTAssertEqual(found.map(\.warning.path), ["views.main.\(list)[1]", "views.main.\(list)[2]"])
+            XCTAssertEqual(found.map(\.severity), [.error, .error])
+        }
+        let text2 = diagnose(#"{"views": {"main": {"children": "clock"}}}"#, platform: .linux)
+        XCTAssertEqual(text2.map(\.pointer), ["/views/main/children"])
+        XCTAssertEqual(text2.map(\.severity), [.warning])
+        XCTAssertEqual(text2.first?.message, "expected a list, found a string")
+    }
+
+    /// Whatever the widget's type, also in a popup it opens.
+    func testAnInlineSourceTemplatesParameters() {
+        for type in ["agendaList", "text"] {
+            for (before, after, pointer) in [("", "", "/widgets/w/source"),
+                                             (#""action": {"popup": {"type": "text", "text": "x", "#, "}}", "/widgets/w/action/popup/source")] {
+                func check(_ source: String) -> [ConfigDiagnostic] {
+                    diagnose(#"""
+                        {"templates": {"rss": {"params": {"url": {"type": "string", "required": true}}, "source": {"type": "http", "url": {"param": "url"}}}},
+                         "widgets": {"w": {"type": "\#(type)", "text": "x", \#(before)"source": \#(source)\#(after)}},
+                         "views": {"main": {"children": ["w"]}}}
+                        """#, platform: .linux).filter { $0.pointer.hasPrefix(pointer) }
+                }
+                let missing = check(#"{"type": "rss"}"#)
+                XCTAssertEqual(missing.map(\.message), [#"rss needs "url""#], pointer)
+                XCTAssertEqual(missing.map(\.severity), [.error])
+                XCTAssertEqual(missing.map(\.line), [2])
+                let unknown = check(#"{"type": "rss", "url": "https://a.example", "foo": 1}"#)
+                XCTAssertEqual(unknown.map(\.pointer), [pointer + "/foo"])
+                XCTAssertEqual(unknown.map(\.severity), [.warning])
+            }
+        }
     }
 
     // MARK: Codes, suggestions, expected and found
@@ -302,13 +360,15 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(commands[0]["trigger"], .string("source \"gh\", every 5m, shown or hidden"))
         XCTAssertEqual(commands[1]["layer"], .string("user"))
         XCTAssertEqual(commands[2]["argv"], .array([.string("foyer-api"), .string("--host"), .string("https://web.example"), .string("/api/health")]))
-        XCTAssertEqual(commands[2]["trigger"], .string("widget \"systems\", host \"web\": every 10s while the dashboard is shown"))
+        XCTAssertEqual(commands[2]["trigger"], .string("widget \"systems\", host \"web\", every 10s, while the dashboard is shown"))
 
         // Without --platform, the other OS's block is listed too, tagged.
         let all = try check(["--commands", "--json", "--platform", "all", "PATH"], text).0.stdout
         let tagged = try XCTUnwrap(try json(all)["commands"]?.arrayValue).compactMap(\.objectValue).filter { $0["platform"] != nil }
         if ConfigPlatform.current == .macos {
-            XCTAssertEqual(tagged.map { $0["pointer"] }, [.string("/platform/linux/sources/lin/argv")])
+            // `wpctl` and `playerctl` too, which the built-in sources start on Linux.
+            XCTAssertEqual(tagged.map { $0["pointer"] },
+                           [.string("/platform/linux/sources/lin/argv"), .string("/sources/system/type"), .string("/widgets/media/type")])
             XCTAssertEqual(tagged.first?["layer"], .string("platform.linux"))
         } else {
             XCTAssertEqual(tagged, [])
@@ -324,7 +384,19 @@ final class CheckConfigTests: XCTestCase {
               argv: ["no-such-program-xyz","--token","{{ $secrets.gh }}"]
 
             """), human)
-        XCTAssertEqual(try check(["--commands", "PATH"], #"{"widgets": {"systems": null}}"#).0.stdout.hasSuffix(": runs no commands\n"), true)
+        XCTAssertTrue(human.contains("""
+
+            reads 1 file
+
+            /widgets/systemBar
+              trigger: an inline source of widget "systemBar" (systemBar), every 1s, while the dashboard is shown
+              file: /tmp/p
+
+            asks or links to no addresses
+
+            """), human)
+        let none = try check(["--commands", "PATH"], #"{"views": {"main": {"children": ["clock"]}}}"#).0.stdout
+        XCTAssertTrue(none.hasSuffix(": runs no commands\n\nreads no files\n\nasks or links to no addresses\n"), none)
     }
 
     func testARunActionMustBeAnArgvList() {
@@ -376,8 +448,8 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(commands[0]["trigger"], .string("an action of key \"r\" (a click or its key)"))
         XCTAssertEqual(commands[1]["trigger"], .string("secret \"gh\", when a source first needs it after a load, and after an HTTP 401 or 403"))
         XCTAssertEqual(commands[2]["argv"], .array([.string("foyer-api"), .string("--host"), .string("https://nas.example"), .string("/api/health")]))
-        XCTAssertEqual(commands[2]["trigger"], .string("source \"nas\" (template \"foyer\"), every 5s, while the dashboard is shown"))
-        XCTAssertEqual(commands[5]["trigger"], .string("an inline source of widget \"t\", every 1m"))
+        XCTAssertEqual(commands[2]["trigger"], .string("source \"nas\" (template \"foyer\"), every 5s, when something reads it"))
+        XCTAssertEqual(commands[5]["trigger"], .string("an inline source of widget \"t\", every 1m, shown or hidden"))
     }
 
     // MARK: print-config --origins

@@ -116,6 +116,7 @@ public enum MacScreenshotCommand {
             return failure.output.status
         case .success(let p):
             prepared = p
+            FileHandle.standardError.write(Data(p.notes.utf8))
         }
 
         return MainActor.assumeIsolated {

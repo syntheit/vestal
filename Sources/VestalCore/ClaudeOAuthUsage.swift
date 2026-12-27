@@ -45,6 +45,7 @@ public enum ClaudeOAuthUsage {
     public static let defaultBackoff: TimeInterval = 15 * 60
     public static let backoffRange: ClosedRange<TimeInterval> = 60...(60 * 60)
     public static let keychainService = "Claude Code-credentials"
+    static let keychainArgv = ["/usr/bin/security", "find-generic-password", "-s", keychainService, "-w"]
 
     // MARK: Credentials
 
@@ -93,8 +94,7 @@ public enum ClaudeOAuthUsage {
         }
         #if os(macOS)
         if environment["CLAUDE_CONFIG_DIR"]?.isEmpty ?? true,
-           let result = try? await CommandRunner.run(["/usr/bin/security", "find-generic-password", "-s", keychainService, "-w"],
-                                                     timeout: 5, maxStdout: 64 * 1024, maxStderr: 4 * 1024),
+           let result = try? await CommandRunner.run(keychainArgv, timeout: 5, maxStdout: 64 * 1024, maxStderr: 4 * 1024),
            result.status == 0, let found = credentials(in: result.stdout), !found.isExpired(at: now) {
             return found
         }
@@ -109,7 +109,7 @@ public enum ClaudeOAuthUsage {
         guard case .object(let root)? = AnyJSON.decode(data) else { return nil }
         func window(percent: Double?, resets: String?) -> AIUsage.Window? {
             guard let percent else { return nil }
-            return AIUsage.Window(percent: percent, resetsAt: resets.flatMap(resetTime), now: now)
+            return AIUsage.Window(percent: percent, resetsAt: resets.flatMap { CivilDate.iso8601($0)?.seconds }.map(Double.init), now: now)
         }
         func legacy(_ key: String) -> AIUsage.Window? {
             guard let w = root[key]?.objectValue else { return nil }
@@ -142,19 +142,6 @@ public enum ClaudeOAuthUsage {
         guard session != nil || weekly != nil || !extra.isEmpty else { return nil }
         return AIUsage.Reading(session: session, weekly: weekly, extra: extra,
                                updatedAt: Int(now.timeIntervalSince1970), source: sourceName)
-    }
-
-    /// An ISO-8601 timestamp as epoch seconds; the fraction (any length) is dropped.
-    static func resetTime(_ text: String) -> Double? {
-        var body = text.trimmingCharacters(in: .whitespaces)
-        if let dot = body.firstIndex(of: ".") {
-            var end = body.index(after: dot)
-            while end < body.endIndex, body[end].isNumber { end = body.index(after: end) }
-            body.removeSubrange(dot..<end)
-        }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: body)?.timeIntervalSince1970
     }
 
     // MARK: Request

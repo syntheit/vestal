@@ -14,7 +14,7 @@ Any vestal instance serves subscribers, including one without a window (`vestal 
 
 - The instance's unix socket: `$XDG_RUNTIME_DIR/vestal.sock` on Linux (else `/run/user/<uid>/vestal.sock`, else `vestal-<uid>.sock` in the temporary directory); `vestal-<uid>.sock` in the per-user temporary directory on macOS. The instance logs the path when it starts.
 - Only the owner's processes get in: the socket is `0600` and both ends check the peer's uid.
-- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes.
+- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none.
 
 ## Subscribing
 
@@ -54,7 +54,7 @@ While the dashboard is hidden nothing is evaluated and no patches are sent (unle
 | Command | When |
 |---|---|
 | `{"cmd": "invoke", "id": "<node id>"}` | A click on a node with `action: true`. |
-| `{"cmd": "key", "key": "h"}` | Every key press the UI doesn't handle itself, in the key grammar (`"shift+tab"`, `"escape"`). The core decides what it means, Escape included. |
+| `{"cmd": "key", "key": "h"}` | Every key press the UI doesn't handle itself, in the key grammar (`"shift+tab"`, `"escape"`). The core decides what it means, Escape included. Add `"repeat": true` when the key is held and this is the keyboard's repeat of it: then most actions don't run again. |
 | `{"cmd": "hide"}` | The window went away on its own. |
 | `{"cmd": "view", "name": "focus"}` | A switcher in the UI. |
 | `{"cmd": "page", "step": 1}` | A swipe: go one page on (`1`) or back (`-1`); nothing past an end unless `pages.wrap` (`vestal docs views`). |

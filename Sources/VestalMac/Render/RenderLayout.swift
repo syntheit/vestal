@@ -191,18 +191,8 @@ extension LayoutSubview {
 /// One node's frame: its size rules, padding and baseline, around its
 /// content (the only subview).
 struct NodeBoxLayout: Layout {
-    /// The content's natural size, when the node type fixes it.
-    enum Intrinsic: Equatable {
-        /// Ask the content (text, containers, SF Symbols).
-        case measured
-        /// Bars, sparklines, dividers, spacers, font icons.
-        case fixed(width: Double, height: Double)
-        /// Rings: `width` wide by default, as tall as wide.
-        case square(Double)
-    }
-
     var spec: NodeSpec
-    var intrinsic: Intrinsic
+    var intrinsic: RenderNode.IntrinsicSize
 
     static var layoutProperties: LayoutProperties { LayoutProperties() }
 

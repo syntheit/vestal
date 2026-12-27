@@ -108,20 +108,21 @@ final class ConfigValidatorTests: XCTestCase {
         }
         """)
         XCTAssertEqual(found.map(\.path), [
-            "views.main.order[1]", "views.main.order[2]",
             "widgets.agenda.source", "widgets.fx.items[0].source", "widgets.fx.items[1]",
             "widgets.systems.hosts[0].source", "widgets.weather.source",
+            "views.main.order[1]", "views.main.order[2]",
         ])
         XCTAssertEqual(found.map(\.kind), [
-            .missingReference, .invalidValue,
             .missingReference, .missingReference, .missingKey,
             .missingReference, .missingReference,
+            .missingReference, .invalidValue,
         ])
     }
 
-    func testDeletingADefaultWidgetFlagsTheOrder() {
+    func testDeletingADefaultWidgetFlagsTheList() {
         let found = warnings(#"{"widgets": {"media": null}}"#)
-        XCTAssertEqual(found.map(\.description), ["views.main.order[2]: no widget named \"media\""])
+        XCTAssertEqual(found.map(\.description), ["views.main.children[2]: no widget named \"media\""])
+        XCTAssertEqual(found.map(\.severity), [nil], "a warning")
         XCTAssertEqual(warnings(#"{"widgets": {"media": null}, "views": {"main": {"order": ["clock"]}}}"#), [])
     }
 
@@ -206,11 +207,13 @@ final class ConfigValidatorTests: XCTestCase {
           {"name": "a", "url": "https://a.example", "key": "A"},
           {"name": "b", "url": "https://b.example", "key": "a"},
           {"name": "c", "url": "https://c.example", "key": "p"},
-          {"name": "d", "url": "https://d.example", "key": "dd"}
+          {"name": "d", "url": "https://d.example", "key": "dd"},
+          {"name": "e", "url": "https://e.example", "key": "i"}
         ]}}}
         """)
         XCTAssertEqual(found.map(\.path), [
             "widgets.systems.hosts[1].key", "widgets.systems.hosts[2].key", "widgets.systems.hosts[3].key",
+            "widgets.systems.hosts[4].key",
         ])
         XCTAssertEqual(found[0].message, "\"a\" is already the key of widgets.systems.hosts[0]")
     }
@@ -241,7 +244,6 @@ final class ConfigValidatorTests: XCTestCase {
         // Decoded as absent: the defaults apply, and nothing traps later.
         let config = ConfigLoader.load(data: Data(text.utf8)).config
         XCTAssertEqual(config.sources["calendar"]?.days, 1)
-        XCTAssertNil(config.widgets["agenda"]?.maxEvents)
     }
 
     /// The v0.3 token-estimate options still load, and say they do nothing.

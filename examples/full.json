@@ -76,7 +76,7 @@
   },
   "views": {
     "main": {
-      "order": ["clock", "systemBar", "spotify", "agenda", "systems", "exchange", "weather"],
+      "children": ["clock", "systemBar", "spotify", "agenda", "systems", "exchange", "weather"],
       "layout": "stack"
     }
   }

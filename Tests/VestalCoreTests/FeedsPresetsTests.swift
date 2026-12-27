@@ -44,10 +44,7 @@ final class FeedsPresetsTests: XCTestCase {
         let loaded = ConfigLoader.load(path: path.path)
         XCTAssertFalse(loaded.hasErrors, "\(loaded.warnings)")
         let model = RenderConfigModel(loaded: loaded)
-        let data = RenderSources.load(
-            model: model, view: model.defaultView, mode: .fixtures(Fixture.url("feeds").path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: try makeTemporaryDirectory().path), allowCommands: false, allowNetwork: false,
-            timeout: 1, now: Date(timeIntervalSince1970: at), needed: [name])
+        let data = RenderLoader(model: model, mode: .fixtures(Fixture.url("feeds").path), now: Date(timeIntervalSince1970: at)).data
         return try XCTUnwrap(data.data(name)).anyJSON
     }
 
@@ -127,10 +124,7 @@ final class FeedsPresetsTests: XCTestCase {
         let model = RenderConfigModel(loaded: loaded)
         let session = RenderSession(model: model, view: nil)
         let now = Date(timeIntervalSince1970: at)
-        let data = RenderSources.load(
-            model: model, view: session.view, mode: .fixtures(dir.path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: try makeTemporaryDirectory().path), allowCommands: false, allowNetwork: false,
-            timeout: 1, now: now)
+        let data = RenderLoader(model: model, mode: .fixtures(dir.path), now: now).data
         _ = session.render(data: data, now: now)
         return (session, data, now)
     }
@@ -146,6 +140,30 @@ final class FeedsPresetsTests: XCTestCase {
         let off = config(sources: ["hn": ["type": "hackerNews"]],
                          widgets: ["h": ["type": "headlines", "source": "hn", "limit": 3, "keys": false]])
         XCTAssertEqual(try makeSession(off).0.widgetKeys.count, 0)
+    }
+
+    /// The letter before a title is the key that opens it; a letter the config binds keeps its own action.
+    func testHeadlinesDrawTheirKeys() throws {
+        let titles = ["Rust in the kernel", "Rrr", "Second story"]
+        let data = try dataDir(["hn": ["hits": titles.enumerated().map { ["title": $1, "url": "https://a.example/\($0)"] }]])
+        var cfg = config(sources: ["hn": ["type": "hackerNews"]], widgets: ["h": ["type": "headlines", "source": "hn"]])
+        cfg["keys"] = ["r": ["refresh": "*"]]
+        func firstColumn(_ snapshot: RenderSnapshot) -> [String] {
+            var texts: [String] = []
+            snapshot.root.walk { node in
+                if case .text(let text) = node.content, node.id.contains("@https"), node.id.hasSuffix("/0") { texts.append(text.text) }
+            }
+            return texts
+        }
+        let (session, loaded, now) = try makeSession(cfg, data: data)
+        XCTAssertEqual(firstColumn(session.render(data: loaded, now: now)), ["U", "", "S"], "no letter of Rrr is free")
+        XCTAssertEqual(session.binding(for: "u")?.id, "main/h/0/@https:%2F%2Fa.example%2F0")
+        XCTAssertEqual(session.binding(for: "r")?.level, "global")
+        XCTAssertEqual(session.key("r", data: loaded, now: now), [.refresh(["*"])])
+
+        cfg["widgets"] = ["h": ["type": "headlines", "source": "hn", "keys": false]]
+        let (off, _, _) = try makeSession(cfg, data: data)
+        XCTAssertEqual(firstColumn(off.render(data: loaded, now: now)), ["1", "2", "3"])
     }
 
     func testHeadlinesDefaultToHackerNewsAndHideWithoutData() throws {

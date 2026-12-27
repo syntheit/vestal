@@ -74,7 +74,7 @@ extension RenderSession {
     public func binding(for key: String) -> RenderKeyBinding? {
         let key = RenderKeyMap.normalize(key)
         if key == "escape" {
-            return RenderKeyBinding(level: "reserved", action: popup != nil ? .object(["close": .bool(true)]) : .object(["hide": .bool(true)]))
+            return RenderKeyBinding(level: "reserved", action: popupShows ? .object(["close": .bool(true)]) : .object(["hide": .bool(true)]))
         }
         if key == "alt+i" {
             return RenderKeyBinding(level: "reserved", action: infoOpen ? .object(["close": .bool(true)]) : .object(["popup": .string("vestal.info")]))
@@ -124,15 +124,16 @@ extension RenderSession {
     /// What key `key` does: widget keys (the popup's
     /// first), the view's `keys`, global `keys` and view shorthands, then
     /// `tab` cycling. `escape` closes the popup, else hides; `alt+i` opens
-    /// or closes the info popup.
-    public func key(_ key: String, data: RenderData, now: Date) -> [RenderActionEffect] {
+    /// or closes the info popup. A repeat of a held key only moves through
+    /// the pages or does what `repeats` allows.
+    public func key(_ key: String, isRepeat: Bool = false, data: RenderData, now: Date) -> [RenderActionEffect] {
         let key = RenderKeyMap.normalize(key)
+        actionReads = []
+        if isRepeat, key == "escape" || key == "alt+i" { return [] }
         if key == "escape" {
-            if popup != nil {
-                closePopup()
-                return [.changed]
-            }
-            return [.hide]
+            let shown = popupShows
+            closePopup()
+            return [shown ? .changed : .hide]
         }
         if key == "alt+i" {
             if infoOpen {
@@ -144,7 +145,7 @@ extension RenderSession {
         }
         guard let resolved = binding(for: key) else { return [] }
         if let id = resolved.id, let binding = actions[id] {
-            return perform(binding, data: data, now: now)
+            return perform(binding, isRepeat: isRepeat, data: data, now: now)
         }
         if resolved.level == "tab" || resolved.level == "page", let target = resolved.action.objectValue?["view"]?.stringValue {
             // Tab and the arrow keys move through the pages: the direction
@@ -154,7 +155,7 @@ extension RenderSession {
             return [.changed]
         }
         return perform(RenderActionBinding(action: resolved.action, dot: .null, variables: [:], source: nil),
-                       data: data, now: now)
+                       isRepeat: isRepeat, data: data, now: now)
     }
 
     /// The built-in info popup (`vestal.info`): version, build, the
@@ -196,8 +197,16 @@ extension RenderSession {
             """
     }
 
-    /// An action or a list of them, in order.
-    func perform(_ binding: RenderActionBinding, data: RenderData, now: Date) -> [RenderActionEffect] {
+    /// Whether a held key runs an action again: its `repeat`, else only a
+    /// change of view or of the volume.
+    private static func repeats(_ action: [String: AnyJSON]) -> Bool {
+        if case .bool(let explicit)? = action["repeat"] { return explicit }
+        return action["view"] != nil || ["volumeUp", "volumeDown"].contains(action["audio"]?.stringValue)
+    }
+
+    /// An action or a list of them, in order; for the repeat of a held key,
+    /// those that repeat.
+    private func perform(_ binding: RenderActionBinding, isRepeat: Bool = false, data: RenderData, now: Date) -> [RenderActionEffect] {
         let pass = RenderPass(model: model, data: data, now: now, view: view, timeZone: timeZone, locale: locale, os: os)
         var scope = pass.baseScope()
         scope.dot = binding.dot
@@ -210,10 +219,12 @@ extension RenderSession {
         default: list = [binding.action]
         }
         var effects: [RenderActionEffect] = []
+        data.resetReads()
         for action in list {
-            guard case .object(let members) = action else { continue }
+            guard case .object(let members) = action, !isRepeat || Self.repeats(members) else { continue }
             effects += perform(members, pass: pass, scope: scope)
         }
+        actionReads = pass.sources.union(data.reads)
         return effects
     }
 
@@ -298,23 +309,13 @@ extension RenderSession {
     /// Also the code its templates were given.
     private func expandPopup(_ widget: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope)
         -> (widget: [String: AnyJSON], code: Set<String>) {
-        var resolved: [String: AnyJSON] = [:]
-        let template = widget["type"]?.stringValue.flatMap { model.expanded.registry.lookup($0) }
-        for (key, value) in widget {
-            if case .object(let members) = value, members.count == 1, case .string(let expression)? = members["expr"] {
-                resolved[key] = ComputedValue.mark(pass.eval(expression, id: "popup", field: key, scope: scope)?.anyJSON ?? .null)
-            } else if case .string(let text) = value, let param = template?.params[key], param.isData,
-                      TextTemplate.hasHoles(text) {
-                resolved[key] = ComputedValue.mark(.string(pass.renderText(text, id: "popup", field: key, scope: scope)))
-            } else {
-                resolved[key] = value
+        let popup = ConfigExpansion.popup(.object(widget), registry: model.expanded.registry, widgets: model.widgets) { key, written in
+            if case .string(let text) = written {
+                return ComputedValue.mark(.string(pass.renderText(text, id: "popup", field: key, scope: scope)))
             }
+            let expression = written.objectValue?["expr"]?.stringValue ?? ""
+            return ComputedValue.mark(pass.eval(expression, id: "popup", field: key, scope: scope)?.anyJSON ?? .null)
         }
-        var expander = Expander(registry: model.expanded.registry, raw: model.widgets)
-        let expanded = expander.widget(.object(resolved), path: "popup", depth: 0, chain: [])
-        let sealed = AnyJSON.object(ComputedValue.seal(expanded.objectValue ?? [:]))
-        let popup = ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": sealed])]))
-            .objectValue?["widgets"]?.objectValue?["popup"]?.objectValue ?? [:]
-        return (popup, expander.code)
+        return (ComputedValue.seal(popup.widget.objectValue ?? [:]), popup.expander.code)
     }
 }

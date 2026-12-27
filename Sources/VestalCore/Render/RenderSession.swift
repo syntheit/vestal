@@ -98,12 +98,17 @@ public final class RenderSession {
 
     private var children: [RenderedChild] = []
     private var popupChild: RenderedChild?
-    /// The sources the background read in the last render.
-    private var backgroundSources: Set<String> = []
+    /// What the library background read from its source, with what it depends on.
+    private var background: (params: RenderBackground, child: RenderedChild)?
     private var renderedView: String?
     /// Key → node id of the last render (widget keys, popup first).
     public private(set) var widgetKeys: [String: String] = [:]
+    private var boundKeys: [String: String] {
+        Dictionary(widgetKeys.map { ($1, $0) }, uniquingKeysWith: min)
+    }
     public private(set) var actions: [String: RenderActionBinding] = [:]
+    /// What the action of the last key or click read.
+    var actionReads: Set<String> = []
 
     public init(model: RenderConfigModel, view: String? = nil) {
         self.model = model
@@ -210,12 +215,21 @@ public final class RenderSession {
         infoOpen = false
     }
 
+    /// Whether a popup is open that shows something, or may: one not drawn yet.
+    /// One without data, or hidden by its `when`, is as good as closed.
+    var popupShows: Bool { popup != nil && (popupChild == nil || popupChild?.node != nil) }
+
+    /// Problems from outside the view, all in `diagnostics` and the last one
+    /// also at the top of the view.
+    var notices: [RenderDiagnostic] = []
+
     /// The model now. `changed` names the sources whose data changed since
     /// the last render (nil: everything, as on show); `tick` re-evaluates
     /// what calls `now`.
     public func render(data: RenderData, now: Date, changed: Set<String>? = nil, tick: Bool = false) -> RenderSnapshot {
         refreshEnabled(data: data, now: now, changed: changed, tick: tick)
         let pass = RenderPass(model: model, data: data, now: now, view: view, timeZone: timeZone, locale: locale, os: os)
+        pass.boundKeys = boundKeys
         let spec = model.views[view] ?? ViewSpec(name: view, json: [:], density: model.density)
         let active = isActive(view)
         let full = changed == nil || renderedView != view || children.count != spec.children.count
@@ -244,31 +258,31 @@ public final class RenderSession {
                 popupChild = Self.ticked(old, pass.renderPopup(popup.widget, code: popupCode, replay: old.memo))
             }
         }
-        let root = pass.root(spec, children: children)
-        // The library background's data, read again on every render.
         var theme = model.theme
-        var backgroundDiagnostics: [RenderDiagnostic] = []
-        if let background = model.backgroundSpec, background.isDynamic {
-            let result = pass.renderBackground(background)
-            theme.backgroundParams = result.params
-            backgroundDiagnostics = result.diagnostics
-            backgroundSources = pass.sources.union(data.reads)
+        if let spec = model.backgroundSpec, spec.isDynamic {
+            if full || background.map({ $0.child.dependsOn(changed ?? []) || tick && $0.child.usesNow }) ?? true {
+                background = pass.renderBackground(spec)
+            }
+            theme.backgroundParams = background?.params
         }
 
         // Keys and actions: popup first (popup keys first), then the view.
-        var candidates: [KeyCandidate] = []
-        var bindings: [String: RenderActionBinding] = [:]
-        if let popupChild {
-            candidates += popupChild.keys
-            bindings.merge(popupChild.actions) { a, _ in a }
-        }
-        for child in children {
-            candidates += child.keys
-            bindings.merge(child.actions) { a, _ in a }
-        }
+        let candidates = (popupChild?.keys ?? []) + children.flatMap(\.keys)
         let configured = Array(spec.keys.keys) + Array(model.keys.keys) + viewInfos.compactMap(\.key)
-        widgetKeys = RenderKeyMap.assign(candidates, taken: Set(configured.map(RenderKeyMap.normalize)))
-        actions = bindings
+        let assigned = RenderKeyMap.assign(candidates, taken: Set(configured.map(RenderKeyMap.normalize)))
+        if assigned != widgetKeys {
+            // What shows its key is drawn once more, with the key it has now.
+            widgetKeys = assigned
+            pass.boundKeys = boundKeys
+            for (index, entry) in spec.children.enumerated() where active && children[index].readsBoundKey {
+                children[index] = pass.renderRootChild(entry, index: index, axis: axis)
+            }
+            if let popup, popupChild?.readsBoundKey == true {
+                popupChild = pass.renderPopup(popup.widget, code: popupCode)
+            }
+        }
+        actions = children.reduce(into: popupChild?.actions ?? [:]) { $0.merge($1.actions) { a, _ in a } }
+        let root = pass.root(spec, children: children, notice: notices.last?.message)
 
         var diagnostics: [RenderDiagnostic] = []
         for problem in model.palette.problems {
@@ -281,7 +295,7 @@ public final class RenderSession {
         for child in enabledStates.sorted(by: { $0.key < $1.key }) { diagnostics += child.value.child.diagnostics }
         for child in children { diagnostics += child.diagnostics }
         if let popupChild { diagnostics += popupChild.diagnostics }
-        diagnostics += backgroundDiagnostics
+        diagnostics += (background?.child.diagnostics ?? []) + notices
 
         let renderedPopup = popup.flatMap { state in
             popupChild?.node.map { RenderPopup(width: state.width, node: $0) }
@@ -292,25 +306,46 @@ public final class RenderSession {
     }
 
     /// A child rendered again for the tick: what it replayed read the same
-    /// sources as before.
+    /// sources and key as before.
     private static func ticked(_ old: RenderedChild, _ new: RenderedChild) -> RenderedChild {
         var child = new
         child.sources.formUnion(old.sources)
+        child.readsBoundKey = new.readsBoundKey || old.readsBoundKey
         return child
     }
 
-    /// Every source any root child or the popup read in the last render.
-    public var sourcesRead: Set<String> {
-        var all = Set<String>()
-        for child in children { all.formUnion(child.sources) }
-        for state in enabledStates.values { all.formUnion(state.child.sources) }
-        all.formUnion(backgroundSources)
-        if let popupChild { all.formUnion(popupChild.sources) }
-        return all
+    /// `render`, then each of `keys` pressed in order, with the sources all
+    /// of it takes: those it read. A widget that asks `$sources` for every name
+    /// reads them all and may need none, so for it they are those `readers`
+    /// knows of.
+    func render(data: RenderData, now: Date, pressing keys: [String], readers: TreeReaders) -> (RenderSnapshot, reads: Set<String>) {
+        var snapshot = render(data: data, now: now)
+        var known = readers.sources(in: view)
+        func taken(_ read: Set<String>) -> Set<String> { read.contains("*") ? known : read }
+        func drawn() -> Set<String> { rendered.reduce(into: []) { $0.formUnion(taken($1.sources)) } }
+        var reads = drawn()
+        for key in keys {
+            let effects = self.key(key, data: data, now: now)
+            reads.formUnion(taken(actionReads))
+            guard effects.contains(.changed) else { continue }
+            snapshot = render(data: data, now: now)
+            known = readers.sources(in: view)
+            reads.formUnion(drawn())
+        }
+        return (snapshot, reads)
     }
 
-    /// Whether anything rendered calls `now` (the 1 s tick is needed).
+    /// Every source read for the last render.
+    public var sourcesRead: Set<String> {
+        rendered.reduce(into: []) { $0.formUnion($1.sources) }
+    }
+
+    /// Whether anything rendered moves with the clock (the 1 s tick is needed).
     public var usesNow: Bool {
-        children.contains(where: \.usesNow) || popupChild?.usesNow == true || enabledStates.values.contains { $0.child.usesNow }
+        rendered.contains(where: \.usesNow)
+    }
+
+    private var rendered: [RenderedChild] {
+        children + enabledStates.values.map(\.child) + [popupChild, background?.child].compactMap { $0 }
     }
 }

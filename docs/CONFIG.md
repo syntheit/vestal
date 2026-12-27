@@ -23,8 +23,8 @@ The effective config is built from three layers, each merged over the previous o
 Merging works on the JSON:
 
 - Objects merge key by key, recursively. `{"theme": {"background": "blur"}}` changes the background and keeps the default palette. `sources`, `widgets`, `views`, `templates`, `functions`, `secrets` and `keys` are objects, so they merge by name.
-- Lists and plain values replace what the lower layer had. Lists are never concatenated: to add a widget to a view, write the view's whole `children` (or `order`) list.
-- An explicit `null` deletes the key. `{"widgets": {"media": null}}` removes the default media widget. The default `views.main.order` still names it (a key that names no widget shows nothing), so also list the view's widgets yourself.
+- Lists and plain values replace what the lower layer had. Lists are never concatenated: to add a widget to a view, write the view's whole `children` list.
+- An explicit `null` deletes the key. `{"widgets": {"media": null}}` removes the default media widget. The default `views.main.children` still names it (a key that names no widget shows nothing), so also list the view's widgets yourself.
 - Inside an object a layer adds, `null` members are dropped. Inside lists, `null` stays (a `match` value can be `null`).
 - A value of a different kind replaces the old one, for example an object over a string.
 - Redefining a default source or widget under its own name merges too, even with another `type`: the default's other keys stay. `{"sources": {"weather": {"type": "command", "argv": ["~/bin/weather"]}}}` keeps the default `url` (and `check-config` warns about it). Use a new name, or delete the leftover with `"url": null`.
@@ -34,7 +34,7 @@ After merging, templates are expanded (the built-in presets and your own, see [T
 Decoding is permissive:
 
 - Unknown keys are ignored.
-- A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows every item, and `"order": "clock"` on `views.main` shows an empty dashboard.
+- A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows every item, and `"children": "clock"` on `views.main` shows an empty dashboard.
 - A count below 1 (`maxEvents`, `days`) is treated as absent too.
 - An entry that cannot be used is dropped by itself: a source or widget without a `type`, a host without a `name` (only a local host may omit it), a world clock without `label` or `tz`, an item without `label`.
 - A widget that can't be drawn (an unknown type, a template missing a required parameter, an expression that doesn't compile) is left out; the rest of the dashboard draws.
@@ -60,7 +60,7 @@ Nothing in the config stops vestal from starting. `vestal check-config` reports 
 
 ## Checking a config
 
-- `vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]` checks `path` (`-` reads stdin), or the file vestal would load: layers merged, templates expanded. Each finding has a severity (`error`: that part won't work; `warning`: ignored or defaulted; `info`: advice), a code, a JSON pointer into the file it belongs to, its line and column, and a did-you-mean where one fits. Expressions are compiled, so a typo in jq is reported with its position. `--json` prints the same as data (`counts`, `diagnostics`). `--commands` lists the programs the config can run (some are missing, see `vestal docs cli`), where each is defined and whether it is on `PATH`. Exit status: 0 when the file is used (warnings and infos allowed), 1 when it cannot be read or parsed (vestal would run on the built-in defaults), 2 for bad usage, 3 when there are errors (or warnings, with `--strict`).
+- `vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]` checks `path` (`-` reads stdin), or the file vestal would load: layers merged, templates expanded. Each finding has a severity (`error`: that part won't work; `warning`: ignored or defaulted; `info`: advice), a code, a JSON pointer into the file it belongs to, its line and column, and a did-you-mean where one fits. Expressions are compiled, so a typo in jq is reported with its position. `--json` prints the same as data (`counts`, `diagnostics`). `--commands` lists the programs the config can run, the files it reads and the addresses it asks or links to, each with where it is defined (`vestal docs cli`). Exit status: 0 when the file is used (warnings and infos allowed), 1 when it cannot be read or parsed (vestal would run on the built-in defaults), 2 for bad usage, 3 when there are errors (or warnings, with `--strict`).
 - `vestal print-config [path|-]` prints the effective config: all three layers merged, as pretty JSON with sorted keys. `--origins` prints each value with the layer that set it, `--expanded` the config after template expansion and the legacy adapter, `--templates` every template, built-ins included.
 - `vestal render`, `vestal eval`, `vestal explain`, `vestal sources` and `vestal fetch` show what a config does with real data. `vestal docs cli` describes them.
 
@@ -103,7 +103,7 @@ A whole number above zero followed by `s`, `m`, `h` or `d`: `"30s"`, `"5m"`, `"4
 | `typeface` | string | `"system"` | A named set of fonts filling the roles at once: `system`, `geist`, `inter`, `plex`, `instrument` or `fira` (`vestal docs styling`). The families ship with vestal and are loaded for its own process only. |
 | `fonts` | object | the typeface's | A family per role: `{"display": …, "sans": …, "mono": …, "rounded": …}` (`display` is for clocks and big numbers); an entry overrides the typeface's. `null` (or absent) is the typeface's, else the platform's default: SF Pro, SF Mono and SF Pro Rounded on macOS; Geist and Geist Mono on Linux (shipped by the Nix package; fontconfig's `sans-serif` and `monospace` without them; `rounded` is `sans` there). A family that isn't installed falls back to the default. On Linux, text is drawn with FreeType's stem darkening and text below bold one weight step heavier (400 as 500, 600 as 700), which matches macOS's heavier glyphs; `VESTAL_FONT_WEIGHT_OFFSET=0` in vestal's environment draws the weights as given, and a `FREETYPE_PROPERTIES` of your own replaces the darkening. |
 | `font` | string | none | Shorthand for `fonts.sans`. |
-| `scale` | number | `1` | Multiplies every text, icon and fixed size (numeric widths and heights, min/max sizes, column widths, the view's `maxWidth`, popup widths; not gaps or padding), for large screens or reading distance. |
+| `scale` | number | `1` | Multiplies every text, icon and fixed size (numeric widths and heights, min/max sizes, column widths, the view's `maxWidth`, popup widths, corner radii, the thickness of rings and lines; not gaps, padding, borders, dividers or the `ticks` around a ring), for large screens or reading distance. |
 | `density` | string | `"comfortable"` | How much room the built-in presets take. `"comfortable"`: the full-size look. `"compact"`: about half the height: a clock (every `face`) about two thirds the size with the date and world clocks on one line under it, no section titles or rules where the rows explain themselves (hosts, currencies, weather; the agenda keeps a small title), shorter and thinner bars, currencies and weather on one line each, plan-usage resets beside the bars, and about half the space between blocks. Same parameters at both; a template you override stays yours. The `title` of `systemHealth`, `keyValueList` and `weatherCard` is accepted and not drawn; a `section` (yours too) gets a small title and no rule. `vestal docs preset/<name>` shows both bodies. Views without a `gap` use `12` instead of `24`. |
 | `icons` | string | `"native"` on macOS | `"native"`: the macOS UI draws the icons the presets use as SF Symbols. `"phosphor"`: the bundled Phosphor font everywhere. Linux always uses Phosphor. |
 
@@ -195,6 +195,7 @@ What an expression sees:
 | `$params`, `$<param>` | A template's data parameters. |
 | `$<var>` | A `vars` binding. |
 | `$widget`, `$view` | The key of the widget in `widgets` (`""` for an inline one), and the current view's name. |
+| `$boundKey` | The key that a widget with a `key` got, for itself and its children; `null` without one. |
 | `$tz`, `$os` | The local IANA time zone, and `"macos"` or `"linux"`. |
 | `now` | The time in epoch seconds. Using it makes the widget update every second while the dashboard is shown. |
 
@@ -226,7 +227,7 @@ Your own jq functions, with no arguments, callable from every expression:
 - An `"always"` source (`http`, `command`, `calendar`, `file` by default) refreshes whether or not the dashboard is shown. A `"visible"` source (`system`, `media`, `claude`, `codex`, `astro`, `flake`, `timer` by default) is fetched only while the dashboard is shown and something in the current view (a widget, its popups, a key, the background) can read it, `refresh` after its previous fetch ended; showing the dashboard fetches it at once when it is stale (a `claude` or `codex` source also when its data is a minute old), and a fetch that has started ends and is kept, also when you hide the dashboard or go to another view. So the built-in `media`, `claude` and `codex` sources cost nothing until a widget uses them. The built-in `calendar` and `weather` are `"always"`, but as long as your config does not change them they are fetched only when something that can come on screen reads them (`vestal docs sources`).
 - The last good result of each source is kept on disk: `~/Library/Caches/Vestal/<name>.json` on macOS, `$XDG_CACHE_HOME/vestal/<name>.json` (default `~/.cache/vestal`) on Linux. When vestal starts it shows that result at once (unless it is older than `maxAge`), and fetches again only when it is older than `refresh`, or when the source's definition has changed since. The directory is private (`0700`, files `0600`), holds a hash of each source's definition rather than the definition, and is trimmed to 256 MiB, oldest files first. `"cache": false` keeps a source's data in memory only.
 - A failed fetch keeps the last good result on screen, logs the error, and tries again after a minute, then after 2, 4, 8 and at most 15 minutes, give or take 10%, but never later than `refresh`. Showing the dashboard or reloading the config tries again at once. A `Retry-After` with HTTP 429 or 503 is respected, up to a day. A fetch fails when HTTP answers other than 2xx, when a command exits non-zero, when a `"json"` source's output is not valid JSON, or when an HTTP body, a command's output or a file is larger than 10 MiB. A source vestal cannot run at all (an unknown `type`, an `http` source without a usable `url`, a `command` without `argv`, a `file` without `path`) reports an error and is never fetched. It does not stop vestal.
-- A widget's `source` may be a source object instead of a name, such as `"source": { "type": "file", "path": "~/notes.json" }`. It becomes a source named `inline:<8 hex digits>` after its definition, so identical definitions share one fetch.
+- A widget's `source` may be a source object instead of a name, such as `"source": { "type": "file", "path": "~/notes.json" }`. It becomes a source named `inline:<8 hex digits>` after its definition, so identical definitions share one fetch. One that only a popup reads is `"visible"` unless it sets `when`. No part of a definition can be a computed value, such as an `{"expr": …}` given to a template or a value of the click that opens a popup: that source is never fetched (`unknown-source`).
 - `vestal sources` lists every source with its type, refresh, `when`, age, status and what reads it, in every view. `vestal fetch <name>` fetches one now and prints its data as JSON; `--shape` prints an outline of its paths instead (`.[].title string  "…"`), `--raw` the data before `transform`, `--cached` the last data without fetching, and `--local` fetches in the `vestal` process itself. Both ask the running instance when there is one. `fetch` with `--config` naming a draft file never runs `command` sources or secrets unless `--allow-commands` is given. Exit status 4 means there is no such source (with a suggestion).
 
 Every source takes:
@@ -304,7 +305,7 @@ Events, as a list: `title`, `start` and `end` (seconds since 1970), `allDay`, `c
 | `timeout` | duration | `"10s"` | Reading a file, a directory, a Thunderbird profile or a URL fails after this long. |
 | `caldav` | list of text | none | CalDAV servers read by vestal itself, on both macOS and Linux. Each entry is a calendar collection URL, or a server or principal URL whose calendars are discovered (`current-user-principal`, `calendar-home-set`, then every calendar that holds events; `/.well-known/caldav` is tried when the URL names no principal). Credentials go in the URL as for `ics` (`https://me:{{ $secrets.dav }}@dav.example.com/`; percent-encode `@`, `/`, `:` in the password): vestal sends them as a Basic `Authorization` header, only to the entry's own host (for iCloud, also its `pNN-caldav.icloud.com` partitions), and shows the password as `***`. `calendars` then names calendars by their display name. The discovered list is kept in memory for a day. Recurring events are expanded as for `ics`. Examples: Radicale `http://me:{{ $secrets.dav }}@127.0.0.1:5232/`; Nextcloud `https://me:{{ $secrets.dav }}@cloud.example.com/remote.php/dav/`; Fastmail `https://me%40fastmail.com:{{ $secrets.dav }}@caldav.fastmail.com/dav/calendars/user/me@fastmail.com/` (app password); iCloud `https://me%40icloud.com:{{ $secrets.dav }}@caldav.icloud.com/` (app-specific password). Google Calendar's CalDAV needs OAuth and is not supported: use Google's "Secret address in iCal format" with `ics`. |
 
-Without `ics`, `caldav` or `thunderbird`, macOS reads the system calendar through EventKit (vestal asks for calendar access the first time); with any of them, only those are read, and `ics`, `caldav` and `thunderbird` entries combine. A calendar that can't be read is left out until the next refresh, and `vestal sources` says why; the source fails only when none can. Linux has no system calendar: there a calendar source without them yields an empty list, and `vestal sources` notes "no calendar backend: set `ics`". An [`agendaList`](#agendalist) also reads a `command`, `http` or `file` source whose JSON is that same list.
+Without `ics`, `caldav` or `thunderbird`, macOS reads the system calendar through EventKit (vestal asks for calendar access the first time), and again within seconds of a change to it; with any of them, only those are read, and `ics`, `caldav` and `thunderbird` entries combine. A calendar that can't be read is left out until the next refresh, and `vestal sources` says why; the source fails only when none can. Linux has no system calendar: there a calendar source without them yields an empty list, and `vestal sources` notes "no calendar backend: set `ics`". An [`agendaList`](#agendalist) also reads a `command`, `http` or `file` source whose JSON is that same list.
 
 ### `timer`
 
@@ -564,7 +565,7 @@ Templates are expanded once, when the config loads:
 | Key | Type | Default | |
 |---|---|---|---|
 | `children` | list | `[]` | Widget keys or inline widgets. |
-| `order` | list of strings | `[]` | An older name for `children` (keys only). When both are set, `children` wins. See [Older configs](#older-configs) for the one difference. |
+| `order` | list | none | The older name for `children`. When your config sets both, `children` wins and check-config warns. |
 | `title` | text | the name, capitalized | Shown by UIs that list views. |
 | `key` | string | none | A key that switches to this view while the dashboard is shown (a global binding). |
 | `layout` | string | `"stack"` | The root container: `"stack"` (top to bottom), `"row"` or `"grid"`. |
@@ -628,7 +629,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 4. the top-level `keys`, and the views' `key` shorthands;
 5. `left` and `right` paging, and `tab` and `shift+tab` view cycling.
 
-`escape` (close the popup, else hide) and `alt+i` (the info popup) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys). `vestal render --press <key>` shows what a key does to the model, without running commands.
+`escape` (close the popup, else hide) and `alt+i` (the info popup) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys); `$boundKey` is the letter it got. `vestal render --press <key>` shows what a key does to the model, without running commands.
 
 ```json
 {
@@ -659,7 +660,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 | `toggleTodo` | text: the markdown file; `line`, `match`, `hash` | Ticks one open task of a [`checklist` file source](#file) off, `[ ]` to `[x]`: one byte of the file changes, and only if the file is still what was read (size and SHA-256 compared) and the line is still that task. Written through a temporary file and a rename. See `vestal docs actions`. | no |
 | `hide` | `true` | Hide the dashboard. | |
 
-Every action also takes `hide: true` or `false` to override the last column. `vestal check-config --commands` lists the `run` argv it finds; `vestal docs cli` says what it misses.
+Every action also takes `hide: true` or `false` to override the last column. `vestal check-config --commands` lists the `run` argvs and what the links open.
 
 ```json
 {
@@ -891,14 +892,14 @@ The developer widgets are `reviewQueue`, `ciStatus`, `commitActivity` and `flake
 
 | Preset | Shows | Parameters |
 |---|---|---|
-| `reviewQueue` | Pull requests waiting on your review: `repo#number`, title, `+`/`−` lines, author, age, a summary badge; a row's key (1-9) opens it. | `search` (`is:pr is:open review-requested:@me archived:false`), `limit` (5), `refresh` (`5m`), `numberKeys` (`true`) |
+| `reviewQueue` | Pull requests waiting on your review: `repo#number`, title, `+`/`−` lines, author, age, a summary badge; a row's key (1-9) opens it, also where a page has the same `key`. | `search` (`is:pr is:open review-requested:@me archived:false`), `limit` (5), `refresh` (`5m`), `numberKeys` (`true`) |
 | `ciStatus` | The latest Actions results per repository and branch: a state icon, the last results as cells, the newest one's duration. One GraphQL request for all repositories. | `repos` (required: `"owner/name"` or `"owner/name@branch"`), `runs` (12), `refresh` (`5m`) |
 | `commitActivity` | Commits per day over `weeks` weeks as a contribution grid, with the total and the current streak. Runs `git log` in each path (`sh -c` with fixed script and arguments). | `paths` (required), `weeks` (30), `author` (each repository's `user.email`), `levels`, `cell`, `gap`, `refresh` (`10m`) |
 | `flakeInputs` | How old each locked flake input is, colored by age, and with `behind` how many commits each GitHub input has gained since. | `path` (required), `behind` (`false`), `fresh`, `warn`, `bad` (3, 14, 30 days), `sort` (`age`), `limit` (8), `refresh` (`1h`) |
 
 ### `headlines`
 
-Numbered top stories with points and comments, source badges and the data's age; a row (or the first free letter of its title) opens its link.
+Top stories with points and comments, source badges and the data's age; a row, or the letter drawn before it (the first free one of its title), opens its link.
 
 | Key | Type | Default | |
 |---|---|---|---|
@@ -1028,7 +1029,7 @@ Five widgets for a home server or a few machines, each reading a data pack (a bu
 
 ## Older configs
 
-Configs written for older versions, 0.3 and 0.4 included, keep working: `version` stays `1`, and every name that shipped keeps its meaning. Looks may change with a note in the changelog ([Compatibility](reference/config.md#compatibility)). A few things keep their old behavior on purpose. A view written with `order` keeps its spacing rule: only the first listed entry gets no space before it, so when that entry is hidden the second keeps its `spaceBefore`. `pick`, `picks` and `weatherCard`'s `fields` use dot paths, not jq. The adapter reports the widget links it applies as `info` findings with code `legacy`. The system bar's uptime still reads `0h 12m` within an hour of boot (`fmt_uptime_long`); only `fmt_duration` says `12m`. `vestal print-config --expanded` shows the current form of any older widget.
+Configs written for older versions, 0.3 and 0.4 included, keep working: `version` stays `1`, and every name that shipped keeps its meaning. Looks may change with a note in the changelog ([Compatibility](reference/config.md#compatibility)). A few things keep their old behavior on purpose. `pick`, `picks` and `weatherCard`'s `fields` use dot paths, not jq. The adapter reports the widget links it applies as `info` findings with code `legacy`. The system bar's uptime still reads `0h 12m` within an hour of boot (`fmt_uptime_long`); only `fmt_duration` says `12m`. `vestal print-config --expanded` shows the current form of any older widget.
 
 ## Built-in defaults
 
@@ -1072,7 +1073,7 @@ The bottom layer (`Sources/VestalCore/DefaultConfig.swift`): a generic dashboard
   },
   "views": {
     "main": {
-      "order": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
+      "children": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
       "layout": "stack"
     }
   }
@@ -1144,7 +1145,7 @@ Every original widget type, and the plan-usage row, merged over the defaults abo
   },
   "views": {
     "main": {
-      "order": ["clock", "systemBar", "usage", "media", "agenda", "systems", "fx", "weather"]
+      "children": ["clock", "systemBar", "usage", "media", "agenda", "systems", "fx", "weather"]
     }
   },
   "platform": {

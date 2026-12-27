@@ -350,6 +350,18 @@ final class HomelabTests: XCTestCase {
 
     // Tailscale 1.80: a device without MagicDNS has an empty DNSName, an iPhone's HostName is "localhost",
     // and the Mullvad add-on's servers are peers.
+    /// The names' columns are wide enough for the names they fit.
+    func testNameColumnsFitTheirNames() throws {
+        let name = String(repeating: "n", count: 35)
+        let containers = try draw(#"{"type": "containers", "stats": false}"#,
+                                  files: ["command.txt": #"{"Names":"\#(name)","State":"running","Status":"Up 2 hours"}"#])
+        XCTAssertTrue(containers.contains("text \"\(name)\"") && containers.contains("w=280"), containers)
+        let services = #"{"services": [{"name": "WWW MAMMOTH", "state": "up", "bars": []}]}"#
+        let monitors = try draw(#"{"type": "uptimeMonitors", "source": "s"}"#, sources: #"{"s": {"type": "file", "path": "/s"}}"#,
+                                files: ["s.json": services])
+        XCTAssertTrue(monitors.contains("minW=88") || monitors.contains("minWidth=88"), monitors)
+    }
+
     func testTailnetDevicesWithoutADNSNameAndHiddenPeers() throws {
         func peer(_ host: String, _ ip: String, dns: String = "", _ more: String = "") -> String {
             #"{"HostName":"\#(host)","DNSName":"\#(dns)","TailscaleIPs":["\#(ip)"],"Online":true\#(more)}"#
@@ -560,7 +572,7 @@ final class HomelabTests: XCTestCase {
         let report = try XCTUnwrap(json(output.stdout).objectValue)
         XCTAssertEqual(report["missing"], .array([.string("vestal-no-such-docker")]))
         let program = try XCTUnwrap(report["programs"]?.arrayValue?.first?.objectValue)
-        XCTAssertEqual(program["usedBy"], .array([.string("widget \"c\"")]), "the widget, not the source's hash")
+        XCTAssertEqual(program["usedBy"], .array([.string("an inline source of widget \"c\" (containers)")]), "the widget, not the source's hash")
         // And with nothing fetched, nothing is drawn.
         let directory = try makeTemporaryDirectory()
         let picture = RenderCommands.render(["--config", path.path, "--data", directory.path, "--format", "text"],

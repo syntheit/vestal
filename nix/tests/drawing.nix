@@ -4,7 +4,9 @@
 #   frames       where every node of the starters and ten samples ends up, at two
 #                sizes, is what nix/tests/frames says. After a wanted change:
 #                  cp --no-preserve=mode $(nix build --no-link --print-out-paths .#checks.x86_64-linux.frames.drawn)/* nix/tests/frames/
-#   clicks       a virtual mouse and keyboard work the shown dashboard, and the
+#   clicks       a virtual mouse and keyboard work the shown dashboard, a held
+#                key and a click during a patch included; a view that a patch
+#                makes too tall is drawn like one that always was; and the
 #                measure calls of one patch are counted
 { pkgs, vestal }:
 
@@ -51,12 +53,14 @@ let
     for size in 1280x720 1920x1080; do
       swaymsg "output * mode --custom $size"
       for sample in ${../../Resources}/samples/{starter-*,${lib.concatStringsSep "," samples}}; do
-        vestal screenshot - --frames "$TMPDIR/frames.json" --config "$sample/config.json" --data "$sample/data" \
+        data=$sample/data
+        [ -d "$data" ] || data=$sample
+        vestal screenshot - --frames "$TMPDIR/frames.json" --config "$sample/config.json" --data "$data" \
           --at "$(jq -r .at "$sample/sample.json")" 2>&1 > /dev/null | tee "$TMPDIR/log" >&2
         # A failed expression leaves a widget out: that is not a layout to compare.
         if grep -q "diagnostics;" "$TMPDIR/log"; then
           echo "''${sample##*/} at $size has diagnostics. Rendered again:" >&2
-          vestal render --config "$sample/config.json" --data "$sample/data" \
+          vestal render --config "$sample/config.json" --data "$data" \
             --at "$(jq -r .at "$sample/sample.json")" | sed -n '/^diagnostics/,$p' >&2
           exit 1
         fi
@@ -117,7 +121,7 @@ in
   '';
 
   clicks =
-    (drawing "clicks" [ pkgs.wtype tools ] ''
+    (drawing "clicks" [ pkgs.grim pkgs.wtype tools ] ''
       # The dashboard is vestal-ui, so that commands don't load GTK.
       ${pkgs.glibc.bin}/bin/ldd ${vestal}/libexec/vestal/vestal > "$HOME/libraries"
       if grep libgtk "$HOME/libraries"; then exit 1; fi
@@ -132,7 +136,11 @@ in
           "link": { "type": "text", "text": "A link", "action": { "open": "https://example.com/click" } },
           "tokyo": { "type": "text", "text": "{{ now | fmt_time(\"HH:mm\"; \"Asia/Tokyo\") }}" }
         },
-        "keys": { "o": { "open": "https://example.com/key" } },
+        "keys": {
+          "o": { "open": "https://example.com/key" },
+          "h": { "run": ["xdg-open", "held"] },
+          "r": { "run": ["xdg-open", "repeated"], "repeat": true }
+        },
         "views": { "main": { "children": ["clock", "link", "tokyo"] } }
       }
       JSON
@@ -171,6 +179,19 @@ in
       read -r x y < <(jq -r '.[] | select(.id == "main/link") | "\(.x + .width / 2 | floor) \(.y + .height / 2 | floor)"' "$HOME/frames.json")
       opens https://example.com/click pointer 1280x720 wait 500 move "$x" "$y" wait 100 down wait 50 up wait 500
       opens https://example.com/key wtype -s 500 -P o -s 50 -p o -s 500
+
+      # A held key acts once, or on and on with `"repeat": true`.
+      wait_for vestal show
+      wait_for state shown
+      count() { grep -cxF "$1" "$HOME/opened" || true; }
+      for _ in $(seq 20); do
+        sed -i '/^held$/d' "$HOME/opened"
+        wtype -s 500 -P h -s 1500 -p h -s 200 -P r -s 1500 -p r -s 200
+        [ "$(count held)" -le 1 ]
+        if [ "$(count held)" = 1 ] && [ "$(count repeated)" -gt 2 ]; then break; fi
+      done
+      [ "$(count held)" = 1 ]
+      [ "$(count repeated)" -gt 2 ]
       vestal quit || true
       if grep "can't" "$HOME/log"; then exit 1; fi
 
@@ -180,6 +201,45 @@ in
       jq '{ type: "patch", protocol: 1, base: .seq, seq: (.seq + 1), ops: [{ op: "replace", id: "main/clock/0",
         node: (first(.root | .. | objects | select(.id == "main/clock/0")) | .text = "17:03:23") }] }' \
         "$HOME/model.json" > "$HOME/patch.json"
+
+      # A patch replaces the button between the press and the release. The view is
+      # 1000 points tall, so it is drawn at 0.72 and the button from y 576.
+      node='{ id: "button", type: "text", text: "A button", action: true, width: 400, height: 200 }'
+      jq -n "{ type: \"snapshot\", protocol: 1, seq: 1, view: \"main\", views: [], visible: true, theme: { background: \"none\" }, diagnostics: [],
+        root: { id: \"main\", type: \"stack\", axis: \"v\", width: \"fill\", height: \"fill\", children: [{ id: \"above\", type: \"spacer\", height: 800 }, $node] } }" > "$HOME/button.json"
+      jq -n "{ type: \"patch\", protocol: 1, base: 1, seq: 2, ops: [{ op: \"replace\", id: \"button\", node: $node }] }" > "$HOME/button-patch.json"
+      for seconds in 4 15 60; do
+        vestal render-file "$HOME/button.json" --patch "$HOME/button-patch.json" --interval $seconds --exit-after $((seconds * 2)) > "$HOME/invoked" &
+        pointer 1280x720 wait $((seconds * 500)) move 300 700 wait 100 down wait $((seconds * 1000)) up wait 100
+        wait $!
+        if grep -qxF '{"cmd":"invoke","id":"button"}' "$HOME/invoked"; then break; fi
+      done
+      grep -xF '{"cmd":"invoke","id":"button"}' "$HOME/invoked"
+
+      # A view that grows past the window by a patch looks like one that was so
+      # tall from the start.
+      sample=${../../Resources}/samples/starter-homelab
+      vestal render --json --config $sample/config.json --data $sample/data --at "$(jq -r .at $sample/sample.json)" |
+        jq '.theme.background = "none"' > "$HOME/tall.json"
+      jq '.root.children[0] |= { id, type: "spacer", height: 1 }' "$HOME/tall.json" > "$HOME/short.json"
+      jq '{ type: "patch", protocol: 1, base: .seq, seq: (.seq + 1), ops: [{ op: "replace", id: .root.children[0].id, node: .root.children[0] }] }' \
+        "$HOME/tall.json" > "$HOME/grow.json"
+      for seconds in 4 15 60; do
+        vestal render-file "$HOME/tall.json" --exit-after $((seconds * 2)) > /dev/null &
+        sleep $seconds
+        grim "$HOME/tall.png"
+        wait $!
+        vestal render-file "$HOME/short.json" --patch "$HOME/grow.json" --interval $seconds --exit-after $((seconds * 3)) > /dev/null &
+        sleep $((seconds / 2))
+        grim "$HOME/short.png"
+        sleep $((seconds * 3 / 2))
+        grim "$HOME/grown.png"
+        wait $!
+        if ! cmp -s "$HOME/short.png" "$HOME/tall.png" && cmp -s "$HOME/grown.png" "$HOME/tall.png"; then break; fi
+      done
+      if cmp "$HOME/short.png" "$HOME/tall.png"; then exit 1; fi
+      cmp "$HOME/grown.png" "$HOME/tall.png"
+
       # One count for the first layout, one for the patch. On a busy machine they
       # run together or the second is cut off: then again with more time between.
       for seconds in 3 15 60; do

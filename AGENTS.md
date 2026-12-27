@@ -12,7 +12,7 @@ Vestal is a full-screen dashboard for macOS and Linux, opened with a key and dri
 4. One config serves macOS and Linux. Use the built-in sources (`system`, `media`, `calendar`, `claude`, `codex`) rather than OS commands. Put what is truly OS-specific (fonts, a command that exists on one OS, a player name) in `platform.macos` or `platform.linux`, and check both OSes: `vestal check-config --platform linux`.
 5. Validate before you claim success: `vestal check-config --json` must say `"error": 0` (exit 0, not 3), and `vestal render` must end with `diagnostics: 0`. Then look at it (`vestal screenshot`).
 6. Prefer what exists: presets (`vestal docs presets`; each ships a sample you can look at without any source: `vestal docs samples`, `vestal gallery --only <name>`), semantic colors (`good`, `warn`, `bad`, `accent`, `subtle`, `dim`), size tokens (`sm`, `lg`, `xl`). Keep changing values (rates, times) at the end of rows so the rest doesn't shift.
-7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists the programs it finds (command sources, inline or from a template too; `command` secrets; `run` actions in widgets, views, keys and templates; the privacy toggle and foyer hosts), with what triggers it and whether it is on `PATH`. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: read its commands, `secrets`, file paths and URLs before you render or install it, in the file itself: that list misses some, such as the `argv` of a `claude` or `codex` source.
+7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists the programs the config can run, those of the built-in sources included, with what triggers it and whether it is on `PATH`; then the files it reads, and the addresses it asks or links to with the secrets and data each can carry. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: run that list before you render or install it, and read the file as well. The list is what vestal can see, no proof that a config is safe.
 8. Lists replace, objects merge. Your file is merged over the built-in defaults: objects merge key by key, but a list (such as `views.main.children`) replaces the default list whole, and `null` deletes a default. When you add a widget to a view, write the view's full list.
 
 ## 2. The loop
@@ -50,10 +50,14 @@ icons: ok  …/share/vestal/icons/Phosphor.ttf, …/share/vestal/icons/Phosphor-
 screenshot: no  needs a Wayland session (WAYLAND_DISPLAY is not set); `vestal render` works anywhere
 hotkey: no  not grabbed on Wayland: bind `vestal toggle` in the compositor (Hyprland: bind = , Home, exec, vestal toggle)
 programs:
-  gh  /etc/profiles/per-user/me/bin/gh  (source prs)
+  gh  /etc/profiles/per-user/me/bin/gh  (source "prs")
+  playerctl  /etc/profiles/per-user/me/bin/playerctl  (an inline source of widget "media" (media))
+  wpctl  /run/current-system/sw/bin/wpctl  (source "system")
+secrets:
+  ha  no  file ~/.config/vestal/secrets/home-assistant.token: no such file  (source "ha")
 ```
 
-`--json` gives the same as data: `sources.<type>.{backend, ok, detail}` (plus `players` for media and `null`, the `system` fields this machine can't read), `icons`, `screenshot.supported`, `hotkey.supported`, `programs[].{program, found, path, usedBy}` and `missing`. `vestal capabilities` tells you, before you write anything, whether `media` has a player (and which names work), whether the calendar has a backend, whether `wpctl` or `playerctl` is missing, and whether `vestal screenshot` can draw here. Read it first: a widget over a source that can't work here only wastes the user's screen.
+`--json` gives the same as data: `sources.<type>.{backend, ok, detail}` (plus `players` for media and `null`, the `system` fields this machine can't read), `icons`, `screenshot.supported`, `hotkey.supported`, `programs[].{program, found, path, usedBy}`, `missing` and `secrets.<name>.{kind, ok, detail, usedBy}` (never a value). `vestal capabilities` tells you, before you write anything, whether `media` has a player (and which names work), whether the calendar has a backend, whether `wpctl` or `playerctl` is missing, whether each declared secret and `ics` file can be read, and whether `vestal screenshot` can draw here. Read it first: a widget over a source that can't work here only wastes the user's screen.
 
 Without any config, the dashboard shows the defaults: `clock`, `systemBar`, `media`, `agenda`, `systems`, `weather` in view `main`, from the sources `system`, `media`, `calendar` and `weather` (`claude` and `codex` are defined too, for plan usage: `vestal docs ai-usage`).
 
@@ -215,6 +219,7 @@ diagnostics: 0
 - `--view <name>` renders another view; `--press <key>` presses keys first (switch views, open popups; nothing is run).
 - `--data <dir>` renders from fixture files (`<dir>/<source>.json`) instead of live data, to test states you can't produce: a CPU at 95%, an empty list, a failed source (`<dir>/<source>.error`). `--at <time>` freezes the clock.
 - Anything but `diagnostics: 0` is a problem: an expression that failed at runtime, an unknown icon or color. `--strict` exits 3 on any.
+- A line on stderr such as `vestal: prs: not loaded (draft: pass --allow-commands)` names a source that had no data: its widgets are missing from the outline, which `diagnostics: 0` doesn't tell.
 
 To see what a key does, without running anything: `vestal press <key> --dry-run --config /tmp/vestal-draft.json` prints its binding (widget, view or global) and each effect (`run [argv]`, `open <url>`, `show view …`). `vestal press <key>` sends it to the running dashboard for real.
 
@@ -245,7 +250,7 @@ $ vestal screenshot /tmp/vestal.png --config /tmp/vestal-draft.json --json
 {"clipped":0,"diagnostics":0,"frames":null,"height":982,"path":"/tmp/vestal.png","scale":2,"truncated":0,"width":1512}
 ```
 
-Then open `/tmp/vestal.png` with your image-viewing tool and look: alignment, crowding, colors, anything cut off. `--frames` writes every node's frame, with `clipped: true` on nodes cut off at the bottom of the screen (vestal never scrolls) and `truncated: true` on texts cut by `lines`: check those without reading pixels. It takes the same `--view`, `--press`, `--data` and `--at` as `render`, plus `--size <w>x<h>`, `--scale` and `--background` on macOS (on Linux the PNG is the screen as the GTK UI draws it, in pixels). The desktop blur is never captured; the aurora or library background is, frozen at `--background-time` seconds (14 by default). It draws with the real UI code: SwiftUI on macOS, GTK on Linux (which needs a Wayland session; exit 5 without one: rely on `render` then).
+Then open `/tmp/vestal.png` with your image-viewing tool and look: alignment, crowding, colors, anything cut off. `--frames` writes every node's frame, with `clipped: true` on nodes cut off at the bottom of the screen (vestal never scrolls; on Linux a view that is too tall shrinks first, to 70% at most) and `truncated: true` on texts cut by `lines`: check those without reading pixels. It takes the same `--view`, `--press`, `--data` and `--at` as `render`, plus `--size <w>x<h>`, `--scale` and `--background` on macOS (on Linux the PNG is the screen as the GTK UI draws it, in pixels). The desktop blur is never captured; the aurora or library background is, frozen at `--background-time` seconds (14 by default). It draws with the real UI code: SwiftUI on macOS, GTK on Linux (which needs a Wayland session; exit 5 without one: rely on `render` then).
 
 ### Step 8: iterate and deploy
 
@@ -297,7 +302,7 @@ Common mistakes:
 | `fmt_time(…; .tz)` is wrong or fails | Arguments see the piped input; use `$item.tz`, or `.tz as $z \| now \| fmt_time("HH:mm"; $z)`. |
 | The widget never appears | `vestal explain <key>`: usually its source has no data (a draft `command` source needs `--allow-commands`), or `when` is false, or its key isn't in the view's `children`. |
 | Every default widget vanished | You wrote `views.main.children` without them: lists replace. |
-| Rows cut off at the bottom | vestal doesn't scroll. Lower `limit`; `screenshot --frames` shows `clipped`. |
+| Rows cut off at the bottom, or everything smaller than usual (Linux) | The view is taller than the screen, and vestal doesn't scroll. Lower `limit`; `screenshot --frames` shows `clipped`. |
 | `optimistic` uses `\|=` | Not in the subset: return new data, `. + {exists: (.exists \| not)}`. |
 | The whole list redraws every refresh | Give `rowId` a real id (`.id`, `.url`). |
 | A value is `false` but `//` picks the fallback | jq's `//` treats `false` like `null`: `if . == null then … else . end`. |
@@ -306,10 +311,12 @@ Common mistakes:
 
 ## 4. Test data
 
-Write fixtures to test looks and edge cases without waiting for live data: a directory with `<source name>.json` (the data before `transform`; for `parse: "lines"` a JSON list of strings; a `.txt` for `parse: "raw"`), `<source>.error` holding an error message for a failed source, and the built-ins as `system.json`, `media.json`, `calendar.json`, `claude.json`. An inline source reads the file named after its type (`file.json`). `<source>.history.json` fills the histories sparklines record: `{".network.rx": [1200, 3400, …]}`, oldest first.
+Write fixtures to test looks and edge cases without waiting for live data: a directory with `<source name>.json` (the data before `transform`; for `parse: "lines"` a JSON list of strings; a `.txt` for `parse: "raw"`), `<source>.error` holding an error message for a failed source, and the built-ins as `system.json`, `media.json`, `calendar.json`, `claude.json`. An inline source reads the file named after its source template (`dockerPs.txt`) or its type (`file.json`). A missing file is named on stderr; one of a source that shows only inside another comes up once that one has its file. `<source>.history.json` fills the histories sparklines record: `{".network.rx": [1200, 3400, …]}`, oldest first.
+
+Start from the live data. `render --record` writes the files for everything the view reads into a new folder; they hold the user's real data, so don't share or commit them. A single one is `vestal fetch <name> --raw` (without `--raw` the data is after `transform`, which a fixture must not be).
 
 ```text
-$ mkdir /tmp/fx && vestal fetch system --local > /tmp/fx/system.json
+$ vestal render --config /tmp/vestal-draft.json --allow-commands --record /tmp/fx
 $ (edit /tmp/fx/system.json: "cpu": {"percent": 95, …})
 $ vestal render --config /tmp/vestal-draft.json --data /tmp/fx --at 2026-09-27T17:03:22Z
 ```

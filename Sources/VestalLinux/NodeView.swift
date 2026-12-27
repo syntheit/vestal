@@ -19,9 +19,8 @@ import VestalCore
 //   tall as their tallest cell, cells centered vertically.
 // - Padding is inside the frame; min/max clamp after sizing, border-box.
 //
-// GTK sees natural sizes and a minimum of 0 for containers, so a container
-// can always be given less than its content wants; content then overflows
-// instead of GTK growing the window.
+// To GTK every node measures 0 by 0, so a node can always be given less than
+// its content wants; content then overflows instead of GTK growing the window.
 
 /// What every NodeView of one dashboard shares.
 final class RenderContext {
@@ -46,6 +45,8 @@ class NodeView {
     unowned let context: RenderContext
     weak var parent: NodeView?
     var children: [NodeView] = []
+    /// The node's, less what the stage takes from a tall root's.
+    var padding: RenderInsets
     /// The label of a text node (or of an unknown node's `alt`).
     private(set) var label: WidgetPtr?
     /// An icon's glyph, laid out once.
@@ -58,6 +59,7 @@ class NodeView {
     init(node: RenderNode, context: RenderContext, parent: NodeView?) {
         self.node = node
         self.context = context
+        self.padding = node.padding
         self.parent = parent
         widget = NodeWidget.make(for: self)
         build()
@@ -67,6 +69,7 @@ class NodeView {
     init(chrome id: String, context: RenderContext) {
         self.node = RenderNode(id: id, .spacer(.init()))
         self.context = context
+        self.padding = .zero
         widget = NodeWidget.make(for: self)
     }
 
@@ -86,7 +89,7 @@ class NodeView {
             context.nodes[node.id] = self
         }
         if node.opacity < 1 { gtk_widget_set_opacity(widget, max(0, node.opacity)) }
-        if node.action { makeClickable() }
+        if node.action { gtk_widget_set_cursor_from_name(widget, "pointer") }
 
         switch node.content {
         case .text(let text):
@@ -162,23 +165,6 @@ class NodeView {
         return attrs
     }
 
-    private func makeClickable() {
-        let gesture = gtk_gesture_click_new()!
-        let handler: @convention(c) (UnsafeMutableRawPointer?, Int32, Double, Double, gpointer?) -> Void = { gesture, _, x, y, data in
-            // A release outside the node (a drag off it) is no click.
-            let view = Box<() -> NodeView?>.from(data)()
-            guard let view, let gesture else { return }
-            let w = Double(gtk_widget_get_width(view.widget)), h = Double(gtk_widget_get_height(view.widget))
-            guard x >= 0, y >= 0, x <= w, y <= h else { return }
-            gtk_gesture_set_state(OpaquePointer(gesture), GTK_EVENT_SEQUENCE_CLAIMED)
-            view.context.send(.invoke(id: view.node.id))
-        }
-        let weakSelf: () -> NodeView? = { [weak self] in self }
-        connectSignal(UnsafeMutableRawPointer(gesture), "released", handler, data: Box(weakSelf).retained())
-        gtk_widget_add_controller(widget, gesture)
-        gtk_widget_set_cursor_from_name(widget, "pointer")
-    }
-
     /// Unregisters this subtree's ids (before it is dropped).
     func forget() {
         faceState?.stop(widget)
@@ -198,6 +184,50 @@ class NodeView {
         self.node.children[index] = node
     }
 
+    // MARK: Hinting
+
+    /// Text in a scaled view is drawn without hinting. At the odd font sizes
+    /// there, hinting makes some letters a pixel taller than the box GTK's GPU
+    /// renderers keep them in (seen with 4.22), which cuts off their tops.
+    private var hinted = true
+
+    func setHinting(_ on: Bool) {
+        if on, hinted { return }
+        if let label, let used = gtk_widget_get_pango_context(label) {
+            if on {
+                let fresh = gtk_widget_create_pango_context(label)!
+                pango_cairo_context_set_font_options(used, pango_cairo_context_get_font_options(fresh))
+                g_object_unref(UnsafeMutableRawPointer(fresh))
+            } else {
+                unhint(used)
+            }
+        }
+        if on != hinted, let iconLayout {
+            g_object_unref(UnsafeMutableRawPointer(iconLayout))
+            self.iconLayout = nil
+        }
+        // GTK doesn't draw a widget again that only moves.
+        if on != hinted { gtk_widget_queue_draw(label ?? widget) }
+        hinted = on
+        for child in children { child.setHinting(on) }
+    }
+
+    private func unhint(_ context: OpaquePointer) {
+        guard let current = pango_cairo_context_get_font_options(context),
+              cairo_font_options_get_hint_style(current) != CAIRO_HINT_STYLE_NONE else { return }
+        let options = cairo_font_options_copy(current)
+        cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_NONE)
+        pango_cairo_context_set_font_options(context, options)
+        cairo_font_options_destroy(options)
+    }
+
+    /// A Pango layout to draw in this node.
+    func pangoLayout(_ text: String) -> OpaquePointer {
+        let layout = gtk_widget_create_pango_layout(widget, text)!
+        if !hinted { unhint(pango_layout_get_context(layout)) }
+        return layout
+    }
+
     // MARK: Sizes
 
     /// The parent stack's axis, for a spacer's `min`.
@@ -206,22 +236,9 @@ class NodeView {
         return nil
     }
 
-    var padding: RenderInsets { node.padding }
-
     func clampWidth(_ w: Double) -> Double { node.clampWidth(w) }
 
     func clampHeight(_ h: Double) -> Double { node.clampHeight(h) }
-
-    /// GTK's measure. Overridden by the stage, scrim and card.
-    func measure(horizontal: Bool, forSize: Double) -> Measure {
-        // A minimum of 0: numeric sizes are exact, and a
-        // label that doesn't fit its node overflows it (`place` never gives
-        // the label itself less than its minimum).
-        if horizontal { return Measure(minimum: 0, natural: fitWidth()) }
-        let width = forSize >= 0 ? forSize : fitWidth()
-        let (height, baseline) = fitHeight(forWidth: width)
-        return Measure(minimum: 0, natural: height, baseline: baseline)
-    }
 
     /// Natural width, border-box: the fixed width, or the content's plus
     /// padding; clamped.
@@ -247,77 +264,42 @@ class NodeView {
 
     /// The content's natural width, without padding.
     func contentWidth() -> Double {
+        switch node.intrinsicSize(parentAxis: parentAxis) {
+        case .fixed(let width, _), .square(let width): return width
+        case .measured: break
+        }
         switch node.content {
         case .text(let text):
             // Pango's extents leave out the letter spacing after the last
             // character; without it a tracked label wraps at its own width.
             return (label.map(naturalWidth) ?? 0) + abs(text.tracking).rounded(.up)
-        case .unknown:
-            return label.map(naturalWidth) ?? 0
-        case .icon(let icon):
-            return icon.size
-        case .bar:
-            return 48 // the original mini bar; a bar normally has a width or fills.
-        case .ring:
-            return 40
-        case .spark:
-            return 60
-        case .bars, .stackedBar, .heatmap, .timeline, .image:
-            return Self.chartSize(node.content)?.width ?? 0
-        case .analog(let a):
-            return a.size
-        case .flip(let f):
-            return f.layout.width
-        case .moon(let m):
-            return m.size
-        case .matrix(let m):
-            return m.layout.width
-        case .divider(let d):
-            return d.axis == .v ? d.thickness : 0
-        case .spacer(let s):
-            return parentAxis == .h ? s.min : 0
         case .stack(let s):
             return stackNaturalWidth(s)
         case .grid(let g):
             return gridColumns(g, width: nil).reduce(0, +) + g.gap * Double(max(0, effectiveColumns(g).count - 1))
+        default:
+            return label.map(naturalWidth) ?? 0
         }
     }
 
     /// The content's height for an inner width, and its first baseline
     /// (relative to the content's top).
     func contentHeight(forWidth width: Double) -> (Double, Double?) {
+        switch node.intrinsicSize(parentAxis: parentAxis) {
+        case .fixed(_, let height): return (height, nil)
+        case .square: return (width, nil)
+        case .measured: break
+        }
         switch node.content {
-        case .text, .unknown:
-            guard let label else { return (0, nil) }
-            return naturalHeight(label, forWidth: max(width, minimumWidth(label)))
-        case .icon(let icon):
-            return (icon.size, nil)
-        case .bar:
-            return (6, nil)
-        case .ring:
-            return (width, nil) // square
-        case .spark:
-            return (20, nil)
-        case .bars, .stackedBar, .heatmap, .timeline, .image:
-            return (Self.chartSize(node.content)?.height ?? 0, nil)
-        case .analog(let a):
-            return (a.size, nil)
-        case .flip(let f):
-            return (f.layout.height, nil)
-        case .moon(let m):
-            return (m.size, nil)
-        case .matrix(let m):
-            return (m.layout.height, nil)
-        case .divider(let d):
-            return (d.axis == .h ? d.thickness : 0, nil)
-        case .spacer(let s):
-            return (parentAxis == .v ? s.min : 0, nil)
         case .stack(let s):
             let layout = arrangeStack(s, width: width, height: nil)
             return (layout.height, layout.baseline)
         case .grid(let g):
             let layout = arrangeGrid(g, width: width)
             return (layout.height, layout.baseline)
+        default:
+            guard let label else { return (0, nil) }
+            return naturalHeight(label, forWidth: max(width, minimumWidth(label)))
         }
     }
 
@@ -713,7 +695,7 @@ class NodeView {
         // `sf:` names have no glyph and draw nothing off macOS.
         guard let glyph = icon.glyph, !glyph.isEmpty else { return }
         if iconLayout == nil {
-            let layout = gtk_widget_create_pango_layout(widget, glyph)
+            let layout = pangoLayout(glyph)
             let desc = pango_font_description_new()
             pango_font_description_set_family(desc, context.theme.iconFamily(weight: icon.weight))
             pango_font_description_set_absolute_size(desc, icon.size * Double(PANGO_SCALE))

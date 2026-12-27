@@ -62,9 +62,9 @@ struct CaptureFailure: Error, CustomStringConvertible {
 }
 
 enum ScreenCapture {
-    /// How long a capture may take, as a show waits for it: the whole
-    /// round trip, output lookup included. One frame at 60 Hz plus the copy
-    /// is typical.
+    /// How many milliseconds a capture may take, as a show waits for it.
+    /// The output lookup before it has its own limits. One frame at 60 Hz
+    /// plus the copy is typical.
     static let timeout = 80
 
     private static let queue = DispatchQueue(label: "vestal.screencapture", qos: .userInteractive)
@@ -148,7 +148,7 @@ enum FocusedOutput {
     /// Writes `message` to the Unix socket at `path` and reads until the
     /// peer closes, or 64 KiB, or 50 ms without data. Nil on any error.
     private static func request(_ path: String, _ message: [UInt8]) -> [UInt8]? {
-        let fd = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+        let fd = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue | SOCK_CLOEXEC.rawValue), 0)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
         var timeout = timeval(tv_sec: 0, tv_usec: 50_000)

@@ -8,10 +8,11 @@ Every preset ships a sample: a small config, the source data it needs and the si
 vestal docs samples                        # lists them
 vestal gallery --out /tmp/gallery          # draws all, writes index.json and README.md
 vestal gallery --only clock aiUsage        # just these
-vestal gallery --scale 1 --json            # smaller images, the index on stdout
+vestal gallery --json                      # the index on stdout too
+vestal gallery --scale 1                   # smaller images (macOS)
 ```
 
-`vestal gallery [--out DIR] [--only NAME...] [--scale N] [--samples DIR] [--json]` renders each sample as `vestal screenshot` does (offscreen, no window; macOS and Linux with a Wayland session), in UTC with a 24-hour locale so the images do not depend on the machine. `DIR` defaults to `vestal-gallery`; `--scale` defaults to 2. It writes:
+`vestal gallery [--out DIR] [--only NAME...] [--scale N] [--samples DIR] [--json]` renders each sample as `vestal screenshot` does (offscreen, no window; macOS and Linux with a Wayland session), in UTC with a 24-hour locale so the images do not depend on the machine. `DIR` defaults to `vestal-gallery`; `--scale` defaults to 2 and is macOS-only (exit 2): on Linux a sample is drawn on the screen as it is, and `scale` is 1. It writes:
 
 - `DIR/<name>.png` for each sample.
 - `DIR/index.json`: `samples`, each with `name`, `kind`, `title`, `description`, `preset`, `size`, `at`, `tags`, `image` (the file name in `DIR`, or `null`), `configErrors`, `diagnostics`, `clipped` and `truncated` (nodes the renderer cut off; `null` when nothing was drawn), and `error` when drawing failed. Also `count`, `images`, `screenshots` (whether images could be drawn) and `scale`.
@@ -63,7 +64,7 @@ A minimal config: the preset (or page) alone in `views.main`, with the sources i
 
 ### `data/`
 
-What `vestal render --data` reads: `<source name>.json` for each source (`.txt` for `raw` ones), `<type>.json` for an inline source such as `media` or `claude`, `<source name>.error` for a source whose last fetch failed, and `<source name>.history.json` for the histories a sparkline records: an object of number lists (oldest first) keyed by the history's `value` expression (`".network.rx"`) or its name, the last sample being at the render's time and the others one `every` (the source's refresh) apart. A source with no file reads as having no data yet, which draws placeholders: if the image shows dashes, the data does not match what the config reads. `vestal fetch <name> --shape` shows the shape a real source has.
+What `vestal render --data` reads: `<source name>.json` for each source (`.txt` for `raw` ones), for an inline source its source template's name (`dockerPs.txt` in the `containers` sample) or its type (`media.json`), `<source name>.error` for a source whose last fetch failed, and `<source name>.history.json` for the histories a sparkline records: an object of number lists (oldest first) keyed by the history's `value` expression (`".network.rx"`) or its name, the last sample being at the render's time and the others one `every` (the source's refresh) apart. A source with no file reads as having no data yet, which draws placeholders; `render` names each file that is missing. If the image shows dashes all the same, the data does not match what the config reads. `vestal render --record <dir>` writes these files from live data (`vestal docs cli`), and `vestal fetch <name> --shape` shows the shape a real source has.
 
 Keep the data realistic and generic: no personal names, hosts or places beyond a generic city, and nothing copied from a real machine.
 

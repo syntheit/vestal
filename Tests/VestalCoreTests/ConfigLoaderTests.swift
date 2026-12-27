@@ -252,6 +252,35 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(AnyJSON.lineAndColumn(ofOffset: 99, in: data).column, 2)
     }
 
+    // MARK: A view's list
+
+    /// `order`, the older name of a view's `children`, over the layers.
+    func testAViewsListInEveryLayer() {
+        let defaults: [AnyJSON] = ["clock", "systemBar", "media", "agenda", "systems", "weather"].map(AnyJSON.string)
+        func check(_ main: String, linux: String? = nil, _ expected: [AnyJSON]?, warning: String? = nil, line: UInt = #line) {
+            let block = linux.map { #", "platform": { "linux": { "views": { "main": \#($0) } } }"# } ?? ""
+            let loaded = ConfigLoader.load(data: Data(#"{ "views": { "main": \#(main) }\#(block) }"#.utf8), platform: .linux)
+            let view = loaded.merged.objectValue?["views"]?.objectValue?["main"]?.objectValue
+            XCTAssertEqual(view?["children"]?.arrayValue, expected, line: line)
+            XCTAssertEqual(loaded.warnings.map(\.path), warning.map { [$0] } ?? [], line: line)
+            if warning == nil { XCTAssertNil(view?["order"], line: line) }
+        }
+        let clock = #"["clock"]"#, media = #"["media"]"#
+        check("{}", defaults)
+        check(#"{ "order": \#(clock) }"#, [.string("clock")])
+        check(#"{ "children": \#(clock) }"#, [.string("clock")])
+        check(#"{ "children": null }"#, defaults)
+        check(#"{ "order": null }"#, nil)
+        check(#"{ "children": \#(clock), "order": null }"#, [.string("clock")])
+        check(#"{ "children": null, "order": \#(clock) }"#, [.string("clock")])
+        check(#"{ "children": \#(clock), "order": \#(media) }"#, [.string("clock")], warning: "views.main.order")
+        // A platform block: alone, over an `order`, and against `children`.
+        check("{}", linux: #"{ "order": \#(media) }"#, [.string("media")])
+        check(#"{ "order": \#(clock) }"#, linux: #"{ "order": \#(media) }"#, [.string("media")])
+        check(#"{ "children": \#(clock) }"#, linux: #"{ "order": \#(media) }"#, [.string("clock")], warning: "views.main.order")
+        check(#"{ "children": \#(clock) }"#, linux: #"{ "children": \#(media) }"#, [.string("media")])
+    }
+
     // MARK: Defaults and the example
 
     func testDefaultsParseAndValidateWithoutWarnings() {
@@ -269,18 +298,13 @@ final class ConfigLoaderTests: XCTestCase {
         let config = DefaultConfig.config
         XCTAssertNil(config.hotkey)
         XCTAssertEqual(config.theme, ThemeConfig(palette: "tokyo-night", background: "aurora"))
-        XCTAssertEqual(config.views["main"]?.order, ["clock", "systemBar", "media", "agenda", "systems", "weather"])
-        XCTAssertEqual(config.widgets["clock"], WidgetConfig(type: "clock"))
-        XCTAssertEqual(config.widgets["systemBar"]?.show, ["uptime", "disk", "battery", "network"])
-        XCTAssertEqual(config.widgets["media"], WidgetConfig(type: "media", hideWhenOff: true))
-        XCTAssertEqual(config.widgets["agenda"], WidgetConfig(type: "agendaList", source: "calendar", maxEvents: 5))
-        XCTAssertEqual(config.widgets["systems"]?.hosts, [HostConfig(name: LocalHost.shortName, source: "local")])
         XCTAssertEqual(config.sources["calendar"]?.type, "calendar")
         XCTAssertEqual(config.sources["weather"]?.url, "https://wttr.in/?m&format=j1")
         // Plus the media preset's inline source (v0.4 expansion).
         XCTAssertEqual(Set(config.sources.keys.filter { !$0.hasPrefix("inline:") }),
                        ["weather", "calendar", "system", "media", "claude", "codex"])
-        XCTAssertEqual(config.sources[LegacySources.media(player: "Spotify").inlineName], LegacySources.media(player: "Spotify"))
+        let spotify = SourceConfig(type: "media", player: ["Spotify"])
+        XCTAssertEqual(config.sources[spotify.inlineName], spotify)
     }
 
     /// `examples/full.json` is 9c17bfc's DefaultConfig, value for value, plus
@@ -291,9 +315,6 @@ final class ConfigLoaderTests: XCTestCase {
     /// options. Titles and units spell out their defaults.
     func testFullExampleIsTheOldDashboard() throws {
         let config = ConfigLoader.load(path: Fixture.example("full.json").path, platform: .macos).config
-        func rate(_ code: String) -> PickItem {
-            PickItem(label: code, pick: "rates.\(code)", format: "decimal")
-        }
         let expected = Config(
             version: 1,
             hotkey: nil,
@@ -309,62 +330,17 @@ final class ConfigLoaderTests: XCTestCase {
                 "media": SourceConfig(type: "media", player: ["auto"]),
                 "claude": SourceConfig(type: "claude"),
                 "codex": SourceConfig(type: "codex"),
-            ],
-            widgets: [
-                "clock": WidgetConfig(type: "clock", worldClocks: [
-                    WorldClock(label: "LIS", tz: "Europe/Lisbon"),
-                    WorldClock(label: "NYC", tz: "America/New_York"),
-                    WorldClock(label: "TYO", tz: "Asia/Tokyo"),
-                ]),
-                "systemBar": WidgetConfig(
-                    type: "systemBar",
-                    show: ["uptime", "disk", "battery", "claudeUsage", "network", "privacy"],
-                    privacy: PrivacyConfig(command: ["bash", "~/bin/toggle-privacy"],
-                                           stateFile: "~/.cache/privacy-mode")),
-                "claude": WidgetConfig(type: "claudeUsage"),
-                "spotify": WidgetConfig(type: "media", player: "Spotify", hideWhenOff: true),
-                "agenda": WidgetConfig(type: "agendaList", title: "Today", source: "calendar", maxEvents: 5),
-                "systems": WidgetConfig(
-                    type: "systemHealth", title: "Systems",
-                    hosts: [
-                        HostConfig(name: "atlas", source: "local"),
-                        HostConfig(name: "nas", url: "https://nas.example.com"),
-                        HostConfig(name: "edge", url: "https://edge.example.com"),
-                        HostConfig(name: "backup", url: "https://backup.example.com"),
-                    ],
-                    provider: "foyer"),
-                "exchange": WidgetConfig(
-                    type: "keyValueList", title: "Currencies", source: "rates",
-                    items: [rate("EUR"), rate("GBP"), rate("JPY")]),
-                "weather": WidgetConfig(
-                    type: "weatherCard", title: "Weather", source: "weather",
-                    fields: [
-                        "location": ".nearest_area[0].areaName[0].value",
-                        "region": ".nearest_area[0].region[0].value",
-                        "condition": ".current_condition[0].weatherDesc[0].value",
-                        "temp": ".current_condition[0].temp_C",
-                        "sunrise": ".weather[0].astronomy[0].sunrise",
-                        "sunset": ".weather[0].astronomy[0].sunset",
-                    ],
-                    units: "metric"),
-            ],
-            views: [
-                "main": ViewConfig(order: ["clock", "systemBar", "spotify", "agenda", "systems", "exchange", "weather"],
-                                   layout: "stack"),
             ])
         // Key by key, so a failure names what differs.
         XCTAssertEqual(config.version, expected.version)
         XCTAssertEqual(config.hotkey, expected.hotkey)
         XCTAssertEqual(config.theme, expected.theme)
-        XCTAssertEqual(config.views, expected.views)
         // v0.4: the presets' inline sources and the adapter's `host:<name>`
         // sources come in with the expansion.
         let named = config.sources.filter { !$0.key.hasPrefix("inline:") && !$0.key.hasPrefix("host:") }
         XCTAssertEqual(Set(named.keys), Set(expected.sources.keys))
         XCTAssertEqual(Set(config.sources.keys.filter { $0.hasPrefix("host:") }), ["host:nas", "host:edge", "host:backup"])
         for (name, source) in expected.sources { XCTAssertEqual(config.sources[name], source, name) }
-        XCTAssertEqual(Set(config.widgets.keys), Set(expected.widgets.keys))
-        for (key, widget) in expected.widgets { XCTAssertEqual(config.widgets[key], widget, key) }
         var plain = config
         plain.sources = named
         plain.expanded = nil

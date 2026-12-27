@@ -11,7 +11,7 @@ The same for every command:
 | 0 | Success. Warnings may have been printed. |
 | 1 | Runtime failure: the config is missing, unreadable or not JSON (`vestal: <file>: <problem>`; a command that reads the file itself never uses the built-in defaults instead; `sources` and `fetch` show what a running instance uses, and `vestal status` says when that is the defaults), a fetch failed, or no instance runs where one is required. |
 | 2 | Usage error. |
-| 3 | The config or expression has errors (`check-config`, `eval`, `render --strict`; with `check-config --strict`, warnings too). |
+| 3 | The config or expression has errors (`check-config`, `eval`, `render --strict`, `screenshot --strict`; with `check-config --strict`, warnings too). |
 | 4 | Not found: an unknown source, view, docs topic or icon. A did-you-mean goes to stderr. |
 | 5 | Not supported here, such as `screenshot` with no way to draw. |
 
@@ -31,7 +31,9 @@ For `render`, `eval`, `explain` and `screenshot`, data comes from:
 | auto | (default) | The running instance's data when the config is its own (`explain` never asks it, but reads the cache it keeps); else the disk cache when the source's definition matches; else fetched now. |
 | cached | `--cached` | The disk cache only; missing sources are not loaded. It is kept by source name, so the data may come from an older definition or from another config's source of that name. |
 | fetch | `--fetch` | Fetch every source needed, now, in this process. |
-| fixtures | `--data <dir>` | `<dir>/<source>.json` (`.txt` for `parse: "raw"`, the type's name for inline sources, `<source>.error` for a failed fetch). Nothing is fetched. |
+| fixtures | `--data <dir>` | `<dir>/<source>.json` (`.txt` for `parse: "raw"`; an inline source may be named after its source template or its type; `<source>.error` for a failed fetch). Nothing is fetched. A folder that doesn't exist is an error (exit 1). |
+
+What is fetched is what the render read and has no data for. The render is then done again, as a source inside another one's widget only turns up once that one has loaded: at most four times, all within `--timeout` (10 s). A running instance answers from its data; the command has it fetch what was missing, then asks again. With `--no-network` it doesn't. A source that still has no data is named on stderr with the reason, or with the fixture file that is missing (`vestal: hn: no fixture (hn.json)`); the exit code stays the same.
 
 A draft makes HTTP requests and reads files, but its `command` sources and `command` secrets stay "not loaded" unless you pass `--allow-commands`. `--no-network` skips HTTP too. Actions never run from `render`, `eval` or `check-config`.
 
@@ -53,11 +55,11 @@ A draft makes HTTP requests and reads files, but its `command` sources and `comm
 
 `vestal capabilities [--json] [--config <path>]`
 
-What this machine supports: the OS; for each built-in source type (`system`, `media`, `calendar`, `claude`, `codex`, and `audio`) its backend, whether it works here, and why not (for example `playerctl` missing, the players it sees, EventKit access, `ics` configured); the icon fonts found; screenshot support; whether a global hotkey works (macOS) or must be bound in the compositor (Linux); and every program the config's `command` sources, secrets and actions need, found or missing on `PATH`. Exit 0.
+What this machine supports: the OS; for each built-in source type (`system`, `media`, `calendar`, `claude`, `codex`, and `audio`) its backend, whether it works here, and why not (for example `playerctl` missing, the players it sees, EventKit access, `ics` configured); the icon fonts found; screenshot support; whether a global hotkey works (macOS) or must be bound in the compositor (Linux); every program the config can run (as `check-config --commands` lists them), found or missing on `PATH`; and for each secret whether its file can be read, its variable is set in this shell or its program is found, and the sources that use it. A secret's value is never shown. A calendar source is not `ok` when a file or directory named in its `ics` can't be read. Exit 0.
 
 `vestal sources [--json] [--config <path>]`
 
-Every source (named, built-in, inline and adapter-made) with its type, refresh, `when`, age, status and what reads it, in every view (widgets with their popups, keys, `enabled` expressions, the background). It asks the running instance, else reads the disk cache (status `cache`).
+Every source (named, built-in, inline and the `host:<name>` of a `systemHealth` host) with its type, refresh, `when`, age, status and what reads it, in every view (widgets with their popups, keys, `enabled` expressions, the background). It asks the running instance, else reads the disk cache (status `cache`).
 
 `vestal fetch <name> [--config <path>] [--raw] [--shape] [--json] [--cached] [--local] [--timeout <duration>] [--allow-commands] [--no-network]`
 
@@ -71,7 +73,14 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 
 - `--json`: `{"file", "status", "counts": {"error", "warning", "info"}, "diagnostics": [...]}`. Each diagnostic has `severity`, `code`, `pointer`, `layer` (`user`, `platform.macos`, `platform.linux` or `defaults`), `message`, and where they apply `suggestion` (the best) and `suggestions` (up to 3), `expected` and `found`, `line` and `column`, `exprOffset`, and `platform` (for a finding only the other OS's block causes).
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
-- `--commands`: list the programs the config can run: `command` sources (named, inline, from a source template, or made by a preset such as `containers`), `command` secrets, `run` actions in widgets, views, global keys and templates, the `systemBar` privacy toggle and `systemHealth` foyer hosts. For each: where it is defined (pointer), what triggers it, the environment keys it adds, whether the program is on this machine's `PATH`, and the argv as written (text holes are never evaluated). It misses some: the program of a `claude` or `codex` source, of a `flake` source or a source template (`foyer`, `diskUsage`, `containers`) written inside a widget, and of a preset inside a popup, and the privacy toggle or foyer hosts of a widget written inside another widget or a view. So neither the list nor `runs no commands` proves that a config is safe: read the file too. Exit 0.
+- `--commands`: list what the config can run, read and contact, wherever it is written: in a source, widget, view, key, template, preset or popup. Nothing is run, read or asked for it, text is given as written (holes are never evaluated), and no secret's value is shown. Exit 0. Three lists, each entry with where it is defined (`pointer`, `layer`) and what triggers it. A source runs `shown or hidden`, `while the dashboard is shown`, `when an action refreshes it` (no widget reads it, a `refresh` or `refreshAfter` names it), or only `when something reads it` (nothing in the config does now):
+  - Programs (`commands` in the JSON): `command` and `flake` sources, `command` secrets, `run` actions, what `systemHealth` runs for its hosts, and what the built-in sources start when something can show them: `claude` and `codex`, on Linux `wpctl` (`system`) and `playerctl` (`media`), on macOS `security` (Claude Code's login). With the environment keys it adds, the argv, and whether the program is on this machine's `PATH`.
+  - Files (`files`): what `file` and `calendar` sources, `file` secrets and pictures read, what a link opens, and the file `toggleTodo` changes.
+  - Addresses (`addresses`): what `http`, `calendar`, `claude` and `flake` sources ask, and the addresses of pictures, of the `artmesh` background and of links. With the host (`null` when the config's own text does not settle it: a hole may hold it, or programs read the address differently, as with a `\` before the first `/`), the secrets and environment variables that are sent there (`secrets`, `env`), and the sources whose data the address can hold (`dataFrom`, printed as `can send data from source notes`).
+
+  A template can make a new popup at every click, without end. When there are too many to follow, the output starts with `INCOMPLETE`, and `incomplete` in the JSON (else empty) has the pointers of the widgets, views or keys that open them.
+
+  The lists show what vestal can see. They are no proof that a config is safe: they don't say what a listed program does, where a server redirects to, that a `run` action's `optimistic` can copy the data of one source into another, or which programs the actions `open`, `copy`, `media` and `audio` use (`xdg-open`, `wl-copy`, `playerctl` and `wpctl` on Linux). Read a config from a stranger too.
 
 Severities: error (that part won't work; the rest still runs), warning (ignored or defaulted), info (advice, such as `legacy` notes about linked widgets).
 
@@ -89,9 +98,11 @@ Evaluates a jq expression exactly as a widget would: the vestal functions, the c
 
 ## Seeing the result
 
-`vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>]`
+`vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]`
 
-Builds the render model once and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
+Builds the render model and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
+
+`--record <dir>` also keeps the data as fixtures for `--data`. It fetches every source the render reads, in this process, and writes them as they were before `transform`, with each failed fetch's error and the recorded histories. `<dir>` must not exist yet; only you can open it (0700, files 0600). The values of the config's `secrets` are replaced by `<secret>`, but the files hold your real data: read them before you share them. It ends with the `--data` and `--at` that render the same again; a history's samples come back evenly spaced.
 
 `vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
 
@@ -109,7 +120,7 @@ The same render as `vestal render`, drawn by the dashboard's own renderer. macOS
 
 `vestal gallery [--out <dir>] [--only <name>...] [--scale <n>] [--samples <dir>] [--json]`
 
-Draws every sample (`vestal docs samples`) as `vestal screenshot` would, from the sample's own config and data at its time, in UTC: `<dir>/<name>.png` (default `<dir>` is `vestal-gallery`, `--scale` 2), `index.json` (each sample's metadata, image, and counts of config errors, diagnostics, clipped and truncated nodes) and `README.md`. Where nothing can be drawn (Linux without Wayland) the samples are still checked and `index.json` has `"image": null`; exit 0. Exit 1 when a sample has config errors or diagnostics, 4 for an unknown name. See `vestal docs samples`.
+Draws every sample (`vestal docs samples`) as `vestal screenshot` would, from the sample's own config and data at its time, in UTC: `<dir>/<name>.png` (default `<dir>` is `vestal-gallery`, `--scale` 2; macOS-only, exit 2 on Linux), `index.json` (each sample's metadata, image, and counts of config errors, diagnostics, clipped and truncated nodes) and `README.md`. Where nothing can be drawn (Linux without Wayland) the samples are still checked and `index.json` has `"image": null`; exit 0. Exit 1 when a sample has config errors or diagnostics, 4 for an unknown name. See `vestal docs samples`.
 
 ## Starting a config
 

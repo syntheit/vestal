@@ -263,7 +263,8 @@ function fragment(config, paths) {
 
 async function askTranscript(a, s) {
   const config = join(s.dir, "config.json");
-  const data = join(s.dir, "data");
+  // A sample that reads no source has no data folder.
+  const data = existsSync(join(s.dir, "data")) ? join(s.dir, "data") : s.dir;
   const dir = join(cache, "asks", a.id);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });

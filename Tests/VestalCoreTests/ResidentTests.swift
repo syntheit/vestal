@@ -42,6 +42,34 @@ final class ResidentTests: XCTestCase {
     }
 
     @MainActor
+    func testNothingIsFetchedWhileTheDisplaySleeps() async {
+        let (resident, surface, runtime) = make()
+        resident.start(hidden: true)
+        resident.setPaused(false)
+        XCTAssertFalse(runtime.isVisible, "a display that wakes doesn't start a hidden dashboard")
+
+        resident.show()
+        resident.setPaused(true)
+        XCTAssertFalse(runtime.isVisible)
+        XCTAssertTrue(resident.isVisible)
+        XCTAssertTrue(resident.engine.isVisible, "keys and an open popup stay")
+        resident.setPaused(false)
+        XCTAssertTrue(runtime.isVisible)
+        XCTAssertEqual(surface.calls, ["show"])
+
+        resident.setPaused(true)
+        resident.hide()
+        resident.setPaused(false)
+        XCTAssertFalse(runtime.isVisible, "hidden meanwhile")
+
+        resident.show()
+        resident.setPaused(true)
+        resident.hide()
+        resident.show()
+        XCTAssertTrue(runtime.isVisible, "shown again meanwhile")
+    }
+
+    @MainActor
     func testScreenshotWithoutARendererIsUnsupported() async {
         let (resident, surface, _) = make()
         defer { withExtendedLifetime(surface) {} }
@@ -71,11 +99,9 @@ final class ResidentTests: XCTestCase {
 
     @MainActor
     func testStatus() async throws {
-        let config = Config(
-            hotkey: "cmd+shift+space",
-            sources: ["weather": http("https://w.example"), "fx": SourceConfig(type: "command", argv: ["fx"])],
-            widgets: ["systems": WidgetConfig(type: "systemHealth", hosts: [HostConfig(name: "box", url: "https://box.example")])],
-            views: ["main": ViewConfig(order: ["systems"])])
+        var config = runtimeConfig(sources: ["weather": http("https://w.example"), "fx": SourceConfig(type: "command", argv: ["fx"])],
+                                   hosts: #"[{"name": "box", "url": "https://box.example"}]"#)
+        config.hotkey = "cmd+shift+space"
         let loaded = LoadedConfig(path: "/c.json", config: config, merged: .object([:]),
                                   warnings: [ConfigWarning(kind: .unknownKey, path: "zzz", message: "unknown key")])
         let (resident, _, _) = make(loaded, hotkeys: FakeHotkeys())
@@ -87,8 +113,8 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(status.configPath, "/c.json")
         XCTAssertEqual(status.hotkey, "cmd+shift+space")
         XCTAssertEqual(status.warnings, ["zzz: unknown key"])
-        XCTAssertEqual(status.sources.map(\.name), ["fx", "weather", "host:box"])
-        XCTAssertEqual(status.sources.map(\.type), ["command", "http", "health"])
+        XCTAssertEqual(status.sources.map(\.name), ["fx", "host:box", "weather"])
+        XCTAssertEqual(status.sources.map(\.type), ["command", "command", "http"])
 
         let replies = Locked<[IPCResponse]>([])
         resident.handle(.status, reply: { replies.append($0) })
@@ -98,14 +124,25 @@ final class ResidentTests: XCTestCase {
     // MARK: Pinch
 
     @MainActor
+    func testATrackpadThatConnectsLaterIsWatched() async {
+        let (resident, _, gestures) = makeWithPinch()
+        gestures.problem = "no trackpad found"
+        resident.start(hidden: true)
+        XCTAssertEqual(resident.status().warnings, ["gesture pinch: no trackpad found"])
+
+        gestures.problem = nil
+        resident.registerGesture()
+        XCTAssertNotNil(gestures.handler)
+        XCTAssertEqual(resident.status().warnings, [])
+
+        resident.shutdown()
+        resident.registerGesture()
+        XCTAssertNil(gestures.handler, "a wake while vestal quits")
+    }
+
+    @MainActor
     func testPinchTogetherOpensAndApartCloses() async {
-        let gestures = FakeGestures()
-        let surface = FakeSurface()
-        let loaded = loaded(gesture: "pinch")
-        let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
-        let resident = Resident(loaded: loaded, runtime: runtime, surface: surface, gestures: gestures,
-                                load: { loaded }, watchedPath: { "/c.json" })
-        surface.keep(resident)
+        let (resident, surface, gestures) = makeWithPinch()
         resident.start(hidden: true)
         surface.clear()
         guard let handler = gestures.handler else { return XCTFail("no handler") }
@@ -217,11 +254,11 @@ final class ResidentTests: XCTestCase {
         let loader = Loader(loaded())
         let (resident, surface, runtime) = make(loaded(), load: loader)
         resident.start(hidden: true)
-        XCTAssertNil(runtime.snapshot(.source("extra")))
+        XCTAssertNil(runtime.snapshot("extra"))
 
         loader.next = loaded(extraSource: true)
         XCTAssertEqual(resident.reload(), .ok)
-        XCTAssertNotNil(runtime.snapshot(.source("extra")), "the runtime has the new source")
+        XCTAssertNotNil(runtime.snapshot("extra"), "the runtime has the new source")
         XCTAssertEqual(surface.applied, [loaded(extraSource: true)])
         XCTAssertEqual(resident.loaded, loaded(extraSource: true))
 
@@ -245,12 +282,12 @@ final class ResidentTests: XCTestCase {
         let resident = Resident(loaded: loaded, runtime: runtime, surface: surface, load: { loaded }, watchedPath: { "/c.json" })
         surface.keep(resident)
         resident.start(hidden: true)
-        await waitUntil { runtime.snapshot(.source("a"))?.data != nil && runtime.snapshot(.source("b"))?.lastError != nil }
+        await waitUntil { runtime.snapshot("a")?.data != nil && runtime.snapshot("b")?.lastError != nil }
 
         try "new-token".write(to: file, atomically: true, encoding: .utf8)
         clock.advance(1)
         XCTAssertEqual(resident.reload(), .ok)
-        await waitUntil { runtime.snapshot(.source("b"))?.lastError == nil }
+        await waitUntil { runtime.snapshot("b")?.lastError == nil }
         XCTAssertEqual(fetcher.count("https://b.example/new-token"), 1, "a failed source tries the new token at once")
         XCTAssertEqual(fetcher.calls.filter { $0.contains("//a.") }, ["https://a.example/old-token"], "one that worked waits")
         XCTAssertEqual(runtime.scrub("old-token new-token"), "<secret> <secret>")
@@ -272,14 +309,61 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(reply.error?.hasSuffix("; the previous config stays in effect"), true, reply.error ?? "")
         XCTAssertEqual(resident.loaded, loaded(), "the running config stays")
         XCTAssertEqual(surface.applied, [])
-        XCTAssertNil(runtime.snapshot(.source("extra")))
+        XCTAssertNil(runtime.snapshot("extra"))
         let warning = resident.status().warnings.last ?? ""
         XCTAssertTrue(warning.hasPrefix("reload: /c.json: line 2"), warning)
 
         loader.next = loaded(extraSource: true)
         XCTAssertEqual(resident.reload(), .ok)
         XCTAssertEqual(resident.status().warnings, [], "fixed: the warning goes")
-        XCTAssertNotNil(runtime.snapshot(.source("extra")))
+        XCTAssertNotNil(runtime.snapshot("extra"))
+    }
+
+    @MainActor
+    func testABrokenFileShowsOnTopOfTheViewUntilItIsFixed() async {
+        func load(_ text: String) -> LoadedConfig { ConfigLoader.load(data: Data(text.utf8), path: "/c.json") }
+        let broken = load("{\n  \"hotkey\": x\n}")
+        for layout in ["stack", "row", "grid"] {
+            let good = load("""
+                { "version": 1, "widgets": { "a": { "type": "text", "text": "a" }, "b": { "type": "text", "text": "b" } },
+                  "views": { "main": { "layout": "\(layout)", "children": ["a", "b"] } } }
+                """)
+            let loader = Loader(broken)
+            let (resident, surface, _) = make(broken, load: loader)
+            defer { withExtendedLifetime(surface) {} }
+            func root() -> RenderNode? { resident.engine.snapshot?.root }
+            func line() -> String { root()?.node(withId: "main/^notice")?.allTexts.first ?? "" }
+            // At the start: over the default dashboard.
+            resident.start(hidden: false)
+            await waitUntil("the line at the start") { line().hasSuffix("; using the built-in defaults") }
+            XCTAssertTrue(line().hasPrefix("/c.json: line 2, column"), line())
+
+            loader.next = good
+            XCTAssertEqual(resident.reload(), .ok)
+            await waitUntil("fixed") { root()?.children.map(\.id) == ["main/a", "main/b"] }
+            XCTAssertEqual(resident.engine.snapshot?.diagnostics, [])
+            let before = root()
+
+            // While shown: a patch, on the running config.
+            var updates: [RenderUpdate] = []
+            resident.engine.observe { updates.append($0) }
+            loader.next = broken
+            XCTAssertFalse(resident.reload().ok)
+            await waitUntil("the line") { line().hasSuffix("; the previous config stays in effect") }
+            XCTAssertEqual(root()?.id, "main")
+            XCTAssertEqual(root()?.children.map(\.id), layout == "stack" ? ["main/^notice", "main/a", "main/b"] : ["main/^notice", "main/^view"])
+            XCTAssertEqual(root()?.node(withId: "main/^view")?.children.map(\.id), layout == "stack" ? nil : ["main/a", "main/b"])
+            XCTAssertEqual(root()?.duplicateIds, [])
+            XCTAssertEqual(resident.engine.snapshot?.diagnostics.map(\.code), ["config-not-loaded"])
+            if case .patch? = updates.first {} else { XCTFail("not a patch: \(updates)") }
+            let other = await resident.renderSnapshot(view: nil)
+            XCTAssertEqual(other?.root, root(), "what a screenshot of a hidden dashboard draws")
+
+            loader.next = good
+            XCTAssertEqual(resident.reload(), .ok)
+            await waitUntil("fixed again") { root() == before }
+            XCTAssertEqual(resident.engine.snapshot?.diagnostics, [])
+        }
     }
 
     @MainActor
@@ -537,8 +621,20 @@ final class ResidentTests: XCTestCase {
         return (resident, surface, runtime)
     }
 
+    @MainActor
+    private func makeWithPinch() -> (Resident, FakeSurface, FakeGestures) {
+        let gestures = FakeGestures()
+        let surface = FakeSurface()
+        let loaded = loaded(gesture: "pinch")
+        let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
+        let resident = Resident(loaded: loaded, runtime: runtime, surface: surface, gestures: gestures,
+                                load: { loaded }, watchedPath: { "/c.json" })
+        surface.keep(resident)
+        return (resident, surface, gestures)
+    }
+
     private func loaded(hotkey: String? = nil, gesture: String? = nil, extraSource: Bool = false) -> LoadedConfig {
-        var config = Config(hotkey: hotkey, gesture: gesture, views: ["main": ViewConfig(order: [])])
+        var config = Config(hotkey: hotkey, gesture: gesture)
         if extraSource { config.sources["extra"] = http("https://extra.example") }
         return LoadedConfig(path: "/c.json", config: config, merged: .object([:]), warnings: [])
     }
@@ -582,9 +678,11 @@ private final class FakeSurface: ResidentSurface {
 @MainActor
 private final class FakeGestures: GestureRegistrar {
     private(set) var handler: GestureHandler?
+    var problem: String?
+
     func register(_ name: String?, handler: GestureHandler?) -> String? {
         self.handler = name == nil ? nil : handler
-        return nil
+        return name == nil ? nil : problem
     }
 }
 

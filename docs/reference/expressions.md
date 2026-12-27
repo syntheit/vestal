@@ -41,13 +41,14 @@ Where each kind appears:
 | `$data` | The nearest source's data, unaffected by rows or `input`. |
 | `$item`, `$index` | The current row and its position from 0. Only inside a row. |
 | `$parent` | The enclosing row's item, in a nested list. |
-| `$value` | The node's own resolved `value`, in its color and style fields and in `text` or `suffix` next to a `value`. |
+| `$value` | The node's own resolved `value`, in its color and style fields (a table column's too) and in `text` or `suffix` next to a `value`. |
 | `$sources` | Every named source's data: `$sources.system.cpu.percent`, `$sources["host:harbor"]`. |
-| `$meta` | The nearest source's metadata: `{name, fetchedAt, age, ok, error, stale, loaded}`. `meta("name")` gives another source's. |
+| `$meta` | The nearest source's metadata: `{name, fetchedAt, age, ok, error, stale, loaded}`. `meta("name")` gives another source's. `age` and `stale` move with the clock. |
 | `$history` | `$history.<source>.<name>`: an array of numbers, oldest first. |
 | `$params`, `$<param>` | Template parameters that hold data (`vestal docs templates`). |
 | `$widget` | The key of the enclosing entry in `widgets`, or `""` for an inline widget. |
 | `$view` | The current view's name. |
+| `$boundKey` | In a widget with a `key`, and in its children: the key that works, also for `"auto"` (`vestal docs keys`). `null` without one. |
 | `$tz` | The local IANA time zone, such as `"Europe/Lisbon"`. |
 | `$os` | `"macos"` or `"linux"`. Prefer a `platform` block. |
 | `now` | The current time in epoch seconds. A node that calls it is re-evaluated every second while shown. |
@@ -82,7 +83,7 @@ The path fields `pick`, `picks.*` and `weatherCard`'s `fields.*` are dot paths: 
 
 ## When things are evaluated
 
-For every widget, vestal records the sources it reads (its `source`, `$sources.<name>`, `meta("<name>")`, `$history.<name>`; a computed key such as `$sources[$x]` counts as every source) and whether it calls `now`. A widget is evaluated again when one of those sources gets new data, when the dashboard is shown, and every second while shown if it calls `now`. Nothing in the widget tree is evaluated while the dashboard is hidden. Source `transform`s and `history` values run whenever their source fetches.
+For every widget, vestal records the sources it reads (its `source`, `$sources.<name>`, `meta("<name>")`, `$history.<name>`; a computed key such as `$sources[$x]` counts as every source) and whether it moves with the clock: it calls `now` or `meta(…)`, or reads `$meta.age`, `$meta.stale` or the whole of `$meta`. A widget is evaluated again when one of those sources gets new data, when the dashboard is shown, and every second while shown if it moves with the clock. Nothing in the widget tree is evaluated while the dashboard is hidden. Source `transform`s and `history` values run whenever their source fetches.
 
 ## User functions
 

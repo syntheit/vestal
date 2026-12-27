@@ -125,8 +125,8 @@ private struct Walker {
             if shown == "main" { add(.missingKey, "views.main", "missing; the dashboard shows nothing") }
         }
         // Inline sources inside the engine's widgets get the source checks.
-        for (definition, path) in v04.inlineSources { _ = source(definition, path) }
-        // An inline source was looked at as a field and as a source.
+        for inline in v04.inlineSources { source(inline.definition, inline.path, params: inline.params) }
+        // A legacy widget's source name is looked up by both walkers.
         for warning in v04.warnings where !warnings.contains(warning) { warnings.append(warning) }
     }
 
@@ -324,37 +324,37 @@ private struct Walker {
             if name.hasPrefix("inline:") {
                 add(.invalidValue, "sources.\(name)", "names starting with \"inline:\" are for inline sources; rename it")
             }
-            _ = source(entry, "sources.\(name)")
+            source(entry, "sources.\(name)")
         }
     }
 
-    /// One source definition, named or inline. Returns
-    /// its canonical type when it has a known one.
-    private mutating func source(_ entry: AnyJSON, _ path: String) -> String? {
+    /// One source definition, named or inline; `params` are those of the
+    /// template it is written in.
+    private mutating func source(_ entry: AnyJSON, _ path: String, params: Set<String> = []) {
         guard let source = object(entry, path, "source ignored"),
               let type = entryType(source, path, what: "source")
-        else { return nil }
+        else { return }
         let canonical = SourceConfig.canonicalType(type)
         if SourceConfig.keysByType[canonical] == nil, let template = v04.registry.lookup(type), template.isSource {
             // A source template: the expansion checks its parameters.
-            v04.sourceFields(source, path: path, params: [])
+            v04.sourceFields(source, path: path, params: params)
             let body = template.source?.objectValue ?? [:]
-            let concrete = body["type"]?.stringValue.map(SourceConfig.canonicalType)
             // The key without which the expanded source can't run at all.
-            if let concrete, let key = ["http": "url", "command": "argv", "file": "path"][concrete],
+            if let concrete = body["type"]?.stringValue.map(SourceConfig.canonicalType),
+               let key = ["http": "url", "command": "argv", "file": "path"][concrete],
                isAbsent(body[key]), isAbsent(source[key]) {
                 add(.missingKey, path, "missing \"\(key)\": the \(concrete) source that template \"\(type)\" makes has none; it never fetches")
             }
-            return concrete
+            return
         }
         guard let keys = SourceConfig.keysByType[canonical] else {
             add(.unknownType, "\(path).type",
                 "unknown source type \"\(type)\" (expected \(ConfigValidator.alternatives(Self.names(SourceConfig.keysByType))))",
                 suggestions: DidYouMean.suggestions(for: type, among: Self.names(SourceConfig.keysByType)), found: type)
-            return nil
+            return
         }
         checkKeys(source, keys, path, for: "\(canonical) sources")
-        v04.sourceFields(source, path: path, params: [])
+        v04.sourceFields(source, path: path, params: params)
         duration(source["refresh"], "\(path).refresh", default: SourceConfig.defaultRefresh(for: canonical))
         if keys.contains("parse") {
             oneOf(source["parse"], "\(path).parse",
@@ -467,7 +467,6 @@ private struct Walker {
         default:
             break
         }
-        return canonical
     }
 
     /// `history`: name → `{value, size, every}`.
@@ -534,7 +533,7 @@ private struct Walker {
             guard let widget = object(entry, path, "widget ignored"),
                   let type = entryType(widget, path, what: "widget")
             else { continue }
-            let canonical = WidgetConfig.canonicalType(type)
+            let canonical = OriginalWidgets.canonicalType(type)
             guard let preset = SchemaRegistry.presetWidgetTypes.first(where: { $0.name == canonical }) else {
                 // The engine's own types, templates, and unknown types.
                 v04.widget(entry, path: path, scope: V04Checker.baseScope)
@@ -558,7 +557,7 @@ private struct Walker {
                 _ = boolean(widget["hideWhenOff"], "\(path).hideWhenOff")
             case "agendaList":
                 widgetSource(widget, path, required: true, calendar: true)
-                atLeastOne(widget["maxEvents"], "\(path).maxEvents", default: WidgetConfig.Defaults.maxEvents)
+                atLeastOne(widget["maxEvents"], "\(path).maxEvents", default: OriginalWidgets.maxEvents)
             case "systemHealth":
                 if let provider = string(widget["provider"], "\(path).provider"),
                    v04.registry.lookup(provider)?.source == nil || v04.registry.lookup(provider)?.params["url"] == nil {
@@ -585,7 +584,7 @@ private struct Walker {
                 } else if isAbsent(widget["fields"]) {
                     add(.missingKey, path, "missing \"fields\"; the card stays empty")
                 }
-                oneOf(widget["units"], "\(path).units", WidgetConfig.unitSystems)
+                oneOf(widget["units"], "\(path).units", OriginalWidgets.unitSystems)
             case "claudeUsage":
                 ignoredClaudeOptions(widget, path)
             default:
@@ -600,9 +599,13 @@ private struct Walker {
     /// JSON, never a calendar source.
     private mutating func widgetSource(_ widget: [String: AnyJSON], _ path: String, required: Bool, calendar: Bool) {
         // An inline source: checked like a named one.
-        if case .object? = widget["source"] {
-            guard let type = source(widget["source"]!, "\(path).source") else { return }
-            checkReads(type, "\(path).source", calendar: calendar, what: "the inline source")
+        if case .object(let definition)? = widget["source"] {
+            v04.inlineSources.append((widget["source"]!, "\(path).source", []))
+            guard let written = definition["type"]?.stringValue else { return }
+            let type = SourceConfig.canonicalType(v04.registry.lookup(written)?.source?.objectValue?["type"]?.stringValue ?? written)
+            if SourceConfig.keysByType[type] != nil {
+                checkReads(type, "\(path).source", calendar: calendar, what: "the inline source")
+            }
             return
         }
         guard let source = string(widget["source"], "\(path).source") else {
@@ -641,11 +644,11 @@ private struct Walker {
 
     private mutating func systemBar(_ widget: [String: AnyJSON], _ path: String) {
         let show = strings(widget["show"], "\(path).show")
-        for (i, item) in (show ?? []).enumerated() where !WidgetConfig.systemBarItems.contains(item) {
+        for (i, item) in (show ?? []).enumerated() where !OriginalWidgets.systemBarItems.contains(item) {
             add(.invalidValue, "\(path).show[\(i)]",
-                "unknown item \"\(item)\" (expected \(ConfigValidator.alternatives(WidgetConfig.systemBarItems)))",
-                suggestions: DidYouMean.suggestions(for: item, among: WidgetConfig.systemBarItems),
-                expected: "one of " + WidgetConfig.systemBarItems.joined(separator: ", "), found: item)
+                "unknown item \"\(item)\" (expected \(ConfigValidator.alternatives(OriginalWidgets.systemBarItems)))",
+                suggestions: DidYouMean.suggestions(for: item, among: OriginalWidgets.systemBarItems),
+                expected: "one of " + OriginalWidgets.systemBarItems.joined(separator: ", "), found: item)
         }
         let privacyPath = "\(path).privacy"
         var configured = false
@@ -672,7 +675,7 @@ private struct Walker {
             guard let host = object(entry, hostPath, "host ignored") else { continue }
             checkKeys(host, keys("host"), hostPath, for: "hosts")
             let source = string(host["source"], "\(hostPath).source")
-            let isLocal = source == HostConfig.local
+            let isLocal = source == OriginalWidgets.localHost
             if isLocal {
                 _ = string(host["name"], "\(hostPath).name")
             } else if requiredString(host, "name", hostPath, dropped: "host ignored",
@@ -683,13 +686,13 @@ private struct Walker {
             if let url, !ConfigValidator.isHTTPURL(url) { add(.invalidValue, "\(hostPath).url", "not an http(s) URL") }
             if let source, !isLocal, sourceTypes[source] == nil {
                 add(.missingReference, "\(hostPath).source", "no source named \"\(source)\"",
-                    code: "unknown-source", suggestions: DidYouMean.suggestions(for: source, among: Array(sourceTypes.keys) + [HostConfig.local]))
+                    code: "unknown-source", suggestions: DidYouMean.suggestions(for: source, among: Array(sourceTypes.keys) + [OriginalWidgets.localHost]))
             }
             if url == nil && source == nil && isAbsent(host["url"]) && isAbsent(host["source"]) {
                 add(.missingKey, hostPath, "needs \"url\" or \"source\"")
             }
             if let key = string(host["key"], "\(hostPath).key") { hostKey(key, "\(hostPath).key") }
-            duration(host["interval"], "\(hostPath).interval", default: HostConfig.defaultInterval)
+            duration(host["interval"], "\(hostPath).interval", default: OriginalWidgets.healthInterval)
         }
     }
 
@@ -699,7 +702,7 @@ private struct Walker {
             add(.invalidValue, path, "\"\(key)\" is not a single letter; a key is assigned instead", code: "invalid-key", found: key)
             return
         }
-        if HostKeys.reserved.contains(ch) {
+        if RenderKeyMap.autoReserved.contains(ch) {
             add(.invalidValue, path, "\"\(letter)\" is reserved (p: privacy, i: info); a key is assigned instead",
                 code: "key-conflict", found: key)
         } else if let other = hostKeys[letter] {
@@ -738,7 +741,7 @@ private struct Walker {
                 add(.missingKey, itemPath, "needs \"pick\" or \"picks\"; item ignored")
             }
             if VestalFunctions.format(item["format"]?.stringValue ?? "") == nil {
-                oneOf(item["format"], "\(itemPath).format", PickItem.formats, shown: ["int", "decimal", "fixed:2", "thousands", "percent", "bytes"])
+                oneOf(item["format"], "\(itemPath).format", ["int", "integer", "decimal", "%.2f"], shown: ["int", "decimal", "fixed:2", "thousands", "percent", "bytes"])
             }
         }
     }
@@ -751,21 +754,7 @@ private struct Walker {
             let path = "views.\(name)"
             guard let view = object(entry, path, "view ignored") else { continue }
             checkKeys(view, keys("view"), path, for: "views")
-            // With children, order is ignored (the defaults' main view has
-            // one that survives a user view written with children).
-            let hasChildren = view["children"] != nil && view["children"] != .null
-            if !hasChildren, let order = strings(view["order"], "\(path).order") {
-                var seen = Set<String>()
-                for (i, key) in order.enumerated() {
-                    if !widgetNames.contains(key) {
-                        add(.missingReference, "\(path).order[\(i)]", "no widget named \"\(key)\"",
-                            code: "unknown-widget", suggestions: DidYouMean.suggestions(for: key, among: Array(widgetNames)))
-                    } else if !seen.insert(key).inserted {
-                        add(.invalidValue, "\(path).order[\(i)]", "\"\(key)\" is listed twice")
-                    }
-                }
-            }
-            oneOf(view["layout"], "\(path).layout", ViewConfig.layouts)
+            oneOf(view["layout"], "\(path).layout", OriginalWidgets.viewLayouts)
             v04.view(name, view)
         }
     }

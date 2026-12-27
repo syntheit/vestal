@@ -157,9 +157,8 @@ public enum SourceCommands {
         case .failure(let error): return failure(error.description, code: 1, options: options)
         case .success(let loaded): config = loaded.config
         }
-        let definitions = SourceListing.definitions(of: config)
-        guard let source = definitions[options.name] else {
-            return failure(unknownSourceMessage(options.name, among: Array(definitions.keys)), code: 4, options: options)
+        guard let source = config.sources[options.name] else {
+            return failure(unknownSourceMessage(options.name, among: Array(config.sources.keys)), code: 4, options: options)
         }
 
         if options.cached {
@@ -319,6 +318,49 @@ public enum SourceCommands {
             == URL(fileURLWithPath: running).standardizedFileURL.path
     }
 
+    /// Asks the running instance something it answers from the data it has,
+    /// has it fetch what the answer lacked, and asks again: at most
+    /// `RenderLoader.maxRounds` times, all within `timeout`. With the last
+    /// answer, why each source still has no data. Nil when none answers.
+    static func ask(_ request: IPCRequest, timeout: TimeInterval, fetching: Bool,
+                    client: Client) -> (response: IPCResponse, missing: [String: String])? {
+        let deadline = DispatchTime.now() + timeout
+        var tried: [String: String] = [:]
+        var round = 0
+        while true {
+            guard let response = try? client(request, 15) else { return nil }
+            let missing = response.missing ?? []
+            let wanted = missing.filter { tried[$0] == nil }
+            let left = RenderLoader.seconds(until: deadline)
+            guard fetching, !wanted.isEmpty, left > 0, round < RenderLoader.maxRounds else {
+                let reason = fetching ? RenderLoader.untried(left: left, timeout: timeout) : "no data yet"
+                return (response, Dictionary(missing.map { ($0, tried[$0] ?? reason) }) { first, _ in first })
+            }
+            round += 1
+            let lock = NSLock()
+            nonisolated(unsafe) var errors: [String: String] = [:]
+            withoutActuallyEscaping(client) { client in
+                nonisolated(unsafe) let client = client
+                DispatchQueue.concurrentPerform(iterations: wanted.count) { index in
+                    let name = wanted[index], left = RenderLoader.seconds(until: deadline)
+                    guard left > 0 else { return }
+                    var error = "no data yet"
+                    do {
+                        let response = try client(IPCRequest(.fetch, source: name, timeout: left), left + 5)
+                        if let message = response.error {
+                            error = RenderLoader.reason(message.hasPrefix("\(name): ") ? String(message.dropFirst(name.count + 2)) : message,
+                                                        deadline: deadline, timeout: timeout)
+                        }
+                    } catch let failure {
+                        error = RenderLoader.reason("\(failure)", deadline: deadline, timeout: timeout)
+                    }
+                    lock.withLock { errors[name] = error }
+                }
+            }
+            tried.merge(errors) { _, new in new }
+        }
+    }
+
     /// Runs `body` to completion from synchronous code (the CLI's main
     /// thread), on the cooperative pool.
     static func blocking<T>(_ body: @escaping @Sendable () async -> T) -> T {
@@ -360,30 +402,13 @@ public enum SourceCommands {
 // MARK: - Listing
 
 public enum SourceListing {
-    /// A name as `vestal sources` shows it: `host:<name>` is a host's health.
-    public static func key(_ name: String) -> RuntimeKey {
-        name.hasPrefix("host:") ? .host(String(name.dropFirst("host:".count))) : .source(name)
-    }
-
-    /// Every source of `config` by listed name, host health included (as the
-    /// runtime plans them).
-    public static func definitions(of config: Config) -> [String: SourceConfig] {
-        var all = config.runtimeSources
-        for host in DashboardLayout(config: config).hosts where host.source == nil {
-            guard let url = host.url else { continue }
-            all["host:\(host.name)"] = SourceConfig(type: "command", refresh: host.interval,
-                                                   argv: AsyncData.foyerHealthArgv(url: url), timeout: "10s")
-        }
-        return all
-    }
-
     /// From the running runtime.
     @MainActor
     public static func live(config: Config, runtime: AppRuntime) -> [IPCSourceInfo] {
-        runtime.keys.compactMap { key in
-            guard let source = runtime.source(key) else { return nil }
-            let snapshot = runtime.snapshot(key)
-            return info(key.description, source: source, config: config, usedBy: runtime.readers(key),
+        runtime.keys.compactMap { name in
+            guard let source = runtime.source(name) else { return nil }
+            let snapshot = runtime.snapshot(name)
+            return info(name, source: source, config: config, usedBy: runtime.readers(name),
                         snapshot: snapshot, status: status(snapshot))
         }
     }
@@ -392,7 +417,7 @@ public enum SourceListing {
     /// `cache` (or idle when nothing is cached).
     public static func cached(config: Config, cache: SnapshotCache) -> [IPCSourceInfo] {
         let readers = TreeReaders(config: config)
-        return definitions(of: config).sorted { order($0.key) < order($1.key) }.map { name, source in
+        return config.sources.sorted { order($0.key) < order($1.key) }.map { name, source in
             let entry = source.cache ? cache.load(name) : nil
             return info(name, source: source, config: config, usedBy: readers.readers(of: name), snapshot: entry?.snapshot,
                         status: entry == nil ? "idle" : "cache")
@@ -407,10 +432,11 @@ public enum SourceListing {
         _ name: String, source: SourceConfig, config: Config, usedBy: [String],
         snapshot: SourceSnapshot?, status: String
     ) -> IPCSourceInfo {
-        let host = name.hasPrefix("host:")
+        let origin = config.origin(ofSource: name)
+        // Not `command`, which its template runs.
+        let foyer = origin == "health" && source.argv?.first == "foyer-api"
         return IPCSourceInfo(
-            name: name, type: host ? "foyer" : source.type, refresh: source.refresh,
-            when: host ? "visible" : source.when, origin: host ? "health" : config.origin(ofSource: name),
+            name: name, type: foyer ? "foyer" : source.type, refresh: source.refresh, when: source.when, origin: origin,
             usedBy: usedBy, fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError,
             info: snapshot?.info, size: snapshot?.data?.count, status: status)
     }

@@ -44,13 +44,6 @@ public final class WirePlumberAudio: AudioProvider, @unchecked Sendable {
         self.patience = patience
     }
 
-    /// The latest reading; level 0 and unmuted before the first one, or
-    /// without wpctl (as macOS reports a Mac with no output device).
-    public func volume() -> VolumeInfo {
-        refresh()
-        return lastKnown ?? VolumeInfo(level: 0, muted: false)
-    }
-
     /// The latest reading, nil if there is none (or no wpctl).
     public var lastKnown: VolumeInfo? { lock.withLock { latest?.volume } }
 
@@ -100,10 +93,6 @@ public final class WirePlumberAudio: AudioProvider, @unchecked Sendable {
             latest = (volume, at)
             reading = nil
         }
-    }
-
-    public func setMuted(_ muted: Bool) {
-        change(["wpctl", "set-mute", Self.sink, muted ? "1" : "0"])
     }
 
     /// The `audio: toggleMute` action: wpctl flips the sink's own state, so

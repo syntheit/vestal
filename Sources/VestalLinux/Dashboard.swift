@@ -86,6 +86,9 @@ public final class LinuxDashboard {
     private var fadeTick: guint = 0
     /// A two-finger swipe in progress.
     private var swipe: PageSwipe?
+    /// The keycode of the last key pressed, until it is released: its next
+    /// press is the keyboard's repeat.
+    private var heldKey: guint?
     /// A screenshot is being taken (see `capture`).
     private var capturing = false
     /// The last `setKeyboard`: the keyboard while shown, and on demand
@@ -105,8 +108,6 @@ public final class LinuxDashboard {
     /// The capture's half of the log line the blur completes.
     private var backdropLog: String?
     private var loggedBackdrop = false
-    /// VESTAL_TRACE_BACKDROP=1: log every show's capture and blur times.
-    private let traceBackdrop = ProcessInfo.processInfo.environment["VESTAL_TRACE_BACKDROP"] == "1"
 
     /// `send` receives every click (`invoke`) and key (`key`) the UI doesn't
     /// consume itself, and `hide` when the window goes away on its own.
@@ -176,7 +177,9 @@ public final class LinuxDashboard {
         if themeChanged { setTheme(snapshot.theme) }
         context.nodes = [:]
         stage.pages = snapshot.pages
-        stage.setRoot(snapshot.root, motion: pageMotion(from: previous, to: snapshot))
+        let motion = pageMotion(from: previous, to: snapshot)
+        if motion == nil, previous?.view != snapshot.view { stage.endMotion(keepDrag: false) }
+        stage.setRoot(snapshot.root, motion: motion)
         stage.setPopup(snapshot.popup)
     }
 
@@ -392,17 +395,18 @@ public final class LinuxDashboard {
 
     private func backdropFallback(_ why: String, permanent: Bool = false) {
         if usesLayerShell { gtk_layer_set_monitor(gtkWindow, nil) }
-        guard !loggedCaptureFailure || traceBackdrop else { return }
+        guard !loggedCaptureFailure || BackdropBlur.traced else { return }
         loggedCaptureFailure = true
         uiLog("linux ui: no self-blurred backdrop (\(why)); the window is translucent over whatever blur the compositor adds"
               + (permanent ? " from now on" : " for this show"))
     }
 
-    private func logBackdrop(blurred milliseconds: Double) {
-        guard let line = backdropLog, !loggedBackdrop || traceBackdrop else { return }
+    private func logBackdrop(blurred milliseconds: Double?) {
+        guard let line = backdropLog, !loggedBackdrop || BackdropBlur.traced else { return }
         loggedBackdrop = true
         backdropLog = nil
-        uiLog("linux ui: self backdrop: \(line), blurred in \(Format.printf("%.1f", milliseconds)) ms")
+        uiLog("linux ui: self backdrop: \(line)"
+              + (milliseconds.map { ", blurred in \(Format.printf("%.1f", $0)) ms" } ?? ""))
     }
 
     /// GL failed (at realize, or blurring): back to the translucent window
@@ -418,6 +422,7 @@ public final class LinuxDashboard {
         guard isVisible else { return }
         stage.endMotion(keepDrag: false)
         swipe = nil
+        heldKey = nil
         fadeGeneration += 1
         let generation = fadeGeneration
         isVisible = false
@@ -545,13 +550,29 @@ public final class LinuxDashboard {
 
     private func installKeys() {
         let controller = gtk_event_controller_key_new()!
-        let pressed: @convention(c) (UnsafeMutableRawPointer?, guint, guint, GdkModifierType, gpointer?) -> gboolean = { _, keyval, _, state, data in
+        let pressed: @convention(c) (UnsafeMutableRawPointer?, guint, guint, GdkModifierType, gpointer?) -> gboolean = { _, keyval, keycode, state, data in
             guard let name = KeyNames.name(keyval: keyval, state: state) else { return 0 }
-            Box<(String) -> Void>.from(data)(name)
+            Box<(String, guint) -> Void>.from(data)(name, keycode)
             return 1
         }
-        let send: (String) -> Void = { [weak self] name in self?.context.send(.key(name)) }
-        connectSignal(UnsafeMutableRawPointer(controller), "key-pressed", pressed, data: Box(send).retained())
+        let released: @convention(c) (UnsafeMutableRawPointer?, guint, guint, GdkModifierType, gpointer?) -> Void = { _, _, keycode, _, data in
+            Box<(guint) -> Void>.from(data)(keycode)
+        }
+        let unfocused: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, gpointer?) -> Void = { _, _, data in
+            Box<VoidHandler>.from(data)()
+        }
+        let press: (String, guint) -> Void = { [weak self] name, keycode in
+            guard let self else { return }
+            let isRepeat = keycode == self.heldKey
+            self.heldKey = keycode
+            self.context.send(.key(name, isRepeat: isRepeat))
+        }
+        let release: (guint) -> Void = { [weak self] keycode in if keycode == self?.heldKey { self?.heldKey = nil } }
+        // Without the focus there is no release to hear of.
+        let forget: VoidHandler = { [weak self] in self?.heldKey = nil }
+        connectSignal(UnsafeMutableRawPointer(controller), "key-pressed", pressed, data: Box(press).retained())
+        connectSignal(UnsafeMutableRawPointer(controller), "key-released", released, data: Box(release).retained())
+        connectSignal(window, "notify::is-active", unfocused, data: Box(forget).retained())
         gtk_widget_add_controller(window, controller)
     }
 
@@ -572,6 +593,9 @@ public final class LinuxDashboard {
 
     // MARK: Screenshot and frames
 
+    /// The mapped window's scale, 1.5 for example (the widget's own is rounded up).
+    private var scale: Double { gdk_surface_get_scale(gtk_native_get_surface(OpaquePointer(window))) }
+
     private enum Picture { case saved, noBackground, failed }
 
     /// Renders the window's content offscreen to a PNG at the window's scale,
@@ -581,7 +605,7 @@ public final class LinuxDashboard {
     private func screenshot(to path: String, backgroundTime: Double) -> Picture {
         let width = Double(gtk_widget_get_width(window)), height = Double(gtk_widget_get_height(window))
         guard width > 0, height > 0, let renderer = gtk_native_get_renderer(OpaquePointer(window)) else { return .failed }
-        let scale = Double(gtk_widget_get_scale_factor(window))
+        let scale = self.scale
         let snap = gtk_snapshot_new()
         gtk_snapshot_scale(snap, Float(scale), Float(scale))
         fillRounded(snap!, Rect(x: 0, y: 0, width: width, height: height), radius: 0,
@@ -593,7 +617,7 @@ public final class LinuxDashboard {
         guard let node = gtk_snapshot_free_to_node(snap) else { return .failed }
         defer { gsk_render_node_unref(node) }
         guard complete else { return .noBackground }
-        var viewport = Rect(x: 0, y: 0, width: width * scale, height: height * scale).graphene
+        var viewport = Rect(x: 0, y: 0, width: (width * scale).rounded(), height: (height * scale).rounded()).graphene
         guard let texture = gsk_renderer_render_texture(renderer, node, &viewport) else { return .failed }
         defer { g_object_unref(UnsafeMutableRawPointer(texture)) }
         return gdk_texture_save_to_png(texture, path) != 0 ? .saved : .failed
@@ -689,7 +713,7 @@ public final class LinuxDashboard {
             case .saved:
                 result = .success(Capture(width: Double(gtk_widget_get_width(self.window)),
                                           height: Double(gtk_widget_get_height(self.window)),
-                                          scale: Double(gtk_widget_get_scale_factor(self.window)),
+                                          scale: self.scale,
                                           frames: self.frames()))
             }
             if offscreen, !self.isVisible {
@@ -771,16 +795,19 @@ public final class LinuxDashboard {
     }
 
     /// Every node's final frame in window coordinates, in tree order, with
-    /// `clipped` (cut by the window or a `clip` ancestor) and `truncated`
+    /// `clipped` (cut by the window, the popup's card or a `clip` ancestor) and `truncated`
     /// (a text cut by `lines`), for `--frames`.
     public func frames() -> [NodeFrame] {
         var result: [NodeFrame] = []
         let windowBounds = Rect(x: 0, y: 0, width: Double(gtk_widget_get_width(window)), height: Double(gtk_widget_get_height(window)))
-        func visit(_ view: NodeView, clipRect: Rect) {
+        func frame(of view: NodeView) -> Rect? {
             var bounds = graphene_rect_t()
-            guard gtk_widget_compute_bounds(view.widget, window, &bounds) != 0 else { return }
-            let frame = Rect(x: Double(bounds.origin.x), y: Double(bounds.origin.y),
-                             width: Double(bounds.size.width), height: Double(bounds.size.height))
+            guard gtk_widget_compute_bounds(view.widget, window, &bounds) != 0 else { return nil }
+            return Rect(x: Double(bounds.origin.x), y: Double(bounds.origin.y),
+                        width: Double(bounds.size.width), height: Double(bounds.size.height))
+        }
+        func visit(_ view: NodeView, clipRect: Rect) {
+            guard let frame = frame(of: view) else { return }
             let clipped = !clipRect.contains(frame)
             var truncated = false
             if let label = view.label, view.truncates {
@@ -792,7 +819,9 @@ public final class LinuxDashboard {
             for child in view.children { visit(child, clipRect: inner) }
         }
         if let root = stage.root { visit(root, clipRect: windowBounds) }
-        if let card = stage.card, let content = card.children.first { visit(content, clipRect: windowBounds) }
+        if let card = stage.card, let bounds = frame(of: card) {
+            for content in card.children { visit(content, clipRect: windowBounds.intersection(bounds)) }
+        }
         return result
     }
 }

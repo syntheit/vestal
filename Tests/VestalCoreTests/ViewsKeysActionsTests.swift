@@ -157,8 +157,8 @@ final class ViewsKeysActionsTests: XCTestCase {
     final class FakeAudio: AudioProvider {
         var muted = false
         var calls: [String] = []
-        func volume() -> VolumeInfo { VolumeInfo(level: 40, muted: muted) }
-        func setMuted(_ muted: Bool) { self.muted = muted; calls.append("setMuted \(muted)") }
+        func readVolume() async -> VolumeInfo? { VolumeInfo(level: 40, muted: muted) }
+        func toggleMute() { muted.toggle(); calls.append("toggleMute") }
         func volumeUp() { calls.append("up") }
         func volumeDown() { calls.append("down") }
     }
@@ -237,12 +237,12 @@ final class ViewsKeysActionsTests: XCTestCase {
             """#
         let h = Harness(config: old)
         h.resident.start(hidden: true)
-        _ = await h.runtime.fetchNow(.source("f"))
+        _ = await h.runtime.fetchNow("f")
         h.engine.show(view: "b")
         await waitUntil("b shown") { h.engine.snapshot?.view == "b" }
 
         h.fetcher.reply("https://f.example", .data(#"{"v":"gone"}"#))
-        _ = await h.runtime.fetchNow(.source("f"))
+        _ = await h.runtime.fetchNow("f")
         let fresh = old.replacingOccurrences(of: #""enabled": "$sources.f.v == \"from f\"""#, with: #""enabled": true"#)
             .replacingOccurrences(of: #""c": { "children""#, with: #""c": { "enabled": false, "children""#)
         h.engine.apply(ConfigLoader.load(data: Data(fresh.utf8), path: "/test/config.json"))
@@ -270,7 +270,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         for view in ["b", "c"] {
             let h = Harness(config: Self.pages)
             h.resident.start(hidden: true)
-            await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+            await waitUntil("what `enabled` reads") { h.runtime.snapshot("on")?.data != nil }
             h.resident.show(view: view)
             await waitUntil("view \(view)") { h.engine.snapshot?.view == view }
             await waitUntil("b") { h.fetcher.count("https://b.example") == 1 }
@@ -292,7 +292,7 @@ final class ViewsKeysActionsTests: XCTestCase {
                 let h = Harness(config: Self.pages)
                 h.engine.evaluatesWhileHidden = whileHidden
                 h.resident.start(hidden: true)
-                await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+                await waitUntil("what `enabled` reads") { h.runtime.snapshot("on")?.data != nil }
                 await settle()
                 let gate = DispatchSemaphore(value: 0)
                 h.engine.queue.async { gate.wait() }
@@ -318,7 +318,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         let h = Harness(config: Self.pages.replacingOccurrences(of: #""children": ["b"] } },"#,
                                                                 with: #""keys": { "g": { "view": "b" } }, "children": ["b"] } },"#))
         h.resident.start(hidden: true)
-        await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+        await waitUntil("what `enabled` reads") { h.runtime.snapshot("on")?.data != nil }
         await settle()
         let gate = DispatchSemaphore(value: 0)
         h.engine.queue.async { gate.wait() }
@@ -483,7 +483,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         // A poll that starts before the click and ends after it...
         h.fetcher.reply("media", .hold)
         let before = h.fetcher.count("media")
-        let poll = Task { await h.runtime.fetchNow(.source("m")) }
+        let poll = Task { await h.runtime.fetchNow("m") }
         await waitUntil("poll started") { h.fetcher.count("media") > before }
         try? await Task.sleep(nanoseconds: 20_000_000)
         h.engine.key("x")
@@ -495,7 +495,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         XCTAssertEqual(h.text("main/play"), "paused", "a poll that began before the click can't undo it")
         // A fetch that starts after the click replaces it.
         h.fetcher.reply("media", .data(#"{"state": "playing", "player": "Spotify"}"#))
-        _ = await h.runtime.fetchNow(.source("m"))
+        _ = await h.runtime.fetchNow("m")
         await waitUntil("the real state") { h.text("main/play") == "playing" }
     }
 
@@ -508,7 +508,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         h.engine.key("x")
         await waitUntil("paused at once") { h.text("main/play") == "paused" }
         h.engine.now = Date.init
-        _ = await h.runtime.fetchNow(.source("m"))
+        _ = await h.runtime.fetchNow("m")
         await waitUntil("the real state") { h.text("main/play") == "playing" }
     }
 
@@ -519,7 +519,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("unmuted") { h.text("main/mute") == "false" }
         h.engine.key("u")
         await waitUntil("muted") { h.text("main/mute") == "true" }
-        XCTAssertEqual(h.audio.calls, ["setMuted true"])
+        XCTAssertEqual(h.audio.calls, ["toggleMute"])
         func step(_ json: String, _ command: String) -> String? {
             guard case .success(let value) = AnyJSON.parse(Data(json.utf8)) else { return nil }
             return RenderEngine.optimisticAudio(value, command)?.canonicalText()
@@ -575,7 +575,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("optimistic on") { h.text("main/flag") == "true" }
         XCTAssertEqual(h.commands, [["toggle", "false"]], "the argv, evaluated in the widget's scope")
         // While the command runs, a poll doesn't undo the optimistic value.
-        _ = await h.runtime.fetchNow(.source("t"))
+        _ = await h.runtime.fetchNow("t")
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(h.text("main/flag"), "true")
         // It fails: notify, a diagnostic, then the source is fetched again
@@ -586,6 +586,76 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("refetched") { h.fetcher.count("https://t.example") >= fetches + 2 }
         await waitUntil("real value") { h.text("main/flag") == "false" }
         await waitUntil("diagnostic") { h.engine.snapshot?.diagnostics.contains { $0.code == "action-failed" } == true }
+    }
+
+    @MainActor
+    func testAFailedActionStaysOnTopUntilALaterOneWorks() async throws {
+        let todo = try makeTemporaryDirectory().appendingPathComponent("todo.md")
+        try Data("- [ ] a\n".utf8).write(to: todo)
+        let h = Harness(config: """
+            { "version": 1,
+              "keys": { "x": { "run": ["bad"] }, "y": [ { "run": ["bad"] }, { "open": "https://a.example", "hide": false } ],
+                        "z": { "open": "https://a.example", "hide": false },
+                        "t": { "toggleTodo": "\(todo.path)", "line": "1", "match": "a", "hash": "\(TodoChecklist.hash(Data("- [ ] a\n".utf8)))" } },
+              "widgets": { "w": { "type": "text", "text": "w" } }, "views": { "main": { "children": ["w"] } } }
+            """)
+        h.commandResult = CommandResult(status: 1, stdout: Data(), stderr: Data("no disk\n".utf8))
+        h.resident.start(hidden: false)
+        await waitUntil("shown") { h.text("main/w") == "w" }
+        let opening = Locked(true)
+        h.runner.launch = { _ in
+            while opening.value { try await Task.sleep(nanoseconds: 2_000_000) }
+            return nil
+        }
+        for (keys, later) in [(["z", "x"], "z"), (["y"], "t")] {
+            opening.mutate { $0 = true }
+            for key in keys { h.engine.key(key) }
+            await waitUntil("the reason") { h.text("main/^notice") == "bad exited with status 1: no disk" }
+            // The link of an earlier key or of the same one opens after that,
+            // and after a key that does nothing.
+            h.engine.key("q")
+            await settle()
+            opening.mutate { $0 = false }
+            await settle()
+            XCTAssertEqual(h.engine.snapshot?.root.children.map(\.id), ["main/^notice", "main/w"], "\(keys)")
+            XCTAssertEqual(h.engine.snapshot?.diagnostics.map(\.code), ["action-failed"])
+            h.engine.key(later)
+            await waitUntil("a success of \(later)") { h.text("main/^notice") == nil }
+            XCTAssertEqual(h.engine.snapshot?.diagnostics, [])
+        }
+        h.engine.key("x")
+        await waitUntil("the reason again") { h.text("main/^notice") != nil }
+        h.resident.hide()
+        h.resident.show()
+        await waitUntil("gone after a hide") { h.engine.isVisible && h.text("main/^notice") == nil }
+    }
+
+    @MainActor
+    func testALinkThatFailsAfterTheHideIsReportedAtTheNextShow() async {
+        // A refused one fails in the same turn as the hide.
+        for action in [#"{ "open": "https://a.example" }"#, #"{ "open": "{{ \"file:///x\" }}", "hide": true }"#] {
+            let h = Harness(config: """
+                { "version": 1, "keys": { "o": \(action) },
+                  "widgets": { "w": { "type": "text", "text": "w" } }, "views": { "main": { "children": ["w"] } } }
+                """)
+            h.log.launchResult = CommandResult(status: 3, stdout: Data(), stderr: Data())
+            h.resident.start(hidden: false)
+            await waitUntil("shown") { h.text("main/w") == "w" }
+            h.engine.key("o")
+            await waitUntil("hidden, then failed") { !h.engine.isVisible && !h.effects.isEmpty }
+            h.resident.show()
+            await waitUntil("the reason") { h.text("main/^notice") != nil }
+            // The same reason again, while that one is on screen.
+            h.engine.key("o")
+            await waitUntil("failed again") { !h.engine.isVisible && h.effects.count == 2 }
+            h.updates = []
+            h.resident.show()
+            await waitUntil("shown again") { h.updates.contains { if case .snapshot = $0 { return true } else { return false } } }
+            XCTAssertNotNil(h.text("main/^notice"), action)
+            h.resident.hide()
+            h.resident.show()
+            await waitUntil("seen once") { h.text("main/^notice") == nil }
+        }
     }
 
     /// The effects of the `run` actions so far, held by the caller.
@@ -650,14 +720,14 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("the second, on top") { h.text("main/flag") == "2" }
         let effects = runs(recorder)
         XCTAssertEqual(effects.count, 2)
-        h.engine.actionFinished(effects[0], error: nil)
-        _ = await h.runtime.fetchNow(.source("t"))
+        h.engine.actionFinished(effects[0], click: 1, error: nil)
+        _ = await h.runtime.fetchNow("t")
         await settle()
         XCTAssertEqual(h.text("main/flag"), "2", "the second still runs")
-        h.engine.actionFinished(effects[1], error: nil)
+        h.engine.actionFinished(effects[1], click: 2, error: nil)
         await settle()
         XCTAssertEqual(h.text("main/flag"), "2", "until the next fetch")
-        _ = await h.runtime.fetchNow(.source("t"))
+        _ = await h.runtime.fetchNow("t")
         await waitUntil("the real value") { h.text("main/flag") == "false" }
     }
 
@@ -684,11 +754,11 @@ final class ViewsKeysActionsTests: XCTestCase {
         h.engine.key("x")
         await waitUntil("playing, on top of the run") { h.text("main/w") == "playing T LIKED" }
         XCTAssertEqual(h.engine.snapshot?.diagnostics, [])
-        _ = await h.runtime.fetchNow(.source("m"))
+        _ = await h.runtime.fetchNow("m")
         await settle()
         XCTAssertEqual(h.text("main/w"), "playing T LIKED", "the run has not ended")
-        for effect in runs(recorder) { h.engine.actionFinished(effect, error: nil) }
-        _ = await h.runtime.fetchNow(.source("m"))
+        for effect in runs(recorder) { h.engine.actionFinished(effect, click: h.engine.click, error: nil) }
+        _ = await h.runtime.fetchNow("m")
         await waitUntil("the real title") { h.text("main/w") == "playing T" }
     }
 
@@ -803,7 +873,7 @@ final class ViewsKeysActionsTests: XCTestCase {
               "widgets": { "note": { "type": "text", "source": "f", "text": "{{ .v }}" } },
               "views": { "main": { "children": ["note"] } } }
             """#, cache: cache)
-        XCTAssertNil(h.runtime.snapshot(.source("f"))?.data)
+        XCTAssertNil(h.runtime.snapshot("f")?.data)
         XCTAssertEqual(h.runtime.histories.values(source: "f", name: "v"), [])
         h.fetcher.reply("https://f.example", .data(#"{"v": 2}"#))
         h.resident.start(hidden: false)

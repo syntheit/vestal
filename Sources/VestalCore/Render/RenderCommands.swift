@@ -6,14 +6,17 @@ import Foundation
 //   vestal render [--format tree|json|text] [--view <name>] [--config <path>|-]
 //                 [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]...
 //                 [--strict] [--allow-commands] [--no-network] [--timeout <duration>]
+//                 [--record <dir>]
 //
-// Builds the render model once and prints it. Data: `--data <dir>`
-// reads `<dir>/<source>.json` (or `.txt` for `raw` sources); `--cached`
-// reads the disk cache only; `--fetch` fetches every source the view reads
-// now; the default serves the disk cache when its definition matches and
-// fetches the rest. A draft config (`--config` naming another file than the
-// running instance's) runs no `command` sources unless `--allow-commands`.
-// Exit: 0; 2 usage; 3 with --strict and diagnostics; 4 unknown view.
+// Builds the render model and prints it. Data: `--data <dir>` reads
+// fixtures; `--cached` reads the disk cache only; `--fetch` fetches every
+// source the render reads; the default serves the disk cache when its
+// definition matches and fetches the rest (RenderLoader). `--record <dir>`
+// fetches, and keeps what it got as fixtures. A draft config (`--config`
+// naming another file than the running instance's) runs no `command` sources
+// unless `--allow-commands`. A source without data is noted on stderr.
+// Exit: 0; 1 for a config or folder that can't be read; 2 usage; 3 with
+// --strict and diagnostics; 4 unknown view.
 
 public enum RenderCommands {
     public typealias Output = ConfigCommands.Output
@@ -22,6 +25,19 @@ public enum RenderCommands {
     public enum DataMode: Equatable, Sendable {
         case auto, cached, fetch
         case fixtures(String)
+
+        var isFixtures: Bool {
+            if case .fixtures = self { return true }
+            return false
+        }
+
+        /// Why nothing can be read: the fixtures' folder isn't there.
+        var problem: String? {
+            var isDirectory: ObjCBool = false
+            guard case .fixtures(let path) = self,
+                  !FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) || !isDirectory.boolValue else { return nil }
+            return "--data: no such folder: \(path)"
+        }
     }
 
     public struct Options: Equatable, Sendable {
@@ -42,7 +58,7 @@ public enum RenderCommands {
     static let usage = """
         usage: vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-]
                              [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict]
-                             [--allow-commands] [--no-network] [--timeout <duration>]
+                             [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]
         """
 
     public static func parse(_ arguments: [String]) -> Result<Options, SourceError> {
@@ -96,14 +112,7 @@ public enum RenderCommands {
     /// Epoch seconds or ISO 8601 (`2026-09-27T14:03:00Z`, with an offset,
     /// or a date).
     public static func parseTime(_ text: String) -> Date? {
-        if let seconds = Double(text) { return Date(timeIntervalSince1970: seconds) }
-        let expression = try? JQExpression("to_epoch", functions: {
-            var f = JQFunctions()
-            VestalFunctions.register(into: &f)
-            return f
-        }())
-        guard let value = try? expression?.first(.string(text)), let seconds = value.numberValue else { return nil }
-        return Date(timeIntervalSince1970: seconds)
+        CivilDate.time(text).map(Date.init(timeIntervalSince1970:))
     }
 
     // MARK: render
@@ -116,16 +125,40 @@ public enum RenderCommands {
         client: Client,
         cache: SnapshotCache = SnapshotCache()
     ) -> Output {
-        let options: Options
+        func usage(_ message: String) -> Output { Output(status: 2, stderr: "vestal: \(message)\n\(Self.usage)\n") }
+        var arguments = arguments
+        var recording: String?
+        if let flag = arguments.firstIndex(of: "--record") {
+            guard flag + 1 < arguments.count else { return usage("--record needs a folder") }
+            recording = arguments[flag + 1]
+            arguments.removeSubrange(flag...(flag + 1))
+        }
+        var options: Options
         switch parse(arguments) {
-        case .failure(let error): return Output(status: 2, stderr: "vestal: \(error.description)\n\(usage)\n")
+        case .failure(let error): return usage(error.description)
         case .success(let parsed): options = parsed
+        }
+        if recording != nil {
+            guard options.mode == .auto || options.mode == .fetch else {
+                return usage("--record fetches the data: leave out --data and --cached")
+            }
+            options.mode = .fetch
+            // The time it prints for `--at`.
+            options.at = Date(timeIntervalSince1970: (options.at ?? Date()).timeIntervalSince1970.rounded(.down))
         }
         switch prepare(options, environment: environment, home: home, platform: platform, client: client, cache: cache) {
         case .failure(let failure):
             return failure.output
         case .success(let prepared):
-            var result = output(prepared.snapshot, options: options)
+            var result = output(prepared.snapshot, now: prepared.now, options: options)
+            result.stderr = prepared.notes
+            if let recording, let loader = prepared.loader {
+                do {
+                    result.stderr += try loader.record(to: ScreenshotCommand.absolute(recording))
+                } catch {
+                    return Output(status: 1, stderr: result.stderr + "vestal: --record: \(error)\n")
+                }
+            }
             if options.strict, !prepared.configErrors.isEmpty {
                 result.status = 3
                 result.stderr += prepared.configErrors.map { "vestal: config error: \($0)\n" }.joined()
@@ -141,6 +174,9 @@ public enum RenderCommands {
         /// Nil when the running instance rendered it.
         public var session: RenderSession?
         public var data: RenderData?
+        var loader: RenderLoader?
+        /// A line for stderr for each source it read that has no data.
+        public var notes: String
         public var now: Date
         public var loaded: LoadedConfig
         /// Config errors, for `--strict`.
@@ -151,11 +187,12 @@ public enum RenderCommands {
         public var output: Output
     }
 
-    /// Loads the config and its data and renders `options.view`,
-    /// pressing `options.press` first. With `local`, never asks the
-    /// running instance (a session is needed afterwards). With
-    /// `runsNothing`, no `command` source runs whatever the config
-    /// (`press --dry-run`).
+    /// Loads the config, renders `options.view`, pressing `options.press`
+    /// first, and loads what that read, until nothing it read is missing
+    /// (`RenderLoader.settle`). With `local`, never asks the running instance
+    /// (a session is needed afterwards). With `runsNothing`, no `command`
+    /// source runs whatever the config (`press --dry-run`). `then` does more
+    /// with every render and returns the sources that takes.
     public static func prepare(
         _ options: Options,
         local: Bool = false,
@@ -164,25 +201,24 @@ public enum RenderCommands {
         home: String = CommandRunner.homeDirectory(),
         platform: SourcePlatform,
         client: Client,
-        cache: SnapshotCache = SnapshotCache()
+        cache: SnapshotCache = SnapshotCache(),
+        then: (RenderSession, RenderData, Date) -> Set<String> = { _, _, _ in [] }
     ) -> Result<Prepared, Failure> {
+        func failure(_ message: String, status: Int32 = 1) -> Result<Prepared, Failure> {
+            .failure(Failure(output: Output(status: status, stderr: "vestal: \(message)\n")))
+        }
         let loaded: LoadedConfig
         switch SourceCommands.load(options.configPath, environment: environment, home: home) {
-        case .failure(let error): return .failure(Failure(output: Output(status: 1, stderr: "vestal: \(error)\n")))
+        case .failure(let error): return failure(error.description)
         case .success(let config): loaded = config
         }
         let model = RenderConfigModel(loaded: loaded)
-        if let view = options.view, let message = model.unknownView(view) {
-            return .failure(Failure(output: Output(status: 4, stderr: "vestal: \(message)\n")))
-        }
+        if let view = options.view, let message = model.unknownView(view) { return failure(message, status: 4) }
+        if let problem = options.mode.problem { return failure(problem) }
         let configErrors = loaded.warnings.filter { ConfigDiagnostics.severity(of: $0) == .error }
-        let session = RenderSession(model: model, view: options.view)
-        session.locale = SystemLocale.time(environment: environment)
         let now = options.at ?? Date()
         // Fixture data runs nothing and asks no instance.
-        var fixtures = false
-        if case .fixtures = options.mode { fixtures = true }
-        let target = fixtures ? (instance: false, draft: true)
+        let target = options.mode.isFixtures ? (instance: false, draft: true)
             : SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
         // The running instance's live data, when this is its config. It
         // formats in its own locale.
@@ -190,32 +226,41 @@ public enum RenderCommands {
             var request = IPCRequest(.render, view: options.view)
             request.press = options.press.isEmpty ? nil : options.press
             request.at = options.at?.timeIntervalSince1970
-            if let response = try? client(request, 15), response.ok, let json = response.data,
-               let bytes = try? JSONEncoder().encode(json),
+            if let answer = SourceCommands.ask(request, timeout: options.timeout, fetching: !options.noNetwork, client: client),
+               answer.response.ok, let json = answer.response.data, let bytes = try? JSONEncoder().encode(json),
                let snapshot = try? RenderJSON.decoder.decode(RenderSnapshot.self, from: bytes) {
-                return .success(Prepared(snapshot: snapshot, session: nil, data: nil, now: now, loaded: loaded,
-                                         configErrors: configErrors))
+                return .success(Prepared(snapshot: snapshot, notes: RenderLoader.notes(answer.missing, model: model), now: now,
+                                         loaded: loaded, configErrors: configErrors))
             }
         }
-        let data = RenderSources.load(
-            model: model, view: session.view, mode: options.mode, platform: platform, cache: cache,
+        let loader = RenderLoader(
+            model: model, mode: options.mode, platform: platform, cache: cache,
             allowCommands: !runsNothing && (!target.draft || options.allowCommands), allowNetwork: !options.noNetwork,
-            timeout: options.timeout, now: now, secrets: loaded.config.secrets, environment: environment, home: home,
-            pressing: !options.press.isEmpty)
-        var snapshot = session.render(data: data, now: now)
-        for key in options.press {
-            let effects = session.key(key, data: data, now: now)
-            if effects.contains(.changed) { snapshot = session.render(data: data, now: now) }
+            timeout: options.timeout, now: now, secrets: loaded.config.secrets, environment: environment, home: home)
+        let readers = TreeReaders(model: model, actions: !options.press.isEmpty)
+        let locale = SystemLocale.time(environment: environment)
+        // A new session each time: what a view's `enabled` or a key did
+        // without the data doesn't stay.
+        let (session, snapshot) = loader.settle { data in
+            let session = RenderSession(model: model, view: options.view)
+            session.locale = locale
+            let (snapshot, reads) = session.render(data: data, now: now, pressing: options.press, readers: readers)
+            return ((session, snapshot), reads.union(then(session, data, now)))
         }
-        return .success(Prepared(snapshot: snapshot, session: session, data: data, now: now, loaded: loaded,
+        var missing = loader.missing
+        if runsNothing {
+            missing = missing.mapValues { $0.replacingOccurrences(of: "draft: pass --allow-commands", with: "a dry run runs no commands") }
+        }
+        return .success(Prepared(snapshot: snapshot, session: session, data: loader.data, loader: loader,
+                                 notes: RenderLoader.notes(missing, model: model), now: now, loaded: loaded,
                                  configErrors: configErrors))
     }
 
-    static func output(_ snapshot: RenderSnapshot, options: Options) -> Output {
+    static func output(_ snapshot: RenderSnapshot, now: Date, options: Options) -> Output {
         let output: String
         switch options.format {
         case "json": output = jsonText(snapshot) + "\n"
-        case "text": output = RenderText.picture(snapshot)
+        case "text": output = RenderText.picture(snapshot, now: now)
         default: output = RenderText.tree(snapshot)
         }
         let status: Int32 = options.strict && !snapshot.diagnostics.isEmpty ? 3 : 0
@@ -225,120 +270,5 @@ public enum RenderCommands {
     public static func jsonText(_ snapshot: RenderSnapshot) -> String {
         guard let data = try? RenderJSON.encoder.encode(snapshot) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
-    }
-}
-
-// MARK: - Data for a render outside the running instance
-
-public enum RenderSources {
-    /// The sources `view` reads, from fixtures, the cache or fetched now,
-    /// as `RenderData`. `pressing`: with those of its popups and keys.
-    public static func load(model: RenderConfigModel, view: String, mode: RenderCommands.DataMode,
-                            platform: SourcePlatform, cache: SnapshotCache, allowCommands: Bool, allowNetwork: Bool,
-                            timeout: TimeInterval, now: Date, secrets: [String: SecretConfig] = [:],
-                            environment: [String: String] = ProcessInfo.processInfo.environment,
-                            home: String = CommandRunner.homeDirectory(), pressing: Bool = false,
-                            needed override: Set<String>? = nil) -> RenderData {
-        let names = model.sourceNames
-        let needed = (override ?? TreeReaders(model: model, actions: pressing).sources(in: view)).intersection(names)
-        var inputs: [RenderSourceInput] = []
-        switch mode {
-        case .fixtures(let dir):
-            for name in names.sorted() {
-                let definition = model.sources[name]
-                let ext = definition?.parse == "raw" ? "txt" : "json"
-                // An inline source's fixture may be named after its type.
-                var data = FileManager.default.contents(atPath: "\(dir)/\(name).\(ext)")
-                if data == nil, name.hasPrefix("inline:"), let type = definition?.type {
-                    data = FileManager.default.contents(atPath: "\(dir)/\(type).\(ext)")
-                }
-                // `<name>.error`: the last fetch failed with this message.
-                let failure = FileManager.default.contents(atPath: "\(dir)/\(name).error")
-                    .map { String(decoding: $0, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
-                let snapshot = SourceSnapshot(data: data, fetchedAt: data == nil ? nil : now, lastError: failure)
-                let meta = SourceMeta(name: name, snapshot: snapshot, refresh: definition?.refreshSeconds ?? 60, now: now)
-                inputs.append(RenderSourceInput(name: name, definition: definition, data: data, meta: meta.json,
-                                                histories: fixtureHistories(dir: dir, name: name, definition: definition, now: now)))
-            }
-        case .cached, .auto, .fetch:
-            var fetched: [String: Result<SourceSnapshot, SourceError>] = [:]
-            var toFetch: [String] = []
-            for name in names.sorted() {
-                guard let definition = model.sources[name] else { continue }
-                let entry = mode == .fetch ? nil : cache.load(name)
-                let matches = entry.map { $0.source == nil || $0.source == SnapshotCache.fingerprint(definition, secrets: secrets) } ?? false
-                if let entry, entry.snapshot.data != nil, mode == .cached || matches {
-                    fetched[name] = .success(entry.snapshot)
-                } else if mode != .cached, needed.contains(name) {
-                    toFetch.append(name)
-                }
-            }
-            if !toFetch.isEmpty {
-                let fetcher = LiveFetcher(platform: platform, allowCommands: allowCommands, allowNetwork: allowNetwork, home: home)
-                let secrets = SecretStore(secrets, environment: environment, home: home, allowCommands: allowCommands)
-                let definitions = toFetch.compactMap { name in model.sources[name].map { (name, $0) } }
-                let results = SourceCommands.blocking { () -> [String: Result<SourceSnapshot, SourceError>] in
-                    await withTaskGroup(of: (String, Result<SourceSnapshot, SourceError>).self) { group in
-                        for (name, definition) in definitions {
-                            group.addTask {
-                                let result = await SourceCommands.fetchOnce(definition, name: name, fetcher: fetcher,
-                                                                            secrets: secrets, timeout: timeout)
-                                return (name, result.map { SourceSnapshot(data: $0.data, fetchedAt: Date(), info: $0.info) })
-                            }
-                        }
-                        var all: [String: Result<SourceSnapshot, SourceError>] = [:]
-                        for await (name, result) in group { all[name] = result }
-                        return all
-                    }
-                }
-                fetched.merge(results) { _, new in new }
-            }
-            let histories = HistoryStore(cache: cache)
-            for name in names.sorted() {
-                let definition = model.sources[name]
-                var snapshot: SourceSnapshot?
-                switch fetched[name] {
-                case .success(let s)?: snapshot = s
-                case .failure(let error)?: snapshot = SourceSnapshot(lastError: error.description)
-                case nil: snapshot = nil
-                }
-                let meta = SourceMeta(name: name, snapshot: snapshot, refresh: definition?.refreshSeconds ?? 60, now: now)
-                var series: [String: [HistorySample]] = [:]
-                if let specs = definition?.history, !specs.isEmpty {
-                    histories.configure(source: name, specs: specs, refresh: definition?.refreshSeconds ?? 60)
-                    for (history, value) in histories.histories(source: name) {
-                        series[history] = zip(value.times, value.values).map { HistorySample(time: $0, value: $1) }
-                    }
-                }
-                inputs.append(RenderSourceInput(name: name, definition: definition, data: snapshot?.data,
-                                                meta: meta.json, histories: series))
-            }
-        }
-        return RenderTransformCache().data(for: inputs, environment: model.environment, names: names)
-    }
-
-    /// A fixture's histories: `<source>.history.json`, an object of number
-    /// lists (oldest first) keyed by a history's name or by its `value`
-    /// expression, the last sample being at `now` and the others one
-    /// `every` (the source's refresh) apart.
-    static func fixtureHistories(dir: String, name: String, definition: SourceConfig?, now: Date) -> [String: [HistorySample]] {
-        guard let specs = definition?.history, !specs.isEmpty,
-              let raw = FileManager.default.contents(atPath: "\(dir)/\(name).history.json"),
-              case .success(let json) = AnyJSON.parse(raw), let lists = json.objectValue else { return [:] }
-        var series: [String: [HistorySample]] = [:]
-        for (history, spec) in specs {
-            guard let values = (lists[history] ?? lists[spec.value])?.arrayValue?.compactMap({ (item: AnyJSON) -> Double? in
-                switch item {
-                case .int(let n): return Double(n)
-                case .double(let x): return x
-                default: return nil
-                }
-            }) else { continue }
-            let step = spec.every.flatMap(ConfigDuration.seconds) ?? definition?.refreshSeconds ?? 60
-            series[history] = values.enumerated().map { index, value in
-                HistorySample(time: now.timeIntervalSince1970 - Double(values.count - 1 - index) * step, value: value)
-            }
-        }
-        return series
     }
 }

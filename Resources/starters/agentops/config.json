@@ -174,7 +174,8 @@
     },
     "reviews": {
       "type": "reviewQueue",
-      "limit": 8
+      "limit": 8,
+      "numberKeys": false
     },
     "systemBar": {
       "type": "systemBar",

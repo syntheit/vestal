@@ -24,55 +24,32 @@ enum MacPlatform {
         media: AppleScriptBackend())
 }
 
-// MARK: - System stats (Mach, SMC/IOKit, getifaddrs)
+// MARK: - System stats (Mach, SMC/IOKit, sysctl)
 
 /// CPU and network are rates: each call reports the change since the
 /// previous call, kept in this instance (the process stays up; nothing goes
 /// to disk). Call it from one thread, the main actor.
 final class MacSystemStats: SystemStatsProvider {
     private var lastTicks: CPUTicks?
-    private var lastNetwork: (time: TimeInterval, bytesIn: Int64, bytesOut: Int64)?
 
     func cpuPercent() -> Int {
-        guard let now = SystemBridge.getCPUTicks() else { return 0 }
+        guard let cores = SystemBridge.getPerCoreTicks() else { return 0 }
+        let now = CPUTicks(busy: cores.values.reduce(0) { $0 + $1.busy }, total: cores.values.reduce(0) { $0 + $1.total })
         defer { lastTicks = now }
-        guard let prev = lastTicks else {
-            // First call: the average since boot.
-            return now.total > 0 ? Int(now.busy * 100 / now.total) : 0
-        }
-        let dt = now.total - prev.total
-        let db = now.busy - prev.busy
-        guard dt > 0 else { return 0 }
-        return min(100, max(0, Int(db * 100 / dt)))
+        return now.percent(since: lastTicks)
     }
 
-    func memory() -> MemoryInfo { SystemBridge.getMemory() }
     func temperature() -> Int { SystemBridge.getTemp() }
     func battery() -> BatteryInfo? { SystemBridge.getBattery() }
 
-    func networkRate() -> NetworkRate {
-        guard let totals = SystemBridge.getNetworkTotals() else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let now = Date().timeIntervalSince1970
-        defer { lastNetwork = (now, totals.bytesIn, totals.bytesOut) }
-        // First call: no rate yet.
-        guard let prev = lastNetwork else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let dt = now - prev.time
-        guard dt > 0.1 else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        return NetworkRate(
-            bytesIn: max(0, Int64(Double(totals.bytesIn - prev.bytesIn) / dt)),
-            bytesOut: max(0, Int64(Double(totals.bytesOut - prev.bytesOut) / dt))
-        )
-    }
-
-    func disk() -> DiskUsage? { SystemBridge.getDisk() }
     func uptime() -> TimeInterval { SystemBridge.getUptime() }
 
     // What the `system` source adds
 
-    private var lastInterfaces: (time: TimeInterval, totals: [String: (bytesIn: Int64, bytesOut: Int64)])?
+    private var lastInterfaces: (time: TimeInterval, totals: [String: NetworkCounters])?
 
     func loadAverage() -> [Double]? { SystemBridge.getLoadAverage() }
-    func memoryBytes() -> MemoryBytes? { SystemBridge.getMemoryDetail()?.bytes }
+    func memoryBytes() -> MemoryBytes? { SystemBridge.getMemoryBytes() }
 
     func disks(_ mountpoints: [String]) -> [MountUsage] {
         var seen = Set<String>()
@@ -85,29 +62,18 @@ final class MacSystemStats: SystemStatsProvider {
 
     // The detail fields
 
-    private var lastCores: [CPUTicks]?
-    private var lastProcesses: (time: TimeInterval, cpu: [Int32: UInt64])?
+    private var lastCores: [Int: CPUTicks] = [:]
+    private var lastProcesses: (time: TimeInterval, samples: [Int: ProcessSample])?
 
-    /// Efficiency cores come first in the kernel's order; the output lists
-    /// performance cores first.
+    /// The kernel numbers the efficiency cores first.
     func cpuCoreLoads() -> [CoreLoad]? {
         guard let now = SystemBridge.getPerCoreTicks(), !now.isEmpty else { return nil }
         defer { lastCores = now }
-        let levels = SystemBridge.getCoreLevels()
-        let loads: [(index: Int, load: CoreLoad)] = now.enumerated().map { index, ticks in
-            var percent = ticks.total > 0 ? Int(ticks.busy * 100 / ticks.total) : 0
-            if let prev = lastCores, prev.count == now.count {
-                let dt = ticks.total - prev[index].total
-                percent = dt > 0 ? min(100, max(0, Int((ticks.busy - prev[index].busy) * 100 / dt))) : 0
-            }
-            var kind: String?
-            if let levels, levels.efficiency + levels.performance == now.count {
-                kind = index < levels.efficiency ? "efficiency" : "performance"
-            }
-            return (index, CoreLoad(percent: percent, kind: kind))
+        var kinds: [Int: String] = [:]
+        if let levels = SystemBridge.getCoreLevels(), levels.efficiency + levels.performance == now.count {
+            for index in now.keys { kinds[index] = index < levels.efficiency ? "efficiency" : "performance" }
         }
-        func rank(_ load: CoreLoad) -> Int { load.kind == "efficiency" ? 1 : 0 }
-        return loads.sorted { (rank($0.load), $0.index) < (rank($1.load), $1.index) }.map { $0.load }
+        return SystemRates.coreLoads(now, since: lastCores.count == now.count ? lastCores : [:], kinds: kinds)
     }
 
     func memoryParts() -> MemoryParts? { SystemBridge.getMemoryParts() }
@@ -115,63 +81,35 @@ final class MacSystemStats: SystemStatsProvider {
     func memoryState() -> String? { SystemBridge.getMemoryState() }
     func batteryDetail() -> BatteryDetail? { SystemBridge.getBatteryDetail() }
 
-    /// Same interfaces as `interfaceRates`: a list as given, else all but
-    /// loopback that have carried traffic. Never `getInterfaceTotals`, whose
-    /// 32-bit counters would read as a reboot.
     func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? {
-        SystemBridge.getInterfaceTotals64()?
-            .filter { name, bytes in names?.contains(name) ?? (name != "lo0" && (bytes.bytesIn > 0 || bytes.bytesOut > 0)) }
-            .mapValues { NetworkCounters(bytesIn: $0.bytesIn, bytesOut: $0.bytesOut) }
+        SystemBridge.getInterfaceTotals().map { totals in
+            let selected = selectedInterfaces(names, of: totals)
+            return totals.filter { selected.contains($0.key) }
+        }
     }
 
     func topProcesses(_ count: Int) -> [ProcessUsage]? {
         let samples = SystemBridge.getProcessSamples()
         guard !samples.isEmpty else { return nil }
-        let now = Date().timeIntervalSince1970
-        let previous = lastProcesses
-        lastProcesses = (now, Dictionary(samples.map { ($0.pid, $0.cpuNanoseconds) }, uniquingKeysWith: { first, _ in first }))
-        let elapsed = previous.map { now - $0.time } ?? 0
-        let ranked = samples.map { sample -> (sample: SystemBridge.ProcessSample, cpu: Double?) in
-            guard let before = previous?.cpu[sample.pid], elapsed > 0.1, sample.cpuNanoseconds >= before else { return (sample, nil) }
-            return (sample, Double(sample.cpuNanoseconds - before) / 1e9 / elapsed * 100)
-        }.sorted { a, b in
-            if (a.cpu ?? 0) != (b.cpu ?? 0) { return (a.cpu ?? 0) > (b.cpu ?? 0) }
-            if a.sample.resident != b.sample.resident { return a.sample.resident > b.sample.resident }
-            return a.sample.pid < b.sample.pid
-        }
-        return ranked.prefix(count).map { item in
-            ProcessUsage(pid: Int(item.sample.pid), name: SystemBridge.getProcessName(item.sample.pid),
-                         cpu: item.cpu, memory: item.sample.resident)
-        }
+        let now = ProcessInfo.processInfo.systemUptime
+        defer { lastProcesses = (now, samples) }
+        return SystemRates.topProcesses(count, samples, since: lastProcesses?.samples ?? [:],
+                                        elapsed: lastProcesses.map { now - $0.time } ?? 0,
+                                        name: { SystemBridge.getProcessName(Int32($0)) })
     }
 
-    /// `names` nil: every interface but loopback that has carried traffic
-    /// since boot (the rest add nothing to the total), by name.
     func interfaceRates(_ names: [String]?) -> [InterfaceRate]? {
         guard let totals = SystemBridge.getInterfaceTotals() else { return nil }
-        let now = Date().timeIntervalSince1970
-        let previous = lastInterfaces
-        lastInterfaces = (now, totals)
-        let selected: [String]
-        if let names {
-            var seen = Set<String>()
-            selected = names.filter { totals[$0] != nil && seen.insert($0).inserted }
-        } else {
-            selected = totals.filter { $0.key != "lo0" && ($0.value.bytesIn > 0 || $0.value.bytesOut > 0) }
-                .keys.sorted()
-        }
-        return selected.map { name in
-            let current = totals[name] ?? (0, 0)
-            // First call, or too close to the last one: no rate yet.
-            guard let previous, let before = previous.totals[name], now - previous.time > 0.1 else {
-                return InterfaceRate(name: name, bytesIn: 0, bytesOut: 0)
-            }
-            let dt = now - previous.time
-            return InterfaceRate(
-                name: name,
-                bytesIn: max(0, Int64(Double(current.bytesIn - before.bytesIn) / dt)),
-                bytesOut: max(0, Int64(Double(current.bytesOut - before.bytesOut) / dt)))
-        }
+        let now = ProcessInfo.processInfo.systemUptime
+        defer { lastInterfaces = (now, totals) }
+        return SystemRates.interfaceRates(selectedInterfaces(names, of: totals), totals, since: lastInterfaces?.totals ?? [:],
+                                          elapsed: lastInterfaces.map { now - $0.time } ?? 0)
+    }
+
+    /// `names`, or without them every interface but loopback that has carried
+    /// traffic since boot (the rest add nothing to the total), by name.
+    private func selectedInterfaces(_ names: [String]?, of totals: [String: NetworkCounters]) -> [String] {
+        names ?? totals.filter { $0.key != "lo0" && ($0.value.bytesIn > 0 || $0.value.bytesOut > 0) }.keys.sorted()
     }
 }
 
@@ -195,10 +133,10 @@ final class AppleScriptMedia: MediaProvider {
 /// ask the user where it is). `players` lists the running ones of Spotify
 /// and Music.
 ///
-/// Once the app calls `listen`, Spotify's and Music's own notifications
+/// From the first `follow` on, Spotify's and Music's own notifications
 /// keep what each said (`MediaHeard`), and a read is answered from that
 /// while it holds: a playing track is asked again every half minute for its
-/// position, a paused one not at all. Without `listen` (the command line),
+/// position, a paused one not at all. Without `follow` (the command line),
 /// every read asks the player.
 final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
     /// The notifications and the player each one speaks for.
@@ -212,7 +150,7 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
     /// What each player said last, by lowercased name; only while listening.
     private var heard: [String: MediaHeard] = [:]
     private var listening = false
-    private var observers: [NSObjectProtocol] = []
+    private var changed: (@Sendable () -> Void)?
 
     func read(_ wanted: [String]) async -> MediaReading {
         let players = MediaScript.autoPlayers.filter(SystemBridge.isRunning)
@@ -244,11 +182,13 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
         return MediaReading(player: player, playing: answer ?? .off, players: players)
     }
 
-    /// Starts keeping what Spotify and Music say; `changed` runs (on the
-    /// main thread) after each of their notifications.
-    func listen(_ changed: @escaping @MainActor (String) -> Void) {
+    /// The first list starts keeping what Spotify and Music say. An empty one
+    /// only silences `changed`, so the next show is answered from memory.
+    /// Call on the main thread.
+    func follow(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {
         let first = withLock { () -> Bool in
-            if listening { return false }
+            self.changed = wanted.isEmpty ? nil : changed
+            if listening || wanted.isEmpty { return false }
             listening = true
             return true
         }
@@ -256,17 +196,17 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
         RunningApps.watch()
         let center = DistributedNotificationCenter.default()
         for (name, player) in Self.notices {
-            observers.append(center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] note in
+            _ = center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] note in
                 guard let self else { return }
                 let notice = Self.notice(note.userInfo)
                 let key = player.lowercased()
-                let changedNow = self.withLock { () -> Bool in
-                    guard let new = MediaHeard.hearing(notice, previous: self.heard[key], at: Date()) else { return false }
+                let changed = self.withLock { () -> (@Sendable () -> Void)? in
+                    guard let new = MediaHeard.hearing(notice, previous: self.heard[key], at: Date()) else { return nil }
                     self.heard[key] = new
-                    return true
+                    return self.changed
                 }
-                if changedNow { MainActor.assumeIsolated { changed(player) } }
-            })
+                changed?()
+            }
         }
     }
 
@@ -291,7 +231,7 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
     static func artworkDirectory() -> String {
         let directory = SnapshotCache.platformDirectory() + "/artwork"
         let fm = FileManager.default
-        try? fm.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        SnapshotCache.makePrivateDirectory(directory)
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         if let files = try? fm.contentsOfDirectory(at: URL(fileURLWithPath: directory), includingPropertiesForKeys: keys),
            files.count > 40 {
@@ -307,18 +247,25 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
 // MARK: - Audio (CoreAudio default output device)
 
 final class CoreAudioOutput: AudioProvider {
-    func volume() -> VolumeInfo { SystemBridge.getVolume() }
-    func setMuted(_ muted: Bool) { SystemBridge.setMuted(muted) }
     func readVolume() async -> VolumeInfo? { SystemBridge.readVolume() }
     func volumeUp() { SystemBridge.changeVolume(by: 0.05) }
     func volumeDown() { SystemBridge.changeVolume(by: -0.05) }
+    func toggleMute() { SystemBridge.toggleMute() }
 }
 
 // MARK: - Calendar (EventKit; handles recurring events)
 
-/// A fresh `EKEventStore` per call, as before the split: calls are minutes
-/// apart, and they run off the main thread (the store is slow to create).
-final class EventKitCalendar: CalendarProvider {
+/// A fresh `EKEventStore` per read: reads are minutes apart, and they run off
+/// the main thread (the store is slow to create). `follow` keeps one more,
+/// which EventKit tells about changes.
+final class EventKitCalendar: CalendarProvider, @unchecked Sendable {
+    private let lock = NSLock()
+    private var changed: (@Sendable () -> Void)?
+    private var watching = false
+    private var watched: EKEventStore?
+    /// A change was said and `changed` has yet to run for it.
+    private var pending = false
+
     func requestAccess() async -> Bool {
         let store = EKEventStore()
         let granted: Bool = await withCheckedContinuation { cont in
@@ -331,7 +278,56 @@ final class EventKitCalendar: CalendarProvider {
         // Nothing uses the store after the request; keep it alive until the
         // answer is in anyway.
         withExtendedLifetime(store) {}
+        if granted { watch() }
         return granted
+    }
+
+    /// Without access yet, `requestAccess` starts watching once it has it.
+    func follow(_ changed: (@Sendable () -> Void)?) {
+        withLock { self.changed = changed }
+        DispatchQueue.global(qos: .utility).async {
+            if EKEventStore.authorizationStatus(for: .event) == .fullAccess { self.watch() }
+        }
+    }
+
+    /// Once followed and with access: a store made before access was granted
+    /// may never hear of a change.
+    private func watch() {
+        let first = withLock { () -> Bool in
+            if watching || changed == nil { return false }
+            watching = true
+            return true
+        }
+        guard first else { return }
+        let store = EKEventStore()
+        _ = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: nil) { [weak self] _ in
+            self?.storeChanged()
+        }
+        // A store that never read may not be connected to the calendars.
+        _ = store.calendars(for: .event)
+        withLock { watched = store }
+    }
+
+    /// A sync says it many times over: one read, 2 s after the first.
+    private func storeChanged() {
+        let first = withLock { () -> Bool in
+            defer { pending = true }
+            return !pending
+        }
+        guard first else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) { [self] in
+            let changed = withLock { () -> (@Sendable () -> Void)? in
+                pending = false
+                return self.changed
+            }
+            changed?()
+        }
+    }
+
+    private func withLock<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
     }
 
     func events(from start: Date, to end: Date, calendars names: [String]?) async throws -> [CalendarEntry] {

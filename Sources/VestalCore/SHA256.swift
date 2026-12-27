@@ -5,8 +5,7 @@ import Foundation
 // FIPS 180-4 SHA-256, for the names of inline sources (`inline:<first 8 hex
 // digits>`) and the definition hash the snapshot cache records. CryptoKit is
 // Apple-only and swift-crypto would be a dependency, so it is written out
-// here; it hashes a few hundred bytes at config load, so speed doesn't
-// matter.
+// here. The largest thing it hashes is a checklist file, at most 10 MiB.
 
 public enum SHA256 {
     /// The 32-byte digest of `bytes`.
@@ -53,8 +52,11 @@ public enum SHA256 {
     }
 
     /// The digest of `text`'s UTF-8, as 64 lowercase hex digits.
-    public static func hex(_ text: String) -> String {
-        digest(Array(text.utf8)).map { byte in
+    public static func hex(_ text: String) -> String { hex(text.utf8) }
+
+    /// The digest of `bytes`, as 64 lowercase hex digits.
+    public static func hex<Bytes: Sequence>(_ bytes: Bytes) -> String where Bytes.Element == UInt8 {
+        digest(bytes).map { byte in
             let digits = String(byte, radix: 16)
             return byte < 16 ? "0" + digits : digits
         }.joined()

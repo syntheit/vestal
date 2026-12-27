@@ -26,8 +26,8 @@ final class LocalDayTests: XCTestCase {
 
     /// With a widget that reads the visible-only `astro`.
     private func config(_ sources: [String: SourceConfig]) -> Config {
-        expanded(Config(sources: sources, widgets: ["sky": WidgetConfig(type: "text", source: "astro")],
-                        views: ["main": ViewConfig(order: ["sky"])]))
+        loadConfig(#"{"widgets": {"sky": {"type": "text", "source": "astro"}}, "views": {"main": {"children": ["sky"]}}}"#,
+                   sources: sources)
     }
 
     @MainActor
@@ -43,7 +43,7 @@ final class LocalDayTests: XCTestCase {
             ]), fetcher: fetcher, cache: nil, now: { clock.now })
             runtime.setVisible(true)
             runtime.startDueJobs()
-            await waitUntil { ["calendar", "astro"].allSatisfy { runtime.snapshot(.source($0))?.data != nil } }
+            await waitUntil { ["calendar", "astro"].allSatisfy { runtime.snapshot($0)?.data != nil } }
             clock.advance(119)
             runtime.startDueJobs()
             await settle()
@@ -98,7 +98,7 @@ final class LocalDayTests: XCTestCase {
         ]), fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.start()
         runtime.setVisible(true)
-        await waitUntil { fetcher.count("astro") == 1 && runtime.snapshot(.source("calendar"))?.lastError != nil }
+        await waitUntil { fetcher.count("astro") == 1 && runtime.snapshot("calendar")?.lastError != nil }
         runtime.setVisible(false)
 
         travel(to: "Asia/Tokyo")
@@ -106,7 +106,7 @@ final class LocalDayTests: XCTestCase {
         runtime.setVisible(true)
         await waitUntil("Tokyo's read") { fetcher.count("astro") == 2 && fetcher.cancelledKeys == ["astro"] }
         fetcher.release("astro")
-        await waitUntil { runtime.snapshot(.source("astro"))?.data != nil }
+        await waitUntil { runtime.snapshot("astro")?.data != nil }
         await settle()
         XCTAssertEqual(fetcher.count("astro"), 2)
         XCTAssertEqual(fetcher.count("calendar"), 1)

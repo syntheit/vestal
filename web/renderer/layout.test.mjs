@@ -19,9 +19,9 @@ const measureText = (node, maxWidth) => {
 
 const t = (id, text, extra = {}) => ({ id, type: "text", text, size: 10, ...extra });
 const stack = (id, axis, children, extra = {}) => ({ id, type: "stack", axis, children, ...extra });
-const place = (root, w, h) => {
+const place = (root, w, h, dots) => {
   const lay = new Layout(root, { measureText });
-  const frames = lay.place(root, lay.rootFrame(root, w, h));
+  const frames = lay.place(root, lay.rootFrame(root, w, h, dots));
   return { lay, frames, f: (n) => frames.get(n) };
 };
 
@@ -68,11 +68,29 @@ test("the root is centered, capped by maxWidth, padded inside", () => {
   assert.deepEqual([f(child).x, f(child).y], [20, 10]);
 });
 
-test("content taller than the window is top-aligned and cut at the bottom", () => {
-  const root = stack("m", "v", [{ id: "s", type: "spacer", height: 900, width: 10 }]);
-  const { f } = place(root, 300, 400);
-  assert.equal(f(root).y, 0);
-  assert.equal(f(root).h, 900);
+test("a root taller than the window gives up its padding, then shrinks to 0.7, then is cut", () => {
+  const tall = (height, extra) => {
+    const child = { id: "s", type: "spacer", height, width: 10 };
+    const root = stack("m", "v", [child], { padding: [48, 20, 48, 20], width: "fill", maxWidth: 200, ...extra });
+    return { child, root };
+  };
+  const near = (frame, want) => { for (const k in want) assert.ok(Math.abs(frame[k] - want[k]) < 1e-9, `${k}: ${frame[k]}, not ${want[k]}`); };
+  for (const extra of [{}, { height: "fill" }]) {
+    // 340 + 96 is 36 too many: 18 less padding above and below.
+    let { child, root } = tall(340, extra);
+    let { f } = place(root, 300, 400);
+    near(f(root), { x: 50, y: 0, w: 200, h: 400, scale: 1 });
+    near(f(child), { x: 20, y: 30, h: 340 });
+    // The page dots keep 44 below: 32 of the 36 spare points are above.
+    near(place(root, 300, 400, true).f(child), { y: 48 - 32 });
+    // 468 + 32 at 0.8, centered.
+    ({ child, root } = tall(468, extra));
+    ({ f } = place(root, 300, 400));
+    near(f(root), { x: 70, y: 0, w: 200, h: 500, scale: 0.8 });
+    near(f(child), { y: 16, h: 468 });
+    ({ root } = tall(968, extra));
+    near(place(root, 300, 400).f(root), { x: 80, y: 0, h: 1000, scale: 0.7 });
+  }
 });
 
 test("text wraps to the offered width and lines caps it", () => {

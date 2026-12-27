@@ -581,156 +581,19 @@ public enum FeedParser {
 // MARK: - Dates
 
 extension FeedParser {
-/// Feed timestamps to epoch seconds, parsed by hand so no locale or
-/// platform formatter is involved.
-enum FeedDate {
-    /// RFC 822 / RFC 2822, as RSS `pubDate` uses it: "Sat, 07 Sep 2002
-    /// 00:00:01 GMT". The weekday and seconds are optional; a two-digit year
-    /// is 19xx from 50 up, else 20xx; the zone is a numeric offset ("+0100",
-    /// "-05:00"), a named zone (GMT, UT, EST, PDT, …) or missing (UTC). An
-    /// unknown named zone counts as UTC (RFC 2822 4.3). Falls back to
-    /// RFC 3339, which some feeds use in `pubDate`.
-    static func rfc822(_ string: String) -> Int? {
-        var tokens = string
-            .replacingOccurrences(of: ",", with: " ")
-            .split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\n" || $0 == "\r" })
-            .map(String.init)
-        guard !tokens.isEmpty else { return nil }
-        tokens.removeAll(where: { $0.hasPrefix("(") })  // "(UTC)" comments
-        if let first = tokens.first, first.first?.isLetter == true, month(first) == nil {
-            tokens.removeFirst()  // weekday
-        }
-        guard tokens.count >= 4 else { return rfc3339(string) }
-
-        var day: Int?
-        var monthNumber: Int?
-        if let d = Int(tokens[0]), let m = month(tokens[1]) {
-            day = d; monthNumber = m          // 07 Sep 2002
-        } else if let m = month(tokens[0]), let d = Int(tokens[1]) {
-            day = d; monthNumber = m          // Sep 07 2002
-        }
-        guard let day, let monthNumber, var year = Int(tokens[2]) else { return rfc3339(string) }
-        if tokens[2].count <= 2 {
-            year += year >= 50 ? 1900 : 2000
-        } else if tokens[2].count == 3 {
-            year += 1900
+    /// Feed timestamps to epoch seconds, read leniently: the fraction is dropped
+    /// and an unknown zone name counts as UTC (RFC 2822 4.3).
+    enum FeedDate {
+        /// RSS `pubDate`. Some feeds write RFC 3339 there.
+        static func rfc822(_ text: String) -> Int? {
+            CivilDate.rfc822(text, unknownZone: 0) ?? rfc3339(text)
         }
 
-        let clock = tokens[3].split(separator: ":").map { Int($0) }
-        guard clock.count == 2 || clock.count == 3, clock.allSatisfy({ $0 != nil }) else { return nil }
-        let hour = clock[0]!, minute = clock[1]!, second = clock.count == 3 ? clock[2]! : 0
-
-        let offset = tokens.count > 4 ? zoneOffset(tokens[4]) : 0
-        guard let offset else { return nil }
-        return epoch(year: year, month: monthNumber, day: day, hour: hour, minute: minute, second: second,
-                     offset: offset)
+        /// Atom and JSON Feed.
+        static func rfc3339(_ text: String) -> Int? {
+            CivilDate.iso8601(text, unknownZone: 0)?.seconds
+        }
     }
-
-    /// RFC 3339 / ISO 8601, as Atom and JSON Feed use it:
-    /// "2003-12-13T18:30:02.25+01:00", "…Z", a space or lowercase "t" for
-    /// the "T", seconds and fraction optional, a missing zone read as UTC,
-    /// and a bare date as midnight UTC. Fractions are dropped.
-    static func rfc3339(_ string: String) -> Int? {
-        let s = Array(string.trimmingCharacters(in: .whitespacesAndNewlines).utf8)
-        var i = 0
-        func number(_ width: Int) -> Int? {
-            guard i + width <= s.count else { return nil }
-            var value = 0
-            for byte in s[i..<(i + width)] {
-                guard byte >= 0x30, byte <= 0x39 else { return nil }
-                value = value * 10 + Int(byte - 0x30)
-            }
-            i += width
-            return value
-        }
-        func skip(_ c: Character) -> Bool {
-            guard i < s.count, s[i] == c.asciiValue else { return false }
-            i += 1
-            return true
-        }
-
-        guard let year = number(4), skip("-"), let month = number(2), skip("-"), let day = number(2) else {
-            return nil
-        }
-        guard i < s.count else {
-            return epoch(year: year, month: month, day: day, hour: 0, minute: 0, second: 0, offset: 0)
-        }
-        guard skip("T") || skip("t") || skip(" "), let hour = number(2), skip(":"), let minute = number(2) else {
-            return nil
-        }
-        var second = 0
-        if skip(":") {
-            guard let value = number(2) else { return nil }
-            second = value
-            if skip(".") || skip(",") {
-                while i < s.count, s[i] >= 0x30, s[i] <= 0x39 { i += 1 }
-            }
-        }
-        var offset = 0
-        if i < s.count {
-            guard let zone = zoneOffset(String(decoding: s[i...], as: UTF8.self)) else { return nil }
-            offset = zone
-        }
-        return epoch(year: year, month: month, day: day, hour: hour, minute: minute, second: second, offset: offset)
-    }
-
-    static let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-
-    /// 1-12 for a month name or its first three letters, any case.
-    static func month(_ token: String) -> Int? {
-        let lower = token.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-        guard lower.count >= 3 else { return nil }
-        return months.firstIndex(of: String(lower.prefix(3))).map { $0 + 1 }
-    }
-
-    /// Hours east of UTC for the named zones feeds use.
-    static let namedZones: [String: Int] = [
-        "UT": 0, "UTC": 0, "GMT": 0, "Z": 0, "WET": 0,
-        "EST": -5, "EDT": -4, "CST": -6, "CDT": -5, "MST": -7, "MDT": -6, "PST": -8, "PDT": -7,
-        "AKST": -9, "AKDT": -8, "HST": -10,
-        "BST": 1, "CET": 1, "CEST": 2, "WEST": 1, "EET": 2, "EEST": 3, "MSK": 3,
-        "JST": 9, "KST": 9, "AEST": 10, "AEDT": 11,
-    ]
-
-    /// Seconds east of UTC: "Z", "+01:00", "+0100", "+01", or a zone name.
-    static func zoneOffset(_ token: String) -> Int? {
-        if let sign = token.first, sign == "+" || sign == "-" {
-            let digits = token.dropFirst().filter { $0 != ":" }
-            guard digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
-            let hours: Int, minutes: Int
-            switch digits.count {
-            case 2: hours = Int(digits)!; minutes = 0
-            case 4: hours = Int(digits.prefix(2))!; minutes = Int(digits.suffix(2))!
-            default: return nil
-            }
-            guard minutes < 60 else { return nil }
-            return (sign == "-" ? -1 : 1) * (hours * 3600 + minutes * 60)
-        }
-        let name = token.uppercased()
-        guard !name.isEmpty, name.allSatisfy({ $0.isASCII && $0.isLetter }) else { return nil }
-        return (namedZones[name] ?? 0) * 3600
-    }
-
-    /// Epoch seconds for a civil date and time at `offset` seconds east of
-    /// UTC; nil when a field is out of range.
-    static func epoch(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, offset: Int) -> Int? {
-        guard (0...9999).contains(year), (1...12).contains(month), (0...23).contains(hour),
-              (0...59).contains(minute), (0...60).contains(second) else { return nil }
-        // The month's real length: "2026-02-30" is not a date.
-        let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
-        let length = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
-        guard (1...length).contains(day) else { return nil }
-        // Days from 1970-01-01 (Howard Hinnant's days_from_civil).
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yoe = y - era * 400
-        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        let days = era * 146097 + doe - 719468
-        return days * 86400 + hour * 3600 + minute * 60 + second - offset
-    }
-}
-
 }
 
 // MARK: - Whitespace

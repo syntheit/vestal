@@ -34,10 +34,11 @@ public protocol SourceFetcher: Sendable {
     /// note. `name` is the source's: a `system` source's rates are since the
     /// previous fetch under the same name.
     func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult
-    /// Follows the `player` lists of the `media` sources a shown dashboard
-    /// reads (`MediaBackend.follow`); `changed` runs after a player changed,
-    /// and `[]` stops. Nothing by default.
-    func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void)
+    /// Follows what `sources` read, for the types the platform is told about
+    /// (`MediaBackend.follow`, `CalendarProvider.follow`): `changed` runs with
+    /// the type, on any thread, after a change. Each call replaces the last;
+    /// `[]` stops. Nothing by default.
+    func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void)
 }
 
 extension SourceFetcher {
@@ -47,7 +48,7 @@ extension SourceFetcher {
         FetchResult(data: try await fetch(source))
     }
 
-    public func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {}
+    public func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void) {}
 }
 
 /// A successful fetch.
@@ -98,6 +99,32 @@ extension HTTPURLResponse {
     }
 
     var isSuccess: Bool { (200..<300).contains(statusCode) }
+}
+
+extension SourceConfig {
+    /// The program a fetch runs: `argv`, or the type's own. Nil for a type
+    /// that runs none, and for `claude` when only the API is asked.
+    var program: [String]? {
+        switch type {
+        case "command": return argv
+        case "claude": return backend == "api" ? nil : argv ?? ClaudeUsage.defaultArgv
+        case "codex": return argv ?? CodexRateLimits.defaultArgv
+        case "flake": return (argv ?? FlakeInputs.defaultArgv) + [path ?? ""]
+        default: return nil
+        }
+    }
+
+    /// What a built-in type starts besides: the volume and the players on Linux
+    /// (LinuxCommandProviders; `playerctl`'s arguments vary), and the keychain
+    /// that may hold Claude Code's login on macOS (ClaudeOAuthUsage).
+    func helper(on platform: ConfigPlatform) -> [String]? {
+        switch (platform, type) {
+        case (.linux, "system"): return ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]
+        case (.linux, "media"): return ["playerctl"]
+        case (.macos, "claude") where backend != "cli": return ClaudeOAuthUsage.keychainArgv
+        default: return nil
+        }
+    }
 }
 
 /// What the platform gives the built-in source types. Missing pieces make
@@ -220,7 +247,7 @@ public struct LiveFetcher: SourceFetcher {
             if source.argv != nil, source.backend != "api", !allowCommands {
                 throw SourceError("not loaded (draft: pass --allow-commands)")
             }
-            let argv = source.argv ?? ClaudeUsage.defaultArgv
+            let argv = source.program ?? []
             let directory = SnapshotCache.platformDirectory(home: home)
             let moment = now()
             let data = try await ClaudeOAuthUsage.fetch(
@@ -230,7 +257,7 @@ public struct LiveFetcher: SourceFetcher {
         case "codex":
             // A draft may not pick the program; plain `codex app-server` is fine.
             if source.argv != nil, !allowCommands { throw SourceError("not loaded (draft: pass --allow-commands)") }
-            return FetchResult(data: try await CodexRateLimits.fetch(argv: source.argv ?? CodexRateLimits.defaultArgv,
+            return FetchResult(data: try await CodexRateLimits.fetch(argv: source.program ?? [],
                                                                      now: now()).canonicalData())
         case "astro":
             // Computed here, offline; "today" is the local calendar day.
@@ -241,8 +268,11 @@ public struct LiveFetcher: SourceFetcher {
         }
     }
 
-    public func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {
-        platform.media?.follow(wanted, changed: changed)
+    public func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void) {
+        let players = sources.filter { $0.type == "media" }.map { $0.player ?? [SourceConfig.defaultPlayer] }
+        platform.media?.follow(players, changed: { changed("media") })
+        let calendarChanged: @Sendable () -> Void = { changed("calendar") }
+        platform.calendar?.follow(sources.contains(where: \.readsSystemCalendar) ? calendarChanged : nil)
     }
 
     // MARK: HTTP
@@ -338,7 +368,7 @@ public struct LiveFetcher: SourceFetcher {
     private func readFlake(_ source: SourceConfig) async throws -> FetchResult {
         guard allowCommands else { throw SourceError("not loaded (draft: pass --allow-commands)") }
         let path = source.path ?? ""
-        let argv = (source.argv ?? FlakeInputs.defaultArgv) + [path]
+        let argv = source.program ?? []
         let result = try await CommandRunner.run(argv, timeout: source.timeoutSeconds,
                                                  maxStdout: Self.maxBytes, maxStderr: Self.maxStderr)
         if let failure = result.failure(of: argv[0]) { throw SourceError(failure) }
@@ -457,9 +487,8 @@ public struct LiveFetcher: SourceFetcher {
     private func readCalendar(_ source: SourceConfig) async throws -> FetchResult {
         var range = Self.calendarRange(days: source.days, now: now())
         if source.includePast == true { range.start = Calendar.current.startOfDay(for: range.start) }
-        let servers = source.caldav ?? [], files = source.ics ?? []
-        if !servers.isEmpty || !files.isEmpty || source.thunderbird != nil {
-            return try await readCalendars(servers: servers, files: files, source: source, range: range)
+        guard source.readsSystemCalendar else {
+            return try await readCalendars(servers: source.caldav ?? [], files: source.ics ?? [], source: source, range: range)
         }
         guard let calendar = platform.calendar else {
             return FetchResult(data: try CalendarEntry.encodeList([]), info: Self.noCalendarBackend)

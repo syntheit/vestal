@@ -26,7 +26,8 @@ import Glibc
 // renderer draws the screen as it is: `--size`, `--scale` and
 // `--background` are macOS-only (`fixedSize: false` refuses them), and the
 // reported size is the PNG's, in pixels at scale 1.
-// Exit: 0; 1 the render failed; 2 usage; 4 unknown view; 5 no renderer here.
+// Exit: 0; 1 the render failed; 2 usage; 3 with `--strict` and diagnostics or
+// config errors (the PNG is written all the same); 4 unknown view; 5 no renderer here.
 
 public enum ScreenshotCommand {
     public typealias Output = ConfigCommands.Output
@@ -58,7 +59,7 @@ public enum ScreenshotCommand {
         usage: vestal screenshot <out.png> [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>]
                                  [--at <time>] [--press <key>]... [--size <w>x<h>] [--scale <n>]
                                  [--background solid|transparent] [--background-time <seconds>]
-                                 [--frames <file.json>] [--allow-commands] [--no-network] [--json]
+                                 [--frames <file.json>] [--allow-commands] [--no-network] [--json] [--strict]
         """
 
     /// `--background-time`'s value: seconds, 0 to a million.
@@ -203,9 +204,10 @@ public enum ScreenshotCommand {
             }
             if options.scale == nil, let w = width, w > 0 { scale = pixels.0 / w }
         }
-        var notes = ""
+        let failed = options.render.strict && !(built.snapshot.diagnostics.isEmpty && built.configErrors.isEmpty)
+        var notes = built.notes + (failed ? built.configErrors.map { "vestal: config error: \($0)\n" }.joined() : "")
         if !built.snapshot.diagnostics.isEmpty {
-            notes = "vestal: \(built.snapshot.diagnostics.count) diagnostics; `vestal render` lists them\n"
+            notes += "vestal: \(built.snapshot.diagnostics.count) diagnostics; `vestal render` lists them\n"
         }
         if clipped + truncated > 0 {
             notes += "vestal: \(clipped) clipped and \(truncated) truncated nodes"
@@ -222,9 +224,9 @@ public enum ScreenshotCommand {
                 "diagnostics": .int(built.snapshot.diagnostics.count),
                 "frames": options.frames.map { .string(absolute($0)) } ?? .null,
             ])
-            return Output(status: 0, stdout: report.compactPrinted() + "\n", stderr: notes)
+            return Output(status: failed ? 3 : 0, stdout: report.compactPrinted() + "\n", stderr: notes)
         }
-        return Output(status: 0, stdout: (png ?? frames) + "\n", stderr: notes)
+        return Output(status: failed ? 3 : 0, stdout: (png ?? frames) + "\n", stderr: notes)
     }
 
     public static func absolute(_ path: String) -> String {

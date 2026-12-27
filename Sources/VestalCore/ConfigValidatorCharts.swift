@@ -137,7 +137,7 @@ extension V04Checker {
         case .int, .double:
             break
         case .string(let text):
-            if VestalFunctions.parseISO8601(text) == nil { expr(value, path: path, scope: scope, inTemplate: inTemplate) }
+            if CivilDate.time(text) == nil { expr(value, path: path, scope: scope, inTemplate: inTemplate) }
         default:
             literal(value, path: path, scope: scope, inTemplate: inTemplate)
         }

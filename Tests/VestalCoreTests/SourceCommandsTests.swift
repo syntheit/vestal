@@ -59,7 +59,7 @@ final class ResidentSourceTests: XCTestCase {
         let json = """
         {"sources": {"notes": {"type": "file", "path": "/notes.json", "transform": ".items"}},
          "widgets": {"bar": {"type": "systemBar", "show": ["uptime"]}},
-         "views": {"main": {"order": ["bar"]}}}
+         "views": {"main": {"children": ["bar"]}}}
         """
         let loaded = ConfigLoader.load(data: Data(json.utf8))
         let fetcher = FakeFetcher()
@@ -206,6 +206,44 @@ final class SourceCommandsTests: XCTestCase {
         XCTAssertTrue(fallback.stdout.contains("\"items\""))
     }
 
+    func testAHostListsWhatItsProviderFetches() throws {
+        let text = """
+            {"templates": {"glances": {"params": {"url": {"type": "string"}}, "source": {"type": "http", "url": "{{ $url }}/api"}}},
+             "widgets": {
+               "a": {"type": "systemHealth", "hosts": [{"name": "box", "url": "https://box.example"}]},
+               "b": {"type": "systemHealth", "provider": "glances", "hosts": [{"name": "nas", "url": "https://nas.example"}]}},
+             "views": {"main": {"children": ["a", "b"]}}}
+            """
+        let config = ConfigLoader.load(data: Data(text.utf8)).config
+        let hosts = SourceListing.cached(config: config, cache: SnapshotCache(directory: try makeTemporaryDirectory().path)).suffix(2)
+        XCTAssertEqual(hosts.map(\.name), ["host:box", "host:nas"])
+        XCTAssertEqual(hosts.map(\.origin), ["health", "health"])
+        XCTAssertEqual(hosts.map(\.type), ["foyer", "http"])
+        XCTAssertEqual(hosts.map(\.when), ["visible", "always"])
+        XCTAssertEqual(config.sources["host:nas"]?.url, "https://nas.example/api")
+        let entries = ConfigReach(user: json(text).objectValue ?? [:], platform: .macos, environment: [:]).programs
+        XCTAssertEqual(entries.map(\.argv), [["foyer-api", "--host", "https://box.example", "/api/health"]])
+    }
+
+    func testCommandsOfHostsAreListedOnce() {
+        let entries = ConfigReach(user: json("""
+            {"templates": {
+               "glx": {"params": {"url": {"type": "string"}},
+                       "source": {"type": "command", "argv": ["glx", "{{ $url }}"], "env": {"TOKEN": "t", "LANG": "C"}}},
+               "none": {"params": {"url": {"type": "string"}}, "source": {"type": "command", "argv": []}}},
+             "sources": {"host:own": {"type": "command", "argv": ["own-health"]}},
+             "widgets": {
+               "a": {"type": "systemHealth", "provider": "glx", "hosts": [
+                 {"name": "box", "url": "https://box.example"}, {"name": "own", "url": "https://own.example"}]},
+               "b": {"type": "systemHealth", "provider": "glx", "hosts": [{"name": "box", "url": "https://box.example"}]},
+               "c": {"type": "systemHealth", "provider": "none", "hosts": [{"name": "idle", "url": "https://idle.example"}]}}}
+            """).objectValue ?? [:], platform: .macos, environment: [:]).programs
+            .filter { !$0.pointer.hasPrefix("/templates/") }
+        XCTAssertEqual(entries.map(\.pointer), ["/sources/host:own/argv", "/widgets/a/hosts/0/url"])
+        XCTAssertEqual(entries.map(\.argv), [["own-health"], ["glx", "https://box.example"]])
+        XCTAssertEqual(entries.map { $0.json.objectValue?["env"]?.arrayValue?.compactMap(\.stringValue) }, [[], ["LANG", "TOKEN"]])
+    }
+
     func testSourcesFromTheCacheWhenNothingRuns() throws {
         let (config, dir) = try makeConfig()
         let cache = SnapshotCache(directory: dir.path + "/cache")
@@ -324,7 +362,7 @@ final class SourceValidationTests: XCTestCase {
         XCTAssertEqual(warnings("""
         {"widgets": {"agenda": {"type": "agendaList", "source": {"type": "file", "path": "~/events.json"}},
                      "fx": {"type": "keyValueList", "source": {"type": "calendar"}, "items": []}},
-         "views": {"main": {"order": ["agenda", "fx"]}}}
+         "views": {"main": {"children": ["agenda", "fx"]}}}
         """), ["widgets.fx.source: the inline source is a calendar source; this widget reads JSON"])
     }
 }

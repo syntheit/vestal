@@ -7,74 +7,51 @@ final class ConfigTests: XCTestCase {
         try JSONDecoder().decode(Config.self, from: Data(json.utf8))
     }
 
-    private func roundTrip(_ config: Config) throws -> Config {
-        try JSONDecoder().decode(Config.self, from: JSONEncoder().encode(config))
-    }
-
     func testEmptyObjectDecodesToDefaults() throws {
         let config = try decode("{}")
         XCTAssertEqual(config.version, 1)
         XCTAssertNil(config.hotkey)
         XCTAssertEqual(config.theme, ThemeConfig(palette: "tokyo-night", background: "aurora"))
         XCTAssertTrue(config.sources.isEmpty)
-        XCTAssertTrue(config.widgets.isEmpty)
-        XCTAssertTrue(config.views.isEmpty)
     }
 
     func testMissingOptionalFieldsFallBack() throws {
         let config = try decode("""
         {
           "sources": {"weather": {"type": "http", "url": "https://example.com/w"}},
-          "theme": {"palette": "other"},
-          "views": {"main": {}}
+          "theme": {"palette": "other"}
         }
         """)
         XCTAssertEqual(config.sources["weather"], SourceConfig(
             type: "http", url: "https://example.com/w", refresh: "30m", parse: "json"))
         XCTAssertEqual(config.theme.palette, "other")
         XCTAssertEqual(config.theme.background, "aurora")
-        XCTAssertEqual(config.views["main"], ViewConfig(order: [], layout: "stack"))
     }
 
     func testUnknownKeysAreIgnored() throws {
-        let config = try decode("""
-        {"version": 1, "futureKey": [1, 2], "widgets": {"c": {"type": "clock", "someday": true}}}
-        """)
-        XCTAssertEqual(config.widgets["c"]?.type, "clock")
+        let config = try decode(#"{"version": 1, "futureKey": [1, 2], "sources": {"m": {"type": "media", "someday": true}}}"#)
+        XCTAssertEqual(config.sources["m"], SourceConfig(type: "media"))
     }
 
     func testEntriesWithoutTypeAreDroppedAlone() throws {
         let config = try decode("""
-        {"sources": {"x": {"url": "https://example.com"}, "y": {"type": "http"}},
-         "widgets": {"a": {"title": "A"}, "b": {"type": "clock"}}}
+        {"sources": {"x": {"url": "https://example.com"}, "y": {"type": "http"}}}
         """)
         XCTAssertEqual(Set(config.sources.keys), ["y"])
-        XCTAssertEqual(Set(config.widgets.keys), ["b"])
     }
 
     func testWrongTypedValuesCountAsAbsent() throws {
         let config = try decode("""
         {"version": "1", "theme": {"palette": 3},
-         "sources": {"s": {"type": "http", "refresh": 5, "days": "2"}},
-         "widgets": {"a": {"type": "agendaList", "maxEvents": "5", "source": "s"},
-                     "c": {"type": "clock", "worldClocks": [{"label": "A", "tz": "UTC"}, {"label": "B"}, 7]}},
-         "views": {"main": {"order": "clock"}}}
+         "sources": {"s": {"type": "http", "refresh": 5, "days": "2"}}}
         """)
         XCTAssertEqual(config.version, 1)
         XCTAssertEqual(config.theme.palette, "tokyo-night")
         XCTAssertEqual(config.sources["s"], SourceConfig(type: "http"))
-        XCTAssertNil(config.widgets["a"]?.maxEvents)
-        XCTAssertEqual(config.widgets["a"]?.source, "s")
-        XCTAssertEqual(config.widgets["c"]?.worldClocks, [WorldClock(label: "A", tz: "UTC")])
-        XCTAssertEqual(config.views["main"], ViewConfig())
     }
 
     func testTypeAliases() throws {
-        let config = try decode("""
-        {"sources": {"cal": {"type": "eventkit"}}, "widgets": {"m": {"type": "spotify"}}}
-        """)
-        XCTAssertEqual(config.sources["cal"]?.type, "calendar")
-        XCTAssertEqual(config.widgets["m"]?.type, "media")
+        XCTAssertEqual(try decode(#"{"sources": {"cal": {"type": "eventkit"}}}"#).sources["cal"]?.type, "calendar")
     }
 
     func testSchemaAdditionsDecode() throws {
@@ -84,118 +61,17 @@ final class ConfigTests: XCTestCase {
             "cmd": {"type": "command", "argv": ["foo", "--bar"], "timeout": "3s", "refresh": "1m",
                     "parse": "raw", "env": {"A": "1"}},
             "cal": {"type": "calendar", "days": 3, "calendars": ["Work"]}
-          },
-          "widgets": {
-            "bar": {"type": "systemBar", "show": ["network", "uptime"],
-                    "privacy": {"command": ["toggle"], "stateFile": "/run/p"}},
-            "m": {"type": "media", "player": "Music", "hideWhenOff": false},
-            "sys": {"type": "systemHealth", "hosts": [{"source": "local", "key": "l", "interval": "10s"},
-                                                      {"name": "box", "source": "cmd"}]},
-            "w": {"type": "weatherCard", "units": "imperial"},
-            "cu": {"type": "claudeUsage", "path": "/x", "fiveHourLimit": 10, "weeklyLimit": 20}
           }
         }
         """)
         XCTAssertEqual(config.sources["cmd"], SourceConfig(
             type: "command", refresh: "1m", parse: "raw", argv: ["foo", "--bar"], timeout: "3s", env: ["A": "1"]))
         XCTAssertEqual(config.sources["cal"], SourceConfig(type: "calendar", days: 3, calendars: ["Work"]))
-        XCTAssertEqual(config.widgets["bar"]?.show, ["network", "uptime"])
-        XCTAssertEqual(config.widgets["bar"]?.privacy, PrivacyConfig(command: ["toggle"], stateFile: "/run/p"))
-        XCTAssertEqual(config.widgets["bar"]?.privacy?.isConfigured, true)
-        XCTAssertEqual(config.widgets["m"]?.player, "Music")
-        XCTAssertEqual(config.widgets["m"]?.hideWhenOff, false)
-        XCTAssertEqual(config.widgets["sys"]?.hosts, [
-            HostConfig(name: LocalHost.shortName, source: "local", key: "l", interval: "10s"),
-            HostConfig(name: "box", source: "cmd"),
-        ])
-        XCTAssertEqual(config.widgets["w"]?.units, "imperial")
-        // The v0.3 Claude options are accepted and ignored.
-        XCTAssertEqual(config.widgets["cu"], WidgetConfig(type: "claudeUsage"))
     }
 
-    func testLocalHostNameDefaultsToShortHostname() throws {
+    func testLocalHostNameIsShort() {
         XCTAssertFalse(LocalHost.shortName.isEmpty)
         XCTAssertFalse(LocalHost.shortName.contains("."))
-        let config = try decode(#"{"widgets": {"s": {"type": "systemHealth", "hosts": [{"source": "local"}, {"url": "https://x"}]}}}"#)
-        // The remote host without a name is dropped; the local one is named after this machine.
-        XCTAssertEqual(config.widgets["s"]?.hosts, [HostConfig(name: LocalHost.shortName, source: "local")])
-    }
-
-    func testPrivacyNeedsBothKeys() {
-        XCTAssertFalse(PrivacyConfig(command: ["x"]).isConfigured)
-        XCTAssertFalse(PrivacyConfig(stateFile: "/s").isConfigured)
-        XCTAssertFalse(PrivacyConfig(command: [], stateFile: "/s").isConfigured)
-        XCTAssertTrue(PrivacyConfig(command: ["x"], stateFile: "/s").isConfigured)
-    }
-
-    func testWidgetTitles() {
-        XCTAssertEqual(WidgetConfig(type: "agendaList").title(forKey: "agenda"), "Today")
-        XCTAssertEqual(WidgetConfig(type: "systemHealth").title(forKey: "systems"), "Systems")
-        XCTAssertEqual(WidgetConfig(type: "weatherCard").title(forKey: "weather"), "Weather")
-        XCTAssertEqual(WidgetConfig(type: "keyValueList").title(forKey: "exchangeRates"), "ExchangeRates")
-        XCTAssertEqual(WidgetConfig(type: "keyValueList", title: "Currencies").title(forKey: "exchange"), "Currencies")
-        XCTAssertNil(WidgetConfig(type: "clock").title(forKey: "clock"))
-    }
-
-    func testFullConfigRoundTrips() throws {
-        let config = try decode("""
-        {
-          "version": 1,
-          "hotkey": "f3",
-          "theme": {"palette": "tokyo-night", "background": "blur"},
-          "sources": {
-            "rates": {"type": "http", "url": "https://example.com/rates.json", "refresh": "4h", "parse": "json"},
-            "calendar": {"type": "eventkit", "refresh": "5m", "parse": "raw"}
-          },
-          "widgets": {
-            "clock": {"type": "clock", "worldClocks": [{"label": "UTC", "tz": "UTC"}]},
-            "bar": {"type": "systemBar", "show": ["uptime", "network"]},
-            "systems": {"type": "systemHealth", "provider": "foyer",
-                        "hosts": [{"name": "local", "source": "local"}, {"name": "box", "url": "https://box.example"}]},
-            "fx": {"type": "keyValueList", "title": "FX", "source": "rates",
-                   "items": [{"label": "A", "match": {"k": "a", "n": 1, "d": 1.5, "b": true, "z": null},
-                              "picks": {"buy": "x", "sell": "y"}, "format": "int"},
-                             {"label": "B", "source": "other", "pick": "rates.B", "format": "decimal"}]},
-            "weather": {"type": "weatherCard", "source": "w", "units": "imperial", "fields": {"temp": ".t"}},
-            "media": {"type": "spotify", "player": "Spotify", "hideWhenOff": false},
-            "bar2": {"type": "systemBar", "privacy": {"command": ["t"], "stateFile": "/s"}},
-            "claude": {"type": "claudeUsage", "fiveHourLimit": 1, "weeklyLimit": 2},
-            "agenda": {"type": "agendaList", "source": "calendar", "maxEvents": 3}
-          },
-          "views": {"main": {"order": ["clock", "bar"], "layout": "stack"}}
-        }
-        """)
-        XCTAssertEqual(try roundTrip(config), config)
-        XCTAssertEqual(config.hotkey, "f3")
-        XCTAssertEqual(config.widgets["fx"]?.items?.first?.match?["n"], .int(1))
-        XCTAssertEqual(config.widgets["fx"]?.items?.first?.match?["d"], .double(1.5))
-        XCTAssertEqual(config.widgets["fx"]?.items?.first?.match?["b"], .bool(true))
-        XCTAssertEqual(config.widgets["fx"]?.items?.first?.match?["z"], .null)
-        XCTAssertEqual(config.widgets["media"]?.type, "media")
-    }
-
-    func testBuiltInDefaultsRoundTrip() throws {
-        // The expanded tree isn't part of the config's JSON.
-        var plain = DefaultConfig.config
-        plain.expanded = nil
-        XCTAssertEqual(try roundTrip(DefaultConfig.config), plain)
-    }
-
-    func testBuiltInDefaultsReferenceExistingWidgetsAndSources() {
-        let config = DefaultConfig.config
-        for key in config.views["main"]?.order ?? [] {
-            XCTAssertNotNil(config.widgets[key], "view order names missing widget \(key)")
-        }
-        for (key, widget) in config.widgets {
-            if let source = widget.source {
-                XCTAssertNotNil(config.sources[source], "widget \(key) names missing source \(source)")
-            }
-            for item in widget.items ?? [] {
-                if let source = item.source {
-                    XCTAssertNotNil(config.sources[source], "item \(item.label) names missing source \(source)")
-                }
-            }
-        }
     }
 
     // MARK: AnyJSON

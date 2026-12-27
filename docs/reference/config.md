@@ -10,7 +10,7 @@ The other topics go deeper: `sources`, `widgets`, `expressions`, `functions`, `t
 2. `$XDG_CONFIG_HOME/vestal/config.json` if `XDG_CONFIG_HOME` is an absolute path, otherwise `~/.config/vestal/config.json`, if the file exists.
 3. Otherwise the built-in defaults alone.
 
-A running vestal reads the file again when it is saved, replaced or first written; for that it creates the default `vestal` folder at the start when it is missing. A file that can't be read or parsed changes nothing, and `vestal status` says why. That includes a link whose target is missing, while a dotfiles repository switches branches for example: the running config stays, and the target's return is noticed. Without a running config to keep, the built-in defaults run. After you point a link to the whole folder somewhere else, run `vestal reload`.
+A running vestal reads the file again when it is saved, replaced or first written; for that it creates the default `vestal` folder at the start when it is missing. A file that can't be read or parsed changes nothing; a line at the top of the dashboard and `vestal status` say why. That includes a link whose target is missing, while a dotfiles repository switches branches for example: the running config stays, and the target's return is noticed. Without a running config to keep, the built-in defaults run. After you point a link to the whole folder somewhere else, run `vestal reload`.
 
 `vestal status` shows the file a running instance loaded (`config:`). If `~/.config/vestal/config.json` is a symlink into `/nix/store`, Home Manager writes it from `programs.vestal.settings`: edit that Nix source instead.
 
@@ -45,7 +45,7 @@ Decoding is permissive, and nothing in the config stops vestal from starting:
 
 ## A config from someone else
 
-A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists the programs it finds, without running any, but it misses some (`vestal docs cli` says which), so also read every `argv`, `command` and `run` in the file, and every source written inside a widget. Then look at its `secrets` (files, variables and commands it reads), the `path` of its `file` sources, and the `url`s they could be sent to. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
+A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists the programs it can run, the files it reads and the addresses it asks or links to, with the secrets and data that go to each, without running or asking anything. The list is what vestal can see, no proof that the config is safe (`vestal docs cli`), so also read the file: what its programs and scripts do, and every address that `can send data` or has no host. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
 
 ## Compatibility
 

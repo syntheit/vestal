@@ -91,10 +91,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     private let server: IPCServer
 
     private var window: NSWindow?
+    /// The desktop's blur behind the dashboard.
+    private let blur = NSVisualEffectView()
     /// The dashboard, faded in and out over the blur (or the solid color).
     private var hosting: NSView?
-    /// The render model as the views observe it; kept across reloads, the
-    /// engine sends it a fresh snapshot.
+    /// The render model as the views observe it.
     private var store: RenderStore?
     /// Two-finger swipes between pages.
     private var swipes: PageSwipeController?
@@ -107,9 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     /// doesn't take away a dashboard that was shown again meanwhile.
     private var fade = 0
     /// True while a hide's fade-out is in flight, until its completion runs
-    /// (or a `show()` cancels it). A reload in that window must not draw
-    /// the new content at full alpha, or the stale completion's abrupt
-    /// `orderOut` would undo the fade.
+    /// (or a `show()` cancels it).
     private var isHiding = false
 
     init(loaded: LoadedConfig, hidden: Bool, server: IPCServer) {
@@ -133,19 +132,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
             loaded: loaded, server: server,
             platform: HeadlessPlatform(
                 sources: MacPlatform.sources, watcher: { DispatchConfigWatcher() },
-                stats: { SystemStatsSample.read(statusStats, volume: MacPlatform.audio.volume()) },
+                stats: { SystemStatsSample.read(statusStats, volume: SystemBridge.readVolume()) },
                 audio: MacPlatform.audio),
             surface: self, hotkeys: CarbonHotkeys(), gestures: MultitouchGestures())
         self.app = app
-        // Spotify and Music say when they change: the `media` sources read
-        // it at once while the dashboard is shown, instead of at their next
-        // poll (which answers from it too, without asking the player).
-        (MacPlatform.sources.media as? AppleScriptBackend)?.listen { [weak runtime = app.runtime] _ in
-            guard let runtime, runtime.isVisible else { return }
-            for key in runtime.keys where runtime.source(key)?.type == "media" {
-                Task { _ = await runtime.fetchNow(key) }
-            }
-        }
 
         let window = NSWindow(
             contentRect: Self.screenWithMouse()?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900),
@@ -167,13 +157,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         let server = self.server
         _ = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak runtime = app.runtime] _ in
+        ) { [weak self, weak runtime = app.runtime] _ in
             server.checkSocket()
-            MainActor.assumeIsolated { runtime?.startDueJobs() }
+            MainActor.assumeIsolated {
+                runtime?.startDueJobs()
+                self?.registerGesture(after: 10)
+            }
+        }
+        watchTrackpads { [weak self] in self?.registerGesture(after: 2) }
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            _ = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: name, object: nil, queue: .main
+            ) { [weak resident = app.resident] _ in
+                MainActor.assumeIsolated { resident?.setPaused(asleep) }
+            }
         }
 
-        attach(app.resident.engine)
-        buildDashboard(loaded)
+        let store = attach(app.resident.engine)
+        buildDashboard(in: window, store: store)
+        apply(loaded)
         installKeyMonitor()
         app.start(hidden: startHidden)
     }
@@ -187,22 +189,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
 
     // MARK: ResidentSurface
 
-    /// On the screen with the mouse, in front, with the keyboard focus. The
-    /// blur (or color) shows at once and the dashboard fades in.
+    /// The blur (or color) shows at once and the dashboard fades in.
     func show() {
         guard let window, let hosting else { return }
         // Shown already (`vestal show <view>` switching views): no new fade.
         let onScreen = window.isVisible && !isHiding && !fadeInPending
         fade += 1
         isHiding = false
-        if let screen = Self.screenWithMouse(), window.frame != screen.frame {
-            window.setFrame(screen.frame, display: false)
-        }
-        NSApp.unhide(nil)
-        window.alphaValue = 1
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        setAuroraPaused(false)
+        orderFront(window)
         guard !onScreen else { return fadeIn(hosting) }
         // The engine's snapshot for this show arrives in a moment (it
         // evaluates off the main actor); fade in when it has been drawn,
@@ -225,13 +219,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         fade += 1
         isHiding = false
         fadeInPending = false
+        // Before the window is in front, or it shows the old content.
+        hosting.layer?.removeAllAnimations()
+        hosting.alphaValue = 0
+        orderFront(window)
+    }
+
+    /// On the screen with the mouse, in front, with the keyboard focus.
+    private func orderFront(_ window: NSWindow) {
         if let screen = Self.screenWithMouse(), window.frame != screen.frame {
             window.setFrame(screen.frame, display: false)
         }
         NSApp.unhide(nil)
         window.alphaValue = 1
-        hosting.layer?.removeAllAnimations()
-        hosting.alphaValue = 0
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         setAuroraPaused(false)
@@ -279,9 +279,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         })
     }
 
-    /// A reload: the dashboard is built again from the new config, in place.
+    /// The start and every reload: the blur, or for `theme.background:
+    /// "none"` the palette's `bg`. The rest of a config comes with the
+    /// engine's model.
     func apply(_ loaded: LoadedConfig) {
-        buildDashboard(loaded)
+        let solid = loaded.config.theme.background == "none"
+        blur.isHidden = solid
+        let palette = RenderPalette(theme: loaded.expanded.top["theme"])
+        window?.backgroundColor = solid ? NSColor(RenderStyle(RenderTheme(colors: palette.colors)).color("bg")) : .clear
     }
 
     func quit() {
@@ -290,44 +295,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
 
     // MARK: Building
 
-    /// The window's content for `loaded`: the blur (or the palette's color
-    /// for `theme.background: "none"`) and the dashboard over it.
-    private func buildDashboard(_ loaded: LoadedConfig) {
-        guard let window else { return }
-        Palette.current = Palette.named(loaded.config.theme.paletteName)
-        let style = loaded.config.theme.backgroundStyle
-        guard let store else { return }
-        let content = RenderDashboardView(store: store, aurora: style == .aurora)
-
-        let frame = NSRect(origin: .zero, size: window.frame.size)
-        let background: NSView
-        if style == .solid {
-            background = NSView(frame: frame)
-            background.appearance = NSAppearance(named: .darkAqua)
-            window.backgroundColor = NSColor(Palette.current.background)
-        } else {
-            let visual = NSVisualEffectView(frame: frame)
-            visual.material = .hudWindow
-            visual.blendingMode = .behindWindow
-            visual.state = .active
-            visual.appearance = NSAppearance(named: .darkAqua)
-            background = visual
-            window.backgroundColor = .clear
+    /// The window's content, made once: the dashboard over the blur, hidden
+    /// until `show` fades it in.
+    private func buildDashboard(in window: NSWindow, store: RenderStore) {
+        blur.material = .hudWindow
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        let hosting = NSHostingView(rootView: RenderDashboardView(store: store))
+        hosting.alphaValue = 0
+        let content = NSView(frame: NSRect(origin: .zero, size: window.frame.size))
+        content.appearance = NSAppearance(named: .darkAqua)
+        for view in [blur, hosting] as [NSView] {
+            view.frame = content.bounds
+            view.autoresizingMask = [.width, .height]
+            content.addSubview(view)
         }
-        background.autoresizingMask = [.width, .height]
-
-        let hosting = NSHostingView(rootView: content)
-        hosting.frame = background.bounds
-        hosting.autoresizingMask = [.width, .height]
-        // Hidden until `show` fades it in; a reload while shown keeps it
-        // shown. Mid-fade-out (isHiding), the window still reports visible
-        // but is on its way down, so the new view starts hidden too: the
-        // fade-out's completion still runs and takes the window away, but
-        // never has to undo a full-alpha view it never faded.
-        hosting.alphaValue = (window.isVisible && !isHiding) ? 1 : 0
-        background.addSubview(hosting)
-
-        window.contentView = background
+        window.contentView = content
         self.hosting = hosting
     }
 
@@ -337,7 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     /// clipboard effects onto the pasteboard. The window's visibility stays
     /// the resident's (it calls `show`/`hide`); the engine's `visibility`
     /// message only tells a pending show that its first frame is ready.
-    private func attach(_ engine: RenderEngine) {
+    private func attach(_ engine: RenderEngine) -> RenderStore {
         let store = RenderStore { [weak engine] input in engine?.handle(input) }
         self.store = store
         let swipes = PageSwipeController(store: store)
@@ -376,6 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
                 NSLog("%@", "[vestal] \(level): \(text)")
             }
         }
+        return store
     }
 
     // MARK: Keys
@@ -386,16 +370,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     private func installKeyMonitor() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let engine = self?.resident?.engine, let name = RenderKeys.name(for: event) else { return event }
-            engine.key(name)
+            engine.key(name, isRepeat: event.isARepeat)
             return event.modifierFlags.contains(.command) ? event : nil
         }
     }
 
     // MARK: Helpers
 
+    /// Watches the trackpads again, `seconds` from now: right after a wake or
+    /// a connection they may not be ready.
+    private func registerGesture(after seconds: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            self?.resident?.registerGesture()
+        }
+    }
+
     /// The Metal aurora and the library backgrounds draw only while the
-    /// window is on screen. A view made later (a reload) starts in the right
-    /// state by itself (`PacedMTKView.viewDidMoveToWindow`).
+    /// window is on screen. A view made later (a reload names another one)
+    /// starts in the right state by itself (`PacedMTKView.viewDidMoveToWindow`).
     private func setAuroraPaused(_ paused: Bool) {
         // Drawn clock faces run their hands and folds only while shown.
         RenderPulse.shared.running = !paused

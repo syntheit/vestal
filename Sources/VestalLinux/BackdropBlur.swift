@@ -97,6 +97,10 @@ enum GLShader {
 }
 
 final class BackdropBlur {
+    /// VESTAL_TRACE_BACKDROP=1: time every show's blur, which waits for the
+    /// GPU, and log it with the capture.
+    static let traced = ProcessInfo.processInfo.environment["VESTAL_TRACE_BACKDROP"] == "1"
+
     /// The blurred capture at half size, row 0 at the top of the output;
     /// 0 when there is none.
     private(set) var texture: GLuint = 0
@@ -139,11 +143,10 @@ final class BackdropBlur {
     }
 
     /// Blurs `capture` with a Gaussian of standard deviation `radius / 2`
-    /// capture pixels into `texture`, and waits for the GPU to finish.
-    /// Leaves another framebuffer and viewport bound: the caller restores
-    /// its own. Context current, `prepare` done. Returns the milliseconds
-    /// it took.
-    func run(_ capture: OutputCapture, radius: Double) -> Result<Double, GLFailure> {
+    /// capture pixels into `texture`. Leaves another framebuffer and
+    /// viewport bound: the caller restores its own. Context current,
+    /// `prepare` done. Returns the milliseconds it took when `traced`.
+    func run(_ capture: OutputCapture, radius: Double) -> Result<Double?, GLFailure> {
         let started = DispatchTime.now().uptimeNanoseconds
         releaseResult()
         guard down != 0, let pixels = capture.pixels else { return .failure(GLFailure(description: "not prepared")) }
@@ -249,7 +252,7 @@ final class BackdropBlur {
         epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), 0)
         epoxy_glBindFramebuffer!(GLenum(GL_FRAMEBUFFER), 0)
         texture = textures[1]
-        // Measured, and the first frame needs it done anyway.
+        guard Self.traced else { return .success(nil) }
         epoxy_glFinish!()
         return .success(Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
     }

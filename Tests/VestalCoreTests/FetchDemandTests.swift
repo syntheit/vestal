@@ -29,7 +29,7 @@ final class FetchDemandTests: XCTestCase {
         runtime.setView(view ?? RenderConfigModel(loaded: loaded).defaultView)
         func fetched() -> Set<String> {
             Set(runtime.keys.filter { runtime.snapshot($0)?.data != nil }.map { key in
-                guard let source = runtime.source(key), key.description.hasPrefix("inline:") else { return key.description }
+                guard let source = runtime.source(key), key.hasPrefix("inline:") else { return key }
                 return source.argv?.joined(separator: " ") ?? "inline " + source.type
             })
         }
@@ -211,6 +211,17 @@ final class FetchDemandTests: XCTestCase {
     }
 
     @MainActor
+    func testAPopupsOwnSources() async {
+        for popup in [#"{ "type": "text", "text": "x", "source": { "type": "command", "argv": ["a"] } }"#, #"{ "type": "card", "program": "a" }"#] {
+            await check("""
+                { "templates": { "card": { "params": { "program": { "type": "string" } },
+                    "widget": { "type": "text", "text": "x", "source": { "type": "command", "argv": [{ "param": "program" }] } } } },
+                  "keys": { "o": { "popup": \(popup) } }, "views": { "main": { "children": ["clock"] } } }
+                """, shown: ["a"])
+        }
+    }
+
+    @MainActor
     func testAPopupsComputedSourceMayBeAnySource() async {
         for from in [#""{{ .which }}""#, #"{ "expr": ".which" }"#] {
             // check-config takes both for a wrong name, but the popup draws.
@@ -283,6 +294,29 @@ final class FetchDemandTests: XCTestCase {
             """, shown: ["host:nas"])
     }
 
+    /// The presets that read sources by the names in their parameters.
+    @MainActor
+    func testHealthAndKeyValueListsFetchOnlyWhatTheyName() async {
+        for density in ["comfortable", "compact"] {
+            let more = #""theme": { "density": "\#(density)" },"#
+            await check(reading: ["a", "b"], #"{ "type": "keyValueList", "source": "a", "items": [{ "label": "x", "pick": "x" }, { "label": "y", "pick": "y", "source": "b" }] }"#, more: more)
+            await check(reading: ["b"], #"{ "type": "keyValueList", "items": [{ "label": "y", "pick": "y", "source": "b" }] }"#, more: more)
+            await check(reading: ["a"], #"{ "type": "systemHealth", "hosts": [{ "name": "x", "source": "a" }] }"#, more: more)
+        }
+        await check(reading: ["a"], #"{ "type": "text", "text": "x", "action": { "popup": { "type": "hostDetail", "host": { "name": "x", "source": "a" } } } }"#)
+    }
+
+    /// An item of `show` that is known only when the popup opens may be any.
+    func testAnItemWorkedOutInAPopupHidesNone() {
+        for item in [#"{ "expr": "\"claude\"" }"#, #""{{ \"claude\" }}""#] {
+            let loaded = ConfigLoader.load(data: Data(#"""
+                { "templates": { "t": { "params": { "q": { "type": "string" } }, "widget": { "type": "aiUsage", "show": ["codex", { "param": "q" }] } } },
+                  "keys": { "o": { "popup": { "type": "t", "q": \#(item) } } }, "views": { "main": { "children": ["clock"] } } }
+                """#.utf8))
+            XCTAssertTrue(TreeReaders(config: loaded.config).sources(in: "main").isSuperset(of: ["claude", "codex"]), item)
+        }
+    }
+
     /// `vestal render` loads what a popup reads only when keys are pressed.
     func testRenderLoadsAPopupsSourceWithPress() throws {
         let directory = try makeTemporaryDirectory(), config = directory.appendingPathComponent("config.json")
@@ -315,7 +349,7 @@ final class FetchDemandTests: XCTestCase {
         await settle()
         XCTAssertEqual(fetcher.calls, [])
         runtime.apply(config(#""clock", { "type": "aiUsage", "show": ["codex"] }"#))
-        await waitUntil { runtime.snapshot(.source("codex"))?.data != nil }
+        await waitUntil { runtime.snapshot("codex")?.data != nil }
         XCTAssertEqual(fetcher.calls, ["codex"])
         runtime.apply(config(#""clock""#))
         clock.advance(86_400)

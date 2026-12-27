@@ -42,17 +42,6 @@ extension LinuxProc {
         return capacities.mapValues { Double($0) >= Double(largest) * 0.6 ? "performance" : "efficiency" }
     }
 
-    /// Each core's load between two readings (the average since boot when
-    /// `previous` is empty), performance cores first, then by number.
-    public static func coreLoads(previous: [Int: CPUTimes], now: [Int: CPUTimes], kinds: [Int: String]) -> [CoreLoad] {
-        now.keys.sorted { a, b in
-            let rank = { (index: Int) in kinds[index] == "efficiency" ? 1 : 0 }
-            return (rank(a), a) < (rank(b), b)
-        }.map { index in
-            CoreLoad(percent: cpuPercent(from: previous[index], to: now[index]!), kind: kinds[index])
-        }
-    }
-
     // MARK: Memory parts (/proc/meminfo)
 
     /// The five parts, adding up to MemTotal (see `MemoryParts`). Nil

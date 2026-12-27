@@ -9,6 +9,7 @@ final class ConformanceTests: XCTestCase {
     func testTheFixtureForTheWebRendererIsCurrent() throws {
         let sections: [(String, [Any])] = [
             ("defaults", try defaults()),
+            ("sizes", try sizes()),
             ("time", times()),
             ("day", (0..<24).map(AnalogMath.isDay)),
             ("analog", analog()),
@@ -48,6 +49,29 @@ final class ConformanceTests: XCTestCase {
             let content = try XCTUnwrap(Mirror(reflecting: node.content).children.first).value
             for case let (name?, value) in Mirror(reflecting: content).children { fields[name] = value }
             return ["type": type, "fields": fields]
+        }
+    }
+
+    /// The content sizes the layout doesn't measure: every type as it is by
+    /// default, then what their fields change.
+    private func sizes() throws -> [Any] {
+        let cells = Array(repeating: "accent", count: 10)
+        let set: [(axis: RenderAxis, node: [String: Any])] = [
+            (.v, ["type": "icon", "size": 20]), (.v, ["type": "divider", "axis": "v", "thickness": 3]),
+            (.h, ["type": "spacer", "min": 6]), (.v, ["type": "spacer", "min": 6]),
+            (.v, ["type": "heatmap", "cells": cells, "rows": 4, "cell": 9, "gap": 2]),
+            (.v, ["type": "heatmap", "cells": cells, "rows": 4, "cell": 9, "gap": 2, "direction": "rows"]),
+            (.v, ["type": "analog", "size": 64]), (.v, ["type": "moon", "size": 30]),
+            (.v, ["type": "flip", "text": "10:42", "small": "07", "size": 60, "smallSize": 27]),
+            (.v, ["type": "matrix", "text": "12:30", "size": 50]), (.v, ["type": "matrix", "text": "12:30", "size": 50, "cells": "segments"]),
+        ]
+        return try (RenderDowngrade.nodeTypeMinor.keys.sorted().map { (.v, ["type": $0]) } + set).compactMap { axis, node -> Any? in
+            let decoded = try RenderJSON.decoder.decode(RenderNode.self, from: Data(json(node.merging(["id": "x"]) { $1 }).utf8))
+            switch decoded.intrinsicSize(parentAxis: axis) {
+            case .measured: return nil
+            case .fixed(let width, let height): return ["axis": axis, "node": node, "width": width, "height": height]
+            case .square(let side): return ["axis": axis, "node": node, "width": side, "height": side]
+            }
         }
     }
 

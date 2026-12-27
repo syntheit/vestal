@@ -171,7 +171,8 @@ public enum CLI {
                                Check a config file (default: the one vestal loads;
                                - reads stdin): each finding with its JSON pointer,
                                line and a did-you-mean. --commands lists the
-                               programs it finds
+                               programs it can run, the files it reads and the
+                               addresses it asks or links to
           print-config [path|-] [--origins | --expanded | --templates]
                                Print the effective config as JSON, defaults merged
                                in; --origins shows which layer set each value,
@@ -182,9 +183,10 @@ public enum CLI {
                                Evaluate a jq expression as a widget would, with the
                                vestal functions and the config's functions
           render [--format tree|json|text] [--view <name>] [--press <key>]... [--at <time>]
-                 [--cached|--fetch|--data <dir>] [--strict]
+                 [--cached|--fetch|--data <dir>] [--strict] [--record <dir>]
                                Print the render model of a view: an outline (tree),
-                               the snapshot (json) or a rough picture (text)
+                               the snapshot (json) or a rough picture (text);
+                               --record keeps the live data as fixtures for --data
           explain <node id or widget key> [--view <name>] [--json]
                                Everything about one widget: template chain, source,
                                vars, when, fields as written and as resolved
@@ -209,8 +211,9 @@ public enum CLI {
                                clipped and truncated flags
           gallery [--out <dir>] [--only <name>...] [--scale <n>] [--json]
                                Render every sample (`docs samples`) to <dir>/<name>.png
-                               with index.json and README.md; without a screen, only
-                               validate them and write index.json with "image": null
+                               with index.json and README.md (--scale is macOS only);
+                               without a screen, only validate them and write
+                               index.json with "image": null
           init [--starter <id>] [--list] [--print] [--force] [--path <file>]
                                Write a starter dashboard's config to the config path
                                (default starter: default); --list shows them, --print
@@ -531,7 +534,7 @@ public enum CLI {
         } else {
             lines.append("  battery: none")
         }
-        lines.append("  volume: " + (stats.volume.map { "\($0.level)%" + ($0.muted ? " (muted)" : "") } ?? "unknown"))
+        lines.append("  volume: " + (stats.volume?.level.map { "\($0)%" } ?? "unknown") + (stats.volume?.muted == true ? " (muted)" : ""))
         lines.append("  uptime: \(Format.uptimeLong(Int(stats.uptime)))")
         lines.append("  network: in \(Format.rate(stats.network.bytesIn))/s, out \(Format.rate(stats.network.bytesOut))/s")
         return lines

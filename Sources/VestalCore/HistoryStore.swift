@@ -32,6 +32,10 @@ public final class HistoryStore {
     private var series: [String: [String: Series]] = [:]
     /// Sources whose histories stay in memory.
     private var ephemeral: Set<String> = []
+    /// When `save(_:at:interval:)` last wrote each source, and the sources it
+    /// put off.
+    private var savedAt: [String: Date] = [:]
+    private var unsaved: Set<String> = []
 
     public init(directory: String?) {
         self.directory = directory
@@ -117,8 +121,26 @@ public final class HistoryStore {
         directory.map { "\($0)/\(source.replacingOccurrences(of: "/", with: "_")).json" }
     }
 
+    /// Writes `source`'s histories, unless it did so less than `interval`
+    /// before `time`: then a later call or `flush` does.
+    public func save(_ source: String, at time: Date, interval: TimeInterval) {
+        // A negative age: the clock went back.
+        if let last = savedAt[source], (0..<interval).contains(time.timeIntervalSince(last)) {
+            unsaved.insert(source)
+            return
+        }
+        savedAt[source] = time
+        save(source)
+    }
+
+    /// Writes what `save(_:at:interval:)` put off.
+    public func flush() {
+        for source in unsaved { save(source) }
+    }
+
     /// Writes `source`'s histories (removes the file when it has none).
     public func save(_ source: String) {
+        unsaved.remove(source)
         guard let directory, let path = path(for: source) else { return }
         guard !ephemeral.contains(source), let current = series[source], !current.isEmpty else {
             try? FileManager.default.removeItem(atPath: path)

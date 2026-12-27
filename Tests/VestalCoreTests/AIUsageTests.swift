@@ -354,15 +354,16 @@ final class AIUsageTests: XCTestCase {
     @MainActor
     func testCodexRefreshesOnShowAfterAMinute() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
-        let config = expanded(Config(sources: ["codex": SourceConfig(type: "codex")],
-                                     widgets: ["bar": WidgetConfig(type: "systemBar", show: ["codexUsage"])],
-                                     views: ["main": ViewConfig(order: ["bar"])]))
+        let config = loadConfig("""
+            {"sources": {"codex": {"type": "codex"}}, "widgets": {"bar": {"type": "systemBar", "show": ["codexUsage"]}},
+             "views": {"main": {"children": ["bar"]}}}
+            """)
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.start()
         await settle()
         XCTAssertEqual(fetcher.count("codex"), 0, "visible-only")
         runtime.setVisible(true)
-        await waitUntil { runtime.snapshot(.source("codex"))?.data != nil }
+        await waitUntil { runtime.snapshot("codex")?.data != nil }
         XCTAssertEqual(fetcher.count("codex"), 1)
 
         clock.advance(30)

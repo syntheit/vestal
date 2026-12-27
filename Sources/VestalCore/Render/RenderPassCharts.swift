@@ -73,14 +73,18 @@ extension RenderPass {
     }
 
     /// The text shown instead of a chart whose data is null, when the widget
-    /// has a `placeholder`.
-    func placeholderNode(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode? {
+    /// has a `placeholder`. `width` and `height` are the chart's own.
+    func placeholderNode(_ w: [String: AnyJSON], id: String, scope: Scope, width: RenderLength? = nil,
+                         height: RenderLength? = nil) -> RenderNode? {
         guard case .string(let text)? = w["placeholder"] else { return nil }
         var style = scope.style
         style.size = 11 * scope.style.scale
         style.color = "dim"
-        return textNode(id: id, text: renderText(text, id: id, field: "placeholder", scope: scope), style: style, lines: 1,
-                        align: .start)
+        var node = textNode(id: id, text: renderText(text, id: id, field: "placeholder", scope: scope), style: style, lines: 1,
+                            align: .start)
+        node.width = length(w["width"], id: id, field: "width", scope: scope) ?? width
+        node.height = length(w["height"], id: id, field: "height", scope: scope) ?? height
+        return node
     }
 
     /// A color field for one value (`$value` is it), or `fallback`.
@@ -95,10 +99,13 @@ extension RenderPass {
 
     func bars(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode {
         let data = dataArray(w["values"], id: id, field: "values", scope: scope)
-        if data == nil, let placeholder = placeholderNode(w, id: id, scope: scope) { return placeholder }
-        let entries = (data ?? []).map(entry)
         let horizontal = string(w["orientation"], id: id, field: "orientation", scope: scope) == "horizontal"
         let scale = scope.style.scale
+        if data == nil, let placeholder = placeholderNode(w, id: id, scope: scope, width: horizontal ? .fill : .points(160 * scale),
+                                                          height: horizontal ? nil : .points(48 * scale)) {
+            return placeholder
+        }
+        let entries = (data ?? []).map(entry)
         let present = entries.compactMap(\.value)
         var top = numeric(w["max"], id: id, field: "max", scope: scope) ?? present.max() ?? 0
         if !(top > 0) { top = 1 }
@@ -202,6 +209,8 @@ extension RenderPass {
             children.append(textNode(id: "\(id)/\(cell + 1)", text: text, style: valueStyle, lines: 1, align: .end))
         }
         var node = RenderNode(id: id, .grid(.init(columns: columns, gap: 8 * scale, rowGap: rowGap, children: children)))
+        node.width = length(w["width"], id: id, field: "width", scope: scope)
+        node.height = length(w["height"], id: id, field: "height", scope: scope)
         node.alt = "bars: " + entries.map { item in
             "\(item.label.map { "\($0) " } ?? "")\(item.value.map(Self.shortNumber) ?? "–")"
         }.joined(separator: ", ")
@@ -212,7 +221,7 @@ extension RenderPass {
 
     func stackedBar(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode {
         let data = dataArray(w["segments"], id: id, field: "segments", scope: scope)
-        if data == nil, let placeholder = placeholderNode(w, id: id, scope: scope) { return placeholder }
+        if data == nil, let placeholder = placeholderNode(w, id: id, scope: scope, width: .fill) { return placeholder }
         let scale = scope.style.scale
         let entries = (data ?? []).map(entry).filter { ($0.value ?? 0) > 0 }
         let sum = entries.reduce(0) { $0 + ($1.value ?? 0) }
@@ -414,7 +423,7 @@ extension RenderPass {
         case .double(let d)?:
             return d.isFinite ? d : nil
         case .string(let text)?:
-            if let literal = VestalFunctions.parseISO8601(text) ?? Double(text.trimmingCharacters(in: .whitespaces)) { return literal }
+            if let literal = CivilDate.time(text) { return literal }
             return timeValue(eval(text, id: id, field: field, scope: scope).map(\.anyJSON), id: id, field: field)
         case .object?:
             return timeValue(literal(value, id: id, field: field, scope: scope), id: id, field: field)

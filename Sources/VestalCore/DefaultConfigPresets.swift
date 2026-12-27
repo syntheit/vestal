@@ -206,7 +206,7 @@ public enum DefaultPresets {
         },
         "widget": {
           "type": "section", "title": { "param": "title" }, "spaceBefore": 24,
-          "vars": { "rows": "$items | map(kv_legacy(.; $source)) | map(select(. != null))" },
+          "vars": { "rows": "\#(OriginalWidgets.keyValueRows)" },
           "when": "$rows | length > 0",
           "children": [
             {
@@ -247,7 +247,7 @@ public enum DefaultPresets {
               "children": [
                 { "type": "icon", "size": 12, "weight": "fill", "color": "subtle",
                   "name": { "expr": "if .muted then \"speaker-x\" else ((.volume // 0) | step([[0, \"speaker-none\"], [1, \"speaker-low\"], [66, \"speaker-high\"]])) end" } },
-                { "type": "text", "text": "{{ .volume // 0 }}%", "when": ".muted | not", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                { "type": "text", "text": "{{ .volume }}%", "when": "(.muted | not) and .volume != null", "style": { "size": 12, "font": "mono", "color": "subtle" } }
               ] }
           ]
         }
@@ -406,7 +406,7 @@ public enum DefaultPresets {
             {
               "type": "list", "gap": 8, "width": "fill",
               "vars": {
-                "rows": "$hosts | map(select(.name != null)) | uniq_by(.name) | map(. + host_health(.; $provider)) | map(select(.seen))",
+                "rows": "\#(OriginalWidgets.healthRows)",
                 "nameWidth": "[60, ($rows | map(.name | tostring | length) | max // 0) * 8 | ceil] | max"
               },
               "items": "$rows",
@@ -441,7 +441,7 @@ public enum DefaultPresets {
         },
         "widget": {
           "type": "stack", "gap": 16, "padding": 20, "width": "fill",
-          "vars": { "h": "host_health($host; $provider)" },
+          "vars": { "h": "\#(OriginalWidgets.hostDetails)" },
           "children": [
             { "type": "row", "align": "baseline", "width": "fill", "children": [
               { "type": "text", "text": "{{ $host.name }}", "style": { "size": 18, "weight": "semibold", "font": "mono" } },

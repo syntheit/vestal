@@ -77,10 +77,8 @@ public final class NetworkDay: @unchecked Sendable {
         guard let path, let state else { return }
         if !force, let lastSave, now.timeIntervalSince(lastSave) < 60 { return }
         lastSave = now
-        let directory = (path as NSString).deletingLastPathComponent
-        try? FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true,
-                                                 attributes: [.posixPermissions: 0o700])
         guard let data = try? JSONEncoder().encode(state) else { return }
-        FileManager.default.createFile(atPath: path, contents: data, attributes: [.posixPermissions: 0o600])
+        SnapshotCache.makePrivateDirectory((path as NSString).deletingLastPathComponent)
+        SnapshotCache.writePrivate(data, to: path)
     }
 }

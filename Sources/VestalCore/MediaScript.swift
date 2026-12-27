@@ -39,6 +39,13 @@ public enum MediaScript {
         "tell application \(quoted(player)) to previous track"
     }
 
+    /// Whether a compiled script that failed with this error is compiled and
+    /// run once more: the player may have quit and started again since. Not
+    /// after a timeout (-1712), as the player may still do what was asked.
+    public static func runsAgain(after errorNumber: Int?) -> Bool {
+        errorNumber != -1712
+    }
+
     // MARK: The whole track
 
     /// Separates the fields of `track`'s answer: the ASCII unit separator,

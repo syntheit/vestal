@@ -8,8 +8,8 @@ sources
   {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda"],"when":"always"}
   {"definition":{"history":{"w:67944e9c":{"every":"5m","size":96,"value":".session.percent"}},"type":"claude"},"name":"claude","origin":"config","refresh":"5m","status":"idle","type":"claude","usedBy":["ops/1","ops/3"],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":["ops/1"],"when":"visible"}
-  {"definition":{"body":"{\"query\":\"query { r0: repository(owner: \\\"acme\\\", name: \\\"api\\\") { name nameWithOwner defaultBranchRef { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } } r1: repository(owner: \\\"acme\\\", name: \\\"web\\\") { name nameWithOwner defaultBranchRef { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } } r2: repository(owner: \\\"acme\\\", name: \\\"infra\\\") { name nameWithOwner ref(qualifiedName: \\\"update-flake\\\") { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } } r3: repository(owner: \\\"acme\\\", name: \\\"docs\\\") { name nameWithOwner defaultBranchRef { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } } }\"}","headers":{"Accept":"application/vnd.github+json","Authorization":"Bearer {{ $secrets.github }}","Content-Type":"application/json"},"method":"POST","refresh":"5m","timeout":"20s","transform":"if .data == null then error(.errors[0].message // \"GitHub returned no data\") else .data | to_entries | sort_by(.key | ltrimstr(\"r\") | tonumber) | map(.value | select(. != null)) | map((.defaultBranchRef // .ref) as $b | select($b != null) | ($b.target.history.nodes // [] | map(([.checkSuites.nodes[]? | select(.conclusion != \"SKIPPED\" and .conclusion != \"NEUTRAL\" and .conclusion != \"STALE\")]) as $s | {state: (if ($s | length) == 0 then \"none\" elif any($s[]; .status != \"COMPLETED\") then \"running\" elif any($s[]; .conclusion == \"FAILURE\" or .conclusion == \"TIMED_OUT\" or .conclusion == \"STARTUP_FAILURE\" or .conclusion == \"ACTION_REQUIRED\") then \"failure\" elif any($s[]; .conclusion == \"CANCELLED\") then \"cancelled\" else \"success\" end), started: ($s | map(.createdAt | to_epoch) | min), finished: ($s | map(.updatedAt | to_epoch) | max)}) | map(select(.state != \"none\")) | .[0:30] | reverse) as $runs | {repo: .name, nameWithOwner, branch: $b.name, url: (\"https://github.com/\" + .nameWithOwner + \"/actions?query=branch%3A\" + ($b.name | @uri)), runs: ($runs | map(.state)), state: (($runs | last | .state) // \"none\"), started: (($runs | last | .started) // null), finished: (($runs | last | .finished) // null)}) end","type":"http","url":"https://api.github.com/graphql","when":"visible"},"name":"inline:5cd8c8cf","origin":"inline","refresh":"5m","status":"idle","type":"http","usedBy":["ops/4","reviews/1"],"when":"visible"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
+  {"definition":{"body":"{\"query\":\"query { r0: repository(owner: \\\"acme\\\", name: \\\"api\\\") { name nameWithOwner defaultBranchRef { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } } r1: repository(owner: \\\"acme\\\", name: \\\"web\\\") { name nameWithOwner defaultBranchRef { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } } r2: repository(owner: \\\"acme\\\", name: \\\"infra\\\") { name nameWithOwner ref(qualifiedName: \\\"update-flake\\\") { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } } r3: repository(owner: \\\"acme\\\", name: \\\"docs\\\") { name nameWithOwner defaultBranchRef { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } } }\"}","headers":{"Accept":"application/vnd.github+json","Authorization":"Bearer {{ $secrets.github }}","Content-Type":"application/json"},"method":"POST","refresh":"5m","timeout":"20s","transform":"([\"acme/api\",\"acme/web\",\"acme/infra@update-flake\",\"acme/docs\"]) as $repos | if .data == null then error(.errors[0].message // \"GitHub returned no data\") else .data as $answer | $repos | map(select(type == \"string\" and contains(\"/\"))) | to_entries | map($answer[\"r\" + (.key | tostring)] as $r | (.value | split(\"@\")) as $p | ($p[1:] | join(\"@\")) as $branch | (if $branch == \"\" then $r.defaultBranchRef else $r.ref end) as $b | ($b.target.history.nodes // [] | map(([.checkSuites.nodes[]? | select(.conclusion != \"SKIPPED\" and .conclusion != \"NEUTRAL\" and .conclusion != \"STALE\")]) as $s | {state: (if ($s | length) == 0 then \"none\" elif any($s[]; .status != \"COMPLETED\") then \"running\" elif any($s[]; .conclusion == \"FAILURE\" or .conclusion == \"TIMED_OUT\" or .conclusion == \"STARTUP_FAILURE\" or .conclusion == \"ACTION_REQUIRED\") then \"failure\" elif any($s[]; .conclusion == \"CANCELLED\") then \"cancelled\" else \"success\" end), started: ($s | map(.createdAt | to_epoch) | min), finished: ($s | map(.updatedAt | to_epoch) | max)}) | map(select(.state != \"none\")) | .[0:30] | reverse) as $runs | ($r.nameWithOwner // $p[0]) as $name | {repo: ($r.name // ($name | split(\"/\") | last)), nameWithOwner: $name, branch: ($b.name // $branch), url: (\"https://github.com/\" + $name + (if $b == null then \"\" else \"/actions?query=branch%3A\" + ($b.name | @uri) end)), runs: ($runs | map(.state)), state: (if $r == null or ($b == null and $branch != \"\") then \"unavailable\" else ($runs | last | .state) // \"none\" end), started: ($runs | last | .started), finished: ($runs | last | .finished)}) end","type":"http","url":"https://api.github.com/graphql","when":"visible"},"name":"inline:bf6ec63b","origin":"inline","refresh":"5m","status":"idle","type":"http","usedBy":["ops/4","reviews/1"],"when":"visible"}
   {"definition":{"body":"{\"query\":\"query($q: String!) { search(query: $q, type: ISSUE, first: 30) { nodes { ... on PullRequest { number title url additions deletions createdAt isDraft reviewDecision author { login } repository { name nameWithOwner } } } } }\",\"variables\":{\"q\":\"is:pr is:open review-requested:@me archived:false\"}}","headers":{"Accept":"application/vnd.github+json","Authorization":"Bearer {{ $secrets.github }}","Content-Type":"application/json"},"method":"POST","refresh":"5m","timeout":"20s","transform":"if (.data.search // null) == null then error(.errors[0].message // \"GitHub returned no data\") else .data.search.nodes | map(select(.number != null)) | map({repo: .repository.name, nameWithOwner: .repository.nameWithOwner, number, title, url, additions: (.additions // 0), deletions: (.deletions // 0), author: (.author.login // \"ghost\"), created: (.createdAt | to_epoch), draft: (.isDraft // false), state: (if .isDraft then \"draft\" elif .reviewDecision == \"APPROVED\" then \"approved\" elif .reviewDecision == \"CHANGES_REQUESTED\" then \"changes\" else \"review\" end)}) | sort_by(.created) | reverse end","type":"http","url":"https://api.github.com/graphql","when":"visible"},"name":"inline:ea1d9e76","origin":"inline","refresh":"5m","status":"idle","type":"http","usedBy":["reviews/0"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar"],"when":"visible"}
@@ -113,7 +113,7 @@ render --view ops
         {"action":true,"align":"center","axis":"h","gap":10,"id":"ops/4/1/@acme%2Fapi%40main","type":"stack","width":"fill"}
           {"color":"good","glyph":"","id":"ops/4/1/@acme%2Fapi%40main/0","name":"check-circle","type":"icon"}
           {"font":"mono","id":"ops/4/1/@acme%2Fapi%40main/1","lines":1,"minWidth":40,"text":"api","type":"text","weight":600}
-          {"color":"subtle","font":"mono","id":"ops/4/1/@acme%2Fapi%40main/2","lines":1,"maxWidth":180,"minWidth":92,"size":12,"text":"main","type":"text"}
+          {"color":"subtle","font":"mono","id":"ops/4/1/@acme%2Fapi%40main/2","lines":1,"size":12,"text":"main","type":"text","width":92}
           {"align":"center","axis":"h","gap":2,"id":"ops/4/1/@acme%2Fapi%40main/3","type":"stack"}
             {"background":"#f06b6b80","height":14,"id":"ops/4/1/@acme%2Fapi%40main/3/@0","radius":1.5,"type":"spacer","width":6}
             {"background":"#f06b6b80","height":14,"id":"ops/4/1/@acme%2Fapi%40main/3/@1","radius":1.5,"type":"spacer","width":6}
@@ -132,7 +132,7 @@ render --view ops
         {"action":true,"align":"center","axis":"h","gap":10,"id":"ops/4/1/@acme%2Fweb%40main","type":"stack","width":"fill"}
           {"color":"bad","glyph":"","id":"ops/4/1/@acme%2Fweb%40main/0","name":"x-circle","type":"icon"}
           {"font":"mono","id":"ops/4/1/@acme%2Fweb%40main/1","lines":1,"minWidth":40,"text":"web","type":"text","weight":600}
-          {"color":"subtle","font":"mono","id":"ops/4/1/@acme%2Fweb%40main/2","lines":1,"maxWidth":180,"minWidth":92,"size":12,"text":"main","type":"text"}
+          {"color":"subtle","font":"mono","id":"ops/4/1/@acme%2Fweb%40main/2","lines":1,"size":12,"text":"main","type":"text","width":92}
           {"align":"center","axis":"h","gap":2,"id":"ops/4/1/@acme%2Fweb%40main/3","type":"stack"}
             {"background":"#73cf8f80","height":14,"id":"ops/4/1/@acme%2Fweb%40main/3/@0","radius":1.5,"type":"spacer","width":6}
             {"background":"#73cf8f80","height":14,"id":"ops/4/1/@acme%2Fweb%40main/3/@1","radius":1.5,"type":"spacer","width":6}
@@ -151,7 +151,7 @@ render --view ops
         {"action":true,"align":"center","axis":"h","gap":10,"id":"ops/4/1/@acme%2Finfra%40update-flake","type":"stack","width":"fill"}
           {"color":"warn","glyph":"","id":"ops/4/1/@acme%2Finfra%40update-flake/0","name":"circle-notch","type":"icon"}
           {"font":"mono","id":"ops/4/1/@acme%2Finfra%40update-flake/1","lines":1,"minWidth":40,"text":"infra","type":"text","weight":600}
-          {"color":"subtle","font":"mono","id":"ops/4/1/@acme%2Finfra%40update-flake/2","lines":1,"maxWidth":180,"minWidth":92,"size":12,"text":"update-flake","type":"text"}
+          {"color":"subtle","font":"mono","id":"ops/4/1/@acme%2Finfra%40update-flake/2","lines":1,"size":12,"text":"update-flake","type":"text","width":92}
           {"align":"center","axis":"h","gap":2,"id":"ops/4/1/@acme%2Finfra%40update-flake/3","type":"stack"}
             {"background":"#73cf8f80","height":14,"id":"ops/4/1/@acme%2Finfra%40update-flake/3/@0","radius":1.5,"type":"spacer","width":6}
             {"background":"#73cf8f80","height":14,"id":"ops/4/1/@acme%2Finfra%40update-flake/3/@1","radius":1.5,"type":"spacer","width":6}
@@ -170,7 +170,7 @@ render --view ops
         {"action":true,"align":"center","axis":"h","gap":10,"id":"ops/4/1/@acme%2Fdocs%40main","type":"stack","width":"fill"}
           {"color":"good","glyph":"","id":"ops/4/1/@acme%2Fdocs%40main/0","name":"check-circle","type":"icon"}
           {"font":"mono","id":"ops/4/1/@acme%2Fdocs%40main/1","lines":1,"minWidth":40,"text":"docs","type":"text","weight":600}
-          {"color":"subtle","font":"mono","id":"ops/4/1/@acme%2Fdocs%40main/2","lines":1,"maxWidth":180,"minWidth":92,"size":12,"text":"main","type":"text"}
+          {"color":"subtle","font":"mono","id":"ops/4/1/@acme%2Fdocs%40main/2","lines":1,"size":12,"text":"main","type":"text","width":92}
           {"align":"center","axis":"h","gap":2,"id":"ops/4/1/@acme%2Fdocs%40main/3","type":"stack"}
             {"background":"#73cf8f80","height":14,"id":"ops/4/1/@acme%2Fdocs%40main/3/@0","radius":1.5,"type":"spacer","width":6}
             {"background":"#73cf8f80","height":14,"id":"ops/4/1/@acme%2Fdocs%40main/3/@1","radius":1.5,"type":"spacer","width":6}
@@ -252,32 +252,32 @@ render --view reviews
             {"color":"accent","glyph":"","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1482/0","name":"git-pull-request","size":12,"type":"icon"}
             {"color":"dim","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1482/1","lines":1,"minWidth":65,"size":11,"text":"api#1482","type":"text"}
             {"id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1482/2","lines":1,"text":"Rate-limit the export endpoint","type":"text","weight":500,"width":"fill"}
-            {"color":"good","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1482/3","size":10,"text":"+84","type":"text"}
-            {"color":"bad","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1482/4","size":10,"text":"−12","type":"text"}
+            {"color":"good","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1482/3","minWidth":30,"size":10,"text":"+84","textAlign":"end","type":"text"}
+            {"color":"bad","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1482/4","minWidth":30,"size":10,"text":"−12","textAlign":"end","type":"text"}
             {"color":"subtle","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1482/5","lines":1,"minWidth":30,"size":11,"text":"@kim","type":"text"}
             {"color":"dim","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1482/6","lines":1,"minWidth":26,"size":11,"text":"2h","textAlign":"end","type":"text"}
           {"action":true,"align":"center","axis":"h","gap":10,"id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977","type":"stack","width":"fill"}
             {"color":"warn","glyph":"","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977/0","name":"git-pull-request","size":12,"type":"icon"}
             {"color":"dim","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977/1","lines":1,"minWidth":65,"size":11,"text":"web#977","type":"text"}
             {"id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977/2","lines":1,"text":"Move settings to the new form kit","type":"text","weight":500,"width":"fill"}
-            {"color":"good","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977/3","size":10,"text":"+412","type":"text"}
-            {"color":"bad","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977/4","size":10,"text":"−380","type":"text"}
+            {"color":"good","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977/3","minWidth":30,"size":10,"text":"+412","textAlign":"end","type":"text"}
+            {"color":"bad","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977/4","minWidth":30,"size":10,"text":"−380","textAlign":"end","type":"text"}
             {"color":"subtle","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977/5","lines":1,"minWidth":30,"size":11,"text":"@ren","type":"text"}
             {"color":"dim","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fweb%2Fpull%2F977/6","lines":1,"minWidth":26,"size":11,"text":"1d","textAlign":"end","type":"text"}
           {"action":true,"align":"center","axis":"h","gap":10,"id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311","type":"stack","width":"fill"}
             {"color":"good","glyph":"","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311/0","name":"git-pull-request","size":12,"type":"icon"}
             {"color":"dim","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311/1","lines":1,"minWidth":65,"size":11,"text":"infra#311","type":"text"}
             {"id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311/2","lines":1,"text":"Bump nixpkgs to 26.05","type":"text","weight":500,"width":"fill"}
-            {"color":"good","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311/3","size":10,"text":"+3","type":"text"}
-            {"color":"bad","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311/4","size":10,"text":"−3","type":"text"}
+            {"color":"good","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311/3","minWidth":30,"size":10,"text":"+3","textAlign":"end","type":"text"}
+            {"color":"bad","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311/4","minWidth":30,"size":10,"text":"−3","textAlign":"end","type":"text"}
             {"color":"subtle","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311/5","lines":1,"minWidth":30,"size":11,"text":"@bot","type":"text"}
             {"color":"dim","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Finfra%2Fpull%2F311/6","lines":1,"minWidth":26,"size":11,"text":"3d","textAlign":"end","type":"text"}
           {"action":true,"align":"center","axis":"h","gap":10,"id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479","type":"stack","width":"fill"}
             {"color":"accent","glyph":"","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479/0","name":"git-pull-request","size":12,"type":"icon"}
             {"color":"dim","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479/1","lines":1,"minWidth":65,"size":11,"text":"api#1479","type":"text"}
             {"id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479/2","lines":1,"text":"Fix flaky retry test","type":"text","weight":500,"width":"fill"}
-            {"color":"good","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479/3","size":10,"text":"+21","type":"text"}
-            {"color":"bad","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479/4","size":10,"text":"−9","type":"text"}
+            {"color":"good","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479/3","minWidth":30,"size":10,"text":"+21","textAlign":"end","type":"text"}
+            {"color":"bad","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479/4","minWidth":30,"size":10,"text":"−9","textAlign":"end","type":"text"}
             {"color":"subtle","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479/5","lines":1,"minWidth":30,"size":11,"text":"@lee","type":"text"}
             {"color":"dim","font":"mono","id":"reviews/0/1/0/@https:%2F%2Fgithub.com%2Facme%2Fapi%2Fpull%2F1479/6","lines":1,"minWidth":26,"size":11,"text":"5d","textAlign":"end","type":"text"}
         {"align":"center","axis":"h","gap":8,"id":"reviews/0/1/1","type":"stack"}
@@ -289,7 +289,7 @@ render --view reviews
         {"action":true,"align":"center","axis":"h","gap":10,"id":"reviews/1/1/@acme%2Fapi%40main","type":"stack","width":"fill"}
           {"color":"good","glyph":"","id":"reviews/1/1/@acme%2Fapi%40main/0","name":"check-circle","type":"icon"}
           {"font":"mono","id":"reviews/1/1/@acme%2Fapi%40main/1","lines":1,"minWidth":40,"text":"api","type":"text","weight":600}
-          {"color":"subtle","font":"mono","id":"reviews/1/1/@acme%2Fapi%40main/2","lines":1,"maxWidth":180,"minWidth":92,"size":12,"text":"main","type":"text"}
+          {"color":"subtle","font":"mono","id":"reviews/1/1/@acme%2Fapi%40main/2","lines":1,"size":12,"text":"main","type":"text","width":92}
           {"align":"center","axis":"h","gap":2,"id":"reviews/1/1/@acme%2Fapi%40main/3","type":"stack"}
             {"background":"#f06b6b80","height":14,"id":"reviews/1/1/@acme%2Fapi%40main/3/@0","radius":1.5,"type":"spacer","width":6}
             {"background":"#f06b6b80","height":14,"id":"reviews/1/1/@acme%2Fapi%40main/3/@1","radius":1.5,"type":"spacer","width":6}
@@ -308,7 +308,7 @@ render --view reviews
         {"action":true,"align":"center","axis":"h","gap":10,"id":"reviews/1/1/@acme%2Fweb%40main","type":"stack","width":"fill"}
           {"color":"bad","glyph":"","id":"reviews/1/1/@acme%2Fweb%40main/0","name":"x-circle","type":"icon"}
           {"font":"mono","id":"reviews/1/1/@acme%2Fweb%40main/1","lines":1,"minWidth":40,"text":"web","type":"text","weight":600}
-          {"color":"subtle","font":"mono","id":"reviews/1/1/@acme%2Fweb%40main/2","lines":1,"maxWidth":180,"minWidth":92,"size":12,"text":"main","type":"text"}
+          {"color":"subtle","font":"mono","id":"reviews/1/1/@acme%2Fweb%40main/2","lines":1,"size":12,"text":"main","type":"text","width":92}
           {"align":"center","axis":"h","gap":2,"id":"reviews/1/1/@acme%2Fweb%40main/3","type":"stack"}
             {"background":"#73cf8f80","height":14,"id":"reviews/1/1/@acme%2Fweb%40main/3/@0","radius":1.5,"type":"spacer","width":6}
             {"background":"#73cf8f80","height":14,"id":"reviews/1/1/@acme%2Fweb%40main/3/@1","radius":1.5,"type":"spacer","width":6}
@@ -327,7 +327,7 @@ render --view reviews
         {"action":true,"align":"center","axis":"h","gap":10,"id":"reviews/1/1/@acme%2Finfra%40update-flake","type":"stack","width":"fill"}
           {"color":"warn","glyph":"","id":"reviews/1/1/@acme%2Finfra%40update-flake/0","name":"circle-notch","type":"icon"}
           {"font":"mono","id":"reviews/1/1/@acme%2Finfra%40update-flake/1","lines":1,"minWidth":40,"text":"infra","type":"text","weight":600}
-          {"color":"subtle","font":"mono","id":"reviews/1/1/@acme%2Finfra%40update-flake/2","lines":1,"maxWidth":180,"minWidth":92,"size":12,"text":"update-flake","type":"text"}
+          {"color":"subtle","font":"mono","id":"reviews/1/1/@acme%2Finfra%40update-flake/2","lines":1,"size":12,"text":"update-flake","type":"text","width":92}
           {"align":"center","axis":"h","gap":2,"id":"reviews/1/1/@acme%2Finfra%40update-flake/3","type":"stack"}
             {"background":"#73cf8f80","height":14,"id":"reviews/1/1/@acme%2Finfra%40update-flake/3/@0","radius":1.5,"type":"spacer","width":6}
             {"background":"#73cf8f80","height":14,"id":"reviews/1/1/@acme%2Finfra%40update-flake/3/@1","radius":1.5,"type":"spacer","width":6}
@@ -346,7 +346,7 @@ render --view reviews
         {"action":true,"align":"center","axis":"h","gap":10,"id":"reviews/1/1/@acme%2Fdocs%40main","type":"stack","width":"fill"}
           {"color":"good","glyph":"","id":"reviews/1/1/@acme%2Fdocs%40main/0","name":"check-circle","type":"icon"}
           {"font":"mono","id":"reviews/1/1/@acme%2Fdocs%40main/1","lines":1,"minWidth":40,"text":"docs","type":"text","weight":600}
-          {"color":"subtle","font":"mono","id":"reviews/1/1/@acme%2Fdocs%40main/2","lines":1,"maxWidth":180,"minWidth":92,"size":12,"text":"main","type":"text"}
+          {"color":"subtle","font":"mono","id":"reviews/1/1/@acme%2Fdocs%40main/2","lines":1,"size":12,"text":"main","type":"text","width":92}
           {"align":"center","axis":"h","gap":2,"id":"reviews/1/1/@acme%2Fdocs%40main/3","type":"stack"}
             {"background":"#73cf8f80","height":14,"id":"reviews/1/1/@acme%2Fdocs%40main/3/@0","radius":1.5,"type":"spacer","width":6}
             {"background":"#73cf8f80","height":14,"id":"reviews/1/1/@acme%2Fdocs%40main/3/@1","radius":1.5,"type":"spacer","width":6}

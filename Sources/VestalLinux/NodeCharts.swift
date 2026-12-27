@@ -11,20 +11,6 @@ import VestalCore
 // legend of a stacked bar are text nodes of their own.
 
 extension NodeView {
-    /// The natural size of a chart node: what the core gave it, else these.
-    static func chartSize(_ content: RenderNode.Content) -> (width: Double, height: Double)? {
-        switch content {
-        case .bars: return (160, 48)
-        case .stackedBar: return (60, 8)
-        case .heatmap(let h):
-            let columns = Double(h.columns), rows = Double(h.rows)
-            return (columns * h.cell + max(0, columns - 1) * h.gap, rows * h.cell + max(0, rows - 1) * h.gap)
-        case .timeline: return (120, 36)
-        case .image: return (48, 48)
-        default: return nil
-        }
-    }
-
     // MARK: Bars
 
     func drawBars(_ snapshot: OpaquePointer, _ bars: RenderNode.Bars, _ box: Rect) {
@@ -80,7 +66,7 @@ extension NodeView {
 
     /// A one-line Pango layout in the sans role.
     private func chartLayout(_ text: String, size: Double, weight: Int) -> OpaquePointer? {
-        let layout = gtk_widget_create_pango_layout(widget, text)
+        let layout = pangoLayout(text)
         let desc = pango_font_description_new()
         pango_font_description_set_family(desc, context.theme.family(role: "sans"))
         pango_font_description_set_absolute_size(desc, size * Double(PANGO_SCALE))
@@ -172,16 +158,18 @@ extension NodeView {
 
     func drawImage(_ snapshot: OpaquePointer, _ image: RenderNode.Image, _ box: Rect) {
         guard box.width > 0, box.height > 0 else { return }
-        guard let texture = TextureFiles.texture(image.path) else {
+        let scale = Double(gtk_widget_get_scale_factor(widget))
+        guard let texture = TextureFiles.cache.picture(image.path, width: box.width * scale, height: box.height * scale,
+                                                       fit: image.fit)?.pointer else {
             fillRounded(snapshot, box, radius: image.radius, color: context.theme.color("track"))
             return
         }
         let textureWidth = Double(gdk_texture_get_width(texture)), textureHeight = Double(gdk_texture_get_height(texture))
         guard textureWidth > 0, textureHeight > 0 else { return }
-        let scale = image.fit == "contain"
+        let fitted = image.fit == "contain"
             ? min(box.width / textureWidth, box.height / textureHeight)
             : max(box.width / textureWidth, box.height / textureHeight)
-        let width = textureWidth * scale, height = textureHeight * scale
+        let width = textureWidth * fitted, height = textureHeight * fitted
         let drawn = Rect(x: box.x + (box.width - width) / 2, y: box.y + (box.height - height) / 2, width: width, height: height)
         pushRoundedClip(snapshot, box, radius: image.radius)
         var bounds = drawn.graphene
@@ -190,35 +178,48 @@ extension NodeView {
     }
 }
 
-/// Pictures decoded from files, by path, replaced when the file's date
-/// changes. Main thread only.
+/// Pictures decoded from files. Main thread only.
 enum TextureFiles {
-    private struct Entry {
-        let texture: OpaquePointer
-        let modified: Date?
+    final class Texture {
+        let pointer: OpaquePointer
+        init(_ pointer: OpaquePointer) { self.pointer = pointer }
+        deinit { g_object_unref(UnsafeMutableRawPointer(pointer)) }
     }
 
-    nonisolated(unsafe) private static var entries: [String: Entry] = [:]
+    nonisolated(unsafe) static let cache = PictureCache<Texture>(fileSize: size, decode: texture)
 
-    static func texture(_ path: String?) -> OpaquePointer? {
-        guard let path else { return nil }
-        let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
-        if let entry = entries[path], entry.modified == modified { return entry.texture }
+    /// The size in the file's header, or nil when gdk-pixbuf can't read it.
+    static func size(_ path: String) -> PictureSize? {
+        var width: gint = 0, height: gint = 0
+        guard gdk_pixbuf_get_file_info(path, &width, &height) != nil, width > 0, height > 0 else { return nil }
+        let size = PictureSize(width: Int(width), height: Int(height))
+        if size.isTooLarge { uiLog("linux ui: image \(path): \(width)x\(height) is too large") }
+        return size
+    }
+
+    private static func texture(_ path: String, scaledTo size: PictureSize?) -> (Texture, PictureSize)? {
         var error: UnsafeMutablePointer<GError>?
-        guard let loaded = gdk_texture_new_from_filename(path, &error) else {
+        var texture: OpaquePointer?
+        if let size {
+            if let pixbuf = gdk_pixbuf_new_from_file_at_scale(path, gint(size.width), gint(size.height), 0, &error) {
+                let bytes = gdk_pixbuf_read_pixel_bytes(pixbuf)
+                texture = gdk_memory_texture_new(gdk_pixbuf_get_width(pixbuf), gdk_pixbuf_get_height(pixbuf),
+                                                 gdk_pixbuf_get_has_alpha(pixbuf) != 0 ? GDK_MEMORY_R8G8B8A8 : GDK_MEMORY_R8G8B8,
+                                                 bytes, gsize(gdk_pixbuf_get_rowstride(pixbuf)))
+                g_bytes_unref(bytes)
+                g_object_unref(UnsafeMutableRawPointer(pixbuf))
+            }
+        } else {
+            texture = gdk_texture_new_from_filename(path, &error)
+        }
+        guard let texture else {
             if let error {
                 uiLog("linux ui: image \(path): \(String(cString: error.pointee.message))")
                 g_error_free(error)
             }
             return nil
         }
-        let texture: OpaquePointer = loaded
-        if let old = entries.removeValue(forKey: path) { g_object_unref(UnsafeMutableRawPointer(old.texture)) }
-        if entries.count >= 32, let victim = entries.keys.first, let old = entries.removeValue(forKey: victim) {
-            g_object_unref(UnsafeMutableRawPointer(old.texture))
-        }
-        entries[path] = Entry(texture: texture, modified: modified)
-        return texture
+        return (Texture(texture), PictureSize(width: Int(gdk_texture_get_width(texture)), height: Int(gdk_texture_get_height(texture))))
     }
 }
 #endif

@@ -114,8 +114,7 @@ public final class ImageCache: @unchecked Sendable {
                 let data = try await Self.guardRedirects.withValue(guarded) { try await fetch(target, Self.maxBytes) }
                 if data.count <= Self.maxBytes, Self.looksLikeImage(data) {
                     SnapshotCache.makePrivateDirectory(directory)
-                    SnapshotCache.writePrivate(data, to: "\(directory)/\(key)")
-                    stored = FileManager.default.fileExists(atPath: "\(directory)/\(key)")
+                    stored = SnapshotCache.writePrivate(data, to: "\(directory)/\(key)")
                 }
             } catch {
                 stored = false

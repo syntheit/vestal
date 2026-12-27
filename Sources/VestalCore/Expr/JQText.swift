@@ -406,41 +406,6 @@ enum JQTime {
         var zone: String = "UTC"     // for %Z
     }
 
-    // Howard Hinnant's civil calendar algorithms.
-    static func daysFromCivil(_ y0: Int, _ m: Int, _ d: Int) -> Int {
-        let y = m <= 2 ? y0 - 1 : y0
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yoe = y - era * 400
-        let mp = (m + 9) % 12
-        let doy = (153 * mp + 2) / 5 + d - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146097 + doe - 719468
-    }
-
-    static func civilFromDays(_ z0: Int) -> (Int, Int, Int) {
-        let z = z0 + 719468
-        let era = (z >= 0 ? z : z - 146096) / 146097
-        let doe = z - era * 146097
-        let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
-        let y = yoe + era * 400
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        let mp = (5 * doy + 2) / 153
-        let d = doy - (153 * mp + 2) / 5 + 1
-        let m = mp < 10 ? mp + 3 : mp - 9
-        return (m <= 2 ? y + 1 : y, m, d)
-    }
-
-    static func isLeap(_ y: Int) -> Bool { (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 }
-
-    static func yearDay(_ y: Int, _ m0: Int, _ d: Int) -> Int {
-        daysFromCivil(y, m0 + 1, d) - daysFromCivil(y, 1, 1)
-    }
-
-    static func weekday(_ y: Int, _ m0: Int, _ d: Int) -> Int {
-        let days = daysFromCivil(y, m0 + 1, d)
-        return ((days % 7) + 11) % 7   // 1970-01-01 was a Thursday
-    }
-
     /// Seconds since the epoch to broken-down UTC, as jq's gmtime: whole
     /// seconds truncated toward zero, the fraction added back to seconds.
     static func gmtime(_ t: Double) throws -> Broken {
@@ -448,13 +413,10 @@ enum JQTime {
             throw JQError.runtime("error converting number of seconds since epoch to datetime")
         }
         let secs = Int(t)  // toward zero, as time_t secs = fsecs
-        var days = secs / 86400
-        var rem = secs % 86400
-        if rem < 0 { rem += 86400; days -= 1 }
-        let (y, m, d) = civilFromDays(days)
+        let days = floorDiv(secs, 86400), rem = floorMod(secs, 86400)
+        let (y, m, d) = CivilDate.date(days)
         var b = Broken(year: y, month: m - 1, day: d, hour: rem / 3600, minute: (rem % 3600) / 60,
-                       second: Double(rem % 60), wday: ((days % 7) + 11) % 7, yday: 0)
-        b.yday = yearDay(y, m - 1, d)
+                       second: Double(rem % 60), wday: CivilDate.weekday(days), yday: days - CivilDate.days(y, 1, 1))
         b.second += t - t.rounded(.down)
         return b
     }
@@ -474,7 +436,7 @@ enum JQTime {
         var m = b.month
         y += m >= 0 ? m / 12 : (m - 11) / 12
         m = ((m % 12) + 12) % 12
-        let days = daysFromCivil(y, m + 1, 1) + b.day - 1
+        let days = CivilDate.days(y, m + 1, 1) + b.day - 1
         return Double(days) * 86400 + Double(b.hour) * 3600 + Double(b.minute) * 60 + b.second.rounded(.towardZero)
     }
 
@@ -516,10 +478,10 @@ enum JQTime {
         var week = (b.yday - wdayMon + 10) / 7
         if week < 1 {
             year -= 1
-            let prevDays = isLeap(year) ? 366 : 365
+            let prevDays = CivilDate.isLeap(year) ? 366 : 365
             week = (b.yday + prevDays - wdayMon + 10) / 7
         } else {
-            let days = isLeap(year) ? 366 : 365
+            let days = CivilDate.isLeap(year) ? 366 : 365
             if week == 53 && (b.yday - wdayMon + 3) >= days { week = 1; year += 1 }
         }
         return (year, week)

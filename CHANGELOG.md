@@ -53,7 +53,7 @@
 - Expressions: a regex with `*`, `+`, `?`, `{` or `|`, or one longer than 64 bytes, is several times slower on a large text, so on several hundred KB it can now reach a widget's 50 ms limit. Shorten such a text in the source's `transform`, which has 250 ms. Searches for plain words and classes, such as `test("ERROR")`, are as fast as before.
 - Only sources that can come on screen are fetched. The default dashboard no longer asks for Claude's and Codex's usage, and a view with its own `children` no longer polls the music player and the system for the default widgets it left out. wttr.in and the calendar are left alone when no page, popup, key or background reads the built-in sources; a source your config defines or changes is fetched as before. `"stats": false` on `containers` no longer runs `docker stats`.
 - Sources read only by a popup, a key, the background, a function of the config or the `also` of `headlines` are now fetched, so those fill in. A popup's sources also refresh while the dashboard is shown and the popup is closed. `vestal render --press` loads them too.
-- A computed source name (`$sources[$x]`) now counts as reading every source, `claude` and `codex` included. `$sources | keys | map(meta(.))` reads none.
+- A computed source name (`$sources[$x]`), and `host_health` or `kv_legacy` in an expression of your own, now counts as reading every source, `claude` and `codex` included. `$sources | keys | map(meta(.))` reads none.
 - `vestal sources` lists what reads each source in every view, with keys and the background, not only the widgets of one view.
 - `vestal explain` and `vestal eval` fail when the config is missing or not JSON (exit 1), and `explain` when the view doesn't exist (exit 4). They used to answer from the built-in defaults, or the default view. `explain` takes `--press` and refuses `--strict` and `--format`, which it ignored.
 - A command that can't read the config names the file and says what is wrong with it, and no longer claims to use the built-in defaults. Only `vestal status` and the log of a running vestal say that, where it is true.
@@ -117,3 +117,70 @@
 - The agenda has the new day's events at midnight, and `astro` its sun and moon, instead of at the source's next `refresh`.
 - After a change of the system's time zone, the next show has the new time in the clocks and the agenda, and `network.today` starts at the new midnight. Linux needed a restart, macOS a reload.
 - macOS: sources that became due while the Mac slept are fetched when it wakes.
+- Holding a key runs its action once. A held `r` used to start its command, or a held `m` flip the mute, dozens of times. Moving through the pages, `view` actions and the volume steps still go on while the key is held; for any other action, such as a brightness command, add `"repeat": true`.
+- Linux: a click no longer gets lost when the widget is drawn anew between the press and the release, as a clock or a refreshed list is.
+- Linux: a slide between pages, or a swipe, is no longer cut short when a widget of the new page appears or disappears meanwhile.
+- Linux: the stepping second hand of an `analog` clock moves on the second, together with the digital clock. It was up to a second late.
+- Linux: `vestal screenshot --frames` marks what a popup's card cuts off as `clipped`.
+- `vestal render --format text --at <time>` draws `analog` clocks at that time. They showed the time of the run.
+- Linux: `vestal screenshot --strict` exits 3 when the render has diagnostics or the config errors, as on macOS. It exited 0.
+- Linux: `vestal screenshot` on a screen with a fractional scale such as 1.5 is the size of the screen in pixels. It was larger.
+- Linux: `vestal gallery --scale` is refused (exit 2). It had no effect, and `index.json` said it had. The `scale` there is now 1 on Linux.
+- Pictures take less memory: one is decoded at the size it is drawn, and vestal keeps at most about 64 MB of them. One of more than 52 million pixels is not decoded and draws the empty rectangle: a file of a few hundred KB could take gigabytes.
+- A picture behind a symlink is read again when the file it points to changes, not only when the link does.
+- Linux: `artmesh` takes its colors from the whole cover, as on macOS, also when the cover is wider or taller than 4096 pixels.
+- `systemHealth` with a `provider` other than `foyer`: `vestal fetch host:<name>` without a running vestal, `vestal sources` and `vestal check-config --commands` report the source that is really fetched, not a `foyer-api` command. An unknown provider still shows its host as offline; the error now reads `unknown source type "…"`.
+- `vestal sources --json`: the player source of a `media` widget has the origin `inline`, like every other source defined in a widget. It was `adapter`, which is gone.
+- A config file that can't be read or parsed says so in a line at the top of the dashboard, with the reason. Before, a start with one showed the default dashboard and a reload changed nothing, and only `vestal status` told. The line goes once the file is fixed.
+- A `run`, a link or a `toggleTodo` that failed also shows its reason there, until the dashboard hides or a later one works. A link that failed to open after the dashboard hid shows it the next time.
+- macOS: a new or changed event in the system's calendar shows within seconds, not at the `calendar` source's next `refresh`.
+- macOS: a change of track reads only the `media` sources that the shown view reads, once. It also read the built-in one, which nothing may show.
+- A popup's own sources load wherever the popup is written: in a template, under `keys` or in a view's `keys`, and those of a preset or template inside it, such as `{"popup": {"type": "containers"}}`. They stayed empty before, without a word. `check-config --commands` lists the programs they run, and those of source templates written inside a widget.
+- A source that only a popup reads is fetched while the dashboard is shown, no longer while it is hidden. Set `"when": "always"` on it to keep it going.
+- Two inline sources of one source template that differ only in a parameter are two sources. They shared one name, so both widgets showed the data of one. The names of such sources change, so their data is fetched anew once.
+- An inline source with a part that comes from a computed template parameter (`{"expr": …}`, or a value of the click that opens a popup) is never fetched, and is reported as `unknown-source`. The text of the expression ended up in its URL.
+- A view's `order` is read as `children`. One thing looks different: when the first widget of an `order` is hidden, the next one starts at the top, as with `children`, without the space above it that the presets have (20 to 28 points). `print-config` shows one list instead of two. A `children` that is not a list, such as `"children": "clock"`, now gets a warning and shows an empty view, as `order` did; on `views.main` it showed the default dashboard.
+- Less writing to disk: the past values of a source that refreshes faster than every 30 seconds are saved every 30 seconds, and when the dashboard hides, the config reloads or vestal quits, not at every fetch. When vestal starts, it removes the cached files of sources defined inside widgets that the config no longer has, once they are over 30 days old.
+- Linux and the website: a view taller than the screen first loses its outer padding, then shrinks to fit, to 70% of its size at most. Before, its last rows were cut off: the `agentops` and `homelab` starters lost theirs on 1280x720 and 1366x768 screens. Views that fit look the same.
+- `to_epoch`, the time functions and `--at` also read dates as RSS, mail and HTTP write them: `Sun, 27 Sep 2026 14:03:00 GMT`. ISO 8601 times may end in a common zone name or a line break.
+- Fields that vestal accepted but ignored now work:
+  - A gauge's `center` takes a preset or a widget's name.
+  - `$meta.age` and `$meta.stale` move with the clock. A text like `{{ if $meta.stale then "(old)" else "" end }}` used to appear only when something else changed.
+  - `$value` and `steps` work in the `style` of a table column, and `$value` is `null` in a column with `text`.
+  - Horizontal `bars` take `width` and `height`, and so does the `placeholder` of `bars` and `stackedBar`. The placeholder of vertical bars takes the room of the chart, so nothing moves when the data comes.
+  - Every widget takes `minHeight` and `maxHeight`.
+  - A line break in a text with `lines` counts as one. With `lines: 1` it is a space.
+  - In a list inside a list, `$parent` in `rowId` is the outer row.
+- `theme.scale` and `style.scale` also multiply corner radii, a gauge's `thickness`, a sparkline's `strokeWidth` and `tickOverhang`. A config with a scale other than 1 that made up for this with larger numbers draws them larger.
+- `check-config` reports `$item` in a table's `header`, which is drawn outside the rows.
+- A library background whose `value` calls `now` moves with the clock. It moved only when a widget did.
+- Escape hides the dashboard when the open popup shows nothing (its `when` is false or its source has no data). It took a second Escape.
+- `check-config` warns about a view named `popup`: the ids of its widgets are also those of an open popup's.
+- A preset's parameter may be computed also where the preset works with it: `"color": {"expr": …}` on a `badge`, or a color with `steps` and `of`, and `"size": {"expr": …}` on a `stat`. They passed `check-config` and then failed to draw. `check-config` warns when such a value needs `$value`, which isn't known yet there.
+- A `section`, or a preset made of one such as `agendaList` and `systemHealth`, works inside a `section`. It was refused as "uses itself".
+- `systemHealth` hosts with a `url` are fetched wherever the widget is: in a stack, a view, a popup or a template. Only a widget written directly under `widgets` had data. `check-config --commands` lists what they run.
+- `check-config` reports a preset whose default source the config doesn't define, such as `sunMoon` without an `astro` source, instead of leaving it to the render.
+- `check-config` knows the parameters of a widget template in an inline source of its body: `"path": "{{ $dir }}/x"` was an error.
+- macOS: play and pause toggle once, and next and previous skip one track. From the second press on they ran twice.
+- macOS: an output without a volume control, as many HDMI and DisplayPort ones are, has no volume in the media bar, `vestal status` and `audio.volume` (`null`). They showed 0%, as the media bar did on Linux without an output.
+- macOS: `uptime` counts the time the Mac was asleep, as `uptime` in a terminal does.
+- macOS: `temperature.cpu` also has a value on Macs with an M3 or M5 chip.
+- macOS: the network rates and `network.today` stay right on an interface that has carried more than 4 GB. The counters started over at every 4 GB, so a fast download showed 0 now and then.
+- macOS: `"background": "none"` has the `bg` of the configured palette, as the docs said and as on Linux. It was always the dark color of `tokyo-night`.
+- macOS: a dashboard left open fetches nothing while the display sleeps, except for the sources with `"when": "always"`, and catches up when it wakes.
+- macOS: the pinch gesture works with a trackpad that connects after vestal started, and is set up again after the Mac slept.
+- `ciStatus` shows a row for a repository or branch that GitHub doesn't find or won't show you: `not found or no access`. It used to leave the row out, so a typo in the only entry showed nothing. A branch name may contain `@`.
+- `headlines` draws the key of each row in place of its number. The numbers opened nothing; with `keys: false` they are still there.
+- New in expressions: `$boundKey`, the key a widget got, to draw the letter that `"key": "auto"` found.
+- `forecast`: an hour without a temperature is left out instead of emptying the bars, and without any rain chances it no longer says `No rain expected`. The `openMeteo` source gives `rain: null` for an hour without one.
+- `dayTimeline`: in the first hours of a day on which the clocks change, the strip starts at midnight, not an hour before or after it.
+- Names that were cut or out of line: `containers` gives names up to 280 points (200 before), `uptimeMonitors` measures its names wider, a long branch in `ciStatus` no longer moves the cells of its row, and the `+` and `−` counts in `reviewQueue` line up.
+- Starters: in `developer` and `agentops`, `1`, `2` and `3` change pages, as their description says. On the pages with a review queue they opened pull requests. For your own config: `"numberKeys": false` on `reviewQueue`.
+- macOS: network rates and the CPU of processes stay right when the clock is set between two readings.
+- `vestal check-config --commands` also lists the programs the built-in sources start (`claude`, `codex`, `wpctl`, `playerctl`), where something can show them, and those of inline `flake` sources and of widgets inside other widgets. It says for every source whether it runs while the dashboard is hidden. After the programs come the files the config reads, and the addresses its sources, pictures, background and links go to, with the secrets, environment variables and source data each can carry. In the JSON these are the new keys `files` and `addresses`; `incomplete` names popups that make new popups without end, which can't be listed in full.
+- `vestal capabilities` says whether each declared secret can be read, without showing it, and which sources use it. A calendar source whose `ics` file is missing is no longer `ok`. The programs of the built-in sources are in its list too, and `usedBy` reads `source "prs"`, as in `check-config --commands`, not `source prs`.
+- The keys `$widget`, `$params`, `$template` and `$computed`, which vestal adds to `print-config --expanded`, are ignored with a warning when a config writes them itself in a widget, view, key or template. With them a widget could look like a built-in one in `check-config --commands`.
+- `render`, `explain`, `screenshot`, `eval` and `press --dry-run` fetch what they read: a source inside another one's widget, a view opened with `--press`, a widget of a view that isn't on screen (a running instance is asked to fetch it). Sources in branches that aren't drawn no longer run. `--timeout` is for the whole command.
+- An empty render says why: each source without data is named on stderr, with the reason. With `--data` that is the missing file, and a folder that doesn't exist is an error (exit 1; it used to render without data).
+- New: `vestal render --record <dir>` writes the live data as fixtures for `--data`, into a new folder only you can open, with the config's secrets taken out.
+- A fixture of an inline source can be named after its source template: `dockerPs.txt` and `dockerStats.txt` for the `containers` preset. A `/` in a source's name is `_` in its fixture's.

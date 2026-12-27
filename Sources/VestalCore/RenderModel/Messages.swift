@@ -511,8 +511,9 @@ extension RenderSnapshot {
 public enum RenderInput: Equatable, Sendable, Codable {
     /// A click on a node with `action: true`.
     case invoke(id: String)
-    /// A key press the UI didn't consume, in the hotkey grammar.
-    case key(String)
+    /// A key press the UI didn't consume, in the hotkey grammar. `isRepeat`:
+    /// the key is being held, and this is the keyboard's repeat of it.
+    case key(String, isRepeat: Bool = false)
     /// The window went away on its own.
     case hide
     /// A UI-provided view switcher.
@@ -523,13 +524,14 @@ public enum RenderInput: Equatable, Sendable, Codable {
     /// Resync: the UI wants a fresh snapshot.
     case snapshot
 
-    private enum CodingKeys: String, CodingKey { case cmd, id, key, name, step }
+    private enum CodingKeys: String, CodingKey { case cmd, id, key, name, step, `repeat` }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         switch try c.decode(String.self, forKey: .cmd) {
         case "invoke": self = .invoke(id: try c.decode(String.self, forKey: .id))
-        case "key": self = .key(try c.decode(String.self, forKey: .key))
+        case "key":
+            self = .key(try c.decode(String.self, forKey: .key), isRepeat: try c.decodeIfPresent(Bool.self, forKey: .repeat) ?? false)
         case "hide": self = .hide
         case "view": self = .view(name: try c.decode(String.self, forKey: .name))
         case "page": self = .page(step: try c.decode(Int.self, forKey: .step))
@@ -545,9 +547,10 @@ public enum RenderInput: Equatable, Sendable, Codable {
         case .invoke(let id):
             try c.encode("invoke", forKey: .cmd)
             try c.encode(id, forKey: .id)
-        case .key(let key):
+        case .key(let key, let isRepeat):
             try c.encode("key", forKey: .cmd)
             try c.encode(key, forKey: .key)
+            if isRepeat { try c.encode(true, forKey: .repeat) }
         case .hide:
             try c.encode("hide", forKey: .cmd)
         case .view(let name):

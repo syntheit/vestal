@@ -72,7 +72,7 @@ final class SourceDefinitionTests: XCTestCase {
         XCTAssertEqual(short.canonicalJSON, long.canonicalJSON)
         XCTAssertEqual(short.inlineName, long.inlineName)
         XCTAssertTrue(short.inlineName.hasPrefix("inline:"))
-        XCTAssertEqual(short.inlineName.count, "inline:".count + 8)
+        XCTAssertEqual(short.inlineName, "inline:38c8c4dc", "another name loses the cache and the histories")
         XCTAssertNotEqual(short.inlineName, try decode(#"{"type": "media", "player": "Music"}"#).inlineName)
         // Text is hashed as written: a secret counts by its name.
         let a = try decode(#"{"type": "http", "url": "https://x.example/?k={{ $secrets.k }}"}"#)
@@ -93,20 +93,18 @@ final class SourceDefinitionTests: XCTestCase {
         """
         let loaded = ConfigLoader.load(data: Data(json.utf8))
         let name = SourceConfig(type: "file", path: "/tmp/a.json").inlineName
-        XCTAssertEqual(loaded.config.widgets["a"]?.source, name)
-        XCTAssertEqual(loaded.config.widgets["b"]?.source, name, "the same definition shares one source")
+        XCTAssertEqual(TreeReaders(config: loaded.config).readers(of: name), ["main/a", "main/b"], "the same definition shares one source")
         XCTAssertEqual(loaded.config.sources[name], SourceConfig(type: "file", path: "/tmp/a.json"))
         XCTAssertEqual(loaded.config.origin(ofSource: name), "inline")
         XCTAssertEqual(loaded.warnings, [], "an inline source is valid where a name is")
     }
 
-    func testTheV03WidgetsReadAdapterMadeSources() throws {
+    func testTheV03WidgetsReadTheirSources() throws {
         let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
         let config = loaded.config
-        let spotify = LegacySources.media(player: "Spotify")
-        let all = config.runtimeSources
-        XCTAssertEqual(all[spotify.inlineName], spotify)
-        XCTAssertEqual(config.origin(ofSource: spotify.inlineName), "adapter")
+        let spotify = SourceConfig(type: "media", player: ["Spotify"])
+        XCTAssertEqual(config.sources[spotify.inlineName], spotify)
+        XCTAssertEqual(config.origin(ofSource: spotify.inlineName), "inline")
         XCTAssertEqual(config.origin(ofSource: "system"), "builtin")
         XCTAssertEqual(config.origin(ofSource: "rates"), "config")
 
@@ -392,6 +390,47 @@ final class CachePrivacyTests: XCTestCase {
         XCTAssertTrue(manager.fileExists(atPath: "\(dir)/middle.json"))
         XCTAssertTrue(manager.fileExists(atPath: "\(dir)/new.json"))
     }
+
+    func testOnlyOldFilesOfUnusedInlineSourcesAreRemovedAndOnlyForTheUsualConfig() throws {
+        let dir = try makeTemporaryDirectory().path, manager = FileManager.default
+        let cache = SnapshotCache(directory: dir), now = Date()
+        func load(_ text: String?) throws -> LoadedConfig {
+            guard let text else { return ConfigLoader.load(path: nil) }
+            let path = try makeTemporaryDirectory().appendingPathComponent("config.json").path
+            try text.write(toFile: path, atomically: true, encoding: .utf8)
+            return ConfigLoader.load(path: path)
+        }
+        let config = """
+            {"widgets": {"a": {"type": "text", "text": "x", "source": {"type": "file", "path": "/a.json"}}},
+             "views": {"main": {"children": ["a"]}}}
+            """
+        let used = SourceConfig(type: "file", path: "/a.json").inlineName
+        XCTAssertNotNil(try load(config).config.sources[used])
+
+        let leftovers = ["inline:0a1b2c3d.json", "history/inline:0a1b2c3d.json"]
+        let kept = ["\(used).json", "history/\(used).json", "gone.json", "history/gone.json", "host:nas.json",
+                    "media:spotify.json", "state/network-today.json", "state/inline:0a1b2c3d.json", "images/0a1b2c3d"]
+        for folder in ["history", "state", "images"] {
+            try manager.createDirectory(atPath: "\(dir)/\(folder)", withIntermediateDirectories: true)
+        }
+        for (files, days) in [(leftovers + kept, 31.0), (["inline:11111111.json", "history/inline:11111111.json"], 29.0)] {
+            for file in files {
+                try Data("{}".utf8).write(to: URL(fileURLWithPath: "\(dir)/\(file)"))
+                try manager.setAttributes([.modificationDate: now - days * 86_400], ofItemAtPath: "\(dir)/\(file)")
+            }
+        }
+        let all = Set(try manager.subpathsOfDirectory(atPath: dir))
+        func left(_ loaded: LoadedConfig, _ environment: [String: String] = [:]) throws -> Set<String> {
+            cache.removeLeftovers(of: loaded, environment: environment, now: now)
+            SnapshotCache.flush()
+            return Set(try manager.subpathsOfDirectory(atPath: dir))
+        }
+        XCTAssertEqual(try left(load(config), ["VESTAL_CONFIG": "/other.json"]), all, "another config")
+        XCTAssertEqual(try left(load(config + "}")), all, "a broken one")
+        XCTAssertEqual(try left(load(config.replacingOccurrences(of: "\"file\"", with: "\"flie\""))), all, "a mistyped source")
+        XCTAssertEqual(try left(load(nil)), all, "none")
+        XCTAssertEqual(try left(load(config), ["VESTAL_CONFIG": ""]), all.subtracting(leftovers))
+    }
 }
 
 // MARK: - Built-in shapes
@@ -399,21 +438,20 @@ final class CachePrivacyTests: XCTestCase {
 /// A provider with fixed values; `nil` fields fall back to the protocol's
 /// defaults (unknown).
 struct FixedStats: SystemStatsProvider {
-    var bytes: MemoryBytes? = MemoryBytes(used: 6, total: 10)
+    var bytes: MemoryBytes? = MemoryBytes(used: 61, total: 100)
     var psi: Double? = 1.5
     var batteryInfo: BatteryInfo? = BatteryInfo(percent: 81, charging: false, acPower: false, timeRemaining: 245)
     var temperatureValue = 54
 
     func cpuPercent() -> Int { 12 }
-    func memory() -> MemoryInfo { MemoryInfo(ramPercent: 61, pressurePercent: 12) }
     func temperature() -> Int { temperatureValue }
     func battery() -> BatteryInfo? { batteryInfo }
-    func networkRate() -> NetworkRate { NetworkRate(bytesIn: 100, bytesOut: 10) }
-    func disk() -> DiskUsage? { DiskUsage(totalBytes: 1000, freeBytes: 264) }
+    func disks(_ mountpoints: [String]) -> [MountUsage] { [MountUsage(mountpoint: "/", totalBytes: 1000, freeBytes: 264)] }
     func uptime() -> TimeInterval { 273_600.7 }
     func loadAverage() -> [Double]? { [1.214, 1.43, 1.5] }
-    func cpuCores() -> Int? { 10 }
+    func cpuCoreLoads() -> [CoreLoad]? { [CoreLoad(percent: 20, kind: "performance"), CoreLoad(percent: 4)] }
     func memoryBytes() -> MemoryBytes? { bytes }
+    func memoryParts() -> MemoryParts? { MemoryParts(app: 30, wired: 19, compressed: 12, cached: 9, free: 30) }
     func memoryPSI() -> Double? { psi }
     func interfaceRates(_ names: [String]?) -> [InterfaceRate]? {
         [InterfaceRate(name: "en0", bytesIn: 12345, bytesOut: 678), InterfaceRate(name: "en1", bytesIn: 5, bytesOut: 2)]
@@ -423,8 +461,7 @@ struct FixedStats: SystemStatsProvider {
 final class FixedAudio: AudioProvider {
     var reading: VolumeInfo?
     init(_ reading: VolumeInfo?) { self.reading = reading }
-    func volume() -> VolumeInfo { reading ?? VolumeInfo(level: 0, muted: false) }
-    func setMuted(_ muted: Bool) {}
+    func toggleMute() {}
     func readVolume() async -> VolumeInfo? { reading }
 }
 
@@ -444,16 +481,20 @@ final class BuiltinShapeTests: XCTestCase {
             "audio", "audio.muted", "audio.volume", "battery", "battery.ac", "battery.charging", "battery.cycles",
             "battery.health", "battery.percent", "battery.power", "battery.remaining", "battery.temperature", "cpu",
             "cpu.cores", "cpu.load", "cpu.perCore", "cpu.percent", "disks", "gpu", "host", "memory",
-            "memory.compressed", "memory.parts", "memory.percent", "memory.pressure", "memory.psi", "memory.state",
+            "memory.compressed", "memory.parts", "memory.parts.app", "memory.parts.cached", "memory.parts.compressed",
+            "memory.parts.free", "memory.parts.wired", "memory.percent", "memory.pressure", "memory.psi", "memory.state",
             "memory.swap", "memory.total", "memory.used", "network", "network.interfaces", "network.rx",
             "network.today", "network.tx", "os", "processes", "services", "temperature", "temperature.cpu", "uptime",
         ])
         let expected: AnyJSON = .object([
             "host": .string("atlas"), "os": .string("macos"), "uptime": .int(273_600),
-            "cpu": .object(["percent": .int(12), "cores": .int(10), "load": .array([.double(1.21), .double(1.43), .double(1.5)]),
-                            "perCore": .null]),
+            "cpu": .object(["percent": .int(12), "cores": .int(2), "load": .array([.double(1.21), .double(1.43), .double(1.5)]),
+                            "perCore": .array([.object(["percent": .int(20), "kind": .string("performance")]),
+                                               .object(["percent": .int(4), "kind": .null])])]),
             "memory": .object(["percent": .int(61), "pressure": .int(12), "compressed": .int(12), "psi": .null,
-                               "used": .int(6), "total": .int(10), "parts": .null, "swap": .null, "state": .null]),
+                               "used": .int(61), "total": .int(100),
+                               "parts": .object(["app": .int(30), "wired": .int(19), "compressed": .int(12), "cached": .int(9), "free": .int(30)]),
+                               "swap": .null, "state": .null]),
             "temperature": .object(["cpu": .int(54)]),
             "battery": .object(["percent": .int(81), "charging": .bool(false), "ac": .bool(false), "remaining": .int(14_700),
                                  "power": .null, "health": .null, "cycles": .null, "temperature": .null]),
@@ -487,6 +528,9 @@ final class BuiltinShapeTests: XCTestCase {
         XCTAssertEqual(o["temperature"], .object(["cpu": .null]))
         XCTAssertEqual(o["memory"]?.objectValue?["used"], .null)
         XCTAssertEqual(o["memory"]?.objectValue?["pressure"], .null)
+        let muteOnly = try await SystemSampler(stats: stats, audio: FixedAudio(VolumeInfo(level: nil, muted: true)), os: "macos")
+            .read(SourceConfig(type: "system"))
+        XCTAssertEqual(muteOnly.objectValue?["audio"], .object(["volume": .null, "muted": .bool(true)]))
     }
 
     func testMediaShape() {

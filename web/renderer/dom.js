@@ -31,6 +31,7 @@ export function syncNode(node, rctx, el) {
   el.dataset.id = node.id;
   el.dataset.type = node.type;
   let css = `left:${px(frame.x)};top:${px(frame.y)};width:${px(frame.w)};height:${px(frame.h)};`;
+  if (frame.scale < 1) css += `transform:scale(${frame.scale});transform-origin:0 0;`;
   if (node.background) css += `background:${pal.css(node.background)};`;
   if (node.radius && !OWN_RADIUS.has(node.type)) css += `border-radius:${px(node.radius)};`;
   if (node.border && node.border.width > 0) css += `box-shadow:inset 0 0 0 ${px(node.border.width)} ${pal.css(node.border.color)};`;

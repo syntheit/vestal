@@ -283,9 +283,13 @@ final class RenderEngineTests: XCTestCase {
                   { "type": "row", "style": { "scale": 2 }, "children": [ { "type": "text", "text": "c", "width": 10 } ] }
                 ] },
                 "p": { "type": "progress", "source": "s", "value": ".p", "label": "CPU", "labelWidth": 24, "width": 48, "textWidth": 30 },
-                "g": { "type": "grid", "columns": [ { "width": 40 }, { "width": "fit" } ], "children": [] }
+                "g": { "type": "grid", "columns": [ { "width": 40 }, { "width": "fit" } ], "children": [] },
+                "ring": { "type": "gauge", "value": "5", "thickness": 4 },
+                "bar": { "type": "progress", "value": "5", "tick": "5", "tickOverhang": 2 },
+                "line": { "type": "sparkline", "values": "[1, 2]" },
+                "card": { "type": "row", "radius": 8, "border": {}, "children": [ { "type": "divider", "axis": "v" } ] }
               },
-              "views": { "main": { "maxWidth": 600, "children": ["r", "p", "g"] } } }
+              "views": { "main": { "maxWidth": 600, "children": ["r", "p", "g", "ring", "bar", "line", "card"] } } }
             """, sources: ["s": #"{"p": 50}"#])
         XCTAssertEqual(s.root.maxWidth, 900)
         XCTAssertEqual(s.root.padding, RenderInsets(top: 48, right: 48, bottom: 48, left: 48))
@@ -303,6 +307,17 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(node(s, "main/p/2")?.minWidth, 45)
         guard case .grid(let grid)? = node(s, "main/g")?.content else { return XCTFail("no grid") }
         XCTAssertEqual(grid.columns.map(\.width), [.points(60), .fit])
+        guard case .ring(let ring)? = node(s, "main/ring/0")?.content, case .bar(let bar)? = node(s, "main/bar/1")?.content,
+              case .spark(let line)? = node(s, "main/line")?.content, case .divider(let divider)? = node(s, "main/card/0")?.content
+        else { return XCTFail("missing nodes") }
+        XCTAssertEqual(ring.thickness, 6)
+        XCTAssertEqual(bar.radius, 3)
+        XCTAssertEqual(bar.tickOverhang, 3)
+        XCTAssertEqual(line.strokeWidth, 2.25)
+        XCTAssertEqual(node(s, "main/card")?.radius, 12)
+        // Hairlines stay thin.
+        XCTAssertEqual(node(s, "main/card")?.border?.width, 1)
+        XCTAssertEqual(divider.thickness, 0.5)
         // Popups too: 520 points by default.
         let m = model(#"{ "theme": { "scale": 1.5 }, "widgets": { "w": { "type": "text", "text": "a" } }, "views": { "main": { "children": ["w"] } } }"#)
         let popupSession = session(m)
@@ -461,16 +476,16 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(text(node(loaded, "main/w"))?.text, "1 1 ")
     }
 
-    func testOrderViewsKeepTheFirstEntrysSpace() {
+    func testAnOrderDrawsAsChildren() {
         let config = """
             { "widgets": { "a": { "type": "text", "text": "a", "when": "false" }, "b": { "type": "text", "text": "b", "spaceBefore": 28 } },
               "views": { "main": { "VIEWKEY": ["a", "b"] } } }
             """
-        let order = render(config.replacingOccurrences(of: "VIEWKEY", with: "order"))
-        XCTAssertEqual(order.root.children.map(\.id), ["main/^", "main/b"])
-        XCTAssertEqual(order.root.children.first?.height, .points(0))
-        let children = render(config.replacingOccurrences(of: "VIEWKEY", with: "children"))
-        XCTAssertEqual(children.root.children.map(\.id), ["main/b"])
+        for key in ["order", "children"] {
+            let loaded = ConfigLoader.load(data: Data(config.replacingOccurrences(of: "VIEWKEY", with: key).utf8))
+            let m = RenderConfigModel(loaded: loaded)
+            XCTAssertEqual(session(m).render(data: data(m, [:]), now: Self.now).root.children.map(\.id), ["main/b"], key)
+        }
     }
 
     func testCompileAndRuntimeErrors() {
@@ -543,6 +558,29 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(session.key("r", data: d, now: Self.now), [.copy("view")])
     }
 
+    /// `$boundKey` follows the assignment: when another widget takes the letter, the row shows its next one.
+    func testBoundKeyIsTheKeyThatWorks() {
+        let config = """
+            { "sources": { "s": { "type": "file", "path": "/s" } },
+              "widgets": {
+                "row": { "type": "row", "key": "auto", "keyHint": "ab", "action": { "refresh": "s" },
+                         "children": [{ "type": "text", "text": "{{ $boundKey }}{{ now }}" }] },
+                "other": { "type": "text", "source": "s", "text": "x", "when": ". == 1", "key": "a", "action": { "refresh": "s" } } },
+              "views": { "main": { "children": ["row", "other"] } } }
+            """
+        let m = model(config)
+        let session = self.session(m)
+        func drawn(_ value: Int, changed: Set<String>?, tick: Bool = false) -> String? {
+            let snapshot = session.render(data: data(m, ["s": "\(value)"]), now: Date(timeIntervalSince1970: 5), changed: changed, tick: tick)
+            XCTAssertEqual(snapshot.diagnostics, [])
+            return texts(snapshot.root).first
+        }
+        XCTAssertEqual(drawn(0, changed: nil), "a5")
+        XCTAssertEqual(drawn(1, changed: ["s"]), "b5")
+        XCTAssertEqual(drawn(1, changed: [], tick: true), "b5")
+        XCTAssertEqual(drawn(0, changed: ["s"], tick: true), "a5")
+    }
+
     func testWidgetKeysAutoAndExplicit() {
         let m = keyed()
         let session = self.session(m)
@@ -555,6 +593,60 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(session.key("Shift+E", data: d, now: Self.now), [.copy("copied 2")])
         XCTAssertEqual(RenderKeyMap.normalize("Super+Shift+R"), "cmd+shift+r")
         XCTAssertEqual(RenderKeyMap.normalize("esc"), "escape")
+    }
+
+    func testAutoKeysTakeTheNextFreeLetter() {
+        let m = model("""
+            { "version": 1,
+              "widgets": {
+                "hosts": { "type": "list", "rowId": ".",  "items": [ "alpha", "atlas", "Anchor", "42nd", "tan" ],
+                  "row": { "type": "text", "text": "{{ . }}", "key": "auto", "action": { "copy": "{{ . }}" } } },
+                "explicit": { "type": "text", "text": "x", "key": "A", "action": { "copy": "x" } }
+              },
+              "views": { "main": { "children": ["hosts", "explicit"] } } }
+            """)
+        let session = self.session(m)
+        _ = session.render(data: data(m, [:]), now: Self.now)
+        XCTAssertEqual(session.widgetKeys, ["a": "main/explicit", "l": "main/hosts/@alpha", "t": "main/hosts/@atlas",
+                                            "n": "main/hosts/@Anchor", "d": "main/hosts/@42nd"], "tan finds no free letter")
+    }
+
+    /// `show` in its order, without repeats and unknown items; privacy last.
+    func testSystemBarItems() {
+        let s = render("""
+            { "sources": { "system": { "type": "system" } },
+              "widgets": { "bar": { "type": "systemBar", "show": ["privacy", "network", "cpu", "network", "uptime"],
+                                    "privacy": { "command": ["t"], "stateFile": "/s" } } },
+              "views": { "main": { "children": ["bar"] } } }
+            """, sources: ["system": #"{"uptime": 3600, "network": {"rx": 1, "tx": 2}}"#])
+        XCTAssertEqual(node(s, "main/bar/0")?.children.map(\.id), ["main/bar/0/@network/=network", "main/bar/0/@uptime/=uptime"])
+        XCTAssertNotNil(node(s, "main/bar/2"), "the privacy item")
+    }
+
+    func testThePrivacyKeyBelongsToTheFirstBarShowingIt() {
+        let privacy = #""privacy": { "command": ["t"], "stateFile": "/s" }"#
+        let m = model("""
+            { "sources": { "system": { "type": "system" } },
+              "widgets": { "plain": { "type": "systemBar", "show": ["uptime"], \(privacy) },
+                           "half": { "type": "systemBar", "privacy": { "command": ["t"] } },
+                           "second": { "type": "systemBar", \(privacy) }, "third": { "type": "systemBar", \(privacy) } },
+              "views": { "main": { "children": ["plain", "half", "second", "third"] } } }
+            """)
+        let session = self.session(m)
+        let s = session.render(data: data(m, ["system": #"{"uptime": 3600}"#]), now: Self.now)
+        XCTAssertEqual(session.widgetKeys, ["p": "main/second/2"])
+        for (bar, shown) in [("plain", false), ("half", false), ("second", true), ("third", true)] {
+            XCTAssertEqual(node(s, "main/\(bar)")?.children.contains { $0.id == "main/\(bar)/2" }, shown, bar)
+        }
+    }
+
+    func testAKeyValueListIsTitledAfterItsKey() {
+        let s = render("""
+            { "sources": { "s": { "type": "file", "path": "/s" } },
+              "widgets": { "fx": { "type": "keyValueList", "source": "s", "items": [{ "label": "A", "pick": "a" }] } },
+              "views": { "main": { "children": ["fx"] } } }
+            """, sources: ["s": #"{"a": 1}"#])
+        XCTAssertEqual(text(node(s, "main/fx/0/0"))?.text, "FX")
     }
 
     func testPopupOpensFirstInKeysAndCloses() {
@@ -950,6 +1042,36 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(s.root.children.map(\.id), ["other/explicit"])
         XCTAssertEqual(s.views.map(\.name), ["main", "other"])
         XCTAssertEqual(session.key("q", data: d, now: Self.now), [])
+    }
+
+    func testAHeldKeyRepeatsOnlyWhatMayRepeat() {
+        let m = model("""
+            { "widgets": { "w": { "type": "text", "text": "w", "key": "w", "action": { "copy": "w" } } },
+              "keys": {
+                "o": { "open": "https://example.com" },
+                "m": { "audio": "toggleMute" },
+                "u": [ { "audio": "volumeUp" }, { "run": ["osd"] } ],
+                "d": { "audio": "volumeDown", "repeat": false },
+                "b": { "run": ["brightness"], "repeat": true },
+                "p": { "popup": { "type": "text", "text": "p" } },
+                "v": { "view": "other" } },
+              "views": { "main": { "children": ["w"] }, "other": { "children": ["w"] } } }
+            """)
+        let session = self.session(m)
+        let d = data(m, [:])
+        _ = session.render(data: d, now: Self.now)
+        func held(_ key: String) -> [RenderActionEffect] { session.key(key, isRepeat: true, data: d, now: Self.now) }
+        for key in ["w", "o", "m", "d", "p", "escape", "alt+i"] { XCTAssertEqual(held(key), [], key) }
+        XCTAssertNil(session.popup)
+        XCTAssertEqual(held("u"), [.audio("volumeUp", source: nil)])
+        XCTAssertEqual(held("b"), session.key("b", data: d, now: Self.now))
+        XCTAssertEqual(held("b").count, 1)
+        XCTAssertEqual(held("v"), [.changed])
+        XCTAssertEqual(session.view, "other")
+        XCTAssertEqual(held("tab"), [.changed])
+        XCTAssertEqual(session.view, "main")
+        XCTAssertEqual(held("right"), [.changed])
+        XCTAssertEqual(session.view, "other")
     }
 
     func testRunAndOtherActionEffects() {

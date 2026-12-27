@@ -23,7 +23,8 @@ import Foundation
 // A reload reads and merges the file again, hands the runtime the new
 // sources (unchanged ones keep their data), registers the hotkey again if it
 // changed and rebuilds the dashboard. A file that can't be read or parsed
-// changes nothing: the running config stays and `vestal status` says why.
+// changes nothing: the running config stays, and a line at the top of the
+// dashboard and `vestal status` say why.
 // Deleting the file (with no $VESTAL_CONFIG) goes back to the built-in
 // defaults, as a start without it would; a link whose target is missing is a
 // file that can't be read.
@@ -160,6 +161,7 @@ public final class Resident {
         self.watchedPath = watchedPath
         self.stats = stats
         engine = RenderEngine(runtime: runtime, loaded: loaded)
+        if loaded.hasErrors { engine.configProblem = "\(loaded.problems); using the built-in defaults" }
         engine.actions = actions ?? RenderActionRunner()
         engine.onHide = { [weak self] in self?.hide() }
     }
@@ -256,17 +258,22 @@ public final class Resident {
     /// For a surface that draws something other than what is on screen (a
     /// screenshot while hidden). Nil for a view the config doesn't have.
     public func renderSnapshot(view: String?, at now: Date = Date(), press: [String] = []) async -> RenderSnapshot? {
+        await rendered(view: view, at: now, press: press)?.snapshot
+    }
+
+    /// The same, with the sources it read that have no data.
+    private func rendered(view: String?, at now: Date, press: [String]) async -> (snapshot: RenderSnapshot, missing: [String])? {
         let model = RenderConfigModel(loaded: loaded)
         if let view, model.views[view] == nil { return nil }
         let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
+        let notices = engine.notices
         return await Task.detached {
             let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
             let session = RenderSession(model: model, view: view)
-            var snapshot = session.render(data: data, now: now)
-            for key in press where session.key(key, data: data, now: now).contains(.changed) {
-                snapshot = session.render(data: data, now: now)
-            }
-            return snapshot
+            session.notices = notices
+            let (snapshot, reads) = session.render(data: data, now: now, pressing: press,
+                                                   readers: TreeReaders(model: model, actions: !press.isEmpty))
+            return (snapshot, data.missing(reads))
         }.value
     }
 
@@ -277,9 +284,9 @@ public final class Resident {
         if let failure = unknownView(request.view) { return reply(failure) }
         let now = request.at.map { Date(timeIntervalSince1970: $0) } ?? Date()
         Task {
-            let snapshot = await renderSnapshot(view: request.view, at: now, press: request.press ?? [])
-            let json = snapshot.flatMap { try? RenderJSON.encoder.encode($0) }.flatMap(AnyJSON.decode)
-            reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json))
+            let rendered = await rendered(view: request.view, at: now, press: request.press ?? [])
+            let json = rendered.flatMap { try? RenderJSON.encoder.encode($0.snapshot) }.flatMap(AnyJSON.decode)
+            reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json, missing: rendered?.missing))
         }
     }
 
@@ -298,7 +305,8 @@ public final class Resident {
         Task.detached {
             let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
             let result = EvalCommand.evaluate(expression, template: template, source: source, model: model, data: data, now: now)
-            reply(IPCResponse(ok: true, data: result))
+            let names = EvalCommand.names(expression, source: source, model: model).union(data.reads)
+            reply(IPCResponse(ok: true, data: result, missing: data.missing(names)))
         }
     }
 
@@ -310,15 +318,13 @@ public final class Resident {
         guard let name = request.source, !name.isEmpty else {
             return reply(.failure("fetch needs a source name"))
         }
-        let key = SourceListing.key(name)
-        guard let source = runtime.source(key) else {
-            let names = runtime.keys.map(\.description)
-            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(name, among: names),
+        guard let source = runtime.source(name) else {
+            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(name, among: runtime.keys),
                                      code: IPCResponse.notFound))
         }
         let raw = request.raw ?? false
         if request.cached == true {
-            guard let snapshot = runtime.snapshot(key), snapshot.data != nil else {
+            guard let snapshot = runtime.snapshot(name), snapshot.data != nil else {
                 return reply(.failure("\(name): no data yet"))
             }
             return reply(SourceListing.reply(snapshot, source: source, raw: raw,
@@ -327,7 +333,7 @@ public final class Resident {
         let timeout = min(request.timeout ?? IPC.defaultFetchTimeout, IPC.maxFetchTimeout)
         let expressions = SourceExpressions(config: loaded.config)
         Task { [runtime] in
-            switch await runtime.fetchNow(key, timeout: timeout) {
+            switch await runtime.fetchNow(name, timeout: timeout) {
             case .success(let snapshot):
                 reply(SourceListing.reply(snapshot, source: source, raw: raw, expressions: expressions))
             case .failure(let error):
@@ -358,6 +364,14 @@ public final class Resident {
         // Nothing polls during the fade-out.
         engine.setVisible(false)
         surface?.hide()
+    }
+
+    /// While the display sleeps, a dashboard left open fetches as if it were
+    /// hidden. It stays shown: the window, an open popup and the engine don't
+    /// change, and a `hide` or `show` meanwhile works as usual.
+    public func setPaused(_ paused: Bool) {
+        guard isVisible, !stopped else { return }
+        runtime.setVisible(!paused)
     }
 
     // MARK: Pinch
@@ -449,13 +463,14 @@ public final class Resident {
         let fresh = load()
         if fresh.hasErrors {
             // The loader falls back to the defaults; a reload keeps what runs.
-            let problems = fresh.warnings.filter(\.isError).map(\.description).joined(separator: "; ")
-            let file = fresh.path ?? "the config"
-            reloadProblem = "reload: \(file): \(problems); the previous config stays in effect"
-            vestalLog(reloadProblem ?? "")
-            return .failure("\(file): \(problems); the previous config stays in effect")
+            let problem = "\(fresh.problems); the previous config stays in effect"
+            reloadProblem = "reload: \(problem)"
+            engine.configProblem = problem
+            vestalLog("reload: \(problem)")
+            return .failure(problem)
         }
         reloadProblem = nil
+        engine.configProblem = nil
         guard fresh != loaded else {
             // Nothing changed, but the secrets may have, and a previously
             // refused hotkey still deserves another try (the other app may
@@ -514,9 +529,11 @@ public final class Resident {
     }
 
     /// Watches the config's gesture, or none. An unknown name is a config
-    /// warning already, so it just watches nothing.
-    private func registerGesture() {
-        guard let gestures else { return }
+    /// warning already, so it just watches nothing. The trackpads are those
+    /// connected at this moment, so the platform calls it again when one
+    /// connects and after the machine slept.
+    public func registerGesture() {
+        guard let gestures, !stopped else { return }
         let name = loaded.config.gesture == "pinch" ? "pinch" : nil
         gestureProblem = gestures.register(name, handler: name == nil ? nil : gestureHandler)
             .map { "gesture \(name ?? ""): \($0)" }
@@ -527,17 +544,10 @@ public final class Resident {
 
     /// What `vestal status` prints.
     public func status() -> IPCStatus {
-        var sources: [IPCSourceStatus] = []
-        for key in runtime.keys {
-            let snapshot = runtime.snapshot(key)
-            switch key {
-            case .source(let name):
-                sources.append(IPCSourceStatus(name: name, type: runtime.source(key)?.type ?? "",
-                                               fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError))
-            case .host:
-                sources.append(IPCSourceStatus(name: key.description, type: "health",
-                                               fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError))
-            }
+        let sources = runtime.keys.map { name in
+            let snapshot = runtime.snapshot(name)
+            return IPCSourceStatus(name: name, type: runtime.source(name)?.type ?? "",
+                                   fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError)
         }
         var warnings = loaded.runtimeWarnings
         if let reloadProblem { warnings.append(reloadProblem) }

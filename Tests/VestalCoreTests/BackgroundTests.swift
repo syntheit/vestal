@@ -37,7 +37,6 @@ final class BackgroundTests: XCTestCase {
         XCTAssertEqual(model(#"{"background": "video"}"#).theme.background, "aurora")
         XCTAssertEqual(model(#"{}"#).theme.background, "aurora")
         XCTAssertEqual(Backgrounds.library.count, 11)
-        XCTAssertEqual(ThemeConfig(background: "sky").backgroundStyle, .blur, "drawn over the window's blur")
         let config = try? JSONDecoder().decode(Config.self, from: Data(#"{"theme": {"background": {"type": "topo"}}}"#.utf8))
         XCTAssertEqual(config?.theme.background, "topo")
     }
