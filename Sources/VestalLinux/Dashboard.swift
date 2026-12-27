@@ -108,8 +108,6 @@ public final class LinuxDashboard {
     /// The capture's half of the log line the blur completes.
     private var backdropLog: String?
     private var loggedBackdrop = false
-    /// VESTAL_TRACE_BACKDROP=1: log every show's capture and blur times.
-    private let traceBackdrop = ProcessInfo.processInfo.environment["VESTAL_TRACE_BACKDROP"] == "1"
 
     /// `send` receives every click (`invoke`) and key (`key`) the UI doesn't
     /// consume itself, and `hide` when the window goes away on its own.
@@ -397,17 +395,18 @@ public final class LinuxDashboard {
 
     private func backdropFallback(_ why: String, permanent: Bool = false) {
         if usesLayerShell { gtk_layer_set_monitor(gtkWindow, nil) }
-        guard !loggedCaptureFailure || traceBackdrop else { return }
+        guard !loggedCaptureFailure || BackdropBlur.traced else { return }
         loggedCaptureFailure = true
         uiLog("linux ui: no self-blurred backdrop (\(why)); the window is translucent over whatever blur the compositor adds"
               + (permanent ? " from now on" : " for this show"))
     }
 
-    private func logBackdrop(blurred milliseconds: Double) {
-        guard let line = backdropLog, !loggedBackdrop || traceBackdrop else { return }
+    private func logBackdrop(blurred milliseconds: Double?) {
+        guard let line = backdropLog, !loggedBackdrop || BackdropBlur.traced else { return }
         loggedBackdrop = true
         backdropLog = nil
-        uiLog("linux ui: self backdrop: \(line), blurred in \(Format.printf("%.1f", milliseconds)) ms")
+        uiLog("linux ui: self backdrop: \(line)"
+              + (milliseconds.map { ", blurred in \(Format.printf("%.1f", $0)) ms" } ?? ""))
     }
 
     /// GL failed (at realize, or blurring): back to the translucent window
