@@ -433,27 +433,6 @@ final class RuntimeTests: XCTestCase {
         await waitUntil { fetcher.count("https://new.example") == 1 }
     }
 
-    @MainActor
-    func testALegacyCacheFileStillServes() async throws {
-        let directory = try makeTemporaryDirectory()
-        let clock = FakeClock()
-        // What the runtime wrote before sources: `lastFetch`, JSONEncoder's
-        // default dates (seconds since 2001), base64 data, no source.
-        let legacy = #"{"data": "WzNd", "lastFetch": \#(clock.now.timeIntervalSinceReferenceDate - 60)}"#
-        try Data(legacy.utf8).write(to: directory.appendingPathComponent("a.json"))
-        let cache = SnapshotCache(directory: directory.path)
-        XCTAssertEqual(cache.load("a"), SnapshotCache.Entry(
-            snapshot: SourceSnapshot(data: Data("[3]".utf8), fetchedAt: clock.now - 60), source: nil))
-
-        let fetcher = FakeFetcher()
-        let runtime = AppRuntime(config: runtimeConfig(sources: ["a": http("https://a.example", refresh: "5m")]),
-                                 fetcher: fetcher, cache: cache, now: { clock.now })
-        XCTAssertEqual(runtime.snapshot("a")?.data, Data("[3]".utf8))
-        runtime.startDueJobs()
-        await settle()
-        XCTAssertEqual(fetcher.calls, [], "schedules from the legacy fetch time")
-    }
-
     /// Host health is cached like a source, but a start only shows it when
     /// it is less than 30 minutes old, and it refreshes as soon as the
     /// dashboard shows.

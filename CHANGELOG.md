@@ -223,3 +223,4 @@
 - A `section` around a widget that draws nothing, such as `backups` without a job, `tailnet` without a device or `aiUsage` without data, is hidden too. It left the heading over an empty space.
 - Templates: a parameter's `default` may hold `{"param": "<name>"}`, the value of another parameter.
 - The socket: a request with an argument of the wrong type (`{"cmd": "eval", "expr": "now", "at": "2020"}`, a `press` that is not a list, or a single number as `protocol`) gets an error that names it. Most of these arguments were ignored.
+- `vestal daemon` also replaces a running instance of another build whose status it can't read, instead of ending with an error.

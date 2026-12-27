@@ -143,7 +143,7 @@ final class NumberTests: XCTestCase {
         for time in ["1e300", "-1e300"] {
             let directory = try makeTemporaryDirectory()
             let cache = SnapshotCache(directory: directory.path)
-            try Data(#"{"data": "e30=", "fetchedAt": \#(time)}"#.utf8).write(to: URL(fileURLWithPath: cache.path(for: "s")))
+            try Data(#"{"data": "e30=", "fetchedAt": \#(time), "definition": ""}"#.utf8).write(to: URL(fileURLWithPath: cache.path(for: "s")))
             let entry = try XCTUnwrap(cache.load("s"))
             let now = VestalFunctionsTests.now
             let meta = SourceMeta(name: "s", snapshot: entry.snapshot, refresh: 60, now: now)

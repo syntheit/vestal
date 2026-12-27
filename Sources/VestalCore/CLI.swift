@@ -419,19 +419,22 @@ public enum CLI {
                 }
             }
 
-            let running: IPCStatus
+            // Nil: a status this build can't read, so another build's.
+            let running: IPCStatus?
             do {
                 let response = try client(.status)
-                guard response.ok, let status = response.status else {
+                guard response.ok else {
                     return .exit(Output(status: 1, stderr: "vestal: another instance is running but did not report its status\n"))
                 }
-                running = status
+                running = response.status
             } catch IPCError.notRunning, IPCError.closed {
                 continue
+            } catch IPCError.badResponse {
+                running = nil
             } catch {
                 return .exit(Output(status: 1, stderr: "vestal: another instance is running but did not answer: \(error)\n"))
             }
-            if running.version == build {
+            if let running, running.version == build {
                 return .exit(Output(status: 0, stderr: "vestal: already running (pid \(running.pid))\n"))
             }
             return takeOver(from: running, build: build, start: start, client: client,
@@ -441,12 +444,12 @@ public enum CLI {
     }
 
     private static func takeOver(
-        from running: IPCStatus, build: String,
+        from running: IPCStatus?, build: String,
         start: () throws -> Void, client: (IPCCommand) throws -> IPCResponse,
         timeout: TimeInterval, pause: (TimeInterval) -> Void
     ) -> Startup {
-        let other = running.version.isEmpty ? "another build" : running.version
-        var notes = "vestal: replacing the running instance (pid \(running.pid), \(other)) with \(build)\n"
+        let other = running.map { "pid \($0.pid), \($0.version.isEmpty ? "another build" : $0.version)" } ?? "another build"
+        var notes = "vestal: replacing the running instance (\(other)) with \(build)\n"
         do {
             let response = try client(.quit)
             if !response.ok { notes += "vestal: it answered: \(response.error ?? "quit failed")\n" }
@@ -463,7 +466,7 @@ public enum CLI {
                 return .run
             } catch IPCError.alreadyRunning {
                 guard waited < timeout else {
-                    return .exit(Output(status: 1, stderr: notes + "vestal: the running instance (pid \(running.pid)) did not quit\n"))
+                    return .exit(Output(status: 1, stderr: notes + "vestal: the running instance (\(other)) did not quit\n"))
                 }
             } catch {
                 return .exit(Output(status: 1, stderr: notes + "vestal: \(error)\n"))

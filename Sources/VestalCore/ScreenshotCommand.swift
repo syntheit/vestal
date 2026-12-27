@@ -255,7 +255,7 @@ extension ScreenshotCommand {
     /// model file in `arguments` (`<model.json> [--frames f] [--screenshot p]
     /// [--at epoch] [--background-time s]`, what `run` hands a renderer) offscreen, with nothing appearing on
     /// screen while it is hidden. Nil when no dashboard can (none runs, a
-    /// headless one, an older build): the caller draws it another way.
+    /// headless one): the caller draws it another way.
     /// Otherwise the exit status (a failure's message is on stderr).
     public static func drawWithInstance(_ arguments: [String],
                                         client: (IPCRequest, TimeInterval) throws -> IPCResponse) -> Int32? {
@@ -289,7 +289,7 @@ extension ScreenshotCommand {
             return 0
         }
         let message = response.error ?? "screenshot failed"
-        if response.code == IPCResponse.unsupported || message.hasPrefix("unknown command 'screenshot'") { return nil }
+        if response.code == IPCResponse.unsupported { return nil }
         FileHandle.standardError.write(Data("vestal: screenshot: \(message)\n".utf8))
         return 1
     }

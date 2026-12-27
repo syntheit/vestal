@@ -2,9 +2,7 @@ import Foundation
 import VestalCore
 import XCTest
 
-/// JSON requests on the socket (`{"cmd": "show", "view": "focus"}`) next to
-/// the v0.3 bare words, in both directions: an old client against a new
-/// server, and a new client against an old one.
+/// Request lines: bare words and JSON (`{"cmd": "show", "view": "focus"}`).
 final class IPCRequestTests: XCTestCase {
     func testWireForm() {
         XCTAssertEqual(IPCRequest(.show).wireLine, "show", "no arguments: the bare word every server knows")
@@ -41,52 +39,6 @@ final class IPCRequestTests: XCTestCase {
         XCTAssertEqual(parse("[1]"), .failure(IPCRequestError("unknown command '[1]' (expected one of \(known))")))
     }
 
-    /// A v0.3 server: bare words only, as its request parser was.
-    private final class OldServer {
-        private(set) var lines: [String] = []
-
-        func exchange(_ request: Data) throws -> Data {
-            let text = String(decoding: request, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            lines.append(text)
-            let known = IPCCommand.allCases.map(\.rawValue).joined(separator: ", ")
-            let response = IPCCommand(rawValue: text) != nil
-                ? IPCResponse.ok
-                : .failure("unknown command '\(text)' (expected one of \(known))")
-            return response.jsonLine()
-        }
-    }
-
-    func testNewClientAgainstAnOldServer() throws {
-        let old = OldServer()
-        // Without arguments nothing changes: one bare word.
-        XCTAssertEqual(try IPCClient.send(IPCRequest(.show), through: old.exchange), .ok)
-        XCTAssertEqual(old.lines, ["show"])
-
-        // With a view, the old server refuses the JSON line; the bare word
-        // goes again and the view is said to be ignored.
-        let response = try IPCClient.send(IPCRequest(.toggle, view: "focus"), through: old.exchange)
-        XCTAssertEqual(response, IPCResponse(ok: true, message: "the running instance is an older build; it ignored the view"))
-        XCTAssertEqual(old.lines, ["show", #"{"cmd":"toggle","view":"focus"}"#, "toggle"])
-    }
-
-    func testNewClientAgainstANewServer() throws {
-        var seen: [IPCRequest] = []
-        let response = try IPCClient.send(IPCRequest(.show, view: "focus"), through: { line in
-            if case .success(let request) = IPCRequest.parse(String(decoding: line, as: UTF8.self)) { seen.append(request) }
-            return IPCResponse.ok.jsonLine()
-        })
-        XCTAssertEqual(response, .ok)
-        XCTAssertEqual(seen, [IPCRequest(.show, view: "focus")])
-        // A failure of a new server isn't retried.
-        var calls = 0
-        let refused = try IPCClient.send(IPCRequest(.show, view: "x"), through: { _ in
-            calls += 1
-            return IPCResponse.failure("no view named 'x'").jsonLine()
-        })
-        XCTAssertEqual(refused, .failure("no view named 'x'"))
-        XCTAssertEqual(calls, 1)
-    }
-
     func testOverTheSocket() throws {
         let queue = DispatchQueue(label: "vestal.tests.ipc-request")
         let dir = try makeSocketDirectory()
@@ -98,7 +50,6 @@ final class IPCRequestTests: XCTestCase {
         }
         try server.start()
         addTeardownBlock { server.stop() }
-        // A v0.3 client writes "show\n", which is what `send(.show)` writes.
         XCTAssertEqual(try IPCClient.send(.show, paths: [dir + "/a.sock"]), .ok)
         XCTAssertEqual(try IPCClient.send(IPCRequest(.toggle, view: "focus"), paths: [dir + "/a.sock"]), .ok)
         XCTAssertEqual(seen.value, [IPCRequest(.show), IPCRequest(.toggle, view: "focus")])

@@ -55,11 +55,10 @@ public struct SnapshotCache: Sendable {
 
     public struct Entry: Equatable, Sendable {
         public var snapshot: SourceSnapshot
-        /// `fingerprint` of the source the data came from; nil in files
-        /// written before vestal recorded it.
-        public var source: String?
+        /// `fingerprint` of the source the data came from.
+        public var source: String
 
-        public init(snapshot: SourceSnapshot, source: String?) {
+        public init(snapshot: SourceSnapshot, source: String) {
             self.snapshot = snapshot; self.source = source
         }
     }
@@ -77,8 +76,7 @@ public struct SnapshotCache: Sendable {
               let file = try? JSONDecoder().decode(File.self, from: raw),
               let data = file.data
         else { return nil }
-        return Entry(snapshot: SourceSnapshot(data: data, fetchedAt: file.fetchedAt ?? file.lastFetch),
-                     source: file.definition ?? file.source)
+        return Entry(snapshot: SourceSnapshot(data: data, fetchedAt: file.fetchedAt), source: file.definition)
     }
 
     /// Stores `snapshot`'s data and time (never its error) as the result of
@@ -86,8 +84,7 @@ public struct SnapshotCache: Sendable {
     /// `"cache": false`.
     public func save(_ snapshot: SourceSnapshot, source: SourceConfig, secrets: [String: SecretConfig] = [:], as name: String) {
         guard source.cache else { return }
-        let file = File(data: snapshot.data, fetchedAt: snapshot.fetchedAt, lastFetch: nil,
-                        source: nil, definition: Self.fingerprint(source, secrets: secrets))
+        let file = File(data: snapshot.data, fetchedAt: snapshot.fetchedAt, definition: Self.fingerprint(source, secrets: secrets))
         Self.writes.async {
             makeDirectory()
             guard let raw = try? JSONEncoder().encode(file) else { return }
@@ -220,14 +217,7 @@ public struct SnapshotCache: Sendable {
     private struct File: Codable {
         var data: Data?
         var fetchedAt: Date?
-        /// What older versions wrote instead of `fetchedAt`; still read, so
-        /// an existing cache serves after an upgrade.
-        var lastFetch: Date?
-        /// What older versions wrote instead of `definition`: the definition's JSON.
-        /// Read so an old file still loads; it never matches a hash, so the
-        /// source refetches once.
-        var source: String?
-        var definition: String?
+        var definition: String
     }
 }
 

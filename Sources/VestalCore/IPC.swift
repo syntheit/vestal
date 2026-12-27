@@ -782,8 +782,7 @@ public final class IPCServer: @unchecked Sendable {
 
     private func claimSocket(_ address: SocketAddress) throws -> Int32 {
         // Normally one round. bind() fails with EADDRINUSE only if something
-        // appeared at the path after the stale check (a server that doesn't
-        // take the lock, i.e. an older build); then look again.
+        // appeared at the path after the stale check; then look again.
         for _ in 0..<3 {
             try removeStaleSocket(address)
             let fd = Posix.makeStreamSocket()
@@ -904,7 +903,7 @@ public final class IPCServer: @unchecked Sendable {
         do {
             installListener(try claimSocket(SocketAddress(path)))
         } catch IPCError.alreadyRunning {
-            abandon()  // a server of ours that doesn't take the lock (an older build)
+            abandon()
         } catch {
             return
         }
@@ -1502,34 +1501,12 @@ public enum IPCClient {
         paths: [String] = IPC.candidateSocketPaths(),
         timeout: TimeInterval = 5
     ) throws -> IPCResponse {
-        try send(request, through: { try exchange($0, paths: paths, timeout: timeout) })
-    }
-
-    /// Sends `request` with `exchange`, which writes one request line and
-    /// returns the reply line. An instance from before JSON requests
-    /// answers a JSON line with "unknown command '{...'"; then the bare
-    /// command goes again, and the reply's message says the arguments were
-    /// ignored.
-    public static func send(_ request: IPCRequest, through exchange: (Data) throws -> Data) throws -> IPCResponse {
-        func ask(_ line: String) throws -> IPCResponse {
-            let reply = try exchange(Data((line + "\n").utf8))
-            do {
-                return try IPCResponse(jsonLine: reply)
-            } catch {
-                throw IPCError.badResponse(String(decoding: reply.prefix(200), as: UTF8.self))
-            }
+        let reply = try exchange(Data((request.wireLine + "\n").utf8), paths: paths, timeout: timeout)
+        do {
+            return try IPCResponse(jsonLine: reply)
+        } catch {
+            throw IPCError.badResponse(String(decoding: reply.prefix(200), as: UTF8.self))
         }
-        let line = request.wireLine
-        let response = try ask(line)
-        guard line.hasPrefix("{"), !response.ok, response.error?.hasPrefix("unknown command '{") == true else {
-            return response
-        }
-        var retried = try ask(request.command.rawValue)
-        if retried.ok {
-            let note = "the running instance is an older build; it ignored the view"
-            retried.message = retried.message.map { "\($0); \(note)" } ?? note
-        }
-        return retried
     }
 
     /// Whether a server of ours accepts connections on one of `paths`. It

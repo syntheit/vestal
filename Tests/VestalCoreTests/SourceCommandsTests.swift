@@ -193,17 +193,6 @@ final class SourceCommandsTests: XCTestCase {
                                             home: dir.path, platform: SourcePlatform(), client: instance, cache: cache)
         XCTAssertEqual(answered.stdout, "{\n  \"from\": \"instance\"\n}\n")
         XCTAssertEqual(sent.last, IPCRequest(.fetch, source: "notes", timeout: 3))
-
-        // An instance from before v0.4 doesn't know `fetch`: fetched here.
-        let old: SourceCommands.Client = { request, _ in
-            request.command == .status
-                ? .status(IPCStatus(pid: 1, version: "", visible: false, configPath: config))
-                : .failure("unknown command '\(request.wireLine)' (expected one of toggle, show, hide, reload, status, quit)")
-        }
-        let fallback = SourceCommands.fetch(["notes", "--config", config], environment: [:], home: dir.path,
-                                            platform: SourcePlatform(), client: old, cache: cache)
-        XCTAssertEqual(fallback.status, 0, fallback.stderr)
-        XCTAssertTrue(fallback.stdout.contains("\"items\""))
     }
 
     func testAHostListsWhatItsProviderFetches() throws {

@@ -705,7 +705,7 @@ public final class AppRuntime {
             // Data from another definition of the source shows until the new
             // fetch lands, which runs at once. A file from before definitions
             // were recorded (nil) counts as this one.
-            if entry.source == nil || entry.source == SnapshotCache.fingerprint(source, secrets: job.secrets) {
+            if entry.source == SnapshotCache.fingerprint(source, secrets: job.secrets) {
                 job.lastStart = entry.snapshot.fetchedAt
                 job.lastEnd = entry.snapshot.fetchedAt
                 job.lastCached = entry.snapshot.fetchedAt
