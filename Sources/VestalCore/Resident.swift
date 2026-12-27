@@ -536,10 +536,8 @@ public final class Resident {
 
     /// What `vestal status` prints.
     public func status() -> IPCStatus {
-        let sources = runtime.keys.map { name in
-            let snapshot = runtime.snapshot(name)
-            return IPCSourceStatus(name: name, type: runtime.source(name)?.type ?? "",
-                                   fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError)
+        let sources = SourceListing.live(config: loaded.config, runtime: runtime).map {
+            IPCSourceStatus(name: $0.name, type: $0.type, fetchedAt: $0.fetchedAt, lastError: $0.lastError)
         }
         var warnings = loaded.runtimeWarnings
         if let reloadProblem { warnings.append(reloadProblem) }

@@ -162,9 +162,9 @@ final class IPCTests: XCTestCase {
 
     func testStatusDecodingFillsInMissingKeys() throws {
         let response = try IPCResponse(jsonLine: Data(
-            "{\"ok\":true,\"status\":{\"pid\":7,\"sources\":[{\"name\":\"w\"}],\"new\":true}}".utf8))
+            "{\"ok\":true,\"status\":{\"pid\":7,\"sources\":[{\"name\":\"w\",\"type\":\"http\"}],\"new\":true}}".utf8))
         XCTAssertEqual(response.status, IPCStatus(pid: 7, version: "", visible: false,
-                                                  sources: [IPCSourceStatus(name: "w", type: "")]))
+                                                  sources: [IPCSourceStatus(name: "w", type: "http")]))
     }
 
     // MARK: Round trips

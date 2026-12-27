@@ -114,7 +114,7 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(status.hotkey, "cmd+shift+space")
         XCTAssertEqual(status.warnings, ["zzz: unknown key"])
         XCTAssertEqual(status.sources.map(\.name), ["fx", "host:box", "weather"])
-        XCTAssertEqual(status.sources.map(\.type), ["command", "command", "http"])
+        XCTAssertEqual(status.sources.map(\.type), ["command", "foyer", "http"])
 
         let replies = Locked<[IPCResponse]>([])
         resident.handle(IPCRequest(.status), reply: { replies.append($0) })

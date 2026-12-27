@@ -226,3 +226,4 @@
 - `vestal daemon` also replaces a running instance of another build whose status it can't read, instead of ending with an error.
 - 32 connected subscribers no longer keep `vestal toggle`, `status`, `quit` and the other commands out. One more subscriber is told that there are too many; it often saw only `send: Broken pipe`.
 - `vestal render` and `eval` no longer do the work over again when a busy instance takes between 4 and 14 seconds to answer, and `vestal fetch --timeout 10m` says after 5 minutes, the most an instance takes, that the source timed out.
+- `vestal status` lists the host of a `systemHealth` widget as `foyer`, as `vestal sources` does, not as `command`.

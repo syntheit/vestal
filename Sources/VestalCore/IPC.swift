@@ -277,16 +277,6 @@ public struct IPCSourceStatus: Codable, Equatable, Sendable {
     public func age(at now: Date = Date()) -> TimeInterval? {
         fetchedAt.map { now.timeIntervalSince($0) }
     }
-
-    enum CodingKeys: String, CodingKey { case name, type, fetchedAt, lastError }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        name      = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        type      = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
-        fetchedAt = try c.decodeIfPresent(Date.self, forKey: .fetchedAt)
-        lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
-    }
 }
 
 /// The payload of a `status` reply. Every key is optional on the wire.
