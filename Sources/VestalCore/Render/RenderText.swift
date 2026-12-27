@@ -127,14 +127,15 @@ public enum RenderText {
 
     // MARK: text
 
-    public static func picture(_ snapshot: RenderSnapshot) -> String {
+    /// `now` is what the drawn clocks show.
+    public static func picture(_ snapshot: RenderSnapshot, now: Date = Date()) -> String {
         var lines: [String] = []
-        render(snapshot.root, into: &lines)
+        render(snapshot.root, now: now, into: &lines)
         if let popup = snapshot.popup {
             lines.append("")
             lines.append("┌ popup")
             var inner: [String] = []
-            render(popup.node, into: &inner)
+            render(popup.node, now: now, into: &inner)
             lines += inner.map { "│ " + $0 }
         }
         return lines.joined(separator: "\n") + "\n"
@@ -142,20 +143,20 @@ public enum RenderText {
 
     /// Vertical stacks put children on their own lines; everything else is
     /// one line.
-    private static func render(_ node: RenderNode, into lines: inout [String]) {
+    private static func render(_ node: RenderNode, now: Date, into lines: inout [String]) {
         if case .stack(let s) = node.content, s.axis == .v {
-            for child in node.children { render(child, into: &lines) }
+            for child in node.children { render(child, now: now, into: &lines) }
             return
         }
         if case .grid = node.content {
-            for child in node.children { render(child, into: &lines) }
+            for child in node.children { render(child, now: now, into: &lines) }
             return
         }
-        let text = inline(node)
+        let text = inline(node, now: now)
         if !text.trimmingCharacters(in: .whitespaces).isEmpty { lines.append(text) }
     }
 
-    private static func inline(_ node: RenderNode) -> String {
+    private static func inline(_ node: RenderNode, now: Date) -> String {
         switch node.content {
         case .text(let t): return t.text
         case .icon(let i): return i.name.isEmpty ? "" : "(\(i.name))"
@@ -176,7 +177,7 @@ public enum RenderText {
         case .timeline(let t): return "─\(t.items.count) items─"
         case .image(let i): return i.path == nil ? "(image)" : "[image]"
         case .analog(let a):
-            let time = AnalogMath.time(RenderClock.now(), zone: a.zone)
+            let time = AnalogMath.time(now, zone: a.zone)
             return "◷" + String(format: "%02d:%02d", time.hour, time.minute)
         case .flip(let f): return f.small.isEmpty ? f.text : f.text + " " + f.small
         case .matrix(let m): return m.text
@@ -184,9 +185,9 @@ public enum RenderText {
         case .divider(let d): return d.axis == .h ? "────" : "│"
         case .spacer: return " "
         case .stack(let s):
-            return node.children.map(inline).filter { !$0.isEmpty }.joined(separator: s.gap >= 10 ? "   " : " ")
+            return node.children.map { inline($0, now: now) }.filter { !$0.isEmpty }.joined(separator: s.gap >= 10 ? "   " : " ")
         default:
-            return node.children.map(inline).joined(separator: " ")
+            return node.children.map { inline($0, now: now) }.joined(separator: " ")
         }
     }
 

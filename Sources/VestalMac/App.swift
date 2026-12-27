@@ -386,7 +386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     private func installKeyMonitor() {
         NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let engine = self?.resident?.engine, let name = RenderKeys.name(for: event) else { return event }
-            engine.key(name)
+            engine.key(name, isRepeat: event.isARepeat)
             return event.modifierFlags.contains(.command) ? event : nil
         }
     }

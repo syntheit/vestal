@@ -54,7 +54,7 @@ While the dashboard is hidden nothing is evaluated and no patches are sent (unle
 | Command | When |
 |---|---|
 | `{"cmd": "invoke", "id": "<node id>"}` | A click on a node with `action: true`. |
-| `{"cmd": "key", "key": "h"}` | Every key press the UI doesn't handle itself, in the key grammar (`"shift+tab"`, `"escape"`). The core decides what it means, Escape included. |
+| `{"cmd": "key", "key": "h"}` | Every key press the UI doesn't handle itself, in the key grammar (`"shift+tab"`, `"escape"`). The core decides what it means, Escape included. Add `"repeat": true` when the key is held and this is the keyboard's repeat of it: then most actions don't run again. |
 | `{"cmd": "hide"}` | The window went away on its own. |
 | `{"cmd": "view", "name": "focus"}` | A switcher in the UI. |
 | `{"cmd": "page", "step": 1}` | A swipe: go one page on (`1`) or back (`-1`); nothing past an end unless `pages.wrap` (`vestal docs views`). |

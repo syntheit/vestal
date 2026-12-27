@@ -125,7 +125,7 @@ public enum RenderCommands {
         case .failure(let failure):
             return failure.output
         case .success(let prepared):
-            var result = output(prepared.snapshot, options: options)
+            var result = output(prepared.snapshot, now: prepared.now, options: options)
             if options.strict, !prepared.configErrors.isEmpty {
                 result.status = 3
                 result.stderr += prepared.configErrors.map { "vestal: config error: \($0)\n" }.joined()
@@ -211,11 +211,11 @@ public enum RenderCommands {
                                  configErrors: configErrors))
     }
 
-    static func output(_ snapshot: RenderSnapshot, options: Options) -> Output {
+    static func output(_ snapshot: RenderSnapshot, now: Date, options: Options) -> Output {
         let output: String
         switch options.format {
         case "json": output = jsonText(snapshot) + "\n"
-        case "text": output = RenderText.picture(snapshot)
+        case "text": output = RenderText.picture(snapshot, now: now)
         default: output = RenderText.tree(snapshot)
         }
         let status: Int32 = options.strict && !snapshot.diagnostics.isEmpty ? 3 : 0

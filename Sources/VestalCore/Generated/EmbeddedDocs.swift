@@ -72,6 +72,18 @@ A `run` that toggles something and shows it at once (the privacy toggle of the `
 }
 ```
 
+A key that is held down runs its action once. Only moving through the pages, `view` and the volume steps of `audio` go on. `"repeat": true` makes any action go on, and `"repeat": false` stops one that would:
+
+```json
+{
+  "version": 1,
+  "keys": {
+    "up": { "run": ["brightnessctl", "set", "5%+"], "repeat": true },
+    "down": { "run": ["brightnessctl", "set", "5%-"], "repeat": true }
+  }
+}
+```
+
 Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one; `vestal docs cli` says what it misses.
 
 """#,
@@ -1056,7 +1068,7 @@ The same for every command:
 | 0 | Success. Warnings may have been printed. |
 | 1 | Runtime failure: the config is missing, unreadable or not JSON (`vestal: <file>: <problem>`; a command that reads the file itself never uses the built-in defaults instead; `sources` and `fetch` show what a running instance uses, and `vestal status` says when that is the defaults), a fetch failed, or no instance runs where one is required. |
 | 2 | Usage error. |
-| 3 | The config or expression has errors (`check-config`, `eval`, `render --strict`; with `check-config --strict`, warnings too). |
+| 3 | The config or expression has errors (`check-config`, `eval`, `render --strict`, `screenshot --strict`; with `check-config --strict`, warnings too). |
 | 4 | Not found: an unknown source, view, docs topic or icon. A did-you-mean goes to stderr. |
 | 5 | Not supported here, such as `screenshot` with no way to draw. |
 
@@ -1154,7 +1166,7 @@ The same render as `vestal render`, drawn by the dashboard's own renderer. macOS
 
 `vestal gallery [--out <dir>] [--only <name>...] [--scale <n>] [--samples <dir>] [--json]`
 
-Draws every sample (`vestal docs samples`) as `vestal screenshot` would, from the sample's own config and data at its time, in UTC: `<dir>/<name>.png` (default `<dir>` is `vestal-gallery`, `--scale` 2), `index.json` (each sample's metadata, image, and counts of config errors, diagnostics, clipped and truncated nodes) and `README.md`. Where nothing can be drawn (Linux without Wayland) the samples are still checked and `index.json` has `"image": null`; exit 0. Exit 1 when a sample has config errors or diagnostics, 4 for an unknown name. See `vestal docs samples`.
+Draws every sample (`vestal docs samples`) as `vestal screenshot` would, from the sample's own config and data at its time, in UTC: `<dir>/<name>.png` (default `<dir>` is `vestal-gallery`, `--scale` 2; macOS-only, exit 2 on Linux), `index.json` (each sample's metadata, image, and counts of config errors, diagnostics, clipped and truncated nodes) and `README.md`. Where nothing can be drawn (Linux without Wayland) the samples are still checked and `index.json` has `"image": null`; exit 0. Exit 1 when a sample has config errors or diagnostics, 4 for an unknown name. See `vestal docs samples`.
 
 ## Starting a config
 
@@ -2049,6 +2061,8 @@ Where bindings come from, highest precedence first:
 5. `left` and `right`, which go to the previous and next page, and `tab` and `shift+tab`, which cycle the pages (`vestal docs views`).
 
 `escape` (close the popup, else hide the dashboard) and `alt+i` (the info popup) are reserved: binding them is an error.
+
+Holding a key runs its action once, except for moving through the pages, `view` actions and volume steps, which go on. For another action to go on, such as a brightness command, give it `"repeat": true` (`vestal docs actions`).
 
 A widget's key is bound only while that widget is drawn on the current view, and widget keys beat the view's `keys` and the top-level ones, so a preset can bind plain keys without taking them from other pages: `focusTimer` binds space, `R` and `N`, and a top-level `r` still works on every view without it. In a view that does have the widget, the widget wins.
 
@@ -3099,7 +3113,7 @@ While the dashboard is hidden nothing is evaluated and no patches are sent (unle
 | Command | When |
 |---|---|
 | `{"cmd": "invoke", "id": "<node id>"}` | A click on a node with `action: true`. |
-| `{"cmd": "key", "key": "h"}` | Every key press the UI doesn't handle itself, in the key grammar (`"shift+tab"`, `"escape"`). The core decides what it means, Escape included. |
+| `{"cmd": "key", "key": "h"}` | Every key press the UI doesn't handle itself, in the key grammar (`"shift+tab"`, `"escape"`). The core decides what it means, Escape included. Add `"repeat": true` when the key is held and this is the keyboard's repeat of it: then most actions don't run again. |
 | `{"cmd": "hide"}` | The window went away on its own. |
 | `{"cmd": "view", "name": "focus"}` | A switcher in the UI. |
 | `{"cmd": "page", "step": 1}` | A swipe: go one page on (`1`) or back (`-1`); nothing past an end unless `pages.wrap` (`vestal docs views`). |
@@ -3316,10 +3330,11 @@ Every preset ships a sample: a small config, the source data it needs and the si
 vestal docs samples                        # lists them
 vestal gallery --out /tmp/gallery          # draws all, writes index.json and README.md
 vestal gallery --only clock aiUsage        # just these
-vestal gallery --scale 1 --json            # smaller images, the index on stdout
+vestal gallery --json                      # the index on stdout too
+vestal gallery --scale 1                   # smaller images (macOS)
 ```
 
-`vestal gallery [--out DIR] [--only NAME...] [--scale N] [--samples DIR] [--json]` renders each sample as `vestal screenshot` does (offscreen, no window; macOS and Linux with a Wayland session), in UTC with a 24-hour locale so the images do not depend on the machine. `DIR` defaults to `vestal-gallery`; `--scale` defaults to 2. It writes:
+`vestal gallery [--out DIR] [--only NAME...] [--scale N] [--samples DIR] [--json]` renders each sample as `vestal screenshot` does (offscreen, no window; macOS and Linux with a Wayland session), in UTC with a 24-hour locale so the images do not depend on the machine. `DIR` defaults to `vestal-gallery`; `--scale` defaults to 2 and is macOS-only (exit 2): on Linux a sample is drawn on the screen as it is, and `scale` is 1. It writes:
 
 - `DIR/<name>.png` for each sample.
 - `DIR/index.json`: `samples`, each with `name`, `kind`, `title`, `description`, `preset`, `size`, `at`, `tags`, `image` (the file name in `DIR`, or `null`), `configErrors`, `diagnostics`, `clipped` and `truncated` (nodes the renderer cut off; `null` when nothing was drawn), and `error` when drawing failed. Also `count`, `images`, `screenshots` (whether images could be drawn) and `scale`.

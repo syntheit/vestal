@@ -117,3 +117,12 @@
 - The agenda has the new day's events at midnight, and `astro` its sun and moon, instead of at the source's next `refresh`.
 - After a change of the system's time zone, the next show has the new time in the clocks and the agenda, and `network.today` starts at the new midnight. Linux needed a restart, macOS a reload.
 - macOS: sources that became due while the Mac slept are fetched when it wakes.
+- Holding a key runs its action once. A held `r` used to start its command, or a held `m` flip the mute, dozens of times. Moving through the pages, `view` actions and the volume steps still go on while the key is held; for any other action, such as a brightness command, add `"repeat": true`.
+- Linux: a click no longer gets lost when the widget is drawn anew between the press and the release, as a clock or a refreshed list is.
+- Linux: a slide between pages, or a swipe, is no longer cut short when a widget of the new page appears or disappears meanwhile.
+- Linux: the stepping second hand of an `analog` clock moves on the second, together with the digital clock. It was up to a second late.
+- Linux: `vestal screenshot --frames` marks what a popup's card cuts off as `clipped`.
+- `vestal render --format text --at <time>` draws `analog` clocks at that time. They showed the time of the run.
+- Linux: `vestal screenshot --strict` exits 3 when the render has diagnostics or the config errors, as on macOS. It exited 0.
+- Linux: `vestal screenshot` on a screen with a fractional scale such as 1.5 is the size of the screen in pixels. It was larger.
+- Linux: `vestal gallery --scale` is refused (exit 2). It had no effect, and `index.json` said it had. The `scale` there is now 1 on Linux.

@@ -51,7 +51,7 @@ extension SchemaRegistry {
         SchemaKey("span", .integer(minimum: 1), default: .int(1), since: "0.4", examples: [.int(2)], computed: true,
                   "Grid columns this child takes."),
         SchemaKey("action", .any, since: "0.4", examples: [.object(["open": .string("{{ .url }}")])],
-                  "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide."),
+                  "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held."),
         SchemaKey("key", .any, since: "0.4", examples: [.string("g"), .string("auto")], computed: true,
                   "A key that runs action; auto takes the first free letter of keyHint."),
         SchemaKey("keyHint", .string, kind: .text, since: "0.4", examples: [.string("{{ .name }}")],
