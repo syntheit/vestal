@@ -194,6 +194,14 @@ public final class ExprEnvironment: @unchecked Sendable {
         }
     }
 
+    /// A history's `value` for its source's `data`; a string may hold the number.
+    func number(_ source: String, _ data: JQValue) -> Double? {
+        guard case .success(let compiled) = compile(source),
+              case .success(let value?) = first(compiled, input: data, variables: [:], context: JQEvalContext())
+        else { return nil }
+        return (value.numberValue ?? value.stringValue.flatMap(Double.init)).flatMap { $0.isFinite ? $0 : nil }
+    }
+
     /// The first output (a scalar field), nil when there is none.
     public func first(_ expression: JQExpression, input: JQValue, variables: [String: JQValue],
                       context: JQEvalContext) -> Result<JQValue?, ExprError> {

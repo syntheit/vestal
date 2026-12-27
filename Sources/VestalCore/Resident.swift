@@ -266,9 +266,9 @@ public final class Resident {
         let model = RenderConfigModel(loaded: loaded)
         if let view, model.views[view] == nil { return nil }
         let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
-        let notices = engine.notices
+        let values = runtime.values, notices = engine.notices
         return await Task.detached {
-            let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
+            let data = values.data(for: inputs, names: model.sourceNames)
             let session = RenderSession(model: model, view: view)
             session.notices = notices
             let (snapshot, reads) = session.render(data: data, now: now, pressing: press,
@@ -299,11 +299,11 @@ public final class Resident {
             return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(source, among: Array(model.sourceNames)),
                                      code: IPCResponse.notFound))
         }
-        let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
+        let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources), values = runtime.values
         let now = request.at.map { Date(timeIntervalSince1970: $0) } ?? Date()
         let source = request.source, template = request.template ?? false
         Task.detached {
-            let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
+            let data = values.data(for: inputs, names: model.sourceNames)
             let result = EvalCommand.evaluate(expression, template: template, source: source, model: model, data: data, now: now)
             let names = EvalCommand.names(expression, source: source, model: model).union(data.reads)
             reply(IPCResponse(ok: true, data: result, missing: data.missing(names)))
@@ -324,18 +324,15 @@ public final class Resident {
         }
         let raw = request.raw ?? false
         if request.cached == true {
-            guard let snapshot = runtime.snapshot(name), snapshot.data != nil else {
-                return reply(.failure("\(name): no data yet"))
-            }
-            return reply(SourceListing.reply(snapshot, source: source, raw: raw,
-                                              expressions: SourceExpressions(config: loaded.config)))
+            return reply(SourceListing.reply(name, runtime.snapshot(name) ?? SourceSnapshot(), source: source, raw: raw,
+                                             environment: runtime.values.environment))
         }
         let timeout = min(request.timeout ?? IPC.defaultFetchTimeout, IPC.maxFetchTimeout)
-        let expressions = SourceExpressions(config: loaded.config)
+        let environment = runtime.values.environment
         Task { [runtime] in
             switch await runtime.fetchNow(name, timeout: timeout) {
             case .success(let snapshot):
-                reply(SourceListing.reply(snapshot, source: source, raw: raw, expressions: expressions))
+                reply(SourceListing.reply(name, snapshot, source: source, raw: raw, environment: environment))
             case .failure(let error):
                 reply(.failure("\(name): \(error.description)"))
             }

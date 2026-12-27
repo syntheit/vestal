@@ -17,7 +17,7 @@ final class HomelabTests: XCTestCase {
 
     /// What a widget sees of `fixture` through the source's `transform`.
     private func shaped(_ definition: String, _ fixture: String) throws -> AnyJSON {
-        try SourceData.transformed(try Fixture.data("labs/\(fixture)"), source: try source(definition))
+        try SourceData.value(try Fixture.data("labs/\(fixture)"), try source(definition)).get().anyJSON
     }
 
     private func list(_ value: AnyJSON?) -> [[String: AnyJSON]] { (value?.arrayValue ?? []).compactMap(\.objectValue) }
@@ -63,8 +63,8 @@ final class HomelabTests: XCTestCase {
 
     func testNoContainersIsAnEmptyList() throws {
         let packed = try source(#"{"type":"dockerPs"}"#)
-        XCTAssertEqual(try SourceData.transformed(Data("".utf8), source: packed), .array([]))
-        XCTAssertEqual(try SourceData.transformed(Data("\n".utf8), source: packed), .array([]))
+        XCTAssertEqual(try SourceData.value(Data("".utf8), packed).get().anyJSON, .array([]))
+        XCTAssertEqual(try SourceData.value(Data("\n".utf8), packed).get().anyJSON, .array([]))
     }
 
     func testContainerStats() throws {
@@ -161,7 +161,7 @@ final class HomelabTests: XCTestCase {
          {"heartbeatList":{"7":[{"status":1,"time":"2026-09-27 16:00:00.000"},{"status":2,"time":"2026-09-27 16:01:00.000"},{"status":0,"time":"2026-09-27 16:02:00.000"}]},"uptimeList":{}}]
         """#)
         let data = Data(both.canonicalData())
-        let page = try XCTUnwrap(try SourceData.transformed(data, source: try source(definition)).objectValue)
+        let page = try XCTUnwrap(try SourceData.value(data, try source(definition)).get().anyJSON.objectValue)
         let services = list(page["services"])
         let days = (services[0]["days"]?.arrayValue ?? []).compactMap(\.stringValue)
         XCTAssertEqual(days.count, 45)
@@ -421,7 +421,7 @@ final class HomelabTests: XCTestCase {
             assertDrawn(picture, [line], not: ["late: degraded"])
         }
         let justDown = #"{"checks":[{"name":"n","status":"down","grace":3600,"last_ping":null,"next_ping":"2026-09-25T07:00:00+00:00"}]}"#
-        let page = try SourceData.transformed(Data(justDown.utf8), source: try self.source(#"{"type":"healthchecks","key":"k"}"#))
+        let page = try SourceData.value(Data(justDown.utf8), try self.source(#"{"type":"healthchecks","key":"k"}"#)).get().anyJSON
         XCTAssertEqual(number(list(page.objectValue?["services"])[0]["incident"]?.objectValue?["at"]), 1_790_319_600 + 3_600,
                        "due, plus its grace, until the server clears it")
     }

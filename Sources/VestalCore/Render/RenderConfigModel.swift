@@ -347,22 +347,29 @@ public struct RenderSourceInput: Sendable {
     }
 }
 
-/// Parsed and transformed source data, kept while the bytes stay the same,
-/// so a render doesn't re-run every transform.
+/// Every source's data as widgets see it, kept while the bytes stay the
+/// same, so neither a render nor a history sample parses them again. The
+/// runtime's is shared by all that show its sources.
 public final class RenderTransformCache: @unchecked Sendable {
     private struct Entry {
         var data: Data
         var definition: SourceConfig?
+        /// A `transform` may format times.
+        var timeZone: TimeZone
         var result: Result<JQValue, ExprError>
     }
 
+    public let environment: ExprEnvironment
     private let lock = NSLock()
     private var entries: [String: Entry] = [:]
 
-    public init() {}
+    /// `environment`: with the functions of the config the sources are from.
+    public init(environment: ExprEnvironment = .standard) {
+        self.environment = environment
+    }
 
-    /// `RenderData` for these inputs, transforming with `environment`.
-    public func data(for inputs: [RenderSourceInput], environment: ExprEnvironment, names: Set<String>) -> RenderData {
+    /// `RenderData` for these inputs.
+    public func data(for inputs: [RenderSourceInput], names: Set<String>) -> RenderData {
         var sources: [String: JQValue] = [:]
         var metas: [String: JQValue] = [:]
         var histories: [String: [String: [HistorySample]]] = [:]
@@ -375,7 +382,7 @@ public final class RenderTransformCache: @unchecked Sendable {
                 continue
             }
             guard let data = input.data else { continue }
-            switch transformed(input.name, data, input.definition, environment) {
+            switch value(input.name, data, input.definition) {
             case .success(let value): sources[input.name] = value
             case .failure(let error): problems[input.name] = error
             }
@@ -384,37 +391,17 @@ public final class RenderTransformCache: @unchecked Sendable {
                           problems: problems)
     }
 
-    private func transformed(_ name: String, _ data: Data, _ definition: SourceConfig?,
-                             _ environment: ExprEnvironment) -> Result<JQValue, ExprError> {
+    /// `SourceData.value` of the source `name`.
+    func value(_ name: String, _ data: Data, _ definition: SourceConfig?) -> Result<JQValue, ExprError> {
+        let timeZone = TimeZone.current
         lock.lock()
-        if let entry = entries[name], entry.data == data, entry.definition == definition {
-            lock.unlock()
-            return entry.result
-        }
+        let entry = entries[name]
         lock.unlock()
-        let result = Self.transform(data, definition, environment)
+        if let entry, entry.data == data, entry.definition == definition, entry.timeZone == timeZone { return entry.result }
+        let result = SourceData.value(data, definition, environment)
         lock.lock()
-        entries[name] = Entry(data: data, definition: definition, result: result)
+        entries[name] = Entry(data: data, definition: definition, timeZone: timeZone, result: result)
         lock.unlock()
         return result
-    }
-
-    /// The data widgets see: parsed (`raw` sources as a string), then
-    /// `transform`.
-    static func transform(_ data: Data, _ definition: SourceConfig?, _ environment: ExprEnvironment)
-        -> Result<JQValue, ExprError> {
-        let parsed: JQValue
-        if definition?.parse == "raw" {
-            parsed = .string(String(decoding: data, as: UTF8.self))
-        } else {
-            guard let value = try? JQValue.parse(data) else {
-                return .failure(ExprError(kind: .runtime, code: "expr-runtime", message: "not valid JSON"))
-            }
-            parsed = value
-        }
-        guard let transform = definition?.transform else { return .success(parsed) }
-        return environment.transform(transform, parsed).mapError {
-            ExprError(kind: $0.kind, code: $0.code, message: "transform: \($0.message)")
-        }
     }
 }

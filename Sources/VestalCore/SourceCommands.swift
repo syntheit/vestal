@@ -189,18 +189,9 @@ public enum SourceCommands {
     // MARK: Output
 
     private static func printData(_ data: Data, source: SourceConfig, config: Config, options: FetchOptions) -> Output {
-        if options.raw {
-            if source.parse == "raw" && !options.shape { return Output(status: 0, stdout: String(decoding: data, as: UTF8.self)) }
-            guard let json = SourceData.json(data, parse: source.parse) else {
-                return failure("\(options.name): not valid JSON", code: 1, options: options)
-            }
-            return print(json, options: options)
-        }
-        do {
-            return print(try SourceData.transformed(data, source: source, expressions: SourceExpressions(config: config)),
-                         options: options)
-        } catch {
-            return failure("\(options.name): \(AppRuntime.describe(error))", code: 1, options: options)
+        switch SourceData.fetched(data, source, raw: options.raw, .forConfig(config)) {
+        case .success(let value): return print(value, options: options)
+        case .failure(let error): return failure("\(options.name): \(error.message)", code: 1, options: options)
         }
     }
 
@@ -447,21 +438,14 @@ public enum SourceListing {
     }
 
     /// A `fetch` reply: the data, after `transform` unless `raw`.
-    public static func reply(_ snapshot: SourceSnapshot, source: SourceConfig, raw: Bool,
-                             expressions: SourceExpressions = SourceExpressions()) -> IPCResponse {
-        guard let data = snapshot.data else { return .failure("no data yet") }
-        let value: AnyJSON
-        if raw {
-            guard let json = SourceData.json(data, parse: source.parse) else { return .failure("not valid JSON") }
-            value = json
-        } else {
-            do {
-                value = try SourceData.transformed(data, source: source, expressions: expressions)
-            } catch {
-                return .failure(AppRuntime.describe(error))
-            }
+    public static func reply(_ name: String, _ snapshot: SourceSnapshot, source: SourceConfig, raw: Bool,
+                             environment: ExprEnvironment = .standard) -> IPCResponse {
+        guard let data = snapshot.data else { return .failure("\(name): no data yet") }
+        switch SourceData.fetched(data, source, raw: raw, environment) {
+        case .success(let value):
+            return IPCResponse(ok: true, message: snapshot.info, data: value, fetchedAt: snapshot.fetchedAt)
+        case .failure(let error): return .failure("\(name): \(error.message)")
         }
-        return IPCResponse(ok: true, message: snapshot.info, data: value, fetchedAt: snapshot.fetchedAt)
     }
 
     /// The table, then one line per source with an

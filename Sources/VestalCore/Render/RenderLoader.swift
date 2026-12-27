@@ -22,7 +22,7 @@ public final class RenderLoader {
     private let secretNames: [String]
     private var snapshots: [String: SourceSnapshot] = [:]
     private var histories: [String: [String: [HistorySample]]] = [:]
-    private let transforms = RenderTransformCache()
+    private let transforms: RenderTransformCache
     /// The sources the last evaluation read.
     private var read: Set<String> = []
     /// What is loaded, as expressions see it.
@@ -36,6 +36,7 @@ public final class RenderLoader {
                 environment: [String: String] = ProcessInfo.processInfo.environment,
                 home: String = CommandRunner.homeDirectory()) {
         self.model = model
+        transforms = RenderTransformCache(environment: model.environment)
         self.mode = mode
         self.timeout = timeout
         self.now = now
@@ -72,7 +73,7 @@ public final class RenderLoader {
             return RenderSourceInput(name: name, definition: definition, data: snapshot?.data, meta: meta.json,
                                      histories: histories[name] ?? [:])
         }
-        data = transforms.data(for: inputs, environment: model.environment, names: model.sourceNames)
+        data = transforms.data(for: inputs, names: model.sourceNames)
     }
 
     // MARK: Loading

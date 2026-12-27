@@ -680,14 +680,15 @@ extension JQValue {
         self = .object(JQObject(keys.sorted(by: jqStringLess).map { ($0, member($0)) }))
     }
 
-    /// To vestal's config JSON tree. Integral numbers become `.int`.
+    /// To vestal's config JSON tree. Integral numbers become `.int`, above 2^53
+    /// with the digits jq prints.
     public var anyJSON: AnyJSON {
         switch self {
         case .null: return .null
         case .bool(let b): return .bool(b)
         case .number(let d):
-            if d == d.rounded(.towardZero), abs(d) < 9.0e15 { return .int(Int(d)) }
-            return .double(d)
+            guard d == d.rounded(.towardZero) else { return .double(d) }
+            return (abs(d) < 9.0e15 ? Int(d) : Int(Self.formatNumber(d))).map(AnyJSON.int) ?? .double(d)
         case .string(let s): return .string(s)
         case .array(let a): return .array(a.map(\.anyJSON))
         case .object(let o):

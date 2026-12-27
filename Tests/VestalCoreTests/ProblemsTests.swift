@@ -13,7 +13,7 @@ final class ProblemsTests: XCTestCase {
             return RenderSourceInput(name: name, definition: model.sources[name], data: nil,
                                      meta: SourceMeta(name: name, snapshot: state, refresh: 60, now: now).json)
         }
-        return RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
+        return RenderTransformCache(environment: model.environment).data(for: inputs, names: model.sourceNames)
     }
 
     /// A session of `config` whose sources `errors` failed; `ages` are those
@@ -76,7 +76,7 @@ final class ProblemsTests: XCTestCase {
     func testAFailedTransformIsAProblem() throws {
         let model = RenderConfigModel(loaded: load(#"{ "sources": { "weather": { "transform": "error(\"odd\")" } } }"#))
         let input = RenderSourceInput(name: "weather", definition: model.sources["weather"], data: Data("{}".utf8), meta: nil)
-        let data = RenderTransformCache().data(for: [input], environment: model.environment, names: model.sourceNames)
+        let data = RenderTransformCache(environment: model.environment).data(for: [input], names: model.sourceNames)
         let result = EvalCommand.evaluate("problems[] | [.name, .label, .error, .age]", template: false, source: nil, model: model, data: data, now: Date())
         XCTAssertEqual(result.objectValue?["outputs"]?.canonicalText(), #"[["weather","weather","transform: odd",null]]"#)
         XCTAssertNil(result.objectValue?["warnings"])
