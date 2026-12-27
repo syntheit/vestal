@@ -496,6 +496,13 @@ public protocol CalendarProvider: Sendable {
     /// Events overlapping `start..<end`, in no particular order. `calendars`
     /// limits the result to calendars with these names; nil means all.
     func events(from start: Date, to end: Date, calendars: [String]?) async throws -> [CalendarEntry]
+    /// `changed` runs (on any thread) after an event or a calendar changed;
+    /// nil stops it. It never asks for access. By default nothing follows.
+    func follow(_ changed: (@Sendable () -> Void)?)
+}
+
+extension CalendarProvider {
+    public func follow(_ changed: (@Sendable () -> Void)?) {}
 }
 
 // MARK: Audio

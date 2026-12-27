@@ -318,9 +318,17 @@ final class CoreAudioOutput: AudioProvider {
 
 // MARK: - Calendar (EventKit; handles recurring events)
 
-/// A fresh `EKEventStore` per call, as before the split: calls are minutes
-/// apart, and they run off the main thread (the store is slow to create).
-final class EventKitCalendar: CalendarProvider {
+/// A fresh `EKEventStore` per read: reads are minutes apart, and they run off
+/// the main thread (the store is slow to create). `follow` keeps one more,
+/// which EventKit tells about changes.
+final class EventKitCalendar: CalendarProvider, @unchecked Sendable {
+    private let lock = NSLock()
+    private var changed: (@Sendable () -> Void)?
+    private var watching = false
+    private var watched: EKEventStore?
+    /// A change was said and `changed` has yet to run for it.
+    private var pending = false
+
     func requestAccess() async -> Bool {
         let store = EKEventStore()
         let granted: Bool = await withCheckedContinuation { cont in
@@ -333,7 +341,56 @@ final class EventKitCalendar: CalendarProvider {
         // Nothing uses the store after the request; keep it alive until the
         // answer is in anyway.
         withExtendedLifetime(store) {}
+        if granted { watch() }
         return granted
+    }
+
+    /// Without access yet, `requestAccess` starts watching once it has it.
+    func follow(_ changed: (@Sendable () -> Void)?) {
+        withLock { self.changed = changed }
+        DispatchQueue.global(qos: .utility).async {
+            if EKEventStore.authorizationStatus(for: .event) == .fullAccess { self.watch() }
+        }
+    }
+
+    /// Once followed and with access: a store made before access was granted
+    /// may never hear of a change.
+    private func watch() {
+        let first = withLock { () -> Bool in
+            if watching || changed == nil { return false }
+            watching = true
+            return true
+        }
+        guard first else { return }
+        let store = EKEventStore()
+        _ = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: nil) { [weak self] _ in
+            self?.storeChanged()
+        }
+        // A store that never read may not be connected to the calendars.
+        _ = store.calendars(for: .event)
+        withLock { watched = store }
+    }
+
+    /// A sync says it many times over: one read, 2 s after the first.
+    private func storeChanged() {
+        let first = withLock { () -> Bool in
+            defer { pending = true }
+            return !pending
+        }
+        guard first else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) { [self] in
+            let changed = withLock { () -> (@Sendable () -> Void)? in
+                pending = false
+                return self.changed
+            }
+            changed?()
+        }
+    }
+
+    private func withLock<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
     }
 
     func events(from start: Date, to end: Date, calendars names: [String]?) async throws -> [CalendarEntry] {

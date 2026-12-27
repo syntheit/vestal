@@ -21,11 +21,11 @@ import Foundation
 //
 // A job is due when it isn't running, it may run now and its interval has
 // passed; `calendar` and `astro` also once the local day of their last start
-// is over, and `media` as soon as the platform says that it changed
-// (`followedJobs`). After an error it waits 60 s, twice as long after each
-// further one up to 15 minutes, but never longer than the interval, ±10%
-// jitter; showing the dashboard tries again at once. It never asks before a
-// server's Retry-After.
+// is over, and `media` and the system's calendar as soon as the platform says
+// that they changed (`followedJobs`). After an error it waits 60 s, twice as
+// long after each further one up to 15 minutes, but never longer than the
+// interval, ±10% jitter; showing the dashboard tries again at once. It never
+// asks before a server's Retry-After.
 // One timer sleeps until the next job is due. A finished job, `setVisible`
 // and `apply` re-plan at once.
 //
@@ -406,11 +406,11 @@ public final class AppRuntime {
     }
 
     /// The jobs whose changes the platform tells about, if it can: `media`
-    /// while the dashboard is shown.
+    /// while the dashboard is shown, the system's calendar hidden or not.
     private func followedJobs() -> [Job] {
-        guard started, !stopped, isVisible else { return [] }
+        guard started, !stopped else { return [] }
         return jobs.keys.sorted().compactMap { jobs[$0] }.filter {
-            $0.problem == nil && $0.wanted && $0.source.type == "media"
+            $0.problem == nil && $0.wanted && ($0.source.type == "media" ? isVisible : $0.source.readsSystemCalendar)
         }
     }
 

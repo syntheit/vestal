@@ -35,7 +35,7 @@ public protocol SourceFetcher: Sendable {
     /// previous fetch under the same name.
     func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult
     /// Follows what `sources` read, for the types the platform is told about
-    /// (`MediaBackend.follow`): `changed` runs with
+    /// (`MediaBackend.follow`, `CalendarProvider.follow`): `changed` runs with
     /// the type, on any thread, after a change. Each call replaces the last;
     /// `[]` stops. Nothing by default.
     func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void)
@@ -245,6 +245,8 @@ public struct LiveFetcher: SourceFetcher {
     public func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void) {
         let players = sources.filter { $0.type == "media" }.map { $0.player ?? [SourceConfig.defaultPlayer] }
         platform.media?.follow(players, changed: { changed("media") })
+        let calendarChanged: @Sendable () -> Void = { changed("calendar") }
+        platform.calendar?.follow(sources.contains(where: \.readsSystemCalendar) ? calendarChanged : nil)
     }
 
     // MARK: HTTP
@@ -459,9 +461,8 @@ public struct LiveFetcher: SourceFetcher {
     private func readCalendar(_ source: SourceConfig) async throws -> FetchResult {
         var range = Self.calendarRange(days: source.days, now: now())
         if source.includePast == true { range.start = Calendar.current.startOfDay(for: range.start) }
-        let servers = source.caldav ?? [], files = source.ics ?? []
-        if !servers.isEmpty || !files.isEmpty || source.thunderbird != nil {
-            return try await readCalendars(servers: servers, files: files, source: source, range: range)
+        guard source.readsSystemCalendar else {
+            return try await readCalendars(servers: source.caldav ?? [], files: source.ics ?? [], source: source, range: range)
         }
         guard let calendar = platform.calendar else {
             return FetchResult(data: try CalendarEntry.encodeList([]), info: Self.noCalendarBackend)

@@ -5,13 +5,13 @@ import XCTest
 /// A change the platform tells about reaches the sources that read it, and
 /// only them.
 final class SourceFollowTests: XCTestCase {
-    private let media = FakeMedia(), clock = FakeClock()
+    private let media = FakeMedia(), calendar = FakeCalendar(entries: []), clock = FakeClock()
 
     @MainActor
     private func start(_ config: String) -> AppRuntime {
         let clock = self.clock
         let runtime = AppRuntime(config: ConfigLoader.load(data: Data(config.utf8)).config,
-                                 fetcher: LiveFetcher(platform: SourcePlatform(media: media), allowNetwork: false),
+                                 fetcher: LiveFetcher(platform: SourcePlatform(calendar: calendar, media: media), allowNetwork: false),
                                  cache: nil, now: { clock.now })
         runtime.start()
         return runtime
@@ -55,6 +55,54 @@ final class SourceFollowTests: XCTestCase {
         await waitUntil { media.reads.count == 2 }
         await settle()
         XCTAssertEqual(media.reads.count, 2)
+    }
+
+    @MainActor
+    func testACalendarChangeIsReadWhileHidden() async {
+        let runtime = start(#"{"sources": {"files": {"type": "calendar", "ics": "/nonexistent.ics"}}}"#)
+        defer { runtime.shutdown() }
+        await waitUntil { calendar.requests.count == 1 && runtime.snapshot("files")?.lastError != nil }
+        let files = runtime.snapshot("files")?.lastError
+        clock.advance(5)
+        calendar.change()
+        await waitUntil { calendar.requests.count == 2 }
+        await waitUntil { runtime.snapshot("calendar")?.fetchedAt == clock.now }
+        XCTAssertFalse(runtime.isVisible)
+        XCTAssertEqual(runtime.snapshot("files")?.lastError, files)
+        XCTAssertEqual(calendar.requests.count, 2)
+    }
+
+    @MainActor
+    func testAVisibleOnlyCalendarIsReadAtTheNextShow() async {
+        let runtime = start(#"{"sources": {"calendar": {"when": "visible"}}}"#)
+        defer { runtime.shutdown() }
+        runtime.setVisible(true)
+        await waitUntil { runtime.snapshot("calendar")?.data != nil }
+        runtime.setVisible(false)
+        calendar.change()
+        await settle()
+        XCTAssertEqual(calendar.requests.count, 1)
+        runtime.setVisible(true)
+        await waitUntil { calendar.requests.count == 2 }
+    }
+
+    /// Not one that only reads its own calendars, nor one that nothing reads,
+    /// so EventKit is never asked for them.
+    @MainActor
+    func testOnlyTheSystemCalendarIsFollowed() {
+        for (config, followed) in [
+            ("{}", true),
+            (#"{"sources": {"calendar": {"ics": []}}}"#, true),
+            (#"{"sources": {"calendar": {"ics": "/a.ics"}}}"#, false),
+            (#"{"sources": {"calendar": {"caldav": "https://dav.example.com"}}}"#, false),
+            (#"{"sources": {"calendar": {"thunderbird": true}}}"#, false),
+            (#"{"views": {"main": {"children": ["clock"]}}}"#, false),
+        ] {
+            let runtime = start(config)
+            XCTAssertEqual(calendar.isFollowed, followed, config)
+            runtime.shutdown()
+            XCTAssertFalse(calendar.isFollowed, config)
+        }
     }
 }
 
