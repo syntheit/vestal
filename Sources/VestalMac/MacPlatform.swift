@@ -33,16 +33,10 @@ final class MacSystemStats: SystemStatsProvider {
     private var lastTicks: CPUTicks?
 
     func cpuPercent() -> Int {
-        guard let now = SystemBridge.getCPUTicks() else { return 0 }
+        guard let cores = SystemBridge.getPerCoreTicks() else { return 0 }
+        let now = CPUTicks(busy: cores.reduce(0) { $0 + $1.busy }, total: cores.reduce(0) { $0 + $1.total })
         defer { lastTicks = now }
-        guard let prev = lastTicks else {
-            // First call: the average since boot.
-            return now.total > 0 ? Int(now.busy * 100 / now.total) : 0
-        }
-        let dt = now.total - prev.total
-        let db = now.busy - prev.busy
-        guard dt > 0 else { return 0 }
-        return min(100, max(0, Int(db * 100 / dt)))
+        return now.percent(since: lastTicks)
     }
 
     func memory() -> MemoryInfo { SystemBridge.getMemory() }
@@ -83,18 +77,14 @@ final class MacSystemStats: SystemStatsProvider {
     func cpuCoreLoads() -> [CoreLoad]? {
         guard let now = SystemBridge.getPerCoreTicks(), !now.isEmpty else { return nil }
         defer { lastCores = now }
+        let previous = lastCores.flatMap { $0.count == now.count ? $0 : nil }
         let levels = SystemBridge.getCoreLevels()
         let loads: [(index: Int, load: CoreLoad)] = now.enumerated().map { index, ticks in
-            var percent = ticks.total > 0 ? Int(ticks.busy * 100 / ticks.total) : 0
-            if let prev = lastCores, prev.count == now.count {
-                let dt = ticks.total - prev[index].total
-                percent = dt > 0 ? min(100, max(0, Int((ticks.busy - prev[index].busy) * 100 / dt))) : 0
-            }
             var kind: String?
             if let levels, levels.efficiency + levels.performance == now.count {
                 kind = index < levels.efficiency ? "efficiency" : "performance"
             }
-            return (index, CoreLoad(percent: percent, kind: kind))
+            return (index, CoreLoad(percent: ticks.percent(since: previous?[index]), kind: kind))
         }
         func rank(_ load: CoreLoad) -> Int { load.kind == "efficiency" ? 1 : 0 }
         return loads.sorted { (rank($0.load), $0.index) < (rank($1.load), $1.index) }.map { $0.load }

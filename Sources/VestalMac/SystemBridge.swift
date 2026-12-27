@@ -12,47 +12,26 @@ import VestalCore
 // MARK: - CPU ticks (via host_processor_info; MacSystemStats turns them into a rate)
 
 struct CPUTicks {
-    var user: Int64; var system: Int64; var idle: Int64; var nice: Int64
-    var total: Int64 { user + system + idle + nice }
-    var busy: Int64 { user + system + nice }
+    var busy: Int64
+    var total: Int64
+
+    /// Busy 0-100 since `previous`; since boot without one.
+    func percent(since previous: CPUTicks?) -> Int {
+        let elapsed = total - (previous?.total ?? 0)
+        guard elapsed > 0 else { return 0 }
+        return min(100, max(0, Int((busy - (previous?.busy ?? 0)) * 100 / elapsed)))
+    }
 }
 
 enum SystemBridge {
 
-    static func getCPUTicks() -> CPUTicks? {
-        var numCPUs: natural_t = 0
-        var cpuInfo: processor_info_array_t?
-        var numCPUInfo: mach_msg_type_number_t = 0
-        let result = host_processor_info(
-            mach_host_self(), PROCESSOR_CPU_LOAD_INFO,
-            &numCPUs, &cpuInfo, &numCPUInfo)
-        guard result == KERN_SUCCESS, let info = cpuInfo else { return nil }
-        defer {
-            vm_deallocate(
-                mach_task_self_,
-                vm_address_t(bitPattern: info),
-                vm_size_t(Int(numCPUInfo) * MemoryLayout<integer_t>.size))
-        }
-        var t = CPUTicks(user: 0, system: 0, idle: 0, nice: 0)
-        for i in 0..<Int(numCPUs) {
-            let off = Int(CPU_STATE_MAX) * i
-            t.user += Int64(info[off + Int(CPU_STATE_USER)])
-            t.system += Int64(info[off + Int(CPU_STATE_SYSTEM)])
-            t.idle += Int64(info[off + Int(CPU_STATE_IDLE)])
-            t.nice += Int64(info[off + Int(CPU_STATE_NICE)])
-        }
-        return t
-    }
-
-    // MARK: - RAM Usage + Memory Pressure (single host_statistics64 call)
+    // MARK: - RAM Usage + Memory Pressure
 
     static func getMemory() -> MemoryInfo {
         getMemoryDetail()?.info ?? MemoryInfo(ramPercent: 0, pressurePercent: 0)
     }
 
-    /// The legacy percentages and the bytes behind them: used = total −
-    /// (free + speculative + inactive), as `ramPercent` counts it.
-    static func getMemoryDetail() -> (info: MemoryInfo, bytes: MemoryBytes)? {
+    static func getVMStatistics() -> vm_statistics64_data_t? {
         var size = mach_msg_type_number_t(
             MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
         var stats = vm_statistics64_data_t()
@@ -61,7 +40,13 @@ enum SystemBridge {
                 host_statistics64(mach_host_self(), HOST_VM_INFO64, ip, &size)
             }
         }
-        guard result == KERN_SUCCESS else { return nil }
+        return result == KERN_SUCCESS ? stats : nil
+    }
+
+    /// The legacy percentages and the bytes behind them: used = total −
+    /// (free + speculative + inactive), as `ramPercent` counts it.
+    static func getMemoryDetail() -> (info: MemoryInfo, bytes: MemoryBytes)? {
+        guard let stats = getVMStatistics() else { return nil }
         let total = ProcessInfo.processInfo.physicalMemory
         guard total > 0 else { return nil }
         let page = UInt64(vm_kernel_page_size)
@@ -197,19 +182,16 @@ enum SystemBridge {
     /// A mount point's size, read the way the original read "/"; nil if `path` is
     /// not a mount point (statfs names another one) or can't be read.
     static func getDisk(mountpoint path: String) -> DiskUsage? {
+        var info = statfs()
+        guard statfs(path, &info) == 0 else { return nil }
         if path != "/" {
-            var info = statfs()
-            guard statfs(path, &info) == 0 else { return nil }
             let mounted = withUnsafeBytes(of: info.f_mntonname) { raw in
                 String(decoding: raw.prefix { $0 != 0 }, as: UTF8.self)
             }
             guard mounted == path else { return nil }
         }
-        guard let attrs = try? FileManager.default.attributesOfFileSystem(forPath: path),
-              let total = attrs[.systemSize] as? Int64,
-              let free = attrs[.systemFreeSize] as? Int64
-        else { return nil }
-        return DiskUsage(totalBytes: total, freeBytes: free)
+        let block = Int64(info.f_bsize)
+        return DiskUsage(totalBytes: Int64(info.f_blocks) * block, freeBytes: Int64(info.f_bavail) * block)
     }
 
     // MARK: - Media player (via AppleScript, in-process)

@@ -25,8 +25,8 @@ extension SystemBridge {
         }
         return (0..<Int(numCPUs)).map { i in
             let off = Int(CPU_STATE_MAX) * i
-            return CPUTicks(user: Int64(info[off + Int(CPU_STATE_USER)]), system: Int64(info[off + Int(CPU_STATE_SYSTEM)]),
-                            idle: Int64(info[off + Int(CPU_STATE_IDLE)]), nice: Int64(info[off + Int(CPU_STATE_NICE)]))
+            let busy = [CPU_STATE_USER, CPU_STATE_SYSTEM, CPU_STATE_NICE].reduce(0) { $0 + Int64(info[off + Int($1)]) }
+            return CPUTicks(busy: busy, total: busy + Int64(info[off + Int(CPU_STATE_IDLE)]))
         }
     }
 
@@ -51,14 +51,7 @@ extension SystemBridge {
     /// them: app is anonymous memory less purgeable pages, cached is file
     /// cache plus purgeable pages, and free is what the others leave.
     static func getMemoryParts() -> MemoryParts? {
-        var size = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
-        var stats = vm_statistics64_data_t()
-        let result = withUnsafeMutablePointer(to: &stats) { ptr in
-            ptr.withMemoryRebound(to: integer_t.self, capacity: Int(size)) { ip in
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, ip, &size)
-            }
-        }
-        guard result == KERN_SUCCESS else { return nil }
+        guard let stats = getVMStatistics() else { return nil }
         let total = Int64(ProcessInfo.processInfo.physicalMemory)
         guard total > 0 else { return nil }
         let page = Int64(vm_kernel_page_size)
