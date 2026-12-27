@@ -275,6 +275,10 @@ final class RenderPass {
             default:
                 // An inline source that isn't usable (a preset's optional
                 // file source left without a path): never loaded.
+                if ConfigExpansion.isComputed(source: source) {
+                    report(id: id, field: "source", severity: "error", code: "unknown-source",
+                           message: "an inline source can't use a value that is computed when it is drawn or its popup opens")
+                }
                 scope.source = nil
                 scope.dot = .null
                 scope.vars["data"] = .null

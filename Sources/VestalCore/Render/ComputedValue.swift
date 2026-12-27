@@ -19,6 +19,9 @@ import Foundation
 enum ComputedValue {
     private static let key = "$computed"
 
+    /// Stands for a value that is computed only when the popup opens.
+    static let unknown = mark(.object(["expr": .string("null")]))
+
     static func mark(_ value: AnyJSON) -> AnyJSON {
         value == .null ? .null : .object([key: value])
     }
@@ -27,6 +30,30 @@ enum ComputedValue {
     static func value(of json: AnyJSON?) -> AnyJSON? {
         guard case .object(let members)? = json, members.count == 1 else { return nil }
         return members[key]
+    }
+
+    /// Whether `json` is, or holds, a marked value.
+    static func isIn(_ json: AnyJSON) -> Bool {
+        switch json {
+        case .array(let items): return items.contains(where: isIn)
+        case .object(let members): return value(of: json) != nil || members.values.contains(where: isIn)
+        default: return false
+        }
+    }
+
+    /// `{"expr": "…"}`: a field computed when it is drawn.
+    static func isExpression(_ json: AnyJSON) -> Bool {
+        guard case .object(let members) = json, members.count == 1 else { return false }
+        return members["expr"]?.stringValue != nil
+    }
+
+    /// Whether `json` is, or holds, an `{"expr"}`.
+    static func hasExpression(_ json: AnyJSON) -> Bool {
+        switch json {
+        case .array(let items): return items.contains(where: hasExpression)
+        case .object(let members): return isExpression(json) || members.values.contains(where: hasExpression)
+        default: return false
+        }
     }
 
     /// `json` without marks, for `$name`.
