@@ -791,7 +791,7 @@ final class PersonalDayPresetTests: XCTestCase {
         XCTAssertEqual(border.width, 1.5)
         XCTAssertTrue(border.color.hasPrefix("#"), border.color)
         XCTAssertNil(result.snapshot.root.node(withId: "main/n")?.border, "width 0: none")
-        XCTAssertEqual(result.snapshot.root.node(withId: "main/d")?.border?.width, 1, "the default width")
+        XCTAssertEqual(result.snapshot.root.node(withId: "main/d")?.border, RenderBorder(color: "#ffffff4d", width: 1), "the defaults, `dim@0.65` and 1")
         let report = diagnostics(#"{"widgets": {"b": {"type": "spacer", "border": {"colour": "accent", "color": "nope"}}}, "views": {"main": {"children": ["b"]}}}"#)
         XCTAssertTrue(report.contains { $0.code == "unknown-color" }, "\(report)")
         XCTAssertTrue(report.contains { $0.pointer.hasSuffix("/border/colour") }, "\(report)")
