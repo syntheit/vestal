@@ -45,6 +45,8 @@ class NodeView {
     unowned let context: RenderContext
     weak var parent: NodeView?
     var children: [NodeView] = []
+    /// The node's, less what the stage takes from a tall root's.
+    var padding: RenderInsets
     /// The label of a text node (or of an unknown node's `alt`).
     private(set) var label: WidgetPtr?
     /// An icon's glyph, laid out once.
@@ -57,6 +59,7 @@ class NodeView {
     init(node: RenderNode, context: RenderContext, parent: NodeView?) {
         self.node = node
         self.context = context
+        self.padding = node.padding
         self.parent = parent
         widget = NodeWidget.make(for: self)
         build()
@@ -66,6 +69,7 @@ class NodeView {
     init(chrome id: String, context: RenderContext) {
         self.node = RenderNode(id: id, .spacer(.init()))
         self.context = context
+        self.padding = .zero
         widget = NodeWidget.make(for: self)
     }
 
@@ -180,6 +184,50 @@ class NodeView {
         self.node.children[index] = node
     }
 
+    // MARK: Hinting
+
+    /// Text in a scaled view is drawn without hinting. At the odd font sizes
+    /// there, hinting makes some letters a pixel taller than the box GTK's GPU
+    /// renderers keep them in (seen with 4.22), which cuts off their tops.
+    private var hinted = true
+
+    func setHinting(_ on: Bool) {
+        if on, hinted { return }
+        if let label, let used = gtk_widget_get_pango_context(label) {
+            if on {
+                let fresh = gtk_widget_create_pango_context(label)!
+                pango_cairo_context_set_font_options(used, pango_cairo_context_get_font_options(fresh))
+                g_object_unref(UnsafeMutableRawPointer(fresh))
+            } else {
+                unhint(used)
+            }
+        }
+        if on != hinted, let iconLayout {
+            g_object_unref(UnsafeMutableRawPointer(iconLayout))
+            self.iconLayout = nil
+        }
+        // GTK doesn't draw a widget again that only moves.
+        if on != hinted { gtk_widget_queue_draw(label ?? widget) }
+        hinted = on
+        for child in children { child.setHinting(on) }
+    }
+
+    private func unhint(_ context: OpaquePointer) {
+        guard let current = pango_cairo_context_get_font_options(context),
+              cairo_font_options_get_hint_style(current) != CAIRO_HINT_STYLE_NONE else { return }
+        let options = cairo_font_options_copy(current)
+        cairo_font_options_set_hint_style(options, CAIRO_HINT_STYLE_NONE)
+        pango_cairo_context_set_font_options(context, options)
+        cairo_font_options_destroy(options)
+    }
+
+    /// A Pango layout to draw in this node.
+    func pangoLayout(_ text: String) -> OpaquePointer {
+        let layout = gtk_widget_create_pango_layout(widget, text)!
+        if !hinted { unhint(pango_layout_get_context(layout)) }
+        return layout
+    }
+
     // MARK: Sizes
 
     /// The parent stack's axis, for a spacer's `min`.
@@ -187,8 +235,6 @@ class NodeView {
         if case .stack(let s)? = parent?.node.content { return s.axis }
         return nil
     }
-
-    var padding: RenderInsets { node.padding }
 
     func clampWidth(_ w: Double) -> Double { node.clampWidth(w) }
 
@@ -649,7 +695,7 @@ class NodeView {
         // `sf:` names have no glyph and draw nothing off macOS.
         guard let glyph = icon.glyph, !glyph.isEmpty else { return }
         if iconLayout == nil {
-            let layout = gtk_widget_create_pango_layout(widget, glyph)
+            let layout = pangoLayout(glyph)
             let desc = pango_font_description_new()
             pango_font_description_set_family(desc, context.theme.iconFamily(weight: icon.weight))
             pango_font_description_set_absolute_size(desc, icon.size * Double(PANGO_SCALE))

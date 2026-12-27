@@ -66,7 +66,7 @@ extension NodeView {
 
     /// A one-line Pango layout in the sans role.
     private func chartLayout(_ text: String, size: Double, weight: Int) -> OpaquePointer? {
-        let layout = gtk_widget_create_pango_layout(widget, text)
+        let layout = pangoLayout(text)
         let desc = pango_font_description_new()
         pango_font_description_set_family(desc, context.theme.family(role: "sans"))
         pango_font_description_set_absolute_size(desc, size * Double(PANGO_SCALE))

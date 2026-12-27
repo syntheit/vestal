@@ -223,7 +223,7 @@ class Mount {
     // The view's tree.
     if (!this.layer) this.layer = this.makeLayer();
     const layout = new Layout(snap.root, this.measurer);
-    const frames = layout.place(snap.root, layout.rootFrame(snap.root, this.W, this.H));
+    const frames = layout.place(snap.root, layout.rootFrame(snap.root, this.W, this.H, showsDots(snap.pages)));
     this.layer.rootEl = syncNode(snap.root, { ...base, layout, frames }, this.layer.rootEl);
     if (this.layer.rootEl.parentNode !== this.layer.el) this.layer.el.appendChild(this.layer.rootEl);
 
