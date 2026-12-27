@@ -205,5 +205,4 @@
 - Web renderer: the aurora is drawn from `common.glsl` and `aurora.glsl`, so a page that embeds the renderer must serve both files. Without them, or with a shader that does not compile, a background is a still gradient instead of the aurora. A shader file of your own must define `vec4 background()`, as the ones in `Resources/shaders` do; one with its own `main()` no longer works.
 - `#rgba` works in every color field, as it did in `color_mix` and `alpha`: `"color": "#fff8"` is `#ffffff88`. It was an unknown color.
 - A `theme.colors` entry at an opacity of an entry that names a third one keeps that opacity: with `"brand": "good"`, `"soft": "brand@0.5"` was drawn opaque. A hex color at an opacity (`"glass": "#ffffff@0.2"`) works there too, as the docs said.
-||||||| parent of 52bc288 (macOS: a popup's text and bars no longer cast a shadow on its card)
 - macOS: the text and bars of a popup no longer cast a shadow on its card, a gray smudge with a light palette.
