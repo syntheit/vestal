@@ -188,16 +188,9 @@ public enum ConfigCommands {
         let expanded = ConfigExpansion.expand(merged)
         let expandedSources = expanded.top["sources"]?.objectValue ?? [:]
         for (name, value) in (top["widgets"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-            guard let widget = value.objectValue, let type = widget["type"]?.stringValue else { continue }
-            switch OriginalWidgets.canonicalType(type) {
-            case "systemBar":
-                if let argv = strings(widget["privacy"]?.objectValue?["command"]), !argv.isEmpty {
-                    add(["widgets", name, "privacy", "command"],
-                        "widget \"\(name)\": the p key or a click on the privacy item", argv)
-                }
-            default:
-                break
-            }
+            guard let widget = value.objectValue, widget["type"]?.stringValue.map(OriginalWidgets.canonicalType) == "systemBar",
+                  let argv = strings(widget["privacy"]?.objectValue?["command"]), !argv.isEmpty else { continue }
+            add(["widgets", name, "privacy", "command"], "widget \"\(name)\": the p key or a click on the privacy item", argv)
         }
         // What the template of a systemHealth's provider runs for each host.
         for (name, value) in expandedSources.sorted(by: { $0.key < $1.key }) where name.hasPrefix("host:") {
@@ -209,10 +202,9 @@ public enum ConfigCommands {
             let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
             // Inside a template the path is not the file's: then the widget it belongs to.
             var segments = ConfigDiagnostics.segments(of: path, in: merged)
-            let written = (segments.dropLast() + ["name"]).reduce(merged as AnyJSON?) { json, key in
-                json?.objectValue?[key] ?? Int(key).flatMap { i in json?.arrayValue.flatMap { $0.indices.contains(i) ? $0[i] : nil } }
+            if ConfigDiagnostics.value(at: segments.dropLast() + ["name"], in: merged) != .string(host) {
+                segments = Array(segments.prefix(segments.first == "views" ? 4 : 2))
             }
-            if written != .string(host) { segments = Array(segments.prefix(segments.first == "views" ? 4 : 2)) }
             add(segments, "\(owner(segments)), host \"\(host)\": every \(refresh)\(shown)", argv, env: env)
         }
         // Named sources whose type is a source template (`foyer`, the

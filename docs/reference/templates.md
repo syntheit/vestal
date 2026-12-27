@@ -95,7 +95,7 @@ Data parameters are `$name` variables in the source body's `url`, `path`, `body`
 
 ## The legacy adapter
 
-Two behaviors link separate widgets, so a small adapter applies them before expansion, each reported by check-config as an info note with code `legacy`:
+Two behaviors reach outside the widget they belong to. check-config reports each as an info note with code `legacy`:
 
 1. The first `systemBar` of the default view whose privacy item shows gets the key `p`.
 2. Each `systemHealth` host with a `url`, wherever the widget is, becomes the source `host:<name>` (`{"type": <provider>, "url": …, "refresh": <interval or 5s>}`).

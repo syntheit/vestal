@@ -1130,7 +1130,7 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 
 - `--json`: `{"file", "status", "counts": {"error", "warning", "info"}, "diagnostics": [...]}`. Each diagnostic has `severity`, `code`, `pointer`, `layer` (`user`, `platform.macos`, `platform.linux` or `defaults`), `message`, and where they apply `suggestion` (the best) and `suggestions` (up to 3), `expected` and `found`, `line` and `column`, `exprOffset`, and `platform` (for a finding only the other OS's block causes).
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
-- `--commands`: list the programs the config can run: `command` sources (named, inline, from a source template, or made by a preset such as `containers`, in popups too), `command` secrets, `run` actions in widgets, views, global keys and templates, the `systemBar` privacy toggle and what `systemHealth` runs for its hosts. For each: where it is defined (pointer), what triggers it, the environment keys it adds, whether the program is on this machine's `PATH`, and the argv as written (text holes are never evaluated). It misses some: the program of a `claude` or `codex` source, and the privacy toggle or foyer hosts of a widget written inside another widget or a view. So neither the list nor `runs no commands` proves that a config is safe: read the file too. Exit 0.
+- `--commands`: list the programs the config can run: `command` sources (named, inline, from a source template, or made by a preset such as `containers`, in popups too), `command` secrets, `run` actions in widgets, views, global keys and templates, the `systemBar` privacy toggle and what `systemHealth` runs for its hosts. For each: where it is defined (pointer), what triggers it, the environment keys it adds, whether the program is on this machine's `PATH`, and the argv as written (text holes are never evaluated). It misses some: the program of a `claude` or `codex` source, and the privacy toggle of a widget written inside another widget or a view. So neither the list nor `runs no commands` proves that a config is safe: read the file too. Exit 0.
 
 Severities: error (that part won't work; the rest still runs), warning (ignored or defaulted), info (advice, such as `legacy` notes about linked widgets).
 
@@ -4368,7 +4368,7 @@ Data parameters are `$name` variables in the source body's `url`, `path`, `body`
 
 ## The legacy adapter
 
-Two behaviors link separate widgets, so a small adapter applies them before expansion, each reported by check-config as an info note with code `legacy`:
+Two behaviors reach outside the widget they belong to. check-config reports each as an info note with code `legacy`:
 
 1. The first `systemBar` of the default view whose privacy item shows gets the key `p`.
 2. Each `systemHealth` host with a `url`, wherever the widget is, becomes the source `host:<name>` (`{"type": <provider>, "url": …, "refresh": <interval or 5s>}`).
