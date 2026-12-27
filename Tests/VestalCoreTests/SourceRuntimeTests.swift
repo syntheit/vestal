@@ -419,6 +419,49 @@ final class SourceRuntimeTests: XCTestCase {
         XCTAssertEqual(restarted.histories.values(source: "btc", name: "price"), [64000.5, 65000], "persisted")
     }
 
+    /// A fast source's file is written twice a minute, and has every sample
+    /// after a hide, a reload and a quit.
+    @MainActor
+    func testAFastSourcesHistoriesAreWrittenEvery30SecondsAndOnHideReloadAndQuit() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        var source = http("https://a.example", refresh: "1s")
+        source.history = ["n": HistorySpec(value: ".n")]
+        let config = configWithBar(["a": source])
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: cache, now: { clock.now })
+        func sample() async {
+            _ = await runtime.fetchNow("a")
+            clock.advance(1)
+        }
+        func saved() -> Int {
+            let disk = HistoryStore(cache: cache)
+            disk.configure(source: "a", specs: source.history ?? [:], refresh: 1)
+            return disk.values(source: "a", name: "n").count
+        }
+        var seen: [Int] = []
+        for _ in 0..<60 {
+            await sample()
+            if seen.last != saved() { seen.append(saved()) }
+        }
+        XCTAssertEqual(seen, [1, 31])
+        XCTAssertEqual(runtime.histories.values(source: "a", name: "n").count, 60)
+
+        runtime.setVisible(true)
+        XCTAssertEqual(saved(), 31)
+        runtime.setVisible(false)
+        XCTAssertEqual(saved(), 60, "hide")
+        await sample()  // 30 s after the last
+        await sample()
+        XCTAssertEqual(saved(), 61)
+        runtime.apply(configWithBar([:]))
+        XCTAssertEqual(saved(), 62, "a reload that removes the source")
+        runtime.apply(config)
+        await sample()
+        XCTAssertEqual(saved(), 62)
+        runtime.shutdown()
+        XCTAssertEqual(saved(), 63, "quit")
+    }
+
     /// A scheduled run overtaken by a later `fetchNow` keeps the newer
     /// sample (an older time would restart the series) and its success.
     @MainActor

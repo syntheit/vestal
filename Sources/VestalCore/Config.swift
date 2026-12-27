@@ -403,7 +403,9 @@ public struct SourceConfig: Codable, Equatable, Sendable {
 
     /// The definition as canonical JSON (CanonicalJSON.swift): every key,
     /// defaults filled in, text fields as written (a `{{ $secrets.x }}` is
-    /// the name `x`, never its value).
+    /// the name `x`, never its value). A new field must be optional: with a
+    /// default here, every inline source would change its name and lose its
+    /// cache and histories.
     public var canonicalJSON: String {
         let encoder = JSONEncoder()
         guard let data = try? encoder.encode(self), let tree = AnyJSON.decode(data) else { return "" }

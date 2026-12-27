@@ -31,7 +31,9 @@ public final class ResidentApp {
                 hotkeys: HotkeyRegistrar? = nil, gestures: GestureRegistrar? = nil) {
         self.server = server
         self.surface = surface
-        runtime = AppRuntime(config: loaded.config, fetcher: LiveFetcher(platform: platform.sources), cache: SnapshotCache())
+        let cache = SnapshotCache()
+        runtime = AppRuntime(config: loaded.config, fetcher: LiveFetcher(platform: platform.sources), cache: cache)
+        cache.removeLeftovers(of: loaded)
         resident = Resident(loaded: loaded, runtime: runtime, surface: surface,
                             hotkeys: hotkeys, gestures: gestures, watcher: platform.watcher?(), stats: platform.stats,
                             actions: RenderActionRunner(media: platform.sources.media, audio: platform.audio))

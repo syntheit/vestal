@@ -293,7 +293,7 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
     static func artworkDirectory() -> String {
         let directory = SnapshotCache.platformDirectory() + "/artwork"
         let fm = FileManager.default
-        try? fm.createDirectory(atPath: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        SnapshotCache.makePrivateDirectory(directory)
         let keys: [URLResourceKey] = [.contentModificationDateKey]
         if let files = try? fm.contentsOfDirectory(at: URL(fileURLWithPath: directory), includingPropertiesForKeys: keys),
            files.count > 40 {

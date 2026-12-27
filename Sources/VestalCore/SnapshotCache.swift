@@ -118,12 +118,14 @@ public struct SnapshotCache: Sendable {
     }
 
     /// Writes `data` atomically as a 0600 file: a temporary file made 0600
-    /// before anything is written to it, then renamed over `path`.
-    public static func writePrivate(_ data: Data, to path: String) {
+    /// before anything is written to it, then renamed over `path`. Returns
+    /// whether it worked.
+    @discardableResult
+    public static func writePrivate(_ data: Data, to path: String) -> Bool {
         // Unique per write, so two writers of one file never share it.
         let temporary = path + ".\(UUID().uuidString).tmp"
         let fd = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { return }
+        guard fd >= 0 else { return false }
         _ = fchmod(fd, 0o600)
         var ok = true
         data.withUnsafeBytes { buffer in
@@ -139,7 +141,9 @@ public struct SnapshotCache: Sendable {
             }
         }
         close(fd)
-        if !ok || rename(temporary, path) != 0 { unlink(temporary) }
+        if ok, rename(temporary, path) == 0 { return true }
+        unlink(temporary)
+        return false
     }
 
     /// The definition hash a file records for `source` in a config with
@@ -150,6 +154,33 @@ public struct SnapshotCache: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         return SHA256.hex(source.canonicalJSON + String(decoding: (try? encoder.encode(read)) ?? Data(), as: UTF8.self))
+    }
+
+    // MARK: Leftovers of inline sources
+
+    /// Removes, in the background, the cache and history files of inline
+    /// sources that `loaded` doesn't have (each edit of one makes a new name)
+    /// and that are over 30 days old. Does nothing unless `loaded` is the
+    /// user's usual config, read without a warning: with another one, or with
+    /// a source it can't use, live files would look unused.
+    public func removeLeftovers(
+        of loaded: LoadedConfig, environment: [String: String] = ProcessInfo.processInfo.environment, now: Date = Date()
+    ) {
+        guard (environment["VESTAL_CONFIG"] ?? "").isEmpty, loaded.path != nil, loaded.warnings.isEmpty else { return }
+        // A live source's file can be old too: it is written when the data changes.
+        let used = Set(loaded.config.sources.keys.map { "\($0).json" })
+        Self.writes.async {
+            let manager = FileManager.default
+            for directory in [directory, "\(directory)/history"] {
+                for file in (try? manager.contentsOfDirectory(atPath: directory)) ?? []
+                where file.hasPrefix("inline:") && file.hasSuffix(".json") && !used.contains(file) {
+                    let path = "\(directory)/\(file)"
+                    guard let modified = (try? manager.attributesOfItem(atPath: path))?[.modificationDate] as? Date,
+                          now.timeIntervalSince(modified) > 30 * 86_400 else { continue }
+                    try? manager.removeItem(atPath: path)
+                }
+            }
+        }
     }
 
     // MARK: Trimming
