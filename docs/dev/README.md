@@ -118,7 +118,7 @@ Hidden subcommands (not in `vestal --help`) measure CPU use without opening a wi
 
 - `vestal bench-tick --data <dir> [--ticks <n>] [--config <path>] [--view <name>] [--at <time>]` prints the CPU time of the engine alone: a whole render, a tick (the next second), the diff into a patch, and the encoded model. Use it for changes to the expression engine or the render pass.
 - `vestal bench-render --config <path> --data <dir> [--seconds <n>] [--at <time>] [--size <w>x<h>] [--view <name>] [--poll <n>] [--realtime] [--verify]` runs what a shown dashboard does every second (render the tick, diff, apply the patch, lay out in an offscreen view) and prints CPU time per step. `--verify` also checks that patched layouts match a fresh render and exits 1 when they differ.
-- `vestal bench-background [name... | all | burst <name>] [--seconds <n>] [--fps <n>] [--size <w>x<h>] [--scale <x>] [--mode view|texture]` draws backgrounds (default: all, aurora first) and prints the process CPU percentage. `view` drives a real `MTKView`, `texture` encodes into an offscreen texture.
+- `vestal bench-background [name... | all | burst <name>] [--seconds <n>] [--fps <n>] [--size <w>x<h>] [--scale <x>]` draws backgrounds (default: all, aurora first) in the `MTKView` the dashboard uses and prints the process CPU percentage. `burst` prints the time of one draw instead.
 
 ### Baselines (Linux)
 

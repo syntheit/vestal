@@ -189,22 +189,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
 
     // MARK: ResidentSurface
 
-    /// On the screen with the mouse, in front, with the keyboard focus. The
-    /// blur (or color) shows at once and the dashboard fades in.
+    /// The blur (or color) shows at once and the dashboard fades in.
     func show() {
         guard let window, let hosting else { return }
         // Shown already (`vestal show <view>` switching views): no new fade.
         let onScreen = window.isVisible && !isHiding && !fadeInPending
         fade += 1
         isHiding = false
-        if let screen = Self.screenWithMouse(), window.frame != screen.frame {
-            window.setFrame(screen.frame, display: false)
-        }
-        NSApp.unhide(nil)
-        window.alphaValue = 1
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        setAuroraPaused(false)
+        orderFront(window)
         guard !onScreen else { return fadeIn(hosting) }
         // The engine's snapshot for this show arrives in a moment (it
         // evaluates off the main actor); fade in when it has been drawn,
@@ -227,13 +219,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         fade += 1
         isHiding = false
         fadeInPending = false
+        // Before the window is in front, or it shows the old content.
+        hosting.layer?.removeAllAnimations()
+        hosting.alphaValue = 0
+        orderFront(window)
+    }
+
+    /// On the screen with the mouse, in front, with the keyboard focus.
+    private func orderFront(_ window: NSWindow) {
         if let screen = Self.screenWithMouse(), window.frame != screen.frame {
             window.setFrame(screen.frame, display: false)
         }
         NSApp.unhide(nil)
         window.alphaValue = 1
-        hosting.layer?.removeAllAnimations()
-        hosting.alphaValue = 0
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         setAuroraPaused(false)
