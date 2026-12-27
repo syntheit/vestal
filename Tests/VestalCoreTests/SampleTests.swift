@@ -53,6 +53,26 @@ final class SampleTests: XCTestCase {
         XCTAssertEqual(goldens.sorted(), Self.library.samples.map { $0.name + ".txt" }.sorted(), "one golden per sample")
     }
 
+    /// Every key a sample draws, as a key cap or before a headline, is the one that works.
+    func testKeysDrawnAreTheKeysBound() throws {
+        var drawn: [String: Int] = [:]
+        for sample in Self.library.samples {
+            for view in RenderConfigModel(loaded: ConfigLoader.load(path: sample.configPath)).viewNames {
+                let render = try FixtureRender(sample, view: view)
+                render.render().root.walk { node in
+                    guard node.action else { return }
+                    for child in node.children {
+                        guard case .text(let hint) = child.content, !hint.text.isEmpty,
+                              child.background == "track" || child.id == node.id + "/0" && child.id.contains("/headlines/") else { continue }
+                        XCTAssertEqual(render.session.binding(for: hint.text)?.id, node.id, "\(sample.name) \(view) \(hint.text)")
+                        drawn[sample.name, default: 0] += 1
+                    }
+                }
+            }
+        }
+        for name in ["headlines", "todoFile", "focusTimer", "nextMeeting"] { XCTAssertGreaterThan(drawn[name] ?? 0, 1, name) }
+    }
+
     // MARK: vestal gallery
 
     func testGalleryWithoutAScreenValidatesAndWritesTheIndex() throws {

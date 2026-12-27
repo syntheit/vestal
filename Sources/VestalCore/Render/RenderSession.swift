@@ -103,6 +103,9 @@ public final class RenderSession {
     private var renderedView: String?
     /// Key → node id of the last render (widget keys, popup first).
     public private(set) var widgetKeys: [String: String] = [:]
+    private var boundKeys: [String: String] {
+        Dictionary(widgetKeys.map { ($1, $0) }, uniquingKeysWith: min)
+    }
     public private(set) var actions: [String: RenderActionBinding] = [:]
 
     public init(model: RenderConfigModel, view: String? = nil) {
@@ -224,6 +227,7 @@ public final class RenderSession {
     public func render(data: RenderData, now: Date, changed: Set<String>? = nil, tick: Bool = false) -> RenderSnapshot {
         refreshEnabled(data: data, now: now, changed: changed, tick: tick)
         let pass = RenderPass(model: model, data: data, now: now, view: view, timeZone: timeZone, locale: locale, os: os)
+        pass.boundKeys = boundKeys
         let spec = model.views[view] ?? ViewSpec(name: view, json: [:], density: model.density)
         let active = isActive(view)
         let full = changed == nil || renderedView != view || children.count != spec.children.count
@@ -252,7 +256,6 @@ public final class RenderSession {
                 popupChild = Self.ticked(old, pass.renderPopup(popup.widget, code: popupCode, replay: old.memo))
             }
         }
-        let root = pass.root(spec, children: children, notice: notices.last?.message)
         var theme = model.theme
         if let spec = model.backgroundSpec, spec.isDynamic {
             if full || background.map({ $0.child.dependsOn(changed ?? []) || tick && $0.child.usesNow }) ?? true {
@@ -262,19 +265,22 @@ public final class RenderSession {
         }
 
         // Keys and actions: popup first (popup keys first), then the view.
-        var candidates: [KeyCandidate] = []
-        var bindings: [String: RenderActionBinding] = [:]
-        if let popupChild {
-            candidates += popupChild.keys
-            bindings.merge(popupChild.actions) { a, _ in a }
-        }
-        for child in children {
-            candidates += child.keys
-            bindings.merge(child.actions) { a, _ in a }
-        }
+        let candidates = (popupChild?.keys ?? []) + children.flatMap(\.keys)
         let configured = Array(spec.keys.keys) + Array(model.keys.keys) + viewInfos.compactMap(\.key)
-        widgetKeys = RenderKeyMap.assign(candidates, taken: Set(configured.map(RenderKeyMap.normalize)))
-        actions = bindings
+        let assigned = RenderKeyMap.assign(candidates, taken: Set(configured.map(RenderKeyMap.normalize)))
+        if assigned != widgetKeys {
+            // What shows its key is drawn once more, with the key it has now.
+            widgetKeys = assigned
+            pass.boundKeys = boundKeys
+            for (index, entry) in spec.children.enumerated() where active && children[index].readsBoundKey {
+                children[index] = pass.renderRootChild(entry, index: index, axis: axis)
+            }
+            if let popup, popupChild?.readsBoundKey == true {
+                popupChild = pass.renderPopup(popup.widget, code: popupCode)
+            }
+        }
+        actions = children.reduce(into: popupChild?.actions ?? [:]) { $0.merge($1.actions) { a, _ in a } }
+        let root = pass.root(spec, children: children, notice: notices.last?.message)
 
         var diagnostics: [RenderDiagnostic] = []
         for problem in model.palette.problems {
@@ -298,10 +304,11 @@ public final class RenderSession {
     }
 
     /// A child rendered again for the tick: what it replayed read the same
-    /// sources as before.
+    /// sources and key as before.
     private static func ticked(_ old: RenderedChild, _ new: RenderedChild) -> RenderedChild {
         var child = new
         child.sources.formUnion(old.sources)
+        child.readsBoundKey = new.readsBoundKey || old.readsBoundKey
         return child
     }
 

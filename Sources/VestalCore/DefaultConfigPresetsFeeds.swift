@@ -108,7 +108,7 @@ extension DefaultPresets {
       },
 
       "headlines": {
-        "description": "Top stories: rank, title, points and comments, source badges and the data's age; a row or its key opens the link",
+        "description": "Top stories: key, title, points and comments, source badges and the data's age; a row or its key opens the link",
         "params": {
           "source": { "type": "source", "default": { "type": "hackerNews" }, "description": "A source of headlines (hackerNews, lobsters, rssFeed, or any parse: feed source). Default: Hacker News" },
           "also": { "type": "array", "default": [], "description": "Names of more sources to interleave with it: [\"lobsters\"]" },
@@ -136,7 +136,7 @@ extension DefaultPresets {
                 "action": { "open": "{{ .link }}" },
                 "key": { "expr": "if $keys then \"auto\" else null end" }, "keyHint": "{{ .title }}",
                 "children": [
-                  { "type": "text", "text": "{{ $index + 1 }}", "width": 14, "align": "end", "style": { "size": 11, "font": "mono", "color": "dim" } },
+                  { "type": "text", "text": "{{ if $keys then $boundKey else $index + 1 end }}", "width": 14, "align": "end", "style": { "size": 11, "font": "mono", "color": "dim", "case": "upper" } },
                   { "type": "text", "text": "{{ .title }}", "lines": 1, "width": "fill" },
                   { "type": "row", "gap": 6, "width": 70, "justify": "end", "children": [
                     { "type": "text", "text": "{{ .points }}", "when": ".points != null", "width": 34, "align": "end", "style": { "size": 11, "font": "mono", "color": "orange" } },
