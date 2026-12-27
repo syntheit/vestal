@@ -67,15 +67,14 @@ public final class SystemSampler: @unchecked Sendable {
         let day = days[source.interfaces] ?? NetworkDay(directory: stateDirectory, interfaces: source.interfaces)
         days[source.interfaces] = day
         return stats.reading {
-            Self.shape(stats: stats, volume: volume, audioKnown: audio != nil,
-                       disks: disks, interfaces: source.interfaces,
+            Self.shape(stats: stats, volume: volume, disks: disks, interfaces: source.interfaces,
                        processes: source.processes ?? 0, day: day, host: host, os: os)
         }
     }
 
     /// The `system` shape from one read of each of `stats`' values.
     static func shape(
-        stats: SystemStatsProvider, volume: VolumeInfo?, audioKnown: Bool,
+        stats: SystemStatsProvider, volume: VolumeInfo?,
         disks: [MountUsage], interfaces: [String]?, processes: Int = 0, day: NetworkDay? = nil,
         host: String, os: String
     ) -> AnyJSON {

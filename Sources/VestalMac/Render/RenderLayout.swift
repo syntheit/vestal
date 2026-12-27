@@ -116,12 +116,6 @@ extension LayoutSubview {
     func fitHeight(forWidth width: Double) -> Double {
         Double(sizeThatFits(ProposedViewSize(width: CGFloat(width), height: nil)).height)
     }
-
-    /// The first baseline at that width, from the top; nil without one.
-    func baseline(forWidth width: Double) -> Double? {
-        guard spec.hasBaseline else { return nil }
-        return Double(dimensions(in: ProposedViewSize(width: CGFloat(width), height: nil))[.firstTextBaseline])
-    }
 }
 
 /// A container's measurements of its children, kept from one layout call to
@@ -162,7 +156,7 @@ struct ChildCache {
         return min(fitWidth(i, subviews), offer)
     }
 
-    /// `LayoutSubview.baseline(forWidth:)`.
+    /// The first baseline at that width, from the top; nil without one.
     func baseline(_ i: Int, forWidth width: Double, _ subviews: LayoutSubviews) -> Double? {
         guard specs[i].hasBaseline else { return nil }
         return Double(subviews[i].dimensions(in: ProposedViewSize(width: CGFloat(width), height: nil))[.firstTextBaseline])
@@ -193,8 +187,6 @@ extension LayoutSubview {
 struct NodeBoxLayout: Layout {
     var spec: NodeSpec
     var intrinsic: RenderNode.IntrinsicSize
-
-    static var layoutProperties: LayoutProperties { LayoutProperties() }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         LayoutCounters.sizes += 1
@@ -264,8 +256,6 @@ struct NodeBoxLayout: Layout {
 
 struct StackLayout: Layout {
     var stack: RenderNode.Stack
-
-    static var layoutProperties: LayoutProperties { LayoutProperties() }
 
     struct Arrangement {
         var frames: [NodeFrame]
@@ -485,8 +475,6 @@ struct StackLayout: Layout {
 struct GridLayout: Layout {
     var grid: RenderNode.Grid
 
-    static var layoutProperties: LayoutProperties { LayoutProperties() }
-
     private var columns: [RenderNode.Grid.Column] {
         grid.columns.isEmpty ? [RenderNode.Grid.Column()] : grid.columns
     }
@@ -637,8 +625,6 @@ struct GridLayout: Layout {
 /// A ring's drawing (the first subview) over its whole box, and its
 /// `center` node (the second, if any) centered inside.
 struct RingLayout: Layout {
-    static var layoutProperties: LayoutProperties { LayoutProperties() }
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         LayoutCounters.sizes += 1
         // The box always proposes a size; 40 is the ring's natural one.
@@ -676,8 +662,6 @@ struct StageRoleKey: LayoutValueKey {
 /// (cut at the bottom) when taller than the window; the scrim over the whole
 /// window; the popup's card at the popup's width, centered.
 struct StageLayout: Layout {
-    static var layoutProperties: LayoutProperties { LayoutProperties() }
-
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         LayoutCounters.sizes += 1
         return proposal.replacingUnspecifiedDimensions(by: CGSize(width: 1512, height: 982))

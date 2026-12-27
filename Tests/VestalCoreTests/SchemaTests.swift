@@ -101,10 +101,10 @@ final class SchemaTests: XCTestCase {
             if case .list(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
         }
         // Titles and labels are text.
-        XCTAssertEqual(SchemaRegistry.widgetType("agendaList")?.keys.first { $0.name == "title" }?.kind, .text)
+        XCTAssertEqual(SchemaRegistry.widgetTypes.first { $0.name == "agendaList" }?.keys.first { $0.name == "title" }?.kind, .text)
         XCTAssertEqual(SchemaRegistry.shape("item").key("label")?.kind, .text)
         XCTAssertEqual(SchemaRegistry.shape("theme").key("palette")?.kind, .literal)
-        XCTAssertEqual(SchemaRegistry.widgetType("spotify")?.name, "media")
+        XCTAssertEqual(SchemaRegistry.aliases(SchemaRegistry.widgetTypes)["spotify"], "media")
     }
 
     // MARK: vestal schema

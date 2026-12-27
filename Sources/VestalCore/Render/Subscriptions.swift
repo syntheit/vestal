@@ -87,9 +87,6 @@ public final class SubscriptionHub {
     /// How many subscribers are connected.
     public var count: Int { subscribers.count }
 
-    /// The primary UI's client name, if a UI is connected.
-    public var primaryClient: String? { uis.last.flatMap { subscribers[$0]?.client } }
-
     // MARK: Subscribing
 
     /// A `subscribe` request and its stream (IPCServer's subscription

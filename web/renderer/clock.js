@@ -445,9 +445,6 @@ if (typeof document !== "undefined" && document.addEventListener) {
   document.addEventListener("visibilitychange", () => { for (const d of drivers) d.update(); });
 }
 
-/** The number of drivers waiting on the shared timer (for tests). */
-export const runningClocks = () => due.size;
-
 /**
  * Keeps the hands of the analog faces under `root` turning, and only while
  * they can be seen: the page is visible and `root` is on screen (watched by

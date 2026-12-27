@@ -132,14 +132,14 @@ extension V04Checker {
 
     /// A timeline's `from` or `to`: a number, a time written out (ISO 8601),
     /// or an expression.
-    mutating func timelineTime(_ value: AnyJSON, path: String, scope: Scope, inTemplate: Bool) {
+    mutating func timelineTime(_ value: AnyJSON, path: String, scope: Scope) {
         switch value {
         case .int, .double:
             break
         case .string(let text):
-            if CivilDate.time(text) == nil { expr(value, path: path, scope: scope, inTemplate: inTemplate) }
+            if CivilDate.time(text) == nil { expr(value, path: path, scope: scope) }
         default:
-            literal(value, path: path, scope: scope, inTemplate: inTemplate)
+            literal(value, path: path, scope: scope)
         }
     }
 }
