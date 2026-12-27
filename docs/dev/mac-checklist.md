@@ -1,0 +1,10 @@
+# To look at on a Mac
+
+CI compiles the macOS app, runs its tests and compares pictures with the base of each pull request. What is listed here needs a person at a Mac. Remove a line once someone has looked.
+
+- [ ] A wide moon: `vestal gallery --only moon-wide flip-wide sunMoon --out /tmp/gallery`. The disc is in the middle of its box, lit on the right; the flip tiles are in the middle too; the sun is on its arc.
+- [ ] Links: with the browser closed, click a link on the dashboard. It opens, and no error shows, also after 10 seconds.
+- [ ] Starting from the command line: `vestal quit`, then `vestal toggle focus` (a view that isn't the default one), from `Vestal.app` and from a bare build. The dashboard opens on that view, in front and with the keyboard.
+- [ ] Starting at login: turn Vestal's login item on, log out and in. The dashboard stays hidden, `vestal status` answers, the hotkey and the pinch open it, and `vestal quit` ends it.
+- [ ] Sleep: give a source `"when": "always"` and `"refresh": "20m"`, wait for a fetch, and let the Mac sleep for half an hour. Within seconds of waking, before the dashboard is shown, `vestal sources` gives it an age of a few seconds.
+- [ ] Time zone: with vestal running and hidden, change the zone in System Settings and show the dashboard. The digital clock and an `analog` one both have the new time.

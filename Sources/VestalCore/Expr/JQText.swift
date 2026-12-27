@@ -329,19 +329,32 @@ enum JQRegex {
         func cp(_ utf16: Int) -> Int { toScalar?[utf16] ?? utf16 }
 
         var results: [JQValue] = []
-        var start = 0
-        while start <= length {
-            try interp.tick()
-            guard let m = compiled.regex.firstMatch(in: str, options: [], range: NSRange(location: start, length: length - start)) else {
-                break
+        var found = false
+        var failure: Error?
+        // With progress, Foundation also calls the block, without a match, at
+        // each position it tries and every fraction of a millisecond inside
+        // one: every 16th such call reads the clock. That takes most of the
+        // time of a simple search, and a short pattern that can't backtrack
+        // ends without it.
+        let canRunAway = pattern.utf8.count > 64 || pattern.utf8.contains { "*+?{|".utf8.contains($0) }
+        // One pass over the whole string, so that `^`, `\b` and lookbehind see
+        // what is before a match.
+        compiled.regex.enumerateMatches(in: str, options: canRunAway ? .reportProgress : [], range: NSRange(location: 0, length: length)) { m, _, stop in
+            do {
+                if m == nil { try interp.charge(256) } else { try interp.tick() }
+            } catch {
+                failure = error
+                stop.pointee = true
             }
+            guard failure == nil, let m else { return }
+            if !global { stop.pointee = true }
             let r = m.range
-            if r.length == 0 && skipEmpty {
-                start = r.location + 1
-                if !global { break }
-                continue
+            if r.length == 0 && skipEmpty { return }
+            found = true
+            if test {
+                stop.pointee = true
+                return
             }
-            if test { return .bool(true) }
             var captures: [JQValue] = []
             for g in 1..<max(1, m.numberOfRanges) {
                 let name: JQValue = (g - 1 < compiled.names.count ? compiled.names[g - 1] : nil).map { .string($0) } ?? .null
@@ -367,20 +380,9 @@ enum JQRegex {
                                              ("length", .number(Double(cp(r.location + r.length) - off))),
                                              ("string", .string(ns.substring(with: r))),
                                              ("captures", .array(captures))])))
-            if !global { break }
-            if r.length == 0 {
-                // Step over one character (a surrogate pair counts as one).
-                if r.location < length, (0xD800...0xDBFF).contains(ns.character(at: r.location)) {
-                    start = r.location + 2
-                } else {
-                    start = r.location + 1
-                }
-            } else {
-                start = r.location + r.length
-            }
         }
-        if test { return .bool(false) }
-        return .array(results)
+        if let failure { throw failure }
+        return test ? .bool(found) : .array(results)
     }
 }
 
@@ -556,7 +558,7 @@ enum JQTime {
             case "P": out += b.hour < 12 ? "am" : "pm"
             case "r": out += strftime("%I:%M:%S %p", b)
             case "R": out += strftime("%H:%M", b)
-            case "s": out += String(Int(timegm(b)) - b.offset)
+            case "s": out += Format.printf("%.0f", timegm(b) - Double(b.offset))
             case "S": out += pad(sec, 2)
             case "t": out += "\t"
             case "T": out += strftime("%H:%M:%S", b)
@@ -673,7 +675,7 @@ enum JQTime {
                 offset = (hh * 3600 + mm * 60) * (neg ? -1 : 1)
             case "Z":
                 while i < s.count, s[i].properties.isAlphabetic { i += 1 }
-            case "s": guard let v = number(20, allowSign: true) else { return nil }; epoch = v
+            case "s": guard let v = number(18, allowSign: true) else { return nil }; epoch = v
             case "n", "t": skipSpace()
             case "%": guard i < s.count, s[i] == "%" else { return nil }; i += 1
             default:

@@ -6,7 +6,8 @@ import Foundation
 // `path`, `ics[]`, `caldav[]`, `also[]`, and the strings of an http `body`) are evaluated once before the source is fetched, with
 // `$secrets` and `$env` in scope. A secret is
 // read from a file, an environment variable or a command the first time a
-// source asks for it after a (re)load, trimmed of surrounding whitespace, and
+// source asks for it after a (re)load, and again when a server answers HTTP
+// 401 or 403, trimmed of surrounding whitespace, and
 // kept in memory only. Every error a fetch reports is scrubbed of every
 // secret value before it reaches `vestal status`, `vestal sources` or the
 // log.
@@ -16,48 +17,52 @@ import Foundation
 // expanded (ConfigExpansion.bindParameters).
 
 public enum LoadTimeText {
+    private enum Part {
+        case literal(String)
+        case hole(String, JQExpression)
+    }
+
     /// Whether `text` has anything to evaluate.
     public static func hasHoles(_ text: String) -> Bool {
         text.contains("{{")
     }
 
+    /// The names of the secrets that `source` reads.
+    public static func secretNames(in source: SourceConfig) throws -> Set<String> {
+        var names = Set<String>()
+        _ = try source.mapLoadTimeText { text in
+            for case .hole(_, let compiled) in try parts(of: text) {
+                names.formUnion(compiled.references.variables.filter { $0.name == "secrets" }.compactMap(\.path.first))
+            }
+            return text
+        }
+        return names
+    }
+
+    /// The definitions in `secrets` of those that `source` reads.
+    static func definitions(for source: SourceConfig, in secrets: [String: SecretConfig]) -> [String: SecretConfig] {
+        let names = (try? secretNames(in: source)) ?? []
+        return secrets.filter { names.contains($0.key) }
+    }
+
     /// `text` with each `{{ … }}` replaced by its value;
     /// `{{{{` writes a literal `{{`. A hole is any jq expression
     /// over `$secrets` and `$env` (template parameters were filled in when
-    /// the config was expanded). `lookup` answers one variable path such as
-    /// `$secrets.gh` or `$env.HOME` (nil: unknown, an error).
-    public static func evaluate(_ text: String, lookup: (String) async throws -> String?) async throws -> String {
-        guard hasHoles(text) else { return text }
-        let template: TextTemplate
-        switch TextTemplate.parse(text) {
-        case .failure(let error): throw SourceError("\(quoted(text)): \(error.message)")
-        case .success(let parsed): template = parsed
-        }
+    /// the config was expanded). A secret missing from `secrets` is an error.
+    public static func evaluate(_ text: String, secrets: [String: String], environment: [String: String]) throws -> String {
         var out = ""
-        for part in template.parts {
+        for part in try parts(of: text) {
             switch part {
             case .literal(let literal):
                 out += literal
-            case .hole(let expression, _):
-                let compiled: JQExpression
-                switch ExprEnvironment.standard.compile(expression) {
-                case .failure(let error): throw SourceError("\"{{ \(expression) }}\": \(error.message)")
-                case .success(let c): compiled = c
-                }
-                if compiled.references.callsNow {
-                    throw SourceError("\"{{ \(expression) }}\": source definitions have no `now`")
-                }
+            case .hole(let expression, let compiled):
                 var scopes: [String: [String: AnyJSON]] = ["secrets": [:], "env": [:]]
                 var read: [String] = []
                 for use in compiled.references.variables {
-                    guard use.name == "secrets" || use.name == "env" else {
-                        throw SourceError("\"{{ \(expression) }}\": only $secrets and $env are in scope in source definitions")
-                    }
-                    guard let key = use.path.first else {
-                        throw SourceError("\"{{ \(expression) }}\": name the \(use.name == "env" ? "variable" : "secret"), "
-                            + "as in $\(use.name).<name>")
-                    }
-                    guard let value = try await lookup("$\(use.name).\(key)") else {
+                    guard let key = use.path.first else { continue }
+                    // An unset variable stays out of `$env`, so it reads as null.
+                    if use.name == "env", environment[key] == nil { continue }
+                    guard let value = use.name == "env" ? environment[key] : secrets[key] else {
                         throw SourceError("\"{{ \(expression) }}\": unknown $\(use.name).\(key)")
                     }
                     scopes[use.name]?[key] = .string(value)
@@ -78,17 +83,40 @@ public enum LoadTimeText {
         return out
     }
 
-    /// The secret names `text` refers to (`{{ $secrets.x }}`), for the draft
-    /// and literal-token checks.
-    public static func secretNames(in text: String) -> [String] {
-        var names: [String] = []
-        var rest = Substring(text)
-        while let open = rest.range(of: "{{"), let close = rest[open.upperBound...].range(of: "}}") {
-            let expression = rest[open.upperBound..<close.lowerBound].trimmingCharacters(in: .whitespaces)
-            if expression.hasPrefix("$secrets.") { names.append(String(expression.dropFirst("$secrets.".count))) }
-            rest = rest[close.upperBound...]
+    /// `text` split at its holes. Fails on one that reads anything but named
+    /// secrets and environment variables.
+    private static func parts(of text: String) throws -> [Part] {
+        guard hasHoles(text) else { return [.literal(text)] }
+        let template: TextTemplate
+        switch TextTemplate.parse(text) {
+        case .failure(let error): throw SourceError("\(quoted(text)): \(error.message)")
+        case .success(let parsed): template = parsed
         }
-        return names
+        return try template.parts.map { part in
+            switch part {
+            case .literal(let literal): return .literal(literal)
+            case .hole(let expression, _): return .hole(expression, try compile(expression))
+            }
+        }
+    }
+
+    private static func compile(_ expression: String) throws -> JQExpression {
+        func failure(_ message: String) -> SourceError { SourceError("\"{{ \(expression) }}\": \(message)") }
+        let compiled: JQExpression
+        switch ExprEnvironment.standard.compile(expression) {
+        case .failure(let error): throw failure(error.message)
+        case .success(let c): compiled = c
+        }
+        if compiled.references.callsNow { throw failure("source definitions have no `now`") }
+        for use in compiled.references.variables {
+            guard use.name == "secrets" || use.name == "env" else {
+                throw failure("only $secrets and $env are in scope in source definitions")
+            }
+            guard !use.path.isEmpty else {
+                throw failure("name the \(use.name == "env" ? "variable" : "secret"), as in $\(use.name).<name>")
+            }
+        }
+        return compiled
     }
 
     private static func quoted(_ text: String) -> String {
@@ -96,11 +124,37 @@ public enum LoadTimeText {
     }
 }
 
+extension SourceConfig {
+    /// This source with `change` applied to every text that is evaluated
+    /// before a fetch. ConfigExpansion has the names of the same fields, for
+    /// a definition that is still JSON.
+    func mapLoadTimeText(_ change: (String) throws -> String) rethrows -> SourceConfig {
+        var mapped = self
+        mapped.url = try url.map(change)
+        mapped.path = try path.map(change)
+        mapped.argv = try argv?.map(change)
+        mapped.ics = try ics?.map(change)
+        mapped.caldav = try caldav?.map(change)
+        mapped.also = try also?.map(change)
+        mapped.env = try env?.mapValues(change)
+        // A flake's headers are for the GitHub request that `behind` makes.
+        mapped.headers = type == "flake" && behind != true ? nil : try headers?.mapValues(change)
+        mapped.body = try body?.mapStrings(change)
+        return mapped
+    }
+}
+
 /// The secrets of one loaded config. Values are read on first use and kept
-/// until the next load; errors are scrubbed of every value read so far.
+/// until the next load, or until a server refuses one; errors are scrubbed of
+/// every value read so far.
 public final class SecretStore: @unchecked Sendable {
     /// How long a `command` secret may run.
     public static let commandTimeout: TimeInterval = 10
+    /// A refused `command` secret runs again only this long after its last
+    /// run: it may ask the user something, and the server may be the problem.
+    static let commandRereadInterval: TimeInterval = 300
+    /// Replaced values that `scrub` still knows.
+    private static let maxReplaced = 100
 
     private let definitions: [String: SecretConfig]
     private let environment: [String: String]
@@ -108,75 +162,124 @@ public final class SecretStore: @unchecked Sendable {
     /// False for a draft config: `command` secrets
     /// are not run.
     private let allowCommands: Bool
+    private let now: () -> Date
     private let lock = NSLock()
     private var values: [String: String] = [:]
+    /// The values before those, oldest first.
+    private var replaced: [String] = []
+    private var runs: [String: Task<String, Error>] = [:]
+    private var lastRun: [String: Date] = [:]
 
     public init(
         _ definitions: [String: SecretConfig],
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: String = CommandRunner.homeDirectory(),
-        allowCommands: Bool = true
+        allowCommands: Bool = true,
+        now: @escaping () -> Date = Date.init
     ) {
         self.definitions = definitions
         self.environment = environment
         self.home = home
         self.allowCommands = allowCommands
+        self.now = now
         // `file` and `env` secrets are read now, at load: cheap, and then
         // every error is scrubbed of them, even one from a source that
         // doesn't use them. `command` secrets run on first use, off the main
         // actor.
-        for (name, definition) in definitions {
-            var raw: String?
-            if let file = definition.file {
-                raw = FileManager.default.contents(atPath: CommandRunner.expandTilde(file, home: home))
-                    .map { String(decoding: $0, as: UTF8.self) }
-            } else if let variable = definition.env {
-                raw = environment[variable]
-            }
-            if let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines) { values[name] = value }
-        }
+        for (name, definition) in definitions { values[name] = try? stored(name, definition) }
     }
 
-    /// A secret's value, read now if it hasn't been.
-    public func value(_ name: String) async throws -> String {
-        if let cached = withLock({ values[name] }) { return cached }
+    /// A secret's value, read now if it hasn't been. `refused` is a value the
+    /// server turned down: if the secret still has it, it is read again.
+    public func value(_ name: String, refused: String? = nil) async throws -> String {
+        if let value = withLock({ values[name] }), value != refused { return value }
         guard let definition = definitions[name] else {
             throw SourceError("no secret named \"\(name)\" (define it under \"secrets\")")
         }
-        let raw: String
+        if let value = try stored(name, definition) {
+            withLock { keep(value, as: name) }
+            return value
+        }
+        guard let argv = definition.command, !argv.isEmpty else {
+            throw SourceError("secret \"\(name)\" needs \"file\", \"env\" or \"command\"")
+        }
+        guard allowCommands else {
+            throw SourceError("secret \"\(name)\" not read (draft: pass --allow-commands)")
+        }
+        let run = withLock { self.run(argv, for: name, refused: refused) }
+        // Not `run.value`, which would keep a cancelled fetch waiting.
+        let (results, result) = AsyncThrowingStream<String, Error>.makeStream()
+        Task {
+            do { result.yield(try await run.value); result.finish() } catch { result.finish(throwing: error) }
+        }
+        for try await value in results { return value }
+        throw CancellationError()
+    }
+
+    /// The run of a `command` secret that every source waiting for it shares,
+    /// started if there is none. It gives a refused value back if the last run
+    /// was too recent. Not cancelled with the fetch that started it. Under the
+    /// lock.
+    private func run(_ argv: [String], for name: String, refused: String?) -> Task<String, Error> {
+        if let value = values[name], value != refused { return Task { value } }
+        if let run = runs[name] { return run }
+        let now = self.now()
+        if let refused, let last = lastRun[name], (0..<Self.commandRereadInterval).contains(now.timeIntervalSince(last)) {
+            return Task { refused }
+        }
+        lastRun[name] = now
+        let run = Task {
+            defer { withLock { runs[name] = nil } }
+            let result = try await CommandRunner.run(argv, timeout: Self.commandTimeout, maxStderr: LiveFetcher.maxStderr)
+            if let failure = result.failure(of: argv[0]) { throw SourceError("secret \"\(name)\": \(failure)") }
+            let value = Self.trimmed(result.stdout)
+            withLock { keep(value, as: name) }
+            return value
+        }
+        runs[name] = run
+        return run
+    }
+
+    /// The value of a `file` or `env` secret now; nil for any other.
+    private func stored(_ name: String, _ definition: SecretConfig) throws -> String? {
         if let file = definition.file {
             let path = CommandRunner.expandTilde(file, home: home)
             guard let data = FileManager.default.contents(atPath: path) else {
                 throw SourceError("secret \"\(name)\": can't read \(path)")
             }
-            raw = String(decoding: data, as: UTF8.self)
-        } else if let variable = definition.env {
-            guard let value = environment[variable] else {
-                throw SourceError("secret \"\(name)\": $\(variable) is not set")
-            }
-            raw = value
-        } else if let argv = definition.command, !argv.isEmpty {
-            guard allowCommands else {
-                throw SourceError("secret \"\(name)\" not read (draft: pass --allow-commands)")
-            }
-            let result = try await CommandRunner.run(argv, timeout: Self.commandTimeout)
-            guard result.status == 0 else {
-                throw SourceError("secret \"\(name)\": \(argv[0]) exited with status \(result.status)")
-            }
-            raw = result.stdoutString
-        } else {
-            throw SourceError("secret \"\(name)\" needs \"file\", \"env\" or \"command\"")
+            return Self.trimmed(data)
         }
-        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        withLock { values[name] = value }
-        return value
+        guard let variable = definition.env else { return nil }
+        guard let value = environment[variable] else { throw SourceError("secret \"\(name)\": $\(variable) is not set") }
+        return value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func trimmed(_ data: Data) -> String {
+        String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Under the lock.
+    private func keep(_ value: String, as name: String) {
+        let old = values.updateValue(value, forKey: name)
+        if let old, old != value { scrubToo([old]) }
+    }
+
+    private func scrubToo(_ old: [String]) {
+        replaced = Array((replaced + old.filter { !replaced.contains($0) }).suffix(Self.maxReplaced))
+    }
+
+    /// Keeps scrubbing the values that `old`, the store of the config before a
+    /// reload, has read.
+    func follow(_ old: SecretStore) {
+        let known = old.withLock { old.replaced + old.values.values }
+        withLock { scrubToo(known) }
     }
 
     /// `text` with every secret value read so far replaced by `<secret>`, in
     /// the forms it takes in a URL or a header too: percent-encoded (query
     /// or strict), base64 and base64url, and any `Basic` credentials.
     public func scrub(_ text: String) -> String {
-        let known = withLock { Array(values.values) }.filter { !$0.isEmpty }
+        let known = withLock { values.values + replaced }.filter { !$0.isEmpty }
         // A secret under 4 characters is matched exactly only, and an encoded
         // form under 8 characters is skipped: both would hit ordinary text.
         let minSecret = 4, minEncoded = 8
@@ -234,59 +337,36 @@ public final class SecretStore: @unchecked Sendable {
 
     /// `source` with its load-time text evaluated.
     public func resolve(_ source: SourceConfig) async throws -> SourceConfig {
-        let lookup: (String) async throws -> String? = { [self] path in
-            if path.hasPrefix("$secrets.") { return try await value(String(path.dropFirst("$secrets.".count))) }
-            if path.hasPrefix("$env.") { return environment[String(path.dropFirst("$env.".count))] ?? "" }
-            return nil
-        }
-        func text(_ value: String?) async throws -> String? {
-            guard let value else { return nil }
-            return try await LoadTimeText.evaluate(value, lookup: lookup)
-        }
-        func texts(_ values: [String]?) async throws -> [String]? {
-            guard let values else { return nil }
-            var out: [String] = []
-            for value in values { out.append(try await LoadTimeText.evaluate(value, lookup: lookup)) }
-            return out
-        }
-        func map(_ values: [String: String]?) async throws -> [String: String]? {
-            guard let values else { return nil }
-            var out: [String: String] = [:]
-            for (key, value) in values { out[key] = try await LoadTimeText.evaluate(value, lookup: lookup) }
-            return out
-        }
-        var resolved = source
-        resolved.url = try await text(source.url)
-        resolved.argv = try await texts(source.argv)
-        resolved.env = try await map(source.env)
-        // A flake's headers are for the GitHub request that `behind` makes.
-        resolved.headers = source.type == "flake" && source.behind != true ? nil : try await map(source.headers)
-        resolved.path = try await text(source.path)
-        resolved.ics = try await texts(source.ics)
-        resolved.caldav = try await texts(source.caldav)
-        resolved.also = try await texts(source.also)
-        if let body = source.body {
-            resolved.body = try await Self.resolveBody(body) { try await LoadTimeText.evaluate($0, lookup: lookup) }
-        }
-        return resolved
+        try fill(source, with: try await values(for: source))
     }
 
-    /// A body's text, or every string inside a JSON body, evaluated.
-    private static func resolveBody(_ body: AnyJSON, _ evaluate: (String) async throws -> String) async throws -> AnyJSON {
-        switch body {
-        case .string(let text):
-            return .string(try await evaluate(text))
-        case .array(let items):
-            var out: [AnyJSON] = []
-            for item in items { out.append(try await resolveBody(item, evaluate)) }
-            return .array(out)
-        case .object(let members):
-            var out: [String: AnyJSON] = [:]
-            for (key, value) in members { out[key] = try await resolveBody(value, evaluate) }
-            return .object(out)
-        default:
-            return body
+    /// Fetches `source` with its load-time text evaluated. If the server
+    /// refuses the request (HTTP 401 or 403), the secrets it sent are read
+    /// again, and when one has changed the fetch runs once more.
+    func fetch(_ source: SourceConfig, name: String = "", with fetcher: SourceFetcher) async throws -> FetchResult {
+        let sent = try await values(for: source)
+        let first: Result<FetchResult, Error>
+        do {
+            let result = try await fetcher.fetchResult(try fill(source, with: sent), name: name)
+            guard result.refused else { return result }
+            first = .success(result)
+        } catch let error as SourceError where error.refused {
+            first = .failure(error)
         }
+        var fresh = sent
+        for (name, value) in sent { fresh[name] = (try? await self.value(name, refused: value)) ?? value }
+        guard fresh != sent else { return try first.get() }
+        return try await fetcher.fetchResult(try fill(source, with: fresh), name: name)
+    }
+
+    private func values(for source: SourceConfig) async throws -> [String: String] {
+        var values: [String: String] = [:]
+        for name in try LoadTimeText.secretNames(in: source).sorted() { values[name] = try await value(name) }
+        return values
+    }
+
+    private func fill(_ source: SourceConfig, with secrets: [String: String]) throws -> SourceConfig {
+        try source.mapLoadTimeText { try LoadTimeText.evaluate($0, secrets: secrets, environment: environment) }
     }
 
     /// Synchronous, so the async functions above can use it (NSLock is
@@ -311,19 +391,9 @@ public enum DefaultSecrets {
         github: SecretConfig(command: ["gh", "auth", "token"]),
     ]
 
-    /// The default secrets that `sources` read through `{{ $secrets.<name> }}`.
+    /// The default secrets that `sources` read.
     public static func needed(by sources: some Sequence<SourceConfig>) -> [String: SecretConfig] {
-        var names: Set<String> = []
-        for source in sources {
-            var texts: [String] = [source.url, source.path].compactMap { $0 }
-            texts += source.argv ?? []
-            texts += source.ics ?? []
-            texts += source.caldav ?? []
-            texts += (source.env ?? [:]).values
-            if source.type != "flake" || source.behind == true { texts += (source.headers ?? [:]).values }
-            if case .string(let body)? = source.body { texts.append(body) }
-            for text in texts where text.contains("$secrets.") { names.formUnion(LoadTimeText.secretNames(in: text)) }
-        }
+        let names = Set(sources.flatMap { (try? LoadTimeText.secretNames(in: $0)) ?? [] })
         return definitions.filter { names.contains($0.key) }
     }
 }

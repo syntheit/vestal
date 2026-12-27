@@ -807,7 +807,7 @@ public struct RenderNode: Equatable, Sendable, Codable {
             content = .text(Text(
                 text: try opt("text") ?? "",
                 size: try opt("size") ?? 13,
-                weight: Int((try opt("weight", Double.self) ?? 400).rounded()),
+                weight: Int(clamping: (try opt("weight", Double.self) ?? 400).rounded(), to: 1...1000),
                 font: try opt("font") ?? "sans",
                 color: try opt("color") ?? "text",
                 tracking: try opt("tracking") ?? 0,

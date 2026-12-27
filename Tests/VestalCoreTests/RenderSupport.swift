@@ -16,9 +16,9 @@ struct FixtureRender {
     let now: Date
 
     init(_ loaded: LoadedConfig, data directory: URL, view: String? = nil, at now: Date = Self.at,
-         zone: String = "America/Argentina/Buenos_Aires", locale: String = "en_US",
+         zone: String = "America/Argentina/Buenos_Aires", locale: String = "en_US", allowErrors: Bool = false,
          file: StaticString = #filePath, line: UInt = #line) throws {
-        XCTAssertFalse(loaded.hasErrors, "\(loaded.warnings)", file: file, line: line)
+        XCTAssertFalse(loaded.hasErrors && !allowErrors, "\(loaded.warnings)", file: file, line: line)
         let model = RenderConfigModel(loaded: loaded)
         session = RenderSession(model: model, view: view)
         session.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
@@ -40,10 +40,25 @@ struct FixtureRender {
                       at: try XCTUnwrap(sample.atDate), zone: "UTC", locale: "en_US@hours=h23")
     }
 
-    func render() -> RenderSnapshot { session.render(data: data, now: now) }
+    /// The render. Whatever it read, the scheduler must have known of.
+    func render(file: StaticString = #filePath, line: UInt = #line) -> RenderSnapshot {
+        let snapshot = session.render(data: data, now: now)
+        let missed = session.sourcesRead.subtracting(TreeReaders(model: session.model).sources(in: session.view))
+            .filter { $0 != "*" && !$0.hasPrefix(ImageCache.sourcePrefix) }
+        XCTAssertEqual(missed, [], "sources drawn but never fetched", file: file, line: line)
+        return snapshot
+    }
 }
 
 extension XCTestCase {
+    /// The config of a recipe of AGENTS.md, as a file.
+    func recipeConfig(_ name: String) throws -> URL {
+        let recipe = try XCTUnwrap(DocsCommand.recipes.first { $0.name == name }, name)
+        let url = try makeTemporaryDirectory().appendingPathComponent("\(name).json")
+        try Data(XCTUnwrap(RecipeTests.jsonBlocks(recipe.text).first, name).text.utf8).write(to: url)
+        return url
+    }
+
     /// Fixtures/full with the files of a recipe's Fixtures/showcase/<recipe>
     /// over it, in a new directory.
     func recipeData(_ recipe: String?) throws -> URL {

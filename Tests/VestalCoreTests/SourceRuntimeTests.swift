@@ -1,43 +1,24 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
-// The data layer in the runtime: visible-only scheduling, cancellation
-// on hide and reload, jitter, synchronous first reads, fetching on demand,
-// secrets, histories, maxAge and `cache: false`; and the live fetcher's new
+// The data layer in the runtime: visible-only scheduling, fetches that
+// outlast what is on screen, jitter, fetching on demand, secrets, histories, maxAge and `cache: false`; and the live fetcher's new
 // types and parse modes.
 
 /// A config whose main view shows a system bar (so `system` has a reader),
 /// with `sources` added over the given ones.
 private func configWithBar(_ sources: [String: SourceConfig], secrets: [String: SecretConfig] = [:]) -> Config {
-    Config(sources: sources,
-           widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
-           views: ["main": ViewConfig(order: ["bar"])],
-           secrets: secrets)
-}
-
-/// Answers `fetchNow` for `system` and records the calls; async fetches go
-/// to a FakeFetcher.
-private final class SyncFetcher: SourceFetcher, @unchecked Sendable {
-    let fake = FakeFetcher()
-    private let lock = NSLock()
-    private var syncCalls = 0
-
-    var syncCount: Int { lock.lock(); defer { lock.unlock() }; return syncCalls }
-
-    func fetch(_ source: SourceConfig) async throws -> Data { try await fake.fetch(source) }
-
-    func fetchNow(_ source: SourceConfig) -> Data? {
-        guard source.type == "system" else { return nil }
-        lock.lock(); syncCalls += 1; lock.unlock()
-        return Data(#"{"now": true}"#.utf8)
-    }
+    expanded(Config(sources: sources,
+                    widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
+                    views: ["main": ViewConfig(order: ["bar"])],
+                    secrets: secrets))
 }
 
 /// Every fetch succeeds with a note.
 private struct NoteFetcher: SourceFetcher {
     func fetch(_ source: SourceConfig) async throws -> Data { Data("[]".utf8) }
-    func fetchResult(_ source: SourceConfig) async throws -> FetchResult {
+    func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult {
         FetchResult(data: Data("[]".utf8), info: "2 events left out")
     }
 }
@@ -105,42 +86,79 @@ final class SourceRuntimeTests: XCTestCase {
         await waitUntil { fetches() == 2 }
     }
 
+    /// A glance: hidden before the usage is there.
     @MainActor
-    func testHidingAndReloadingCancelVisibleOnlyFetches() async {
+    func testTheClaudeUsageWidgetKeepsAFetchThatEndsAfterHiding() async {
+        let config = ConfigLoader.load(data: Data("""
+            { "version": 1, "widgets": { "usage": { "type": "aiUsage", "show": ["claude"] } },
+              "views": { "main": { "children": ["usage"] } } }
+            """.utf8)).config
         let clock = FakeClock(), fetcher = FakeFetcher()
-        fetcher.reply("system", .hold)
-        let config = configWithBar(["system": SourceConfig(type: "system")])
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
+        let key = config.sources["claude"].map(FakeFetcher.key) ?? ""
+        fetcher.reply(key, .hold)
+        runtime.start()
+        runtime.setVisible(true)
+        await waitUntil { fetcher.count(key) == 1 }
+        clock.advance(2)
+        runtime.setVisible(false)
+        await settle()
+        fetcher.release(key)
+        await waitUntil { runtime.snapshot(.source("claude"))?.data != nil }
+        clock.advance(50)
+        runtime.setVisible(true)
+        await settle()
+        XCTAssertEqual(fetcher.count(key), 1, "less than a minute old")
+    }
+
+    /// A slow fetch, four quick flips to a page without it and back, a hide
+    /// and a reload: one run, and its result stays.
+    @MainActor
+    func testAFetchOutlastsFlipsHidingAndAReload() async {
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        let config = expanded(Config(sources: ["system": SourceConfig(type: "system", refresh: "5m")],
+                                     widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"]),
+                                               "clock": WidgetConfig(type: "clock")],
+                                     views: ["main": ViewConfig(order: ["bar"]), "other": ViewConfig(order: ["clock"])]))
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
+        fetcher.reply("system", .hold)
         runtime.start()
         runtime.setVisible(true)
         await waitUntil { fetcher.count("system") == 1 }
-        runtime.setVisible(false)
-        await waitUntil { fetcher.cancelledKeys == ["system"] }
-        XCTAssertNil(runtime.snapshot(.source("system"))?.data)
-
-        runtime.setVisible(true)
-        await waitUntil { fetcher.count("system") == 2 }
+        for _ in 1...4 {
+            for view in ["other", "main"] {
+                clock.advance(0.2)
+                runtime.setView(view)
+                await settle()
+            }
+        }
         runtime.apply(config)
-        await waitUntil { fetcher.cancelledKeys.count == 2 }
-        await waitUntil { fetcher.count("system") == 3 }
-        XCTAssertEqual(fetcher.cancelledKeys, ["system", "system"], "a reload cancels, then fetches again")
+        runtime.setView("other")
+        runtime.setVisible(false)
+        await settle()
+        fetcher.release("system")
+        await waitUntil { runtime.snapshot(.source("system"))?.data != nil }
+        runtime.setView("main")
+        runtime.setVisible(true)
+        await settle()
+        XCTAssertEqual(fetcher.count("system"), 1)
+        XCTAssertEqual(fetcher.cancelledKeys, [])
     }
 
     @MainActor
-    func testSwitchingToAViewThatDoesNotReadASourceCancelsItsFetch() async {
-        let clock = FakeClock(), fetcher = FakeFetcher()
-        fetcher.reply("system", .hold)
-        let config = Config(sources: ["system": SourceConfig(type: "system")],
-                            widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"]),
-                                      "clock": WidgetConfig(type: "clock")],
-                            views: ["main": ViewConfig(order: ["bar"]), "other": ViewConfig(order: ["clock"])])
-        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
+    func testAFreshCachedResultIsNotFetchedAgainOnTheFirstShow() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let clock = FakeClock(), fetcher = FakeFetcher(), source = SourceConfig(type: "system", refresh: "1h")
+        cache.save(SourceSnapshot(data: Data("{}".utf8), fetchedAt: clock.now - 60), source: source, as: "system")
+        let runtime = AppRuntime(config: configWithBar(["system": source]), fetcher: fetcher, cache: cache,
+                                 now: { clock.now })
         runtime.start()
         runtime.setVisible(true)
+        await settle()
+        XCTAssertEqual(fetcher.calls, [])
+        clock.advance(3540)
+        runtime.startDueJobs()
         await waitUntil { fetcher.count("system") == 1 }
-        runtime.setView("other")
-        await waitUntil { fetcher.cancelledKeys == ["system"] }
-        XCTAssertNil(runtime.snapshot(.source("system"))?.data)
     }
 
     @MainActor
@@ -163,25 +181,6 @@ final class SourceRuntimeTests: XCTestCase {
     // MARK: On demand
 
     @MainActor
-    func testReadNowFillsTheFirstFrameSynchronously() async {
-        let clock = FakeClock(), fetcher = SyncFetcher()
-        let runtime = AppRuntime(config: configWithBar(["system": SourceConfig(type: "system")]),
-                                 fetcher: fetcher, cache: nil, now: { clock.now })
-        runtime.readNow([.source("system")])
-        XCTAssertEqual(runtime.snapshot(.source("system"))?.data, Data(#"{"now": true}"#.utf8))
-        XCTAssertEqual(fetcher.syncCount, 1)
-        runtime.readNow([.source("system")])
-        XCTAssertEqual(fetcher.syncCount, 1, "fresh data is not read again")
-        runtime.start()
-        runtime.setVisible(true)
-        await settle()
-        XCTAssertEqual(fetcher.fake.count("system"), 0, "the schedule counts from the synchronous read")
-        clock.advance(3)
-        runtime.startDueJobs()
-        await waitUntil { fetcher.fake.count("system") == 1 }
-    }
-
-    @MainActor
     func testFetchNowRunsAnySourceAndTimesOut() async {
         let clock = FakeClock(), fetcher = FakeFetcher()
         let runtime = AppRuntime(config: configWithBar(["media": SourceConfig(type: "media")]),
@@ -193,8 +192,123 @@ final class SourceRuntimeTests: XCTestCase {
         fetcher.reply("media", .hold)
         guard case .failure(let error) = await runtime.fetchNow(.source("media"), timeout: 0.05) else { return XCTFail() }
         XCTAssertTrue(error.description.hasPrefix("timed out"), error.description)
+        XCTAssertNil(runtime.snapshot(.source("media"))?.lastError, "the caller's limit is not the source's error")
         guard case .failure(let missing) = await runtime.fetchNow(.source("nope")) else { return XCTFail() }
         XCTAssertEqual(missing.description, "no source named \"nope\"")
+    }
+
+    @MainActor
+    func testAFailedOnDemandFetchIsTheSourcesErrorAndLeavesItsScheduleAlone() async {
+        let clock = FakeClock(), fetcher = FakeFetcher(), key = "https://a.example"
+        let runtime = AppRuntime(config: configWithBar(["a": http(key, refresh: "5m")]),
+                                 fetcher: fetcher, cache: nil, now: { clock.now })
+        runtime.startDueJobs()
+        await waitUntil { runtime.snapshot(.source("a"))?.data != nil }
+        let log = EventLog(runtime)
+        fetcher.reply(key, .error("down"))
+        clock.advance(10)
+        guard case .failure = await runtime.fetchNow(.source("a")) else { return XCTFail() }
+        XCTAssertEqual(runtime.snapshot(.source("a"))?.lastError, "down")
+        XCTAssertNotNil(runtime.snapshot(.source("a"))?.data)
+        XCTAssertEqual(log.count(.source("a")), 1)
+        clock.advance(100)
+        runtime.startDueJobs()
+        await settle()
+        XCTAssertEqual(fetcher.count(key), 2, "no early retry")
+    }
+
+    /// Two fetches that end in the other order: the one that started later
+    /// stays, in memory, in the history and on disk.
+    @MainActor
+    func testAnOlderFetchThatEndsLastChangesNothing() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let clock = FakeClock(), fetcher = FakeFetcher(), key = "https://a.example"
+        var source = http(key)
+        source.history = ["n": HistorySpec(value: ".n // 99", size: 5, every: "1s")]
+        let runtime = AppRuntime(config: configWithBar(["a": source]), fetcher: fetcher, cache: cache,
+                                 now: { clock.now })
+        for n in 1...2 {
+            fetcher.reply(key, .data(#"{"n": \#(n)}"#))
+            _ = await runtime.fetchNow(.source("a"))
+            clock.advance(10)
+        }
+        for fails in [false, true] {
+            let before = fetcher.count(key), snapshot = runtime.snapshot(.source("a"))
+            fetcher.reply(key, .hold)
+            let older = Task { await runtime.fetchNow(.source("a")) }
+            await waitUntil { fetcher.count(key) == before + 1 }
+            clock.advance(10)
+            // Never joins the one running.
+            fetcher.reply(key, fails ? .error("down") : .data(#"{"n": 3}"#))
+            _ = await runtime.fetchNow(.source("a"))
+            XCTAssertEqual(fetcher.count(key), before + 2)
+            if fails {
+                XCTAssertEqual(runtime.snapshot(.source("a"))?.lastError, "down")
+                fetcher.reply(key, .hold)
+            }
+            fetcher.release(key)
+            guard case .success(let old) = await older.value else { return XCTFail() }
+            XCTAssertEqual(old.data, Data(#"{"released": true}"#.utf8), "its caller still gets it")
+            let after = try XCTUnwrap(runtime.snapshot(.source("a")))
+            if fails {
+                XCTAssertEqual(after.data, old.data, "newer than what there was")
+                XCTAssertEqual(after.lastError, "down", "the newer error stays")
+            } else {
+                XCTAssertNotEqual(after, snapshot)
+                XCTAssertEqual(after.data, Data(#"{"n": 3}"#.utf8))
+                XCTAssertEqual(runtime.histories.values(source: "a", name: "n"), [1, 2, 3])
+                XCTAssertEqual(cache.load("a")?.snapshot, after)
+            }
+            clock.advance(10)
+        }
+    }
+
+    // MARK: A clock that steps back
+
+    @MainActor
+    func testAClockSteppedBackKeepsFetchingWithoutALoop() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        fetcher.reply("claude", .data("{}"))
+        var always = http("https://a.example", refresh: "10s")
+        always.history = ["n": HistorySpec(value: ".n", size: 50)]
+        let config = configWithBar(["a": always, "system": SourceConfig(type: "claude", refresh: "5m")])
+        // As if cached before an earlier step.
+        cache.save(SourceSnapshot(data: Data("[]".utf8), fetchedAt: clock.now + 7200), source: always, as: "a")
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: cache, now: { clock.now })
+        runtime.start()
+        defer { runtime.shutdown() }
+        func value(_ n: Int) -> Bool { runtime.snapshot(.source("a"))?.data == Data(#"{"n": \#(n)}"#.utf8) }
+        func times() -> [Double] { runtime.histories.times(source: "a", name: "n") }
+
+        fetcher.reply("https://a.example", .data(#"{"n": 1}"#))
+        await waitUntil("the future cache is replaced") { value(1) }
+        XCTAssertEqual(cache.load("a")?.snapshot.fetchedAt, clock.now)
+        let first = clock.now.timeIntervalSince1970
+        clock.advance(4000)
+        runtime.setVisible(true)
+        fetcher.reply("https://a.example", .data(#"{"n": 2}"#))
+        await waitUntil { value(2) && fetcher.count("claude") == 1 }
+        XCTAssertEqual(times(), [first, first + 4000])
+
+        // A step while one runs, and the next run after it.
+        clock.advance(10)
+        fetcher.reply("https://a.example", .hold)
+        runtime.startDueJobs()
+        await waitUntil { fetcher.count("https://a.example") == 3 }
+        clock.advance(-3600)
+        fetcher.release("https://a.example")
+        await waitUntil("the run at the new time is on disk") {
+            cache.load("a")?.snapshot == SourceSnapshot(data: Data(#"{"released": true}"#.utf8), fetchedAt: clock.now)
+        }
+        fetcher.reply("https://a.example", .data(#"{"n": 3}"#))
+        clock.advance(10)
+        runtime.startDueJobs()
+        await waitUntil { value(3) }
+        await settle()
+        XCTAssertEqual(times(), [first, first + 420], "only the samples from after the new time go")
+        XCTAssertEqual(fetcher.count("claude"), 2, "one more, not one after another")
+        XCTAssertEqual(fetcher.count("https://a.example"), 5)
     }
 
     // MARK: Secrets, histories, notes
@@ -212,6 +326,60 @@ final class SourceRuntimeTests: XCTestCase {
         XCTAssertEqual(runtime.snapshot(.source("a"))?.lastError, "HTTP 401 for https://a.example/?t=<secret>")
         XCTAssertEqual(runtime.source(.source("a"))?.url, "https://a.example/?t={{ $secrets.token }}",
                        "the definition keeps the name, never the value")
+    }
+
+    @MainActor
+    func testAReloadRetriesASourceWhoseTokenWasRefusedAlthoughItHasData() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try "one".write(to: file, atomically: true, encoding: .utf8)
+        var source = SourceConfig(type: "flake", headers: ["Authorization": "{{ $secrets.t }}"], path: "x", behind: true)
+        source.when = "always"
+        let config = configWithBar(["f": source],
+                                   secrets: ["t": SecretConfig(file: file.path)])
+        let fetcher = RefusingFetcher(accepted: "two")
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil)
+        runtime.start()
+        await waitUntil { runtime.snapshot(.source("f"))?.data != nil }
+        try "two".write(to: file, atomically: true, encoding: .utf8)
+        runtime.apply(config)
+        await waitUntil { fetcher.sent.value == ["one", "two"] }
+        await settle()
+        runtime.apply(config)
+        await settle()
+        XCTAssertEqual(fetcher.sent.value, ["one", "two"], "an accepted one waits for its refresh")
+        runtime.shutdown()
+    }
+
+    @MainActor
+    func testAChangedSecretDefinitionFetchesAgain() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        func config(_ variable: String) -> Config {
+            configWithBar(["a": http("https://a.example/{{ $secrets.t }}")], secrets: ["t": SecretConfig(env: variable)])
+        }
+        func runtime(_ variable: String) -> AppRuntime {
+            AppRuntime(config: config(variable), fetcher: fetcher, cache: cache,
+                       secrets: { SecretStore($0.secrets, environment: ["ONE": "one", "TWO": "two", "THREE": "three"]) },
+                       now: { clock.now })
+        }
+        let first = runtime("ONE")
+        first.start()
+        await waitUntil { first.snapshot(.source("a"))?.data != nil }
+        first.apply(config("TWO"))
+        await waitUntil { fetcher.count("https://a.example/two") == 1 }
+        await waitUntil { first.snapshot(.source("a"))?.data == Data(#"{"n": 2}"#.utf8) }
+        first.shutdown()
+
+        let same = runtime("TWO")
+        same.start()
+        await settle()
+        XCTAssertEqual(fetcher.calls.count, 2, "the same definition: the cached result counts")
+        same.shutdown()
+        let changed = runtime("THREE")
+        XCTAssertNotNil(changed.snapshot(.source("a"))?.data, "shown until the new one is there")
+        changed.start()
+        await waitUntil { fetcher.count("https://a.example/three") == 1 }
+        changed.shutdown()
     }
 
     func testATextBodyAndTheStringsOfAJSONBodyGetTheirSecrets() async throws {
@@ -348,6 +516,26 @@ final class SourceRuntimeTests: XCTestCase {
     }
 
     @MainActor
+    func testReloadingToCacheFalseRemovesTheFileForGood() async throws {
+        let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
+        let fetcher = FakeFetcher(), key = "https://a.example"
+        var source = http(key)
+        let runtime = AppRuntime(config: configWithBar(["a": source]), fetcher: fetcher, cache: cache)
+        _ = await runtime.fetchNow(.source("a"))
+        XCTAssertNotNil(cache.load("a"))
+        fetcher.reply(key, .hold)
+        let running = Task { await runtime.fetchNow(.source("a")) }
+        await waitUntil { fetcher.count(key) == 2 }
+        source.cache = false
+        runtime.apply(configWithBar(["a": source]))
+        XCTAssertNil(cache.load("a"))
+        XCTAssertNotNil(runtime.snapshot(.source("a"))?.data, "still shown")
+        fetcher.release(key)
+        _ = await running.value
+        XCTAssertNil(cache.load("a"), "a fetch from before the reload does not write it again")
+    }
+
+    @MainActor
     func testTheV03WidgetsGetTheirSources() async {
         let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
         let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
@@ -445,16 +633,23 @@ final class LiveFetcherSourceTests: XCTestCase {
         VERSION:2.0
         BEGIN:VEVENT
         UID:a
-        DTSTART:20261015T150000Z
-        DTEND:20261015T160000Z
+        DTSTART;TZID=Nowhere:20261015T150000
+        DTEND;TZID=Nowhere:20261015T160000
         SUMMARY:Dentist
         LOCATION:Main St
+        END:VEVENT
+        BEGIN:VEVENT
+        UID:b
+        DTSTART:20260513T150000Z
+        RRULE:FREQ=YEARLY;BYWEEKNO=20
+        SUMMARY:Fair
         END:VEVENT
         END:VCALENDAR
         """.write(to: calendarDir.appendingPathComponent("a.ics"), atomically: true, encoding: .utf8)
         let now = utc("2026-10-15T12:00:00Z")
         let fetcher = LiveFetcher(platform: SourcePlatform(), now: { now })
-        let source = SourceConfig(type: "calendar", days: 1, ics: [calendarDir.path, Fixture.url("ics/work.ics").path])
+        let source = SourceConfig(type: "calendar", days: 1, ics: [calendarDir.path, Fixture.url("ics/work.ics").path],
+                                  includePast: true)
         let result = try await fetcher.fetchResult(source)
         let entries = try CalendarEntry.decodeList(result.data)
         let dentist = try XCTUnwrap(entries.first { $0.title == "Dentist" })
@@ -464,11 +659,46 @@ final class LiveFetcherSourceTests: XCTestCase {
         XCTAssertEqual(sync.calendar, "Work")
         XCTAssertEqual(sync.start, utc("2026-10-15T13:00:00Z"))
         XCTAssertEqual(entries.map(\.start), entries.map(\.start).sorted())
-        XCTAssertNotNil(result.info, "work.ics has an unsupported rule: counted")
+        XCTAssertEqual(result.info, "1 event left out: Fair: unsupported RRULE part BYWEEKNO; "
+            + "unknown time zone \"Nowhere\": read as local time")
 
         let onlyFamily = try await fetcher.fetch(SourceConfig(type: "calendar", calendars: ["Family"],
                                                               ics: [calendarDir.path, Fixture.url("ics/work.ics").path]))
         XCTAssertEqual(try CalendarEntry.decodeList(onlyFamily).map(\.title), ["Dentist"])
+    }
+
+    func testOneBrokenCalendarBecomesANote() async throws {
+        let event = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20261015T150000Z\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        let server = try LocalHTTPServer { request, write in
+            let status = ["/ok.ics": "200 OK", "/closed.ics": "403 Forbidden"][request.path] ?? "500 Internal Server Error"
+            _ = write("HTTP/1.1 \(status)\r\nContent-Length: \(event.utf8.count)\r\nConnection: close\r\n\r\n\(event)")
+        }
+        defer { server.stop() }
+        let base = "http://127.0.0.1:\(server.port)"
+        let now = utc("2026-10-15T14:00:00Z")
+        let fetcher = LiveFetcher(platform: SourcePlatform(), now: { now })
+        func fetch(_ paths: String...) async throws -> FetchResult {
+            try await fetcher.fetchResult(SourceConfig(type: "calendar", days: 2, ics: paths.map { $0.hasPrefix("/no") ? $0 : base + $0 }))
+        }
+        let one = try await fetch("/broken.ics", "/ok.ics")
+        XCTAssertEqual(try CalendarEntry.decodeList(one.data).map(\.title), ["Dentist"])
+        XCTAssertEqual(one.info, "1 calendar not read: ics URL \(base)/broken.ics : HTTP 500")
+        XCTAssertFalse(one.refused)
+
+        let two = try await fetch("/ok.ics", "/closed.ics", "/nosuch.ics")
+        XCTAssertEqual(try CalendarEntry.decodeList(two.data).count, 1)
+        XCTAssertEqual(two.info, "2 calendars not read: ics URL \(base)/closed.ics : HTTP 403, check the credentials; "
+            + "no such file or directory: /nosuch.ics")
+        XCTAssertTrue(two.refused, "so a rotated secret is read again")
+
+        do {
+            _ = try await fetch("/broken.ics", "/closed.ics")
+            XCTFail("nothing was read")
+        } catch let error as SourceError {
+            XCTAssertEqual(error.description, "ics URL \(base)/broken.ics : HTTP 500; "
+                + "ics URL \(base)/closed.ics : HTTP 403, check the credentials")
+            XCTAssertTrue(error.refused)
+        }
     }
 
     func testMediaWithoutABackendIsOffAndSystemNeedsOne() async throws {
@@ -478,7 +708,5 @@ final class LiveFetcherSourceTests: XCTestCase {
         let system = LiveFetcher(platform: SourcePlatform(system: SystemSampler(stats: FixedStats(), audio: nil, os: "linux")))
         let data = try await system.fetch(SourceConfig(type: "system"))
         XCTAssertEqual(AnyJSON.decode(data)?.objectValue?["os"], .string("linux"))
-        XCTAssertNotNil(system.fetchNow(SourceConfig(type: "system")))
-        XCTAssertNil(system.fetchNow(SourceConfig(type: "media")))
     }
 }

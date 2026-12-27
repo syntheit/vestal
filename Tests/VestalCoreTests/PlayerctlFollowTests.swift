@@ -550,6 +550,32 @@ final class PlayerctlFollowTests: XCTestCase {
         runtime.shutdown()
         XCTAssertEqual(fetcher.lists.last ?? [["x"]], [], "quitting stops it")
     }
+
+    @MainActor
+    func testHidingDuringAReadAfterAChangeKeepsThePlayer() async {
+        let inner = FakeFetcher(), key = RuntimeKey.source("music")
+        inner.reply("media", .data(#"{"player": "spotify"}"#))
+        let fetcher = FollowRecordingFetcher(inner: inner)
+        let config = Config(sources: ["music": SourceConfig(type: "media", when: "always", player: ["spotify"])],
+                            widgets: ["bar": WidgetConfig(type: "systemBar", show: ["uptime"])],
+                            views: ["main": ViewConfig(order: ["bar"])])
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil)
+        defer { runtime.shutdown() }
+        func data() -> String? { runtime.snapshot(key)?.data.map { String(decoding: $0, as: UTF8.self) } }
+        runtime.start()
+        runtime.setVisible(true)
+        await waitUntil { data() != nil }
+
+        inner.reply("media", .hold)
+        let fetched = inner.count("media")
+        fetcher.fireChanged()
+        await waitUntil { inner.count("media") > fetched }
+        runtime.setVisible(false)
+        await settle()
+        XCTAssertEqual(data(), #"{"player": "spotify"}"#)
+        inner.release("media")
+        await waitUntil { data() == #"{"released": true}"# }
+    }
 }
 
 /// A FakeFetcher that also records `followMedia`.
@@ -576,7 +602,14 @@ private final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
         callback?()
     }
 
-    func fetch(_ source: SourceConfig) async throws -> Data { try await inner.fetch(source) }
+    /// Like PlayerctlBackend, a canceled read finds no player.
+    func fetch(_ source: SourceConfig) async throws -> Data {
+        do {
+            return try await inner.fetch(source)
+        } catch is CancellationError {
+            return Data(#"{"player": null}"#.utf8)
+        }
+    }
 
     func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {
         lock.lock()

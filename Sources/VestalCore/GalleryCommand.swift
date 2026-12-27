@@ -247,22 +247,13 @@ public enum GalleryCommand {
 extension GalleryCommand {
     /// A `Shooter` that runs this very executable (`vestal screenshot ...`).
     public static let selfShooter: Shooter = { arguments, environment in
-        guard let path = Bundle.main.executablePath ?? Optional(CommandLine.arguments[0]) else { return (1, "", "no executable") }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = arguments
-        process.environment = environment
-        let out = Pipe()
-        let errFile = FileManager.default.temporaryDirectory.appendingPathComponent("vestal-gallery-\(UUID().uuidString).err")
-        FileManager.default.createFile(atPath: errFile.path, contents: nil)
-        defer { try? FileManager.default.removeItem(at: errFile) }
-        process.standardOutput = out
-        process.standardError = try? FileHandle(forWritingTo: errFile)
-        process.standardInput = FileHandle.nullDevice
-        do { try process.run() } catch { return (1, "", "can't run \(path): \(error.localizedDescription)") }
-        let outData = out.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        let errData = (try? Data(contentsOf: errFile)) ?? Data()
-        return (process.terminationStatus, String(decoding: outData, as: UTF8.self), String(decoding: errData, as: UTF8.self))
+        SourceCommands.blocking {
+            do {
+                let result = try await CommandRunner.run([CLI.executablePath] + arguments, timeout: 60, environment: environment)
+                return (result.status, result.stdoutString, result.stderrString)
+            } catch {
+                return (1, "", "\(error)")
+            }
+        }
     }
 }

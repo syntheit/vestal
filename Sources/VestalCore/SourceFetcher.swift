@@ -31,11 +31,9 @@ public protocol SourceFetcher: Sendable {
     func fetch(_ source: SourceConfig) async throws -> Data
     /// Fetches once, with a note for `vestal sources` and status (an info
     /// diagnostic, such as ICS events left out). By default `fetch` with no
-    /// note.
-    func fetchResult(_ source: SourceConfig) async throws -> FetchResult
-    /// Reads `source` synchronously if its type allows (`system`, `file`),
-    /// for the dashboard's first frame; nil otherwise (the default).
-    func fetchNow(_ source: SourceConfig) -> Data?
+    /// note. `name` is the source's: a `system` source's rates are since the
+    /// previous fetch under the same name.
+    func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult
     /// Follows the `player` lists of the `media` sources a shown dashboard
     /// reads (`MediaBackend.follow`); `changed` runs after a player changed,
     /// and `[]` stops. Nothing by default.
@@ -45,11 +43,9 @@ public protocol SourceFetcher: Sendable {
 extension SourceFetcher {
     public func problem(with source: SourceConfig) -> String? { nil }
 
-    public func fetchResult(_ source: SourceConfig) async throws -> FetchResult {
+    public func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult {
         FetchResult(data: try await fetch(source))
     }
-
-    public func fetchNow(_ source: SourceConfig) -> Data? { nil }
 
     public func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {}
 }
@@ -59,6 +55,9 @@ public struct FetchResult: Equatable, Sendable {
     public var data: Data
     /// Something worth saying although it worked; nil usually.
     public var info: String?
+    /// A part that `info` names is missing because the server wants other
+    /// credentials (`SourceError.refused`).
+    var refused = false
 
     public init(data: Data, info: String? = nil) {
         self.data = data
@@ -69,10 +68,36 @@ public struct FetchResult: Equatable, Sendable {
 /// A failed fetch, worded for logs and `vestal status`.
 public struct SourceError: Error, Equatable, CustomStringConvertible {
     public var description: String
+    /// The server wants other credentials (HTTP 401 or 403).
+    var refused = false
+    /// The seconds a server asked to wait (HTTP 429 or 503).
+    var retryAfter: TimeInterval?
+    /// The server was reached and answered with an error.
+    var answered = false
 
     public init(_ description: String) {
         self.description = description
     }
+
+    /// `response` is the HTTP answer that made the fetch fail.
+    init(_ description: String, response: HTTPURLResponse) {
+        self.description = description
+        answered = true
+        refused = [401, 403].contains(response.statusCode)
+        if [429, 503].contains(response.statusCode) { retryAfter = response.retryAfter }
+    }
+}
+
+extension HTTPURLResponse {
+    /// The seconds from now that a Retry-After header names, as a number or a
+    /// date, at most a day.
+    var retryAfter: TimeInterval? {
+        guard let text = value(forHTTPHeaderField: "Retry-After")?.trimmingCharacters(in: .whitespaces) else { return nil }
+        let seconds = TimeInterval(text) ?? FeedParser.FeedDate.rfc822(text).map { TimeInterval($0) - Date().timeIntervalSince1970 }
+        return seconds.flatMap { $0.isFinite ? min(max($0, 0), 86_400) : nil }
+    }
+
+    var isSuccess: Bool { (200..<300).contains(statusCode) }
 }
 
 /// What the platform gives the built-in source types. Missing pieces make
@@ -169,16 +194,20 @@ public struct LiveFetcher: SourceFetcher {
         try await fetchResult(source).data
     }
 
-    public func fetchResult(_ source: SourceConfig) async throws -> FetchResult {
+    public func fetchResult(_ source: SourceConfig, name: String = "") async throws -> FetchResult {
         if let problem = problem(with: source) { throw SourceError(problem) }
         switch source.type {
         case "http": return FetchResult(data: try await fetchHTTP(source))
         case "command": return FetchResult(data: try await runCommand(source))
-        case "file": return FetchResult(data: try readFile(source))
+        case "file":
+            let path = CommandRunner.expandTilde(source.path ?? "", home: home)
+            return FetchResult(data: try await BlockingRead.run(path, timeout: source.timeoutSeconds) {
+                try Self.readFile(path, parse: source.parse)
+            })
         case "flake": return try await readFlake(source)
         case "system":
             guard let system = platform.system else { throw SourceError("system stats are not supported on this platform") }
-            return FetchResult(data: await system.read(source).canonicalData())
+            return FetchResult(data: try await system.read(source, name: name).canonicalData())
         case "timer":
             return FetchResult(data: TimerStore.shared.data(settings: TimerSettings(source), at: now()).canonicalData())
         case "media":
@@ -212,15 +241,6 @@ public struct LiveFetcher: SourceFetcher {
         }
     }
 
-    public func fetchNow(_ source: SourceConfig) -> Data? {
-        switch source.type {
-        case "system": return platform.system?.readNow(source).canonicalData()
-        case "file": return try? readFile(source)
-        case "timer": return TimerStore.shared.data(settings: TimerSettings(source), at: now()).canonicalData()
-        default: return nil
-        }
-    }
-
     public func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {
         platform.media?.follow(wanted, changed: changed)
     }
@@ -231,8 +251,8 @@ public struct LiveFetcher: SourceFetcher {
         guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
         guard let url = Self.httpURL(source.url) else { throw SourceError("needs an http(s) \"url\"") }
         guard let also = source.also, !also.isEmpty else {
-            let (data, status) = try await Self.download(url, source: source)
-            if let status, !(200..<300).contains(status) { throw SourceError("HTTP \(status)") }
+            let (data, response) = try await Self.download(url, source: source)
+            if let response, !response.isSuccess { throw SourceError("HTTP \(response.statusCode)", response: response) }
             return try Self.parsed(data, parse: source.parse)
         }
         // `also`: every URL at once; the data is the list of the answers.
@@ -245,9 +265,10 @@ public struct LiveFetcher: SourceFetcher {
         try await withThrowingTaskGroup(of: (Int, Data).self) { group in
             for (index, target) in urls.enumerated() {
                 group.addTask {
-                    let (data, status) = try await Self.download(target, source: source)
-                    if let status, !(200..<300).contains(status) {
-                        throw SourceError(index == 0 ? "HTTP \(status)" : "HTTP \(status) from also[\(index - 1)]")
+                    let (data, response) = try await Self.download(target, source: source)
+                    if let response, !response.isSuccess {
+                        let status = response.statusCode
+                        throw SourceError(index == 0 ? "HTTP \(status)" : "HTTP \(status) from also[\(index - 1)]", response: response)
                     }
                     return (index, data)
                 }
@@ -269,10 +290,10 @@ public struct LiveFetcher: SourceFetcher {
     }
 
     /// One HTTP request with `source`'s method, headers, body and timeout.
-    /// Returns the body (at most `maxBytes`) and the status.
+    /// Returns the body (at most `maxBytes`) and the response.
     /// `authorization`, when given, is sent as the Authorization header
     /// before the source's own `headers`, which can override it.
-    static func download(_ url: URL, source: SourceConfig, authorization: String? = nil) async throws -> (Data, Int?) {
+    static func download(_ url: URL, source: SourceConfig, authorization: String? = nil) async throws -> (Data, HTTPURLResponse?) {
         var request = URLRequest(url: url, timeoutInterval: source.timeoutSeconds)
         // wttr.in rejects an empty User-Agent. A stable one also helps with
         // upstream rate limits.
@@ -289,7 +310,7 @@ public struct LiveFetcher: SourceFetcher {
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
         for (name, value) in source.headers ?? [:] { request.setValue(value, forHTTPHeaderField: name) }
         let (data, response) = try await URLSession.vestalData(for: request, limit: maxBytes)
-        return (data, (response as? HTTPURLResponse)?.statusCode)
+        return (data, response as? HTTPURLResponse)
     }
 
     static func httpURL(_ text: String?) -> URL? {
@@ -304,11 +325,7 @@ public struct LiveFetcher: SourceFetcher {
         let argv = source.argv ?? []
         let result = try await CommandRunner.run(argv, timeout: source.timeoutSeconds, environment: source.env ?? [:],
                                                  maxStdout: Self.maxBytes, maxStderr: Self.maxStderr)
-        guard result.status == 0 else {
-            let firstLine = result.stderrString.split(whereSeparator: \.isNewline).first
-                .map { ": " + $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            throw SourceError("\(argv[0]) exited with status \(result.status)\(firstLine)")
-        }
+        if let failure = result.failure(of: argv[0]) { throw SourceError(failure) }
         return try Self.parsed(result.stdout, parse: source.parse)
     }
 
@@ -324,24 +341,24 @@ public struct LiveFetcher: SourceFetcher {
         let argv = (source.argv ?? FlakeInputs.defaultArgv) + [path]
         let result = try await CommandRunner.run(argv, timeout: source.timeoutSeconds,
                                                  maxStdout: Self.maxBytes, maxStderr: Self.maxStderr)
-        guard result.status == 0 else {
-            let firstLine = result.stderrString.split(whereSeparator: \.isNewline).first
-                .map { ": " + $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            throw SourceError("\(argv[0]) exited with status \(result.status)\(firstLine)")
-        }
+        if let failure = result.failure(of: argv[0]) { throw SourceError(failure) }
         guard case .success(let metadata) = AnyJSON.parse(result.stdout) else {
             throw SourceError("\(argv[0]) did not print JSON")
         }
         var inputs = FlakeInputs.parse(metadata)
         var note: String?
+        var refused = false
         if source.behind == true, let body = FlakeInputs.behindRequest(inputs) {
             do {
                 inputs = try await behind(inputs, body: body, source: source)
             } catch {
                 note = "behind: \((error as? SourceError)?.description ?? error.localizedDescription)"
+                refused = (error as? SourceError)?.refused ?? false
             }
         }
-        return FetchResult(data: FlakeInputs.shape(path: path, inputs: inputs).canonicalData(), info: note)
+        var fetched = FetchResult(data: FlakeInputs.shape(path: path, inputs: inputs).canonicalData(), info: note)
+        fetched.refused = refused
+        return fetched
     }
 
     private func behind(_ inputs: [FlakeInputs.Input], body: Data, source: SourceConfig) async throws -> [FlakeInputs.Input] {
@@ -353,13 +370,14 @@ public struct LiveFetcher: SourceFetcher {
         var headers = source.headers ?? [:]
         if !headers.keys.contains(where: { $0.lowercased() == "content-type" }) { headers["Content-Type"] = "application/json" }
         request.headers = headers
-        let (data, status) = try await Self.download(url, source: request)
-        if let status, !(200..<300).contains(status) {
-            throw SourceError(status == 401 ? "HTTP 401: GitHub needs a token (set headers.Authorization)" : "HTTP \(status)")
+        let (data, response) = try await Self.download(url, source: request)
+        if let response, !response.isSuccess {
+            throw SourceError(response.statusCode == 401 ? "HTTP 401: GitHub needs a token (set headers.Authorization)"
+                                  : "HTTP \(response.statusCode)", response: response)
         }
-        guard case .success(let response) = AnyJSON.parse(data) else { throw SourceError("GitHub did not answer with JSON") }
-        let updated = FlakeInputs.applyBehind(response, to: inputs)
-        if updated.allSatisfy({ $0.behind == nil }), let message = FlakeInputs.firstError(response) { throw SourceError(message) }
+        guard case .success(let answer) = AnyJSON.parse(data) else { throw SourceError("GitHub did not answer with JSON") }
+        let updated = FlakeInputs.applyBehind(answer, to: inputs)
+        if updated.allSatisfy({ $0.behind == nil }), let message = FlakeInputs.firstError(answer) { throw SourceError(message) }
         return updated
     }
 
@@ -367,27 +385,26 @@ public struct LiveFetcher: SourceFetcher {
 
     /// `exists` never fails; the other modes fail when the file is missing,
     /// unreadable or above 10 MiB.
-    private func readFile(_ source: SourceConfig) throws -> Data {
-        let path = CommandRunner.expandTilde(source.path ?? "", home: home)
+    static func readFile(_ path: String, parse: String) throws -> Data {
         let attributes = try? FileManager.default.attributesOfItem(atPath: path)
-        if source.parse == "exists" {
+        if parse == "exists" {
             let modified = (attributes?[.modificationDate] as? Date).map { AnyJSON.int(Int($0.timeIntervalSince1970)) }
             return AnyJSON.object(["exists": .bool(attributes != nil), "modified": modified ?? .null]).canonicalData()
         }
         guard let attributes else { throw SourceError("no such file: \(path)") }
         var isDirectory: ObjCBool = false
         if FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue {
-            guard source.parse == "json" else { throw SourceError("\(path) is a directory: only parse \"json\" reads one") }
-            return try Self.readJSONDirectory(path)
+            guard parse == "json" else { throw SourceError("\(path) is a directory: only parse \"json\" reads one") }
+            return try readJSONDirectory(path)
         }
-        if let size = (attributes[.size] as? NSNumber)?.intValue, size > Self.maxBytes {
+        if let size = (attributes[.size] as? NSNumber)?.intValue, size > maxBytes {
             throw SourceError("\(path) is larger than 10 MiB")
         }
-        if source.parse == "checklist" {
-            return TodoChecklist.shape(try Self.readLimited(path), path: path,
+        if parse == "checklist" {
+            return TodoChecklist.shape(try readLimited(path), path: path,
                                        modified: attributes[.modificationDate] as? Date).canonicalData()
         }
-        return try Self.parsed(try Self.readLimited(path), parse: source.parse)
+        return try parsed(try readLimited(path), parse: parse)
     }
 
     /// At most this many files of a directory are read.
@@ -440,14 +457,9 @@ public struct LiveFetcher: SourceFetcher {
     private func readCalendar(_ source: SourceConfig) async throws -> FetchResult {
         var range = Self.calendarRange(days: source.days, now: now())
         if source.includePast == true { range.start = Calendar.current.startOfDay(for: range.start) }
-        if let caldav = source.caldav, !caldav.isEmpty {
-            return try await readCalDAV(caldav, source: source, range: range)
-        }
-        if let ics = source.ics, !ics.isEmpty {
-            return try await readICS(ics, source: source, range: range)
-        }
-        if source.thunderbird != nil {
-            return try await readICS([], source: source, range: range)
+        let servers = source.caldav ?? [], files = source.ics ?? []
+        if !servers.isEmpty || !files.isEmpty || source.thunderbird != nil {
+            return try await readCalendars(servers: servers, files: files, source: source, range: range)
         }
         guard let calendar = platform.calendar else {
             return FetchResult(data: try CalendarEntry.encodeList([]), info: Self.noCalendarBackend)
@@ -457,65 +469,114 @@ public struct LiveFetcher: SourceFetcher {
         return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(entries)))
     }
 
-    /// Every `.ics` file, directory of them and URL in `locations`. A file
+    /// Every calendar the source names, together. Any of them replaces the
+    /// platform's calendar. One that fails becomes a note, unless all do.
+    private func readCalendars(servers: [String], files: [String], source: SourceConfig,
+                               range: (start: Date, end: Date)) async throws -> FetchResult {
+        var result = ICSCalendar.Result()
+        var anyRead = false
+        func add(_ read: () async throws -> ICSCalendar.Result) async throws {
+            do {
+                result += try await read()
+                anyRead = true
+            } catch {
+                if error is CancellationError || Task.isCancelled { throw error }
+                result.failures.append(error as? SourceError ?? SourceError(AppRuntime.describe(error)))
+            }
+        }
+        for location in servers { try await add { try await readCalDAV(location, source: source, range: range) } }
+        for location in files { try await add { try await readICS(location, source: source, range: range) } }
+        if let profile = source.thunderbird {
+            try await add {
+                try await ThunderbirdCalendar.events(profile: profile, home: home, from: range.start, to: range.end,
+                                                     timeout: source.timeoutSeconds)
+            }
+        }
+        let refused = result.failures.contains(where: \.refused)
+        let failures = Self.examples(result.failures.map(\.description))
+        guard anyRead else {
+            var error = SourceError(failures)
+            error.refused = refused
+            error.retryAfter = result.failures.compactMap(\.retryAfter).max()
+            throw error
+        }
+        if let names = source.calendars { result.entries.removeAll { !names.contains($0.calendar) } }
+        var notes: [String] = []
+        if !result.failures.isEmpty {
+            notes.append("\(result.failures.count) calendar\(result.failures.count == 1 ? "" : "s") not read: " + failures)
+        }
+        if !result.skipped.isEmpty {
+            notes.append("\(result.skipped.count) event\(result.skipped.count == 1 ? "" : "s") left out: " + Self.examples(result.skipped))
+        }
+        if !result.unknownZones.isEmpty {
+            notes.append("unknown time zone \(Self.examples(result.unknownZones.sorted().map { "\"\($0)\"" }, ", ")): read as local time")
+        }
+        var fetched = FetchResult(data: try CalendarEntry.encodeList(Self.sorted(result.entries)),
+                                  info: notes.isEmpty ? nil : notes.joined(separator: "; "))
+        fetched.refused = refused
+        return fetched
+    }
+
+    private static func examples(_ all: [String], _ separator: String = "; ") -> String {
+        (all.prefix(3) + (all.count > 3 ? ["…"] : [])).joined(separator: separator)
+    }
+
+    /// One `caldav` entry.
+    private func readCalDAV(_ location: String, source: SourceConfig,
+                            range: (start: Date, end: Date)) async throws -> ICSCalendar.Result {
+        guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
+        // Not a usable URL; it may still hold a password, so say no more.
+        guard let remote = ICSLocation(location) else { throw SourceError("caldav URL is not valid") }
+        let client = CalDAVClient(location: remote, timeout: source.timeoutSeconds, headers: source.headers ?? [:])
+        return try await client.events(calendars: source.calendars, from: range.start, to: range.end)
+    }
+
+    /// One `ics` entry: an `.ics` file, a directory of them or a URL. A file
     /// in a directory takes the directory's name as its default calendar
     /// name (vdirsyncer keeps one file per event); a file or URL its own
     /// name. X-WR-CALNAME wins over both.
-    func readICS(_ locations: [String], source: SourceConfig, range: (start: Date, end: Date)) async throws -> FetchResult {
-        var entries: [CalendarEntry] = []
-        var skipped: [String] = []
-        for location in locations {
-            var documents: [(text: String, name: String)] = []
-            if let remote = ICSLocation(location) {
-                guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
-                let (data, status) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
-                if let status, !(200..<300).contains(status) { throw SourceError(remote.failure(status: status)) }
-                documents.append((String(decoding: data, as: UTF8.self), Self.baseName(remote.url.lastPathComponent)))
-            } else if location.lowercased().hasPrefix("http://") || location.lowercased().hasPrefix("https://") {
-                // Not a usable URL; it may still hold a password, so say no more.
-                throw SourceError("ics URL is not valid")
-            } else {
-                let path = CommandRunner.expandTilde(location, home: home)
-                var isDirectory: ObjCBool = false
-                guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
-                    throw SourceError("no such file or directory: \(path)")
-                }
-                if isDirectory.boolValue {
-                    let name = (path as NSString).lastPathComponent
-                    let files = ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [])
-                        .filter { $0.lowercased().hasSuffix(".ics") }.sorted()
-                    for file in files {
-                        if let text = try? Self.readText("\(path)/\(file)") { documents.append((text, name)) }
-                    }
-                } else {
-                    documents.append((try Self.readText(path), Self.baseName((path as NSString).lastPathComponent)))
-                }
+    private func readICS(_ location: String, source: SourceConfig,
+                         range: (start: Date, end: Date)) async throws -> ICSCalendar.Result {
+        var documents: [(data: Data, name: String)] = []
+        if let remote = ICSLocation(location) {
+            guard allowNetwork else { throw SourceError("not loaded (--no-network)") }
+            let data: Data, response: HTTPURLResponse?
+            do {
+                (data, response) = try await Self.download(remote.url, source: source, authorization: remote.authorization)
+            } catch where !(error is CancellationError || Task.isCancelled) {
+                throw SourceError("ics URL \(remote.display) : \(AppRuntime.describe(error))")
             }
-            for document in documents {
-                let result = ICSCalendar.events(in: document.text, defaultCalendar: document.name,
-                                                from: range.start, to: range.end)
-                entries += result.entries
-                skipped += result.skipped
+            if let response, !response.isSuccess {
+                throw SourceError(remote.failure(status: response.statusCode), response: response)
             }
+            documents.append((data, Self.baseName(remote.url.lastPathComponent)))
+        } else if location.lowercased().hasPrefix("http://") || location.lowercased().hasPrefix("https://") {
+            // Not a usable URL; it may still hold a password, so say no more.
+            throw SourceError("ics URL is not valid")
+        } else {
+            let path = CommandRunner.expandTilde(location, home: home)
+            documents = try await BlockingRead.run(path, timeout: source.timeoutSeconds) { try Self.readCalendarFiles(path) }
         }
-        if let profile = source.thunderbird {
-            let result = try await ThunderbirdCalendar.events(profile: profile, home: home, from: range.start, to: range.end)
-            entries += result.entries
-            skipped += result.skipped
+        var result = ICSCalendar.Result()
+        for document in documents {
+            result += ICSCalendar.events(in: [UInt8](document.data), defaultCalendar: document.name,
+                                         from: range.start, to: range.end)
         }
-        if let names = source.calendars { entries = entries.filter { names.contains($0.calendar) } }
-        let info = skipped.isEmpty ? nil
-            : "\(skipped.count) event\(skipped.count == 1 ? "" : "s") left out: " + skipped.prefix(3).joined(separator: "; ")
-                + (skipped.count > 3 ? "; …" : "")
-        return FetchResult(data: try CalendarEntry.encodeList(Self.sorted(entries)), info: info)
+        return result
     }
 
-    private static func readText(_ path: String) throws -> String {
-        if let size = (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber,
-           size.intValue > maxBytes {
-            throw SourceError("\(path) is larger than 10 MiB")
+    /// The bytes of the `.ics` file at `path`, or of each one in that
+    /// directory, with its default calendar name.
+    private static func readCalendarFiles(_ path: String) throws -> [(data: Data, name: String)] {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+            throw SourceError("no such file or directory: \(path)")
         }
-        return String(decoding: try readLimited(path), as: UTF8.self)
+        let name = (path as NSString).lastPathComponent
+        guard isDirectory.boolValue else { return [(try readLimited(path), baseName(name))] }
+        let files = ((try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [])
+            .filter { $0.lowercased().hasSuffix(".ics") }.sorted()
+        return files.compactMap { file in (try? readLimited("\(path)/\(file)")).map { ($0, name) } }
     }
 
     private static func baseName(_ file: String) -> String {
@@ -633,7 +694,9 @@ extension URLSession {
         let session = URLSession(configuration: .ephemeral, delegate: receiver, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let pending = PendingDataTask()
-        let deadline = DispatchWorkItem { receiver.expire(); pending.cancel() }
+        // Weak: a cancelled item stays in the queue until its time, and would
+        // keep the body and the session until then.
+        let deadline = DispatchWorkItem { [weak receiver, weak pending] in receiver?.expire(); pending?.cancel() }
         DispatchQueue.global().asyncAfter(deadline: .now() + max(request.timeoutInterval, 0.001), execute: deadline)
         defer { deadline.cancel() }
         return try await withTaskCancellationHandler {
@@ -652,7 +715,8 @@ public enum RedirectPolicy {
     /// The request to send for a redirect from `old` to `new`, or nil to
     /// refuse it: only `http` and `https` targets, never `https` to `http`.
     /// When the scheme, host or port changes, every header `old` carried
-    /// (credentials, tokens, cookies) is removed from `new`.
+    /// (credentials, tokens, cookies) is removed from `new`, and a `new` that
+    /// isn't a GET is refused: its body may hold a token too.
     public static func follow(from old: URLRequest, to new: URLRequest) -> URLRequest? {
         guard let a = old.url, let b = new.url,
               let from = a.scheme?.lowercased(), let to = b.scheme?.lowercased(),
@@ -660,6 +724,7 @@ public enum RedirectPolicy {
         if from == "https" && to == "http" { return nil }
         func port(_ url: URL, _ scheme: String) -> Int { url.port ?? (scheme == "https" ? 443 : 80) }
         if from == to, a.host?.lowercased() == toHost, port(a, from) == port(b, to) { return new }
+        guard (new.httpMethod ?? "GET") == "GET" else { return nil }
         var stripped = new
         let carried = Set((old.allHTTPHeaderFields ?? [:]).keys.map { $0.lowercased() } + ["authorization", "cookie", "proxy-authorization"])
         for name in (new.allHTTPHeaderFields ?? [:]).keys where carried.contains(name.lowercased()) {
@@ -734,12 +799,21 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
     }
 
     /// Redirects follow `RedirectPolicy`: a downgrade or a non-web target ends
-    /// the request (the 3xx response is the result); a new host loses the
-    /// headers the request carried. With `refusing`, a target it refuses
-    /// (a private host for a data-derived picture) ends the request too.
+    /// the request (the 3xx response is the result), and so does a POST to a
+    /// new host; a GET to one loses the headers the request carried. With
+    /// `refusing`, a target it refuses (a private host for a data-derived
+    /// picture) ends the request too.
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         let from = task.currentRequest ?? task.originalRequest
+        #if !canImport(Darwin)
+        var request = request
+        // corelibs loses the last slash and the directory of a relative one.
+        if let location = response.value(forHTTPHeaderField: "Location"), let url = response.url,
+           let target = URL(string: location, relativeTo: url)?.absoluteURL {
+            request.url = target
+        }
+        #endif
         guard let next = from.flatMap({ RedirectPolicy.follow(from: $0, to: request) }) else {
             completionHandler(nil)
             return

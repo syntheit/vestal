@@ -17,26 +17,26 @@ final class JSONPathTests: XCTestCase {
         XCTAssertEqual(JSONPath.tokenize("a[x].b"), [.field("a"), .field("b")])
     }
 
-    private let root: Any = [
+    private let root: JQValue = [
         "rates": ["BRL": 5.43, "nested": ["deep": "yes"]],
         "list": [["name": "first"], ["name": "second"]],
         "matrix": [[1, 2], [3, 4]],
-    ] as [String: Any]
+    ]
 
     func testNestedFields() {
-        XCTAssertEqual(JSONPath.resolve("rates.BRL", in: root) as? Double, 5.43)
-        XCTAssertEqual(JSONPath.resolve(".rates.BRL", in: root) as? Double, 5.43)
-        XCTAssertEqual(JSONPath.resolve("rates.nested.deep", in: root) as? String, "yes")
+        XCTAssertEqual(JSONPath.resolve("rates.BRL", in: root), 5.43)
+        XCTAssertEqual(JSONPath.resolve(".rates.BRL", in: root), 5.43)
+        XCTAssertEqual(JSONPath.resolve("rates.nested.deep", in: root), "yes")
     }
 
     func testIndexes() {
-        XCTAssertEqual(JSONPath.resolve("list[1].name", in: root) as? String, "second")
-        XCTAssertEqual(JSONPath.resolve(".matrix[1][0]", in: root) as? Int, 3)
-        XCTAssertEqual(JSONPath.resolve("[0]", in: ["a", "b"]) as? String, "a")
+        XCTAssertEqual(JSONPath.resolve("list[1].name", in: root), "second")
+        XCTAssertEqual(JSONPath.resolve(".matrix[1][0]", in: root), 3)
+        XCTAssertEqual(JSONPath.resolve("[0]", in: ["a", "b"]), "a")
     }
 
     func testEmptyPathReturnsRoot() {
-        XCTAssertEqual(JSONPath.resolve("", in: "whole") as? String, "whole")
+        XCTAssertEqual(JSONPath.resolve("", in: "whole"), "whole")
     }
 
     func testMissingPathsReturnNil() {
@@ -47,11 +47,5 @@ final class JSONPathTests: XCTestCase {
         XCTAssertNil(JSONPath.resolve("rates[0]", in: root), "index into an object")
         XCTAssertNil(JSONPath.resolve("list.name", in: root), "field of an array")
         XCTAssertNil(JSONPath.resolve("rates.BRL.x", in: root), "field of a number")
-    }
-
-    func testResolvesAgainstJSONSerializationOutput() throws {
-        let json = try Fixture.json("wttr-j1.json")
-        XCTAssertEqual(JSONPath.resolve(".nearest_area[0].areaName[0].value", in: json) as? String, "Lisbon")
-        XCTAssertEqual(JSONPath.resolve(".weather[0].astronomy[0].sunset", in: json) as? String, "07:24 PM")
     }
 }

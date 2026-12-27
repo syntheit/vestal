@@ -15,8 +15,7 @@ import Foundation
 //
 // Inline sources are added to `Config.sources` when the config is decoded
 // (ConfigLoader.decode); `Config.runtimeSources` adds the adapter-made ones.
-// Also here: which widgets read which source, for `when: "visible"`
-// scheduling and `vestal sources`.
+// TreeReaders says which widgets read which source.
 
 public enum InlineSources {
     /// `merged` with every inline source object under `widgets` and `views`
@@ -77,42 +76,16 @@ public enum LegacySources {
         SourceConfig(type: "media", player: [player])
     }
 
-    /// The named sources an original claudeUsage widget, and a system bar's
-    /// claudeUsage and codexUsage items, read (the defaults define both).
-    public static let claude = "claude"
-    public static let codex = "codex"
-
     /// The sources the main view's original widgets read (media players), by
     /// their inline names.
     public static func sources(of config: Config) -> [String: SourceConfig] {
         var all: [String: SourceConfig] = [:]
         for entry in DashboardLayout(config: config).entries {
-            for source in sources(for: entry, in: config) { all[source.inlineName] = source }
+            guard entry.kind == .media else { continue }
+            let source = media(player: entry.widget.mediaPlayer)
+            all[source.inlineName] = source
         }
         return all
-    }
-
-    /// The adapter-made sources one original widget reads.
-    static func sources(for entry: DashboardLayout.Entry, in config: Config) -> [SourceConfig] {
-        switch entry.kind {
-        case .media:
-            return [media(player: entry.widget.mediaPlayer)]
-        default:
-            return []
-        }
-    }
-
-    /// The named sources one original widget reads besides its `source`.
-    static func named(for entry: DashboardLayout.Entry) -> [String] {
-        switch entry.kind {
-        case .claudeUsage:
-            return [claude]
-        case .systemBar:
-            let items = SystemBarLayout(entry.widget).leading
-            return (items.contains("claudeUsage") ? [claude] : []) + (items.contains("codexUsage") ? [codex] : [])
-        default:
-            return []
-        }
     }
 }
 
@@ -134,50 +107,5 @@ extension Config {
             return LegacySources.builtin[name] == source ? "builtin" : "config"
         }
         return name.hasPrefix("inline:") ? "adapter" : "config"
-    }
-}
-
-// MARK: - Readers
-
-public enum SourceReaders {
-    /// The built-in source this machine's stats come from.
-    public static let system = "system"
-
-    /// Source name → the widgets of `view` that read it, as `view/widget`,
-    /// in view order. A visible-only source nobody reads is not fetched.
-    /// For the original widgets: system bars, local
-    /// hosts and media rows (the volume) read `system`; media and Claude
-    /// usage read their adapter-made sources; the rest read their `source`,
-    /// their items' and their hosts'.
-    public static func readers(of config: Config, view: String = "main") -> [String: [String]] {
-        var readers: [String: [String]] = [:]
-        func add(_ source: String, _ key: String) {
-            let reader = "\(view)/\(key)"
-            if !(readers[source] ?? []).contains(reader) { readers[source, default: []].append(reader) }
-        }
-        for entry in DashboardLayout(config: config, view: view).entries {
-            let widget = entry.widget
-            switch entry.kind {
-            case .systemBar, .media:
-                add(system, entry.key)
-            case .systemHealth where (widget.hosts ?? []).contains(where: \.isLocal):
-                add(system, entry.key)
-            default:
-                break
-            }
-            for source in LegacySources.sources(for: entry, in: config) { add(source.inlineName, entry.key) }
-            for name in LegacySources.named(for: entry) where config.sources[name] != nil { add(name, entry.key) }
-            for name in widget.sourceNames.sorted() { add(name, entry.key) }
-        }
-        // The expanded tree the render engine draws (templates and the engine's widgets).
-        if let tree = config.expanded {
-            let names = Set(config.sources.keys)
-            for (source, widgets) in TreeReaders.readers(of: tree, view: view, sourceNames: names) {
-                for reader in widgets where !(readers[source] ?? []).contains(reader) {
-                    readers[source, default: []].append(reader)
-                }
-            }
-        }
-        return readers
     }
 }

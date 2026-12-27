@@ -41,6 +41,7 @@ public final class RenderConfigModel: @unchecked Sendable {
 
     private let lock = NSLock()
     private var textCache: [String: Result<TextTemplate, ExprError>] = [:]
+    private var codeCache: Set<String>?
 
     public convenience init(loaded: LoadedConfig) {
         self.init(expanded: loaded.expanded, path: loaded.path)
@@ -132,6 +133,14 @@ public final class RenderConfigModel: @unchecked Sendable {
         return written.filter { views[$0] != nil && seen.insert($0).inserted }
     }
 
+    /// Nil when the config has a view called `name`, else what to say: "no
+    /// view named "focsu"; did you mean "focus"? (the config has: focus, main)".
+    public func unknownView(_ name: String) -> String? {
+        guard views[name] == nil else { return nil }
+        let hint = DidYouMean.phrase(DidYouMean.suggestions(for: name, among: viewNames)).map { "; \($0)" } ?? ""
+        return "no view named \"\(name)\"\(hint) (the config has: \(viewNames.joined(separator: ", ")))"
+    }
+
     /// The views as the snapshot lists them.
     public var viewInfos: [RenderViewInfo] {
         infos(of: viewNames)
@@ -154,6 +163,21 @@ public final class RenderConfigModel: @unchecked Sendable {
         }
         return RenderPages(items: items, index: pageOrder.firstIndex(of: view), direction: direction,
                            transition: pages.transition, indicator: pages.indicator, swipe: pages.swipe, wrap: pages.wrap)
+    }
+
+    /// The `{"expr"}` and `{"of"}` code written in the config or a template.
+    var writtenCode: Set<String> {
+        lock.lock()
+        defer { lock.unlock() }
+        if let codeCache { return codeCache }
+        var code = Set<String>()
+        ComputedValue.collectCode(expanded.tree, into: &code)
+        for template in Array(expanded.registry.builtins.values) + Array(expanded.registry.user.values) {
+            ComputedValue.collectCode(template.json, into: &code)
+            for body in template.variants.values { ComputedValue.collectCode(body, into: &code) }
+        }
+        codeCache = code
+        return code
     }
 
     /// A text field parsed once.
@@ -194,7 +218,7 @@ public struct ViewSpec: Equatable, Sendable {
         key = json["key"]?.stringValue
         let layout = json["layout"]?.stringValue ?? "stack"
         self.layout = ["stack", "row", "grid"].contains(layout) ? layout : "stack"
-        columns = json["columns"].flatMap { if case .int(let n) = $0, n >= 1 { return n }; return nil } ?? 2
+        columns = json["columns"].flatMap { if case .int(let n) = $0, n >= 1 { return min(n, 100) }; return nil } ?? 2
         gap = TextStyle.size(json["gap"]) ?? (density == "compact" ? 12 : 24)
         align = json["align"]?.stringValue ?? "center"
         switch json["padding"] {
@@ -292,6 +316,9 @@ public struct RenderSourceInput: Sendable {
     public var definition: SourceConfig?
     /// As fetched, before `transform`.
     public var data: Data?
+    /// The data widgets see, used as it is in place of `data`: what a `run`
+    /// action's `optimistic` returned.
+    public var transformed: JQValue?
     public var meta: AnyJSON?
     public var histories: [String: [HistorySample]]
 
@@ -325,6 +352,10 @@ public final class RenderTransformCache: @unchecked Sendable {
         for input in inputs {
             if let meta = input.meta { metas[input.name] = JQValue(meta) }
             if !input.histories.isEmpty { histories[input.name] = input.histories }
+            if let value = input.transformed {
+                sources[input.name] = value
+                continue
+            }
             guard let data = input.data else { continue }
             switch transformed(input.name, data, input.definition, environment) {
             case .success(let value): sources[input.name] = value

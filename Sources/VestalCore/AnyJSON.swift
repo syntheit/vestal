@@ -3,10 +3,8 @@ import Foundation
 // MARK: - AnyJSON
 //
 // A JSON value. The config file is parsed into this tree, merged layer by
-// layer and only then decoded into `Config` (see ConfigLoader). Widgets also
-// use it for `match` selectors. Encoding round-trips losslessly; comparison
-// against parsed payloads goes through `matches(_:)`, which handles
-// cross-type numeric equivalence (Int vs Double in parsed JSON).
+// layer and only then decoded into `Config` (see ConfigLoader). Encoding
+// round-trips losslessly.
 
 public enum AnyJSON: Codable, Equatable, Sendable {
     case string(String)
@@ -44,34 +42,27 @@ public enum AnyJSON: Codable, Equatable, Sendable {
         case .object(let v): try c.encode(v)
         }
     }
+}
 
-    /// Exact-match comparison against a value pulled from parsed JSON
-    /// (`JSONSerialization`). Handles Int↔Double cross-type comparison since
-    /// JSON parsing can land either way depending on the source. Arrays and
-    /// objects match element by element.
-    public func matches(_ other: Any?) -> Bool {
-        switch self {
-        case .string(let s):
-            return (other as? String) == s
-        case .int(let i):
-            if let o = other as? Int    { return o == i }
-            if let o = other as? Double { return Int(exactly: o) == i }
-            return false
-        case .double(let d):
-            if let o = other as? Double { return o == d }
-            if let o = other as? Int    { return Double(o) == d }
-            return false
-        case .bool(let b):
-            return (other as? Bool) == b
-        case .null:
-            return other == nil || other is NSNull
-        case .array(let items):
-            guard let o = other as? [Any], o.count == items.count else { return false }
-            return zip(items, o).allSatisfy { $0.matches($1) }
-        case .object(let members):
-            guard let o = other as? [String: Any], o.count == members.count else { return false }
-            return members.allSatisfy { key, value in o[key].map { value.matches($0) } ?? false }
+// MARK: - Numbers
+
+/// `Int(_: Double)` ends the process on NaN and on a number an Int can't hold.
+/// Numbers from a config, fetched data or an expression go through these.
+extension Int {
+    /// `number` toward zero, kept within `range`; NaN counts as 0.
+    init(clamping number: Double, to range: ClosedRange<Int>) {
+        if number >= Double(range.upperBound) {
+            self = range.upperBound
+        } else if number <= Double(range.lowerBound) {
+            self = range.lowerBound
+        } else {
+            self = number.isNaN ? Swift.min(Swift.max(0, range.lowerBound), range.upperBound) : Int(number)
         }
+    }
+
+    /// `number` toward zero; nil for NaN and for one an Int can't hold.
+    init?(fitting number: Double) {
+        self.init(exactly: number.rounded(.towardZero))
     }
 }
 
@@ -91,6 +82,16 @@ extension AnyJSON {
     public var stringValue: String? {
         if case .string(let v) = self { return v }
         return nil
+    }
+
+    /// This value with `change` applied to every string in it, keys aside.
+    func mapStrings(_ change: (String) throws -> String) rethrows -> AnyJSON {
+        switch self {
+        case .string(let text): return .string(try change(text))
+        case .array(let items): return .array(try items.map { try $0.mapStrings(change) })
+        case .object(let members): return .object(try members.mapValues { try $0.mapStrings(change) })
+        default: return self
+        }
     }
 
     /// The JSON Schema name of this value's type: "string", "integer",

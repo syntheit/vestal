@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fetched data in a popup stays data. A feed's text put into a popup with `{"expr": …}` or a template's parameter could contain expressions that vestal ran, open a local file on a click, or show a local picture. It is now drawn as it is and held to the same checks as outside a popup. So a popup can no longer take a whole widget, action or command, or the program a `run` starts, from `{"expr": …}`; `check-config` warns about computed `children`. A picture whose whole address is a popup's parameter may not be on your own network or outside the cache folders: put the fixed part of the address in the template's `src` and pass only the rest. A number now works as the `value` of a `stat` in a popup.
+- A color that an expression reads from fetched data can't bring its own expression: `"color": {"expr": ".c"}` ran one that a feed put in `.c`. Colors written in the config, `{"expr"}` and `{"steps", "of"}` in a template's parameter included, work as before.
 - An automatic key (a host's in `systemHealth`, a `"key": "auto"`) no longer takes a letter that the config's own `keys` or a view's `key` binds, as the docs said. On a machine named `apollo`, a top-level `a` opened that host instead of doing its own action.
 - `~` and the default config, cache, secret and login paths follow `$HOME` when it is an absolute path, as commands already did. A service started with an unusual `$HOME` now looks for its config there.
 - Linux: the library backgrounds (`theme.background`: `mesh`, `topo`, `stars`, `flow`, `rain`, `plasma`, `grain`, `sky`, `weather`, `load`, `artmesh`) draw again. They showed only the blurred desktop, or black.
@@ -35,3 +37,83 @@
 - `homeAssistant`: an unavailable or unknown sensor reads `Unavailable`, not `Unavailable°C`.
 - `homeAssistant`: binary sensors read `Open` or `Closed`, `Connected` or `Disconnected` and so on by their device class instead of `On` or `Off`, and take the color of that word: a closed door is `good`, a connected router too. `colors` and `stateColors` written for `on` and `off` keep working. Timestamp sensors read `in 3h`, and `since` names the day, or after six days the date.
 - macOS: `vestal screenshot` fails with a message when the background can't be drawn (no Metal, for example), instead of leaving it out of the picture. `--background transparent` leaves it out.
+- A number that is too large, or `nan`, no longer ends vestal, whether it comes from the config, a source's data, a cached result or an expression. A price of 1e21 prints in full; a layout field takes its nearest limit: 100 grid `columns` or `span`, 10,000 `lines`, 100,000 for `limit`. A negative `limit` still means no limit.
+- `accent@nan` and `accent@inf` are reported as unknown colors. A `timeout`, `refresh`, timer length or calendar `days` over a century counts as a century.
+- `del(.[nan])` deletes nothing, as in jq 1.8, instead of filling the memory.
+- macOS: a `moon` in a box larger than its `size` (`"width": "fill"`, for example) sits in the middle of it, as on Linux, not at the left.
+- Website: the flip clock has its two tones, a colon in the color of its digits and its place in the middle of a wide box; `sunMoon` shows the sun; library backgrounds use the config's colors, load and weather; and a background behind a bar or an image has square corners, as in the app.
+- Website: `nowPlaying` and the `media` starter show their album art. The search in the docs marks the right letters when you type several words, and the configs under "Asking an agent" have the right colors after an escaped quote. It loads its fonts from itself instead of Google, as WOFF2, less than half the size.
+- `vestal docs render-model` lists `theme.background`, `backgroundParams`, `backgroundFPS` and `backgroundResolution`, and every default a node leaves out.
+- `weatherCard`: a temperature the source sends as a number reads `14°C`, not `14.0°C`, and a boolean is left out instead of reading `1.0`.
+- `keyValueList`: a value that is `null` is empty instead of `<null>`, and a list or an object prints as JSON.
+- `path_get` keeps an object's keys in the order the source sent them. It used to sort them.
+- `keyValueList`: an item's `format` also takes the names that `text` does, such as `fixed:1`, `thousands`, `percent` and `bytes`.
+- Expressions: `^`, `\b` and lookbehind work in `gsub`, `scan`, `splits` and `match` with `g`, as in jq. They matched as if the text began anew after each match, so `"aaa" | gsub("^a"; "b")` gave `bbb` instead of `baa`. An expression that relied on that now replaces less.
+- Expressions: a regex that would backtrack for seconds, and could then wrongly say "no match", ends at the time limit with `expr-limit`. `gsub`, `scan` and `splits` over hundreds of matches no longer hit that limit.
+- Expressions: a regex with `*`, `+`, `?`, `{` or `|`, or one longer than 64 bytes, is several times slower on a large text, so on several hundred KB it can now reach a widget's 50 ms limit. Shorten such a text in the source's `transform`, which has 250 ms. Searches for plain words and classes, such as `test("ERROR")`, are as fast as before.
+- Only sources that can come on screen are fetched. The default dashboard no longer asks for Claude's and Codex's usage, and a view with its own `children` no longer polls the music player and the system for the default widgets it left out. wttr.in and the calendar are left alone when no page, popup, key or background reads the built-in sources; a source your config defines or changes is fetched as before. `"stats": false` on `containers` no longer runs `docker stats`.
+- Sources read only by a popup, a key, the background, a function of the config or the `also` of `headlines` are now fetched, so those fill in. A popup's sources also refresh while the dashboard is shown and the popup is closed. `vestal render --press` loads them too.
+- A computed source name (`$sources[$x]`) now counts as reading every source, `claude` and `codex` included. `$sources | keys | map(meta(.))` reads none.
+- `vestal sources` lists what reads each source in every view, with keys and the background, not only the widgets of one view.
+- `vestal explain` and `vestal eval` fail when the config is missing or not JSON (exit 1), and `explain` when the view doesn't exist (exit 4). They used to answer from the built-in defaults, or the default view. `explain` takes `--press` and refuses `--strict` and `--format`, which it ignored.
+- A command that can't read the config names the file and says what is wrong with it, and no longer claims to use the built-in defaults. Only `vestal status` and the log of a running vestal say that, where it is true.
+- `vestal show`, `toggle` and `subscribe --view` accept the running vestal's views while the config file is broken. They looked for them in the built-in defaults.
+- When `$VESTAL_CONFIG` names another file than the running vestal loaded, `sources`, `fetch`, `render`, `eval` and `screenshot` read that file instead of asking the running vestal.
+- `vestal eval` says on stderr (`warnings` with `--json`) which sources it read had no data, and why. It printed only `null`.
+- `eval` and `explain` format in the same locale as `render`: `VESTAL_LOCALE`, else on Linux `LC_ALL`, `LC_TIME` and `LANG`. With `VESTAL_LOCALE` set, a running vestal is not asked, as it answers in its own locale. A vestal started with `VESTAL_LOCALE` uses it too.
+- When two fetches of a source overlap, the one that started later wins, in the data, its history and the cache. An older one that ended last used to put old data back and clear the history.
+- A clock that is set back no longer freezes the sources, their histories and `vestal subscribe`, or fetches `claude` and `codex` over and over, until the clock catches up. A history loses only the samples from after the new time.
+- A `refresh` action or `vestal fetch` that fails shows as the source's error (`$meta.error`, `vestal sources`) and in the log.
+- Reloading a config that sets `"cache": false` on a source removes its cached data at once, not at the next start.
+- A fetch that has started ends and is kept when you hide the dashboard, go to another view or reload the config, so a slow source loads even if you only glance, and flipping pages no longer starts it again each time. A reload cancels it only when its source changed.
+- Showing the dashboard no longer reads `system`, `file` and `timer` sources before anything else happens, which could freeze it. The first visit to a view may fill in a moment later.
+- Opening a view with an `enabled` expression no longer fetches for the view that was open before, and hiding or reloading right after `vestal show <view>` ends hidden or shown as asked.
+- After a restart, a source that is fetched only while shown (`flake`, or any with `"when": "visible"`) is not fetched again while its cached result is younger than `refresh`.
+- `network.today` no longer jumps by gigabytes when an interface is unplugged or a VPN ends, and no longer starts over after a restart, or after an edit of `disks` or `processes`, in a config with more than one `system` source. Traffic from while vestal was off counts on the same day; the docs said it did not.
+- Two `system` sources with the same `disks`, `interfaces` and `processes`, such as `stats` beside `system` in the CPU gauges recipe, each measure CPU and network rates for themselves. The second one used to show a rate of 0, or a CPU load over a few milliseconds.
+- Linux: `vestal status` lists the root disk of a system on ZFS.
+- A `run` action's `optimistic` data is no longer put through the source's `transform` a second time: a click in the `docker` recipe shows the container as restarting, where the list used to vanish until the command ended. With two such commands running for the same source, the data stays until both have ended.
+- The built-in `github` secret is also found when a source reads it in `also`, in a JSON `body` or inside a longer expression (`{{ "Bearer " + $secrets.github }}`). Those fetches used to fail with `no secret named "github"`. `vestal check-config --commands` lists `gh auth token` for them too.
+- `vestal reload`, SIGHUP and saving the config read the secrets again, also when the config is the same, and a source that failed tries again at once. A rotated token used to need an edit or a restart.
+- When a server answers HTTP 401 or 403, vestal reads the secrets that source uses again and, if one changed, repeats the request. A `command` secret runs at most every 5 minutes for this. So tokens that expire keep working.
+- A `command` secret runs once however many sources wait for it, and an error of it quotes the first line the command wrote to stderr (`gh exited with status 1: ...`).
+- Changing where a secret comes from (`secrets.<name>`) fetches the sources that use it again, at once or at the next start. After this update each source that uses a secret is therefore fetched once at the start.
+- `vestal check-config` reports a source that uses an undefined secret (`unknown-secret`, an error, with a suggestion), in the parameters of a source template too, and `haStates` or `homeAssistant` without the secret `homeAssistant`. It used to say `ok`, and the fetch failed.
+- An unset `$env.X` in a source definition is `null`, as a missing key is in jq, not an empty text, and `vestal check-config` has an `info` note for each unset variable a config uses. `($env.X // "")` gives the old behavior. For a variable that is not set:
+  - `{{ $env.X // "default" }}` now inserts the default. It inserted nothing.
+  - `{{ $env.X }}` still inserts nothing, and `+` and `length` give what they did.
+  - `@uri` and `"\(…)"` insert the word `null`. They inserted nothing.
+  - `$env.X == ""` is false and `$env.X == null` true. It was the other way round.
+  - `if $env.X then` takes the `else` branch. It took the first.
+  - Text functions such as `ascii_downcase`, `split`, `test` and `startswith` fail the source. They ran on an empty text.
+- Linux: a command that leaves something running in the background (`sh -c 'app & echo ok'`) ends when the command itself does, and its output counts. It used to fail with `timed out` and lose its output.
+- `open` has no time limit any more: a click on a link no longer reports `xdg-open: timed out after 10s` when the browser has to start first. A failure in the first 5 seconds is still reported.
+- Linux: the programs vestal starts no longer block signals such as SIGTERM, so they, and what they start, can be ended with a plain `kill`.
+- Linux: a browser that `open` starts keeps running when vestal's systemd service stops or restarts: it gets a systemd scope of its own (systemd 254 or later).
+- Linux: a redirect to a relative address goes where it says. It lost the slash at its end, so `/feed` to `/feed/` failed with `too many HTTP redirects`, and `../` and names without a folder went to the wrong place.
+- A `POST` (and a CalDAV request) is no longer sent on to another host or port, or from `http://` to `https://`, as its body may hold a token: the fetch fails with `HTTP 308`, for example. Put the final address in `url`.
+- A source that keeps failing is tried again after 1, 2, 4, 8 and then every 15 minutes (or every `refresh`, if that is shorter) instead of every minute, and at once when you show the dashboard or reload the config. A server's `Retry-After` with HTTP 429 or 503 is respected.
+- A finished HTTP request frees its memory and connection at once, not when its `timeout` would have passed.
+- A save of the config that lands while vestal reloads is no longer missed. It could stay on the older content until the next save.
+- `vestal init` takes effect at once on a running vestal, and a first config written by hand is noticed: vestal creates `~/.config/vestal` when it starts and the folder is missing.
+- A config that is a link whose target is missing, as while a dotfiles repository switches branches, no longer brings back the built-in defaults without a word. The running config stays, `vestal status` says why, and vestal notices when the target is back. `vestal check-config` fails (exit 1) on such a link; it used to say there is no config file.
+- Linux: a file that is written all the time next to the config no longer wakes vestal for every write or holds up the dashboard.
+- `vestal show <view>` and `toggle <view>` ask the running vestal whether it has the view. They read the config themselves before, which made a key bound to them slow and could refuse a view that vestal had. An unknown or disabled view exits 4 and names the views there are.
+- `vestal show <view>` and `toggle <view>` open that view also when they have to start vestal. They opened the default view.
+- Linux: `vestal toggle` and `show` with nothing running start the systemd service when there is one. After a crash they started a copy outside it, which had another `PATH` and was not started again after the next crash. They still do when the service does not answer within 3 seconds, because systemd knows of another display for example.
+- `vestal press <key>` exits 1 and says so when the running dashboard has nothing bound to the key. It exited 0.
+- Linux: `vestal toggle` and the other commands start in less than half the time, as only the dashboard loads GTK now. It is a program of its own, `libexec/vestal/vestal-ui` in the package, that `vestal` turns into: the process id and the service stay the same, but the process is now called `vestal-ui`, so use `vestal quit` rather than `pkill -x vestal`.
+- A file, a calendar file or a disk that no longer answers, on a dead network mount for example, no longer stops the other sources one show after another until vestal is restarted. Its source fails after 10 s (a calendar's `timeout`) with `still reading <path>`, keeps its last data and works again when the mount does. `vestal fetch --timeout` and `vestal render --timeout` end on time for these sources too.
+- Linux: less CPU while the dashboard is open. The volume is asked every 6 seconds instead of every 3 for each `system` source, so a change made outside vestal may show 6 seconds late; vestal's own mute and volume actions still show at once. A `wpctl` that hangs no longer holds the CPU and memory numbers back, except for up to 3 seconds at a time at the start and after a mute or volume action.
+- Calendar files (`.ics`, CalDAV, Thunderbird) take a fraction of the CPU: about a twelfth for a 5 MB file, and long series in a time zone the file defines (Outlook) no longer take seconds. A title folded before an accent or an emoji variant is no longer cut there.
+- An all-day series whose last or skipped day is written as a time (`UNTIL=20261230T000000Z`, as some programs do) ends and skips on that day in every time zone. It ended a day early west of UTC, a day late east of it, and the skipped day still showed.
+- Recurring events with `BYSETPOS` show, such as the last weekday of the month or the first Monday as Outlook writes it. They were left out.
+- A calendar event whose time zone is unknown, and which was always read as local time, now gets a note in `vestal sources`.
+- A calendar source with several calendars shows the ones it can read. One missing file or failing server used to leave the whole agenda as it was; now that calendar's events are missing until the next refresh, and `vestal sources` says why. The source fails only when no calendar can be read.
+- Feeds: an RSS title in CDATA reads `It’s here & now`, not `It&#8217;s here &amp; now`. An RSS item with only a `guid` address, and an Atom or RSS link relative to `xml:base` or to the feed's own link, now open. A feed of whole articles takes less CPU.
+- `meeting_link` (and so `nextMeeting`) no longer takes a link to a Slack channel for the call when there is a real one: only a huddle is a call. A link in HTML notes loses its `&amp;`.
+- `parse: "checklist"`: a heading such as `# C#` keeps its `#`. A widget that names that section as `C` now needs `C#`.
+- The `astro` source gives the right sun times when the system uses another calendar than the Gregorian one, such as the Buddhist one on macOS in Thailand.
+- The agenda has the new day's events at midnight, and `astro` its sun and moon, instead of at the source's next `refresh`.
+- After a change of the system's time zone, the next show has the new time in the clocks and the agenda, and `network.today` starts at the new midnight. Linux needed a restart, macOS a reload.
+- macOS: sources that became due while the Mac slept are fetched when it wakes.

@@ -2,10 +2,9 @@ import Foundation
 import VestalCore
 import XCTest
 
-/// The recipes of AGENTS.md (`vestal docs recipe/<name>`), the showcase
-/// configs in examples/showcase/ and every JSON example of the reference
-/// docs must be true: they load with no errors and no warnings on both OSes,
-/// and render with no diagnostics against fixture data.
+/// The recipes of AGENTS.md (`vestal docs recipe/<name>`) and every JSON
+/// example of the reference docs must be true: they load with no errors and no
+/// warnings on both OSes, and render with no diagnostics against fixture data.
 ///
 /// Fixture data: Fixtures/full (the built-in sources) overlaid with
 /// Fixtures/showcase/<recipe>/. Goldens: Fixtures/showcase/<recipe>.golden.txt,
@@ -64,28 +63,23 @@ final class RecipeTests: XCTestCase {
 
     // MARK: Recipes
 
-    func testEveryRecipeIsAShowcaseAndTheOtherWayRound() throws {
+    func testEveryRecipeIsOneCompleteConfig() throws {
         let recipes = DocsCommand.recipes
         XCTAssertGreaterThanOrEqual(recipes.count, 10)
         XCTAssertEqual(Set(recipes.map(\.name)).count, recipes.count, "recipe names are unique")
-        let showcase = Fixture.repository("examples/showcase")
-        let files = try FileManager.default.contentsOfDirectory(atPath: showcase.path).filter { $0.hasSuffix(".json") }
-        XCTAssertEqual(Set(files.map { String($0.dropLast(5)) }), Set(recipes.map(\.name)))
         for recipe in recipes {
             let blocks = Self.jsonBlocks(recipe.text)
             XCTAssertEqual(blocks.count, 1, "recipe \(recipe.name) has one complete config")
             guard let block = blocks.first, let config = parse(block.text, recipe.name) else { continue }
             XCTAssertEqual(config.objectValue?["version"], .int(1), recipe.name)
             XCTAssertNotNil(config.objectValue?["views"], "\(recipe.name) shows its widgets")
-            let file = try String(contentsOf: showcase.appendingPathComponent("\(recipe.name).json"), encoding: .utf8)
-            XCTAssertEqual(parse(file, recipe.name), config, "examples/showcase/\(recipe.name).json differs from its recipe")
             XCTAssertEqual(DocsCommand.run(["recipe/\(recipe.name)"]).stdout, recipe.text)
         }
     }
 
     func testEveryRecipeChecksCleanAndRendersItsGolden() throws {
         for recipe in DocsCommand.recipes {
-            let path = Fixture.repository("examples/showcase/\(recipe.name).json")
+            let path = try recipeConfig(recipe.name)
             assertClean(path, recipe.name)
             let data = try recipeData(recipe.name)
             let snapshot = try FixtureRender(path, data: data).render()
@@ -104,7 +98,7 @@ final class RecipeTests: XCTestCase {
     }
 
     func testTheSecondViewAndItsKey() throws {
-        let path = Fixture.repository("examples/showcase/focus-view.json")
+        let path = try recipeConfig("focus-view")
         let data = try recipeData("focus-view")
         let focus = try FixtureRender(path, data: data, view: "focus").render()
         XCTAssertEqual(focus.root.children.map(\.id), ["focus/bigClock", "focus/agenda", "focus/todo"])

@@ -40,10 +40,8 @@ enum JQOps {
     /// from the end. nil for nan.
     static func arrayIndex(_ d: Double, count: Int) -> Int? {
         if d.isNaN { return nil }
-        let clamped = max(min(d, Double(Int32.max)), Double(Int32.min))
-        var i = Int(clamped)
-        if i < 0 { i += count }
-        return i
+        let i = Int(clamping: d, to: Int(Int32.min)...Int(Int32.max))
+        return i < 0 ? i + count : i
     }
 
     /// `.[[1,2]]`: the offsets where `b` occurs in `a`.
@@ -224,7 +222,7 @@ enum JQOps {
 
     static func repeatString(_ s: String, _ n: Double, maxSize: Int) throws -> JQValue {
         if n.isNaN || n < 0 { return .null }
-        let times = n >= Double(Int32.max) ? Int(Int32.max) : Int(n)
+        let times = Int(clamping: n, to: 0...Int(Int32.max))
         if times == 0 { return .string("") }
         if s.utf8.count > 0 && times > maxSize / s.utf8.count {
             throw JQError(kind: .limit, message: "string repetition would be too long (more than \(maxSize) bytes)")
@@ -255,12 +253,8 @@ enum JQOps {
         }
     }
 
-    /// jq's dtoi: truncate toward zero, saturating at the Int64 range.
-    static func dtoi(_ d: Double) -> Int64 {
-        if d < -9.2233720368547758e18 { return Int64.min }
-        if d >= 9.2233720368547758e18 { return Int64.max }
-        return Int64(d)
-    }
+    /// jq's dtoi: truncate toward zero, saturating at the 64-bit range.
+    static func dtoi(_ d: Double) -> Int { Int(clamping: d, to: .min ... .max) }
 
     static func modulo(_ l: JQValue, _ r: JQValue) throws -> JQValue {
         guard case .number(let a) = l, case .number(let b) = r else {
@@ -401,8 +395,7 @@ enum JQOps {
                 t = try setpath(t, comps, v)
                 return
             }
-            var i = d.isNaN ? -1 : Int(max(min(d, Double(Int32.max)), Double(Int32.min)))
-            if !d.isNaN && i < 0 { i += a.count }
+            let i = arrayIndex(d, count: a.count) ?? -1
             guard i >= 0, i <= maxArrayIndex else {
                 t = try setpath(.array(a), comps, v)
                 return
@@ -428,9 +421,7 @@ enum JQOps {
             return .object(JQObject([(s, v)]))
         case (.array, .number(let d)), (.null, .number(let d)):
             var a = t.arrayValue ?? []
-            let clamped = max(min(d, Double(Int32.max)), Double(Int32.min))
-            var i = d.isNaN ? 0 : Int(clamped)
-            if i < 0 { i += a.count }
+            let i = arrayIndex(d, count: a.count) ?? 0
             if i < 0 { throw JQError.runtime("Out of bounds negative array index") }
             if i > maxArrayIndex { throw JQError.runtime("Array index too large") }
             if i >= a.count { a.append(contentsOf: repeatElement(JQValue.null, count: i - a.count + 1)) }
@@ -474,7 +465,7 @@ enum JQOps {
         while i < paths.endIndex {
             let key = paths[i][start]
             let deleteWhole = paths[i].count == start + 1
-            var j = i
+            var j = i + 1  // nan doesn't equal itself
             while j < paths.endIndex && paths[j][start] == key { j += 1 }
             if deleteWhole {
                 delkeys.append(key)
@@ -504,9 +495,8 @@ enum JQOps {
             for k in keys {
                 switch k {
                 case .number(let d):
-                    var i = Int(max(min(d, Double(Int32.max)), Double(Int32.min)))
-                    if d < 0 { i += a.count }
-                    remove.insert(i)
+                    // Between -1 and 0 is no element, as in jq.
+                    if let i = arrayIndex(d, count: a.count), d <= -1 || d >= 0 { remove.insert(i) }
                 case .object(let o):
                     guard case let (s, e)? = sliceBounds(o["start"] ?? .null, o["end"] ?? .null, length: a.count) else {
                         throw JQError.runtime("Array/string slice indices must be integers")

@@ -166,30 +166,27 @@ public enum RenderCommands {
         client: Client,
         cache: SnapshotCache = SnapshotCache()
     ) -> Result<Prepared, Failure> {
-        guard let loaded = SourceCommands.load(options.configPath, environment: environment, home: home) else {
-            return .failure(Failure(output: Output(status: 1, stderr: "vestal: can't read \(options.configPath ?? "-")\n")))
-        }
-        if loaded.hasErrors {
-            return .failure(Failure(output: Output(status: 1, stderr: loaded.warnings.filter(\.isError).map { "vestal: \($0)\n" }.joined())))
+        let loaded: LoadedConfig
+        switch SourceCommands.load(options.configPath, environment: environment, home: home) {
+        case .failure(let error): return .failure(Failure(output: Output(status: 1, stderr: "vestal: \(error)\n")))
+        case .success(let config): loaded = config
         }
         let model = RenderConfigModel(loaded: loaded)
-        if let view = options.view, model.views[view] == nil {
-            let close = DidYouMean.suggestions(for: view, among: model.viewNames)
-            return .failure(Failure(output: Output(status: 4, stderr: "vestal: no view named \"\(view)\""
-                + (close.isEmpty ? "" : "; did you mean \(close.map { "\"\($0)\"" }.joined(separator: " or "))?") + "\n")))
+        if let view = options.view, let message = model.unknownView(view) {
+            return .failure(Failure(output: Output(status: 4, stderr: "vestal: \(message)\n")))
         }
         let configErrors = loaded.warnings.filter { ConfigDiagnostics.severity(of: $0) == .error }
         let session = RenderSession(model: model, view: options.view)
-        // For reproducible output: TZ picks the zone, VESTAL_LOCALE the locale.
-        if let locale = environment["VESTAL_LOCALE"], !locale.isEmpty { session.locale = Locale(identifier: locale) }
+        session.locale = SystemLocale.time(environment: environment)
         let now = options.at ?? Date()
         // Fixture data runs nothing and asks no instance.
         var fixtures = false
         if case .fixtures = options.mode { fixtures = true }
-        let draft = fixtures || options.configPath != nil
-            && !SourceCommands.isRunningConfig(options.configPath, environment: environment, home: home, client: client)
-        // The running instance's live data, when this is its config.
-        if !local, !draft, options.mode == .auto {
+        let target = fixtures ? (instance: false, draft: true)
+            : SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
+        // The running instance's live data, when this is its config. It
+        // formats in its own locale.
+        if !local, target.instance, options.mode == .auto, environment["VESTAL_LOCALE", default: ""].isEmpty {
             var request = IPCRequest(.render, view: options.view)
             request.press = options.press.isEmpty ? nil : options.press
             request.at = options.at?.timeIntervalSince1970
@@ -202,8 +199,9 @@ public enum RenderCommands {
         }
         let data = RenderSources.load(
             model: model, view: session.view, mode: options.mode, platform: platform, cache: cache,
-            allowCommands: !runsNothing && (!draft || options.allowCommands), allowNetwork: !options.noNetwork,
-            timeout: options.timeout, now: now, secrets: loaded.config.secrets, environment: environment, home: home)
+            allowCommands: !runsNothing && (!target.draft || options.allowCommands), allowNetwork: !options.noNetwork,
+            timeout: options.timeout, now: now, secrets: loaded.config.secrets, environment: environment, home: home,
+            pressing: !options.press.isEmpty)
         var snapshot = session.render(data: data, now: now)
         for key in options.press {
             let effects = session.key(key, data: data, now: now)
@@ -234,15 +232,15 @@ public enum RenderCommands {
 
 public enum RenderSources {
     /// The sources `view` reads, from fixtures, the cache or fetched now,
-    /// as `RenderData`.
+    /// as `RenderData`. `pressing`: with those of its popups and keys.
     public static func load(model: RenderConfigModel, view: String, mode: RenderCommands.DataMode,
                             platform: SourcePlatform, cache: SnapshotCache, allowCommands: Bool, allowNetwork: Bool,
                             timeout: TimeInterval, now: Date, secrets: [String: SecretConfig] = [:],
                             environment: [String: String] = ProcessInfo.processInfo.environment,
-                            home: String = CommandRunner.homeDirectory(), needed override: Set<String>? = nil) -> RenderData {
+                            home: String = CommandRunner.homeDirectory(), pressing: Bool = false,
+                            needed override: Set<String>? = nil) -> RenderData {
         let names = model.sourceNames
-        let needed = (override ?? Set(TreeReaders.readers(of: model.expanded.tree, view: view, sourceNames: names).keys))
-            .intersection(names)
+        let needed = (override ?? TreeReaders(model: model, actions: pressing).sources(in: view)).intersection(names)
         var inputs: [RenderSourceInput] = []
         switch mode {
         case .fixtures(let dir):
@@ -268,7 +266,7 @@ public enum RenderSources {
             for name in names.sorted() {
                 guard let definition = model.sources[name] else { continue }
                 let entry = mode == .fetch ? nil : cache.load(name)
-                let matches = entry.map { $0.source == nil || $0.source == SnapshotCache.fingerprint(definition) } ?? false
+                let matches = entry.map { $0.source == nil || $0.source == SnapshotCache.fingerprint(definition, secrets: secrets) } ?? false
                 if let entry, entry.snapshot.data != nil, mode == .cached || matches {
                     fetched[name] = .success(entry.snapshot)
                 } else if mode != .cached, needed.contains(name) {
@@ -283,17 +281,9 @@ public enum RenderSources {
                     await withTaskGroup(of: (String, Result<SourceSnapshot, SourceError>).self) { group in
                         for (name, definition) in definitions {
                             group.addTask {
-                                let result = await SourceCommands.withTimeout(timeout) { () -> SourceSnapshot in
-                                    let resolved = try await secrets.resolve(definition)
-                                    if let problem = fetcher.problem(with: resolved) { throw SourceError(problem) }
-                                    if definition.type == "system" {
-                                        _ = try await fetcher.fetchResult(resolved)
-                                        try await Task.sleep(nanoseconds: 500_000_000)
-                                    }
-                                    let result = try await fetcher.fetchResult(resolved)
-                                    return SourceSnapshot(data: result.data, fetchedAt: Date(), info: result.info)
-                                }
-                                return (name, result.mapError { SourceError(secrets.scrub($0.description)) })
+                                let result = await SourceCommands.fetchOnce(definition, name: name, fetcher: fetcher,
+                                                                            secrets: secrets, timeout: timeout)
+                                return (name, result.map { SourceSnapshot(data: $0.data, fetchedAt: Date(), info: $0.info) })
                             }
                         }
                         var all: [String: Result<SourceSnapshot, SourceError>] = [:]

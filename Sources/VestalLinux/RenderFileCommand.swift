@@ -102,6 +102,10 @@ public enum RenderFileCommand {
 
     public static func run(_ arguments: [String]) -> Int32 {
         guard let options = parse(arguments) else { return fail("bad arguments\n" + usage, status: 2) }
+        // `vestal screenshot` waits for this process. When it is stopped, so is
+        // the drawing, even one that hangs on the compositor (so not SIGTERM,
+        // which waits for the main loop).
+        if options.captures { vestal_end_with_parent() }
         let snapshot: RenderSnapshot
         let patches: [RenderPatch]
         do {

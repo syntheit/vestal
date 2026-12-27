@@ -92,6 +92,9 @@ public final class RenderSession {
 
     /// The open popup: its widget (expanded, `{"expr"}` values filled) and width.
     public private(set) var popup: (widget: [String: AnyJSON], width: Double)?
+    /// The code given to its templates, which may be complete only once their
+    /// parameters are filled in (`RenderPass.color`).
+    private(set) var popupCode: Set<String> = []
 
     private var children: [RenderedChild] = []
     private var popupChild: RenderedChild?
@@ -190,13 +193,19 @@ public final class RenderSession {
     /// Opens `widget` as the popup, `width` points wide before `theme.scale`
     /// (a fixed size).
     public func openPopup(_ widget: [String: AnyJSON], width: Double) {
+        openPopup(widget, width: width, code: [])
+    }
+
+    func openPopup(_ widget: [String: AnyJSON], width: Double, code: Set<String>) {
         popup = (widget, width * model.scale)
+        popupCode = code
         popupChild = nil
         infoOpen = false
     }
 
     public func closePopup() {
         popup = nil
+        popupCode = []
         popupChild = nil
         infoOpen = false
     }
@@ -230,9 +239,9 @@ public final class RenderSession {
         if active { renderedView = view }
         if let popup {
             if full || popupChild == nil || popupChild!.dependsOn(changed ?? []) {
-                popupChild = pass.renderPopup(popup.widget)
+                popupChild = pass.renderPopup(popup.widget, code: popupCode)
             } else if tick, let old = popupChild, old.usesNow {
-                popupChild = Self.ticked(old, pass.renderPopup(popup.widget, replay: old.memo))
+                popupChild = Self.ticked(old, pass.renderPopup(popup.widget, code: popupCode, replay: old.memo))
             }
         }
         let root = pass.root(spec, children: children)

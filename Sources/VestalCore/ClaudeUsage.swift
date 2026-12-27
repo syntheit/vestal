@@ -269,7 +269,7 @@ public enum ClaudeUsage {
             }
             date = candidate
         }
-        return date.flatMap { AIUsage.int($0.timeIntervalSince1970) }
+        return date.flatMap { Int(fitting: $0.timeIntervalSince1970) }
     }
 }
 

@@ -200,7 +200,7 @@ extension SchemaRegistry {
             colorKey("dotColor", "text", "The dot's color."),
             key("ticks", .integer(minimum: 0, maximum: 120), default: .int(0), .int(24), computed: true,
                 "Marks around the outside, evenly spaced; every fourth is longer. The ring moves inwards to fit them."),
-            key("labels", .list(.string), .array([.string("00"), .string("06"), .string("12"), .string("18")]),
+            key("labels", .list(.string), kind: .text, .array([.string("00"), .string("06"), .string("12"), .string("18")]),
                 "Up to four labels inside the ring at the quarters of the sweep, from its start."),
             key("center", .widget, .object(["type": .string("text"), "text": .string("{{ now | fmt_time(\"HH:mm\") }}")]),
                 "A widget in the middle instead of text."),

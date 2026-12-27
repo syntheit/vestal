@@ -12,7 +12,7 @@ import Foundation
 // key is bound to (popup keys first, then the view) and what the action would do. Nothing
 // runs: no `command` source (whatever the config), and no action.
 //
-// Exit: 0; 1 not running, hidden, or no binding (dry run); 2 usage; 4
+// Exit: 0; 1 not running, hidden, or no binding; 2 usage; 4
 // unknown view.
 
 public enum PressCommand {
@@ -133,7 +133,7 @@ public enum PressCommand {
         case .hide: return "hide the dashboard"
         case .changed:
             if let popup = session.popup {
-                return session.infoOpen ? "open the info popup" : "open a popup (width \(Int(popup.width)))" + (popupBefore ? ", replacing the open one" : "")
+                return session.infoOpen ? "open the info popup" : "open a popup (width \(VestalFunctions.fmtWhole(popup.width)))" + (popupBefore ? ", replacing the open one" : "")
             }
             return popupBefore ? "close the popup" + ", view \(session.view)" : "show view \(session.view)"
         }

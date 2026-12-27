@@ -126,7 +126,8 @@ private struct Walker {
         }
         // Inline sources inside the engine's widgets get the source checks.
         for (definition, path) in v04.inlineSources { _ = source(definition, path) }
-        warnings += v04.warnings
+        // An inline source was looked at as a field and as a source.
+        for warning in v04.warnings where !warnings.contains(warning) { warnings.append(warning) }
     }
 
     /// A hotkey that doesn't parse registers nothing.
@@ -736,7 +737,9 @@ private struct Walker {
             if pick == nil && picks == nil && isAbsent(item["pick"]) && isAbsent(item["picks"]) {
                 add(.missingKey, itemPath, "needs \"pick\" or \"picks\"; item ignored")
             }
-            oneOf(item["format"], "\(itemPath).format", PickItem.formats, shown: ["int", "decimal"])
+            if VestalFunctions.format(item["format"]?.stringValue ?? "") == nil {
+                oneOf(item["format"], "\(itemPath).format", PickItem.formats, shown: ["int", "decimal", "fixed:2", "thousands", "percent", "bytes"])
+            }
         }
     }
 

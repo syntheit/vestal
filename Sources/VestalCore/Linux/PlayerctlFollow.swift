@@ -73,7 +73,7 @@ public final class PlayerctlFollower: @unchecked Sendable {
     private var generation = 0
     private var failures = 0
     private var running = false
-    private var startedAt = Date()
+    private var startedAt: TimeInterval = 0
     private var retry: DispatchWorkItem?
 
     /// - Parameters:
@@ -124,7 +124,7 @@ public final class PlayerctlFollower: @unchecked Sendable {
         guard running else { return }
         generation += 1
         let mine = generation
-        startedAt = Date()
+        startedAt = ProcessInfo.processInfo.systemUptime
         do {
             handle = try startProcess(argv, { [weak self] line in
                 guard let self else { return }
@@ -153,7 +153,7 @@ public final class PlayerctlFollower: @unchecked Sendable {
 
     private func lost() {
         onLost()
-        if Date().timeIntervalSince(startedAt) >= Self.steadyAfter { failures = 0 }
+        if ProcessInfo.processInfo.systemUptime - startedAt >= Self.steadyAfter { failures = 0 }
         let delay = delays[min(failures, delays.count - 1)]
         failures += 1
         let item = DispatchWorkItem { [weak self] in

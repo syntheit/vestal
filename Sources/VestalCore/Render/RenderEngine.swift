@@ -32,8 +32,8 @@ import Foundation
 // play/pause and a mute or volume step replace their source's data at once.
 // The replacement stays until a fetch that started after the action took
 // effect (the original rule: a poll that began before the click can't undo it):
-// the click for `media` and `audio`, the command's exit for `run` (the
-// handler reports it with `actionFinished`; its timeout at the latest).
+// the click for `media` and `audio`, the exit of the last command still
+// running for `run` (the handler reports it with `actionFinished`).
 
 public enum RenderUpdate: Sendable {
     case snapshot(RenderSnapshot)
@@ -105,12 +105,13 @@ public final class RenderEngine {
     /// Counts `show(view:)` calls, so that an older view from the queue
     /// doesn't replace the one asked for since.
     private var showRevision = 0
+    /// The view asked for while the queue still evaluates its `enabled`.
+    private var pendingView: String?
     private var seq = 0
     /// Send `visibility` after the next snapshot (a show).
     private var announce = false
-    /// Sources whose data an optimistic action replaced: name →
-    /// (raw data, the earliest start of a fetch that replaces it).
-    private var optimistic: [String: (data: Data, since: Date)] = [:]
+    /// Sources whose data an optimistic action replaced.
+    private var optimistic: [String: Replacement] = [:]
     /// Actions that failed lately (`run`), shown in `diagnostics`.
     private var failures: [RenderDiagnostic] = []
     public var now: () -> Date = Date.init
@@ -167,11 +168,18 @@ public final class RenderEngine {
     // MARK: Visibility and views
 
     /// Shown: evaluate everything and send a snapshot, then visibility.
-    /// Hidden: stop evaluating (and the tick). Opens `defaultView` on show
-    /// unless `show(view:)` named one.
+    /// Hidden: stop evaluating (and the tick), and forget a `show(view:)`
+    /// that is still pending. The runtime's visible-only sources follow.
+    /// Opens `defaultView` on show unless `show(view:)` named one.
     public func setVisible(_ visible: Bool) {
+        if !visible {
+            showRevision += 1
+            pendingView = nil
+            announce = false
+        }
         guard visible != isVisible else { return }
         isVisible = visible
+        runtime.setVisible(visible)
         if visible {
             fullPending = true
             announce = true
@@ -190,23 +198,29 @@ public final class RenderEngine {
         }
     }
 
-    /// Whether the config has a view called `name`.
-    public func hasView(_ name: String) -> Bool { model.views[name] != nil }
+    /// See `RenderConfigModel.unknownView`.
+    public func unknownView(_ name: String) -> String? { model.unknownView(name) }
 
     /// Switches to `view` (and shows the dashboard's content for it).
     public func show(view: String?) {
         let target = view.flatMap { model.views[$0] != nil ? $0 : nil } ?? model.defaultView
         showRevision += 1
+        pendingView = nil
         if target != currentView, model.enabledExpressions[target] != nil {
+            pendingView = target
             let generation = self.generation, revision = showRevision
-            let inputs = collectInputs(), now = self.now()
+            let inputs = collectInputs(), now = self.now(), hidden = !isVisible
+            // `enabled` may depend on the local time.
+            if hidden { NSTimeZone.resetSystemTimeZone() }
             queue.async { [worker, weak self] in
+                if hidden { worker.followSystem() }
                 let data = worker.data(inputs)
                 worker.session.refreshEnabled(data: data, now: now, changed: nil, tick: false)
                 let enabled = worker.session.isActive(target)
                 if enabled { worker.session.setView(target); worker.session.closePopup() }
                 Task { @MainActor [weak self] in
                     guard let self, self.generation == generation, self.showRevision == revision else { return }
+                    self.pendingView = nil
                     if enabled {
                         self.currentView = target
                         self.fullPending = true
@@ -230,7 +244,8 @@ public final class RenderEngine {
         if isVisible { schedule() } else { setVisible(true) }
     }
 
-    /// A new config (reload): same visibility, the model rebuilt.
+    /// A new config (reload): same visibility, the model rebuilt. A pending
+    /// `show(view:)` starts over with it.
     public func apply(_ fresh: LoadedConfig) {
         generation += 1
         showRevision += 1
@@ -241,6 +256,7 @@ public final class RenderEngine {
         queue.async { [worker] in worker.reset(model: model, view: view) }
         fullPending = true
         if isEvaluating { schedule() }
+        if let pendingView { show(view: pendingView) }
     }
 
     // MARK: Input
@@ -268,12 +284,20 @@ public final class RenderEngine {
         interact { session, data, now in session.invoke(id, data: data, now: now) }
     }
 
-    public func key(_ key: String) {
-        interact { session, data, now in session.key(key, data: data, now: now) }
+    /// `bound` gets whether the key is bound to anything, before its action runs.
+    public func key(_ key: String, bound: (@MainActor @Sendable (Bool) -> Void)? = nil) {
+        interact { session, data, now in
+            if let bound {
+                let isBound = session.binding(for: key) != nil
+                Task { @MainActor in bound(isBound) }
+            }
+            return session.key(key, data: data, now: now)
+        }
     }
 
+    /// Also while a `show(view:)` is pending: its view is ahead on the queue.
     private func interact(_ body: @escaping (RenderSession, RenderData, Date) -> [RenderActionEffect]) {
-        guard isVisible else { return }
+        guard isVisible || pendingView != nil else { return }
         let inputs = collectInputs()
         let now = self.now()
         let generation = self.generation, revision = showRevision
@@ -300,20 +324,17 @@ public final class RenderEngine {
             case .copy(let text):
                 // The UI owns the clipboard; without one, the handler's fallback.
                 if observers.isEmpty { actions?.perform(effect, engine: self) } else { send(.effect(.copy(text))) }
-            case .run(_, _, let timeout, _, let optimistic, let source):
-                if let optimistic, let source, let data = try? JSONEncoder().encode(optimistic) {
-                    setOptimistic(source, data, since: now().addingTimeInterval((timeout ?? RenderActionRunner.defaultTimeout) + 1))
+            case .run(_, _, _, _, let optimistic, let source):
+                if let optimistic, let source {
+                    replace(source, .transformed(optimistic))
+                    self.optimistic[source]?.runs += 1
                 }
                 actions?.perform(effect, engine: self)
             case .media(let command, let source):
-                if command == "playPause", let source, let flipped = edit(source, { Self.optimisticPlayPause($0) }) {
-                    setOptimistic(source, flipped, since: now())
-                }
+                if command == "playPause", let source { edit(source, Self.optimisticPlayPause) }
                 actions?.perform(effect, engine: self)
             case .audio(let command, let source):
-                if let source, let changed = edit(source, { Self.optimisticAudio($0, command) }) {
-                    setOptimistic(source, changed, since: now())
-                }
+                if let source { edit(source) { Self.optimisticAudio($0, command) } }
                 actions?.perform(effect, engine: self)
             default:
                 actions?.perform(effect, engine: self)
@@ -323,18 +344,41 @@ public final class RenderEngine {
 
     // MARK: Optimistic updates
 
-    private func setOptimistic(_ source: String, _ data: Data, since: Date) {
-        optimistic[source] = (data, since)
+    private struct Replacement {
+        enum Contents {
+            /// As fetched: the source's `transform` still applies.
+            case raw(Data)
+            /// As widgets see it.
+            case transformed(JQValue)
+        }
+
+        var contents: Contents
+        /// The last start (`AppRuntime.lastStart`) from before the action took
+        /// effect: data from a later one replaces this, once no run is left.
+        var since: Int
+        /// Commands still running that replaced this source's data.
+        var runs = 0
+    }
+
+    private func replace(_ source: String, _ contents: Replacement.Contents) {
+        optimistic[source] = Replacement(contents: contents, since: runtime.lastStart, runs: optimistic[source]?.runs ?? 0)
         changed.insert(source)
         schedule()
     }
 
-    /// `source`'s raw data (an optimistic replacement first) changed by
-    /// `change`; nil when there is none or nothing changed.
-    private func edit(_ source: String, _ change: (AnyJSON) -> AnyJSON?) -> Data? {
-        guard let data = optimistic[source]?.data ?? runtime.snapshot(SourceListing.key(source))?.data,
-              let json = AnyJSON.decode(data), let changed = change(json), changed != json else { return nil }
-        return try? JSONEncoder().encode(changed)
+    /// Replaces `source`'s data (an earlier replacement first) with what
+    /// `change` makes of it, if anything.
+    private func edit(_ source: String, _ change: (AnyJSON) -> AnyJSON?) {
+        if case .transformed(let value)? = optimistic[source]?.contents {
+            let json = value.anyJSON
+            if let changed = change(json), changed != json { replace(source, .transformed(JQValue(changed))) }
+            return
+        }
+        var data = runtime.snapshot(SourceListing.key(source))?.data
+        if case .raw(let replaced)? = optimistic[source]?.contents { data = replaced }
+        guard let json = data.flatMap(AnyJSON.decode), let changed = change(json), changed != json,
+              let encoded = try? JSONEncoder().encode(changed) else { return }
+        replace(source, .raw(encoded))
     }
 
     /// A `media` reading with `state` flipped between playing and paused.
@@ -372,16 +416,17 @@ public final class RenderEngine {
     }
 
     /// From the actions handler: a command started by a `run` action
-    /// ended (`error` says why it failed). Its optimistic data now stays
-    /// only until the next fetch; a failure is logged, goes to
-    /// `diagnostics` and to the UI as a `notify` effect.
+    /// ended (`error` says why it failed). When it was the source's last one,
+    /// its optimistic data stays only until the next fetch. A failure is
+    /// logged, goes to `diagnostics` and to the UI as a `notify` effect.
     public func actionFinished(_ effect: RenderActionEffect, error: String?) {
-        if case .run(_, _, _, _, let optimistic, let source) = effect, optimistic != nil, let source,
-           let pending = self.optimistic[source] {
-            self.optimistic[source] = (pending.data, min(pending.since, now()))
+        if case .run(_, _, _, _, let optimistic, let source) = effect, optimistic != nil, let source {
+            self.optimistic[source]?.runs -= 1
+            self.optimistic[source]?.since = runtime.lastStart
         }
         guard let raw = error else { return }
-        let error = runtime.scrub(raw)
+        let scrubbed = runtime.scrub(raw)
+        let error = scrubbed.count > 300 ? scrubbed.prefix(300) + "..." : scrubbed
         vestalLog("action: \(error)")
         failures.append(RenderDiagnostic(id: nil, field: "action", severity: "error", code: "action-failed", message: error))
         if failures.count > 5 { failures.removeFirst(failures.count - 5) }
@@ -428,7 +473,7 @@ public final class RenderEngine {
         case .source(let n): name = n
         case .host(let n): name = "host:\(n)"
         }
-        if let replaced = optimistic[name], let fetchedAt = runtime.snapshot(key)?.fetchedAt, fetchedAt >= replaced.since {
+        if let replaced = optimistic[name], replaced.runs == 0, runtime.dataNumber(key) > replaced.since {
             optimistic[name] = nil
         }
         changed.insert(name)
@@ -458,6 +503,7 @@ public final class RenderEngine {
         let now = self.now()
         let generation = self.generation, revision = showRevision
         queue.async { [worker, weak self] in
+            if full { worker.followSystem() }
             let data = worker.data(inputs)
             let next = worker.session.render(data: data, now: now, changed: full ? nil : changed, tick: isTick)
             let usesNow = worker.session.usesNow
@@ -566,8 +612,15 @@ public final class RenderEngine {
 
     /// The runtime's state for every source, raw: the worker transforms.
     private func collectInputs() -> [RenderSourceInput] {
-        RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources,
-                             overrides: optimistic.mapValues(\.data))
+        var inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
+        for i in inputs.indices {
+            switch optimistic[inputs[i].name]?.contents {
+            case .raw(let data)?: inputs[i].data = data
+            case .transformed(let value)?: inputs[i].transformed = value
+            case nil: break
+            }
+        }
+        return inputs
     }
 
     /// Owns the session and the transform cache, on the engine's queue.
@@ -587,6 +640,15 @@ public final class RenderEngine {
             cache = RenderTransformCache()
         }
 
+        /// Takes on the system's time zone and locale, before a full render.
+        func followSystem() {
+            session.locale = SystemLocale.time()
+            guard session.timeZone != .current else { return }
+            session.timeZone = .current
+            // A `transform` may format times.
+            cache = RenderTransformCache()
+        }
+
         func data(_ inputs: [RenderSourceInput]) -> RenderData {
             cache.data(for: inputs, environment: model.environment, names: model.sourceNames)
         }
@@ -599,8 +661,7 @@ extension RenderSources {
     /// Every source's snapshot, metadata and histories from the running
     /// runtime, raw (on the main actor: cheap, no parsing).
     @MainActor
-    public static func inputs(runtime: AppRuntime, names: Set<String>, definitions: [String: SourceConfig],
-                              overrides: [String: Data] = [:]) -> [RenderSourceInput] {
+    public static func inputs(runtime: AppRuntime, names: Set<String>, definitions: [String: SourceConfig]) -> [RenderSourceInput] {
         names.sorted().map { name in
             let key = SourceListing.key(name)
             let snapshot = runtime.snapshot(key)
@@ -609,7 +670,7 @@ extension RenderSources {
                 series[history] = zip(values.times, values.values).map { HistorySample(time: $0, value: $1) }
             }
             return RenderSourceInput(name: name, definition: runtime.source(key) ?? definitions[name],
-                                     data: overrides[name] ?? snapshot?.data, meta: runtime.meta(key)?.json,
+                                     data: snapshot?.data, meta: runtime.meta(key)?.json,
                                      histories: series)
         }
     }
@@ -628,7 +689,8 @@ public protocol RenderActionHandler: AnyObject {
 ///   actor, killed after `timeout`, 30 s by default), then the sources in
 ///   `refreshAfter` are fetched. A launch failure or a non-zero exit goes
 ///   back to the engine (`actionFinished`), which reports it.
-/// - `open`: `open` on macOS, `xdg-open` elsewhere.
+/// - `open`: `open` on macOS, `xdg-open` elsewhere, detached and without a
+///   time limit; it may have to start the browser itself.
 /// - `copy`, reached only when no UI observes the engine: `wl-copy` on
 ///   Linux (a UI puts it on its clipboard itself).
 /// - `refresh`: through the runtime.
@@ -647,11 +709,14 @@ public final class RenderActionRunner: RenderActionHandler {
     public var audio: AudioProvider?
     /// Runs an argv; tests replace it. The default is CommandRunner.
     public var runCommand: @Sendable ([String], TimeInterval, [String: String]) async throws -> CommandResult
+    /// Starts an argv for `open`; tests replace it. The default is CommandRunner.
+    public var launch: @Sendable ([String]) async throws -> CommandResult?
 
     public init(media: MediaBackend? = nil, audio: AudioProvider? = nil) {
         self.media = media
         self.audio = audio
         runCommand = { argv, timeout, env in try await CommandRunner.run(argv, timeout: timeout, environment: env) }
+        launch = { try await CommandRunner.launch($0) }
     }
 
     public func perform(_ effect: RenderActionEffect, engine: RenderEngine) {
@@ -666,14 +731,9 @@ public final class RenderActionRunner: RenderActionHandler {
                 var failure: String?
                 do {
                     let result = try await run(argv, timeout ?? Self.defaultTimeout, env)
-                    if result.status != 0 {
-                        // The first line of stderr says why; the engine scrubs
-                        // secret values from it before it is logged or shown.
-                        let stderr = String(decoding: result.stderr, as: UTF8.self)
-                            .trimmingCharacters(in: .whitespacesAndNewlines)
-                            .split(separator: "\n").first.map(String.init) ?? ""
-                        failure = "\(name) exited with status \(result.status)" + (stderr.isEmpty ? "" : ": \(stderr.prefix(200))")
-                    }
+                    // The engine scrubs secret values from it before it is
+                    // logged or shown.
+                    failure = result.failure(of: name)
                 } catch {
                     failure = "\(name): \(error)"
                 }
@@ -688,11 +748,12 @@ public final class RenderActionRunner: RenderActionHandler {
             #else
             let argv = ["xdg-open", operand]
             #endif
-            let run = runCommand
+            let launch = self.launch
             Task { @MainActor [weak engine] in
                 do {
-                    let result = try await run(argv, 10, [:])
-                    if result.status != 0 { engine?.actionFinished(effect, error: "\(argv[0]) \(target) exited with status \(result.status)") }
+                    if let failure = try await launch(argv)?.failure(of: "\(argv[0]) \(target)") {
+                        engine?.actionFinished(effect, error: failure)
+                    }
                 } catch {
                     engine?.actionFinished(effect, error: "\(argv[0]): \(error)")
                 }

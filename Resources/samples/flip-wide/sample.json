@@ -1,0 +1,13 @@
+{
+  "kind": "page",
+  "title": "Flip tiles in a wide box",
+  "description": "Split-flap tiles that fill the width: the row sits in the middle of its box, and the colon has the color of the digits.",
+  "size": [
+    680,
+    170
+  ],
+  "at": "2026-09-27T17:03:22Z",
+  "tags": [
+    "time"
+  ]
+}

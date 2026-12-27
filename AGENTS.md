@@ -27,7 +27,7 @@ capabilities  fetch --shape   JSON or Nix     check-config  eval            rend
 ```text
 $ vestal capabilities            # this machine: which built-in sources work, missing programs, screenshot support
 $ vestal status                  # the running instance: its config file, warnings, sources
-$ vestal sources                 # every source: type, refresh, when, age, status, the widgets that read it
+$ vestal sources                 # every source: type, refresh, when, age, status, what reads it, in every view
 $ vestal docs                    # the topics; `vestal docs widget/list`, `vestal docs source/system`, `vestal docs preset/stat`
 $ vestal print-config            # the effective config, defaults included (what your file merges over)
 ```

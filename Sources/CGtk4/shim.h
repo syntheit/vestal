@@ -9,4 +9,9 @@
 #include <gdk/wayland/gdkwayland.h>
 #include <gtk4-layer-shell.h>
 #include <glib-unix.h>
+#include <signal.h>
 #include <sys/eventfd.h>
+#include <sys/prctl.h>
+
+// prctl takes variable arguments, which Swift can't call.
+static inline void vestal_end_with_parent(void) { prctl(PR_SET_PDEATHSIG, SIGKILL); }

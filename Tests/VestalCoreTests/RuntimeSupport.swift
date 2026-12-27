@@ -62,6 +62,7 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
     enum Reply {
         case data(String)
         case error(String)
+        case failure(SourceError)
         /// Waits for `release`, or for cancellation.
         case hold
     }
@@ -115,6 +116,8 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
             return Data(text.utf8)
         case .error(let message):
             throw SourceError(message)
+        case .failure(let error):
+            throw error
         case .hold:
             do {
                 while !isReleased(key) { try await Task.sleep(nanoseconds: 2_000_000) }
@@ -137,6 +140,23 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
     private func withLock<T>(_ body: () -> T) -> T {
         lock.lock(); defer { lock.unlock() }
         return body()
+    }
+}
+
+/// Answers as a `flake` whose `behind` request sent another token than
+/// `accepted`: with data, but refused.
+struct RefusingFetcher: SourceFetcher {
+    let accepted: String
+    let sent = Locked<[String]>([])
+
+    func fetch(_ source: SourceConfig) async throws -> Data { try await fetchResult(source, name: "").data }
+
+    func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult {
+        let token = source.headers?["Authorization"] ?? ""
+        sent.mutate { $0.append(token) }
+        var result = FetchResult(data: Data("{}".utf8))
+        result.refused = token != accepted
+        return result
     }
 }
 
@@ -216,9 +236,31 @@ func runtimeConfig(sources: [String: SourceConfig] = [:], hosts: [HostConfig] = 
         views: ["main": ViewConfig(order: ["systems"])])
 }
 
+/// `config` as ConfigLoader hands it over: expanded, so what reads its
+/// sources is known.
+func expanded(_ config: Config) -> Config {
+    guard let data = try? JSONEncoder().encode(config), let tree = AnyJSON.decode(data) else {
+        XCTFail("the config doesn't encode")
+        return config
+    }
+    return ConfigLoader.decode(tree)
+}
+
 func http(_ url: String, refresh: String = "30m") -> SourceConfig {
     SourceConfig(type: "http", url: url, refresh: refresh)
 }
+
+#if os(Linux)
+/// This process's open pipes and sockets. The run loops corelibs creates on
+/// dispatch worker threads (eventpoll, eventfd, timerfd) don't count: they
+/// live as long as their thread, and more threads appear under load.
+func openPipesAndSockets() throws -> Int {
+    try FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd").filter { fd in
+        let target = (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/fd/\(fd)")) ?? ""
+        return target.hasPrefix("pipe:") || target.hasPrefix("socket:")
+    }.count
+}
+#endif
 
 /// An HTTP server on 127.0.0.1. `answer` runs on a thread of its own for each
 /// request and writes the whole response; writing returns false once the

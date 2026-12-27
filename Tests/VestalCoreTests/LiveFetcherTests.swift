@@ -160,7 +160,7 @@ final class LiveFetcherTests: XCTestCase {
         let entry = CalendarEntry(title: "Lunch", start: utc("2026-09-22T12:00:00Z"),
                                   end: utc("2026-09-22T13:00:00Z"), allDay: false, calendar: "Home")
         let runtime = AppRuntime(
-            config: runtimeConfig(sources: ["calendar": SourceConfig(type: "calendar", refresh: "5m")]),
+            config: runtimeConfig(sources: ["calendar": SourceConfig(type: "calendar", refresh: "10m")]),
             fetcher: LiveFetcher(calendar: FakeCalendar(entries: [entry])), cache: nil)
         runtime.startDueJobs()
         await waitUntil { runtime.snapshot(.source("calendar"))?.data != nil }

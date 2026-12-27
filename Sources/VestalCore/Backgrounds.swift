@@ -41,7 +41,7 @@ public enum Backgrounds {
     public static func fps(_ value: AnyJSON?) -> Int? {
         switch value {
         case .int(let n)?: return min(max(n, fpsRange.lowerBound), fpsRange.upperBound)
-        case .double(let d)?: return d.isFinite ? min(max(Int(d.rounded()), fpsRange.lowerBound), fpsRange.upperBound) : nil
+        case .double(let d)?: return d.isFinite ? Int(clamping: d.rounded(), to: fpsRange) : nil
         default: return nil
         }
     }

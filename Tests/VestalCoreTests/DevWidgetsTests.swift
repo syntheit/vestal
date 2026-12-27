@@ -178,6 +178,19 @@ final class DevWidgetsTests: XCTestCase {
         XCTAssertNil(ConfigLoader.load(data: Data(#"{ "version": 1 }"#.utf8), platform: .linux).config.secrets["github"])
     }
 
+    func testTheDefaultTokenIsFoundWhereverASourceReadsIt() throws {
+        for field in [#""also": ["https://a.example/{{ $secrets.github }}"]"#,
+                      #""method": "POST", "body": {"auth": ["{{ $secrets.github }}"]}"#,
+                      #""headers": {"Authorization": "{{ \"Bearer \" + $secrets.github }}"}"#,
+                      #""headers": {"X-Token": "{{ $secrets.github | @base64 }}"}"#] {
+            let text = #"{ "version": 1, "sources": { "s": { "type": "http", "url": "https://a.example", \#(field) } } }"#
+            XCTAssertNotNil(ConfigLoader.load(data: Data(text.utf8)).config.secrets["github"], field)
+            let user = try XCTUnwrap(Self.object(Data(text.utf8)))
+            let entries = ConfigCommands.commandEntries(user: user, platform: .linux, environment: ["PATH": "/nonexistent"])
+            XCTAssertEqual(entries.map(\.argv), [["gh", "auth", "token"]], field)
+        }
+    }
+
     func testHeadersOfAFlakeWithoutBehindAreNotResolved() async throws {
         let secrets = SecretStore(["github": SecretConfig(command: ["sh", "-c", "exit 1"])], allowCommands: true)
         let off = SourceConfig(type: "flake", headers: ["Authorization": "Bearer {{ $secrets.github }}"], path: "x", behind: false)

@@ -40,11 +40,10 @@ public final class LineProcess: LineStreamHandle, @unchecked Sendable {
     /// A line longer than this is dropped (a runaway child can't eat memory).
     static let maxLine = 1 << 20
 
-    private let name: String
     private let onLine: @Sendable (String) -> Void
     private let onExit: @Sendable () -> Void
     private let queue = DispatchQueue(label: "vestal.linestream")
-    private let process = Process()
+    private let process: Process
     private let stdoutPipe = Pipe()
     private var source: DispatchSourceRead?
     private var pending = Data()
@@ -57,50 +56,25 @@ public final class LineProcess: LineStreamHandle, @unchecked Sendable {
     /// and starts it.
     public static func start(_ argv: [String], onLine: @escaping @Sendable (String) -> Void,
                              onExit: @escaping @Sendable () -> Void) throws -> LineProcess {
-        guard let name = argv.first else { throw CommandError.emptyArgv }
-        var env = ProcessInfo.processInfo.environment
-        env["PATH"] = CommandRunner.searchPath(environment: env).joined(separator: ":")
-        guard let executable = CommandRunner.resolveExecutable(name, environment: env) else {
-            throw CommandError.notFound(name)
-        }
-        let home = CommandRunner.homeDirectory(environment: env)
-        let child = LineProcess(name: name, executable: executable,
-                                arguments: argv.dropFirst().map { CommandRunner.expandTilde($0, home: home) },
-                                environment: env, onLine: onLine, onExit: onExit)
-        try child.launch()
+        let child = LineProcess(process: try CommandRunner.process(argv), onLine: onLine, onExit: onExit)
+        do { try child.launch() } catch { throw CommandError.launchFailed(argv[0], "\(error)") }
         return child
     }
 
-    private init(name: String, executable: String, arguments: [String], environment: [String: String],
-                 onLine: @escaping @Sendable (String) -> Void, onExit: @escaping @Sendable () -> Void) {
-        self.name = name
+    private init(process: Process, onLine: @escaping @Sendable (String) -> Void, onExit: @escaping @Sendable () -> Void) {
+        self.process = process
         self.onLine = onLine
         self.onExit = onExit
-        process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = arguments
-        process.environment = environment
-        process.standardInput = FileHandle.nullDevice
         process.standardOutput = stdoutPipe
-        process.standardError = FileHandle.nullDevice
     }
 
     private func launch() throws {
         // Started and registered in one step on `queue`, so a child that
         // exits at once is handled (on this queue too) only afterwards.
-        var failure: Error?
-        queue.sync {
+        try queue.sync {
             // The handler holds `self` until the child exits, which also keeps
             // the pipe open for the read source.
-            process.terminationHandler = { _ in
-                self.queue.async { self.childExited() }
-            }
-            do {
-                try process.run()
-            } catch {
-                process.terminationHandler = nil
-                failure = CommandError.launchFailed(name, "\(error)")
-                return
-            }
+            try process.start(on: queue) { _ in self.childExited() }
             pid = process.processIdentifier
             RunningChildren.shared.insert(pid)
             let handle = stdoutPipe.fileHandleForReading
@@ -113,7 +87,6 @@ public final class LineProcess: LineStreamHandle, @unchecked Sendable {
             source.resume()
             self.source = source
         }
-        if let failure { throw failure }
     }
 
     public func stop() {
@@ -122,9 +95,7 @@ public final class LineProcess: LineStreamHandle, @unchecked Sendable {
             self.stopped = true
             self.source?.cancel()
             self.source = nil
-            // SIGKILL, not SIGTERM: a child started from a Dispatch worker
-            // inherits a signal mask that can block SIGTERM, and a follower
-            // has nothing to clean up.
+            // SIGKILL, not SIGTERM: a follower has nothing to clean up.
             if !self.exited, self.pid > 0 { _ = kill(self.pid, SIGKILL) }
         }
     }
@@ -174,16 +145,8 @@ public final class LineProcess: LineStreamHandle, @unchecked Sendable {
     }
 
     private func childExited() {
-        guard !exited else { return }
         exited = true
         RunningChildren.shared.remove(pid)
-        process.terminationHandler = nil
-        #if !canImport(Darwin)
-        // swift-corelibs-foundation keeps the Process (and its pipes) alive
-        // until waitUntilExit() drops its run loop source; the child is gone,
-        // so this returns at once.
-        process.waitUntilExit()
-        #endif
         // Whatever it printed last is still in the pipe.
         if !stopped, source != nil { drain(stdoutPipe.fileHandleForReading.fileDescriptor) }
         source?.cancel()

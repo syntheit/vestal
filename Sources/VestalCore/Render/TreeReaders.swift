@@ -1,86 +1,311 @@
 import Foundation
 
-// MARK: - Which sources an expanded widget tree reads
+// MARK: - Which sources a config reads
 //
-// For scheduling (a visible-only source that no widget of the view reads is
-// not fetched) and `vestal sources`. Static: a
-// widget's `source` names, and the source names its expressions spell out
-// (`$sources.x`, `$sources["x"]`, `meta("x")`, `$history.x`,
-// `history("x"; …)`). `host_health` reads `system` and every `host:<name>`
-// source. Popups count once they are open, not here.
+// For scheduling (a source nothing on screen can read is not fetched) and
+// `vestal sources`. Static, from the expanded tree, so a source counts before
+// anything has loaded: `source` names, and what the expressions read, the
+// user's functions included (`$sources.x`, `$history.x`, `meta("x")`,
+// `history("x"; …)`, `host_health`). A computed name (`$sources[$x]`) may be
+// any source, so it reads them all; asking for names and metadata alone
+// (`$sources | keys | map(meta(.))`) reads none.
 
-public enum TreeReaders {
-    /// Source name → the widgets of `view` that read it (`view/widget`,
-    /// or `view/<index>` for an inline root child), in view order.
-    public static func readers(of tree: AnyJSON, view: String, sourceNames: Set<String>) -> [String: [String]] {
-        let top = tree.objectValue ?? [:]
-        guard let viewObject = top["views"]?.objectValue?[view]?.objectValue else { return [:] }
-        let widgets = top["widgets"]?.objectValue ?? [:]
-        let entries = (viewObject["children"] ?? viewObject["order"])?.arrayValue ?? []
-        var readers: [String: [String]] = [:]
-        // Every view's enabled expression is evaluated even when that view
-        // is not current, so its visible-only sources must be in every plan.
-        for (name, value) in (top["views"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-            guard case .string(let expression)? = value.objectValue?["enabled"] else { continue }
-            var names = Set<String>()
-            collect(.string(expression), into: &names, sourceNames: sourceNames)
-            for source in names.sorted() {
-                readers[source, default: []].append("views/\(name)/enabled")
-            }
+public struct TreeReaders: Sendable {
+    /// View → source name → the view's widgets (`view/widget`, or
+    /// `view/<index>` for an inline root child) and keys that read it, in
+    /// view order. A widget's popups count as the widget.
+    private var views: [String: [String: [String]]] = [:]
+    /// What is read whichever view is current: the views' `enabled`
+    /// expressions, the global keys and the background.
+    private var shared: [String: [String]] = [:]
+    /// The sources that can come on screen without a view named by hand: read
+    /// in the default view, a page, a view with a key or one that an action
+    /// of those opens, or in `shared`.
+    public private(set) var reachable: Set<String> = []
+
+    private init() {}
+
+    /// Without `actions`, what only a click or a key reads is left out: popups
+    /// and `keys`.
+    public init(model: RenderConfigModel, actions: Bool = true) {
+        var scan = SourceScan(model: model, popups: actions)
+        func add(_ reader: String, _ value: AnyJSON, to readers: inout [String: [String]]) {
+            for name in scan.names(in: value) where readers[name]?.contains(reader) != true { readers[name, default: []].append(reader) }
         }
-        for (index, entry) in entries.enumerated() {
-            let reader: String
-            let widget: AnyJSON?
-            if case .string(let key) = entry {
-                reader = "\(view)/\(key)"
-                widget = widgets[key]
-            } else {
-                reader = "\(view)/\(index)"
-                widget = entry
-            }
-            guard let widget else { continue }
-            var names = Set<String>()
-            collect(widget, into: &names, sourceNames: sourceNames)
-            for name in names.sorted() where !(readers[name] ?? []).contains(reader) {
-                readers[name, default: []].append(reader)
-            }
-        }
-        return readers
-    }
-
-    private static let patterns: [NSRegularExpression] = [
-        #"\$sources\.([A-Za-z_][A-Za-z0-9_]*)"#,
-        #"\$sources\[\s*"([^"]+)"\s*\]"#,
-        #"\bmeta\(\s*"([^"]+)"\s*\)"#,
-        #"\$history\.([A-Za-z_][A-Za-z0-9_]*)"#,
-        #"\$history\[\s*"([^"]+)"\s*\]"#,
-        #"\bhistory(?:_times)?\(\s*"([^"]+)"\s*;"#,
-    ].map { try! NSRegularExpression(pattern: $0) }
-
-    static func collect(_ value: AnyJSON, into names: inout Set<String>, sourceNames: Set<String>) {
-        switch value {
-        case .object(let members):
-            for (key, member) in members {
-                if key == "popup" { continue }
-                if key == "source", case .string(let name) = member { names.insert(name) }
-                collect(member, into: &names, sourceNames: sourceNames)
-            }
-        case .array(let items):
-            for item in items { collect(item, into: &names, sourceNames: sourceNames) }
-        case .string(let text):
-            guard text.contains("$") || text.contains("(") else { return }
-            let range = NSRange(text.startIndex..., in: text)
-            for pattern in patterns {
-                for match in pattern.matches(in: text, range: range) {
-                    if let r = Range(match.range(at: 1), in: text) { names.insert(String(text[r])) }
+        /// View → the views its actions open.
+        var links: [String: Set<String>] = [:]
+        for (name, view) in model.views {
+            var readers: [String: [String]] = [:]
+            scan.opened = []
+            for (index, entry) in view.children.enumerated() {
+                if case .string(let key) = entry {
+                    add("\(name)/\(key)", model.widgets[key] ?? .null, to: &readers)
+                } else {
+                    add("\(name)/\(index)", entry, to: &readers)
                 }
             }
-            if text.contains("host_health") {
-                names.insert(SourceReaders.system)
-                names.formUnion(sourceNames.filter { $0.hasPrefix("host:") })
+            if actions {
+                for (key, action) in view.keys.sorted(by: { $0.key < $1.key }) {
+                    add("views/\(name)/keys/\(key)", action, to: &readers)
+                }
             }
+            views[name] = readers
+            links[name] = scan.opened
+        }
+        for (name, expression) in model.enabledExpressions {
+            add("views/\(name)/enabled", .string(expression), to: &shared)
+        }
+        scan.opened = []
+        if actions {
+            for (key, action) in model.keys { add("keys/\(key)", action, to: &shared) }
+        }
+        if let background = model.backgroundSpec, background.isDynamic {
+            let source = background.source.map { AnyJSON.object(["source": .string($0)]) }
+            let fields = [background.value, background.condition, background.artwork, source].compactMap { $0 }
+            add("theme.background", .array(fields), to: &shared)
+        }
+        reachable = Set(shared.keys)
+        let keyed = model.views.values.filter { $0.key != nil }.map(\.name)
+        var left = scan.opened.union([model.defaultView] + model.pageOrder + keyed)
+        while let name = left.popFirst() {
+            reachable.formUnion(sources(in: name))
+            left.formUnion(links.removeValue(forKey: name) ?? [])
+        }
+    }
+
+    /// The readers of a loaded config; none for a `Config` made by hand.
+    public init(config: Config) {
+        guard let expanded = config.expanded else {
+            self.init()
+            return
+        }
+        self.init(model: RenderConfigModel(expanded: expanded))
+    }
+
+    /// The sources that can be read while `view` is current.
+    public func sources(in view: String) -> Set<String> {
+        Set(shared.keys).union((views[view] ?? [:]).keys)
+    }
+
+    /// Everything that reads `source`, in every view.
+    public func readers(of source: String) -> [String] {
+        views.keys.sorted().flatMap { views[$0]?[source] ?? [] } + (shared[source] ?? []).sorted()
+    }
+
+    /// The sources `expression` (or text with holes) names.
+    static func named(in expression: String, model: RenderConfigModel) -> Set<String> {
+        var scan = SourceScan(model: model, popups: false)
+        scan.collect(.string(expression), SourceScan.Scope())
+        return scan.found
+    }
+}
+
+/// Collects the sources a widget or action can read, and the views it opens.
+private struct SourceScan {
+    /// What the templates around a value settled.
+    struct Scope {
+        /// Their data parameters by name, without those a `vars` hides.
+        var params: [String: AnyJSON] = [:]
+        /// The items the `show` of a usage preset or a system bar leaves out.
+        var hidden: Set<String> = []
+    }
+
+    let model: RenderConfigModel
+    let popups: Bool
+    let environment: ExprEnvironment
+    let functionNames: [String]
+    /// A popup, with the `hosts` of the widget that opens it (`addHosts`).
+    /// The popup sees nothing else of that widget.
+    private struct Popup: Equatable {
+        var widget: AnyJSON
+        var hosts: AnyJSON?
+    }
+    /// Popups may open each other, and a template may make a new one at every
+    /// step: each is scanned once, and past these limits any source counts.
+    private static let maxPopups = 500, maxClicks = 8
+    private var popupsSeen: [Popup] = []
+    private var inPopup = false
+    var found: Set<String> = []
+    /// The views that the actions seen so far open, until it is emptied.
+    var opened: Set<String> = []
+    /// Something reads a source by a computed name.
+    var readsAll = false
+
+    init(model: RenderConfigModel, popups: Bool) {
+        self.model = model
+        self.popups = popups
+        let functions = ExprEnvironment.userFunctions(of: model.expanded.tree)
+        functionNames = Array(functions.keys)
+        environment = ExprEnvironment.forFunctions(functions.mapValues(Self.withoutNameLists))
+    }
+
+    mutating func names(in value: AnyJSON) -> Set<String> {
+        found = []
+        readsAll = false
+        inPopup = false
+        popupsSeen = []
+        collect(value, Scope())
+        inPopup = true
+        var scanned = 0
+        for _ in 0..<Self.maxClicks {
+            let next = popupsSeen[scanned...]
+            scanned = popupsSeen.count
+            for popup in next { collect(popup) }
+        }
+        if scanned < popupsSeen.count { readsAll = true }
+        return readsAll ? found.union(model.sourceNames) : found
+    }
+
+    mutating func collect(_ value: AnyJSON, _ outer: Scope) {
+        switch value {
+        case .object(let members):
+            var scope = outer
+            if let params = members["$params"]?.objectValue {
+                scope.params.merge(params) { _, new in new }
+                scope.hidden = hiddenItems(members["$template"], show: params["show"])
+            }
+            for name in (members["vars"]?.objectValue ?? [:]).keys { scope.params[name] = nil }
+            if isOff(members["when"], scope) { return }
+            for (key, member) in members {
+                if key == "popup", case .object = member {
+                    let popup = Popup(widget: member, hosts: scope.params["hosts"])
+                    guard popups, !popupsSeen.contains(popup) else { continue }
+                    if popupsSeen.count < Self.maxPopups { popupsSeen.append(popup) } else { readsAll = true }
+                } else if key == "source", inPopup, Self.isComputed(member) {
+                    readsAll = true
+                } else if key == "source", case .string(let name) = member {
+                    found.insert(name)
+                } else if key == "view", case .string(let name) = member {
+                    opened.formUnion(TextTemplate.hasHoles(name) ? Set(model.views.keys) : [name])
+                    collect(member, scope)
+                } else if key == "cases", members["on"]?.stringValue == ".", case .object(let cases) = member {
+                    for (name, widget) in cases where !scope.hidden.contains(name) { collect(widget, scope) }
+                } else {
+                    collect(member, scope)
+                }
+            }
+        case .array(let items):
+            for item in items { collect(item, outer) }
+        case .string(let text):
+            collect(text: text, outer)
         default:
             break
+        }
+    }
+
+    /// A popup is expanded when it opens, so here too.
+    private mutating func collect(_ popup: Popup) {
+        var expander = Expander(registry: model.expanded.registry, raw: model.widgets)
+        let widget = expander.widget(popup.widget, path: "popup", depth: 0, chain: [])
+        let named = ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": widget])]))
+        collect(named.objectValue?["widgets"]?.objectValue?["popup"] ?? .null,
+                Scope(params: popup.hosts.map { ["hosts": $0] } ?? [:]))
+    }
+
+    /// Whether a popup works the value out when it opens.
+    private static func isComputed(_ value: AnyJSON) -> Bool {
+        value.stringValue.map(TextTemplate.hasHoles) ?? (value.objectValue?["expr"] != nil)
+    }
+
+    /// The items a literal `show` leaves out of the built-in presets that
+    /// draw one row per item.
+    private func hiddenItems(_ templates: AnyJSON?, show: AnyJSON?) -> Set<String> {
+        guard case .array(let list)? = show else { return [] }
+        let shown = Set(list.compactMap(\.stringValue))
+        func uses(_ name: String) -> Bool {
+            templates?.arrayValue?.contains(.string(name)) == true && model.expanded.registry.lookup(name)?.builtin == true
+        }
+        if uses("systemBar") {
+            return Set(WidgetConfig.systemBarItems).subtracting(shown.isEmpty ? Set(WidgetConfig.systemBarDefaultItems) : shown)
+        }
+        return uses("aiUsage") || uses("aiPlan") ? Set(["claude", "codex"]).subtracting(shown) : []
+    }
+
+    /// A `when` that only asks for a template parameter, and the parameter
+    /// says no.
+    private func isOff(_ when: AnyJSON?, _ scope: Scope) -> Bool {
+        guard let text = when?.stringValue, text.hasPrefix("$") else { return false }
+        let words = text.dropFirst().split(separator: " ")
+        switch (words.count, words.first.flatMap { scope.params[String($0)] }) {
+        case (1, .bool(let value)?): return !value
+        case (3, .bool(let value)?): return words[1] == "|" && words[2] == "not" && value
+        default: return false
+        }
+    }
+
+    // MARK: Expressions
+
+    /// `$sources | keys`: the names, not the data.
+    private static let nameList = try! NSRegularExpression(pattern: #"\$sources\s*\|\s*keys(_unsorted)?\b"#)
+    /// `$also[] | $sources[.]`: names a parameter holds.
+    private static let parameterNames = try! NSRegularExpression(
+        pattern: #"\$([A-Za-z_]\w*)\[\]\s*\|\s*\$sources\[\s*\.\s*\]"#)
+
+    static func withoutNameLists(_ text: String) -> String {
+        guard text.contains("$sources") else { return text }
+        return nameList.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "(null)")
+    }
+
+    private mutating func collect(text: String, _ scope: Scope) {
+        guard text.contains("$") || text.contains("(") || functionNames.contains(where: text.contains) else { return }
+        let text = resolveNames(Self.withoutNameLists(text), scope)
+        var expressions = [text]
+        if TextTemplate.hasHoles(text), case .success(let template) = TextTemplate.parse(text) {
+            expressions = template.holes.map(\.expression)
+        }
+        for expression in expressions {
+            guard case .success(let compiled) = environment.compile(expression) else { continue }
+            for use in compiled.references.variables where use.name == "sources" || use.name == "history" {
+                add(use.path.first)
+            }
+            for call in compiled.references.calls {
+                switch call.name {
+                case "meta":
+                    if let name = call.arguments.first??.stringValue { found.insert(name) }
+                case "history", "history_times":
+                    add(call.arguments.first??.stringValue)
+                case "host_health":
+                    addHosts(scope.params["hosts"])
+                default:
+                    break
+                }
+            }
+        }
+    }
+
+    private mutating func add(_ name: String?) {
+        if let name { found.insert(name) } else { readsAll = true }
+    }
+
+    /// `text` without the lookups whose names are template parameters: those
+    /// sources are added.
+    private mutating func resolveNames(_ text: String, _ scope: Scope) -> String {
+        guard text.contains("$sources[") else { return text }
+        var text = text
+        for match in Self.parameterNames.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let whole = Range(match.range, in: text), let name = Range(match.range(at: 1), in: text),
+                  case .array(let names)? = scope.params[String(text[name])] else { continue }
+            found.formUnion(names.compactMap(\.stringValue))
+            text.replaceSubrange(whole, with: "(null)")
+        }
+        return text
+    }
+
+    /// What `host_health` reads for a systemHealth's `hosts`: `system` for this
+    /// machine, `host:<name>` for one with a `url` (a host's own `source` is
+    /// found like any other). Every host when they aren't known here.
+    private mutating func addHosts(_ hosts: AnyJSON?) {
+        guard case .array(let hosts)? = hosts else {
+            found.formUnion(model.sourceNames.filter { $0.hasPrefix("host:") })
+            found.insert("system")
+            return
+        }
+        for host in hosts.compactMap(\.objectValue) {
+            if host["source"]?.stringValue == HostConfig.local {
+                found.insert("system")
+            } else if host["source"] == nil, let name = host["name"]?.stringValue {
+                found.insert("host:\(name)")
+            }
         }
     }
 }

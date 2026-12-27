@@ -10,13 +10,16 @@ import Foundation
 // Both the GTK app and `vestal daemon --headless` start from `headless()`.
 
 public enum LinuxPlatform {
+    /// One for the sources, the actions and `vestal status`: an action makes
+    /// the sources read the volume again.
+    static let audio = WirePlumberAudio()
+
     /// What the runtime's built-in sources read: the `system` source's own
     /// stats provider (kept for the process's lifetime, so a read after a
     /// long hide is still a delta), wpctl, playerctl.
     public static let sources = SourcePlatform(
-        system: SystemSampler(stats: LinuxSystemStats(), audio: WirePlumberAudio(),
-                              stateDirectory: SnapshotCache.platformDirectory() + "/state",
-                              makeStats: { LinuxSystemStats() }),
+        system: SystemSampler(stats: LinuxSystemStats(), audio: audio,
+                              stateDirectory: SnapshotCache.platformDirectory() + "/state"),
         media: PlayerctlBackend())
 
     /// For `LinuxApp` and `HeadlessApp`: the sources above, the inotify config watcher, and
@@ -26,19 +29,17 @@ public enum LinuxPlatform {
         let stats = LinuxSystemStats()
         _ = stats.cpuPercent()
         _ = stats.networkRate()
-        let audio = WirePlumberAudio()
         audio.refresh()
         return HeadlessPlatform(
             sources: sources,
             watcher: { InotifyConfigWatcher() },
             stats: {
-                // The volume is the previous reading (wpctl is a process);
-                // the next one starts now.
+                // The volume is the previous reading (wpctl is a process).
                 let volume = audio.lastKnown
                 audio.refresh()
                 return SystemStatsSample.read(stats, volume: volume)
             },
-            audio: WirePlumberAudio())
+            audio: audio)
     }
 }
 #endif

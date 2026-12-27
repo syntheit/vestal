@@ -229,6 +229,36 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(surface.applied.count, 1, "nothing changed: the dashboard stays as it is")
     }
 
+    /// A reload with an equal config: what `vestal reload` and SIGHUP do
+    /// after a token was rotated.
+    @MainActor
+    func testAReloadReadsTheSecretsAgain() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try "old-token".write(to: file, atomically: true, encoding: .utf8)
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        fetcher.reply("https://b.example/old-token", .error("refused"))
+        var config = runtimeConfig(sources: ["a": http("https://a.example/{{ $secrets.t }}"), "b": http("https://b.example/{{ $secrets.t }}")])
+        config.secrets = ["t": SecretConfig(file: file.path)]
+        let loaded = LoadedConfig(path: "/c.json", config: config, merged: .object([:]), warnings: [])
+        let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
+        let surface = FakeSurface()
+        let resident = Resident(loaded: loaded, runtime: runtime, surface: surface, load: { loaded }, watchedPath: { "/c.json" })
+        surface.keep(resident)
+        resident.start(hidden: true)
+        await waitUntil { runtime.snapshot(.source("a"))?.data != nil && runtime.snapshot(.source("b"))?.lastError != nil }
+
+        try "new-token".write(to: file, atomically: true, encoding: .utf8)
+        clock.advance(1)
+        XCTAssertEqual(resident.reload(), .ok)
+        await waitUntil { runtime.snapshot(.source("b"))?.lastError == nil }
+        XCTAssertEqual(fetcher.count("https://b.example/new-token"), 1, "a failed source tries the new token at once")
+        XCTAssertEqual(fetcher.calls.filter { $0.contains("//a.") }, ["https://a.example/old-token"], "one that worked waits")
+        XCTAssertEqual(runtime.scrub("old-token new-token"), "<secret> <secret>")
+        clock.advance(1800)
+        runtime.startDueJobs()
+        await waitUntil { fetcher.count("https://a.example/new-token") == 1 }
+    }
+
     @MainActor
     func testAFileThatDoesNotParseKeepsTheRunningConfig() async {
         let loader = Loader(loaded())
@@ -287,6 +317,101 @@ final class ResidentTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 150_000_000)
         XCTAssertEqual(loader.calls, 1)
     }
+
+    #if os(Linux)
+    // With the real watcher and files.
+
+    /// A resident on `path`, or on the default config path.
+    @MainActor
+    private func makeWatching(_ path: String? = nil, load: @escaping () -> LoadedConfig) -> (Resident, FakeSurface) {
+        let surface = FakeSurface(), loaded = load()
+        let resident = Resident(loaded: loaded, runtime: AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil),
+                                surface: surface, watcher: InotifyConfigWatcher(), reloadDelay: 0.05, load: load,
+                                watchedPath: { path ?? ConfigLoader.watchedPath() })
+        surface.keep(resident)
+        return (resident, surface)
+    }
+
+    private func write(_ hotkey: String, to path: String) throws {
+        try "{\"version\": 1, \"hotkey\": \"\(hotkey)\"}".write(toFile: path, atomically: false, encoding: .utf8)
+    }
+
+    @MainActor
+    func testASaveDuringAReloadCounts() async throws {
+        let path = try makeTemporaryDirectory().path + "/config.json"
+        try write("f1", to: path)
+        var saveDuringLoad = false
+        let (resident, _) = makeWatching(path) {
+            let loaded = ConfigLoader.load(path: path)
+            if saveDuringLoad {
+                saveDuringLoad = false
+                try? self.write("f3", to: path)
+            }
+            return loaded
+        }
+        resident.start(hidden: true)
+        defer { resident.shutdown() }
+        saveDuringLoad = true
+        try write("f2", to: path)
+        await waitUntil { resident.loaded.config.hotkey == "f3" }
+    }
+
+    @MainActor
+    func testALinkWithoutItsTargetKeepsTheConfigUntilTheTargetIsBack() async throws {
+        let dir = try makeTemporaryDirectory().path
+        let manager = FileManager.default
+        for folder in ["/vestal", "/dotfiles/repo", "/away"] {
+            try manager.createDirectory(atPath: dir + folder, withIntermediateDirectories: true)
+        }
+        try write("f1", to: dir + "/dotfiles/repo/config.json")
+        // As Home Manager's out-of-store links: a link to a link.
+        try manager.createSymbolicLink(atPath: dir + "/link.json", withDestinationPath: "dotfiles/repo/config.json")
+        try manager.createSymbolicLink(atPath: dir + "/vestal/config.json", withDestinationPath: dir + "/link.json")
+        let (resident, _) = makeWatching(dir + "/vestal/config.json") {
+            ConfigLoader.load(environment: ["XDG_CONFIG_HOME": dir], home: "/nonexistent")
+        }
+        resident.start(hidden: true)
+        defer { resident.shutdown() }
+        XCTAssertEqual(resident.loaded.config.hotkey, "f1")
+
+        try manager.moveItem(atPath: dir + "/dotfiles/repo/config.json", toPath: dir + "/away/config.json")
+        await waitUntil { resident.status().warnings.contains { $0.contains("repo/config.json, which is missing") } }
+        XCTAssertEqual(resident.loaded.config.hotkey, "f1", "the running config stays")
+
+        try write("f2", to: dir + "/away/config.json")
+        try manager.moveItem(atPath: dir + "/away/config.json", toPath: dir + "/dotfiles/repo/config.json")
+        await waitUntil { resident.loaded.config.hotkey == "f2" }
+        XCTAssertFalse(resident.status().warnings.contains { $0.contains("missing") })
+
+        // git also deletes the folders a checkout leaves empty.
+        try manager.removeItem(atPath: dir + "/dotfiles")
+        await waitUntil { resident.status().warnings.contains { $0.contains("repo/config.json, which is missing") } }
+        try manager.createDirectory(atPath: dir + "/dotfiles/repo", withIntermediateDirectories: true)
+        try write("f3", to: dir + "/dotfiles/repo/config.json")
+        await waitUntil { resident.loaded.config.hotkey == "f3" }
+        try write("f4", to: dir + "/dotfiles/repo/config.json")
+        await waitUntil { resident.loaded.config.hotkey == "f4" }
+
+        try manager.removeItem(atPath: dir + "/vestal/config.json")
+        await waitUntil { resident.loaded.path == nil }
+    }
+
+    @MainActor
+    func testAFirstConfigIsNoticed() async throws {
+        let dir = try makeTemporaryDirectory().path
+        let names = ["XDG_CONFIG_HOME", "VESTAL_CONFIG"]
+        let saved = names.map { ProcessInfo.processInfo.environment[$0] }
+        setenv("XDG_CONFIG_HOME", dir, 1)
+        unsetenv("VESTAL_CONFIG")
+        defer { for (name, value) in zip(names, saved) { if let value { setenv(name, value, 1) } else { unsetenv(name) } } }
+        let (resident, _) = makeWatching { ConfigLoader.load() }
+        XCTAssertNil(resident.loaded.path)
+        resident.start(hidden: true)
+        defer { resident.shutdown() }
+        try write("f1", to: dir + "/vestal/config.json")
+        await waitUntil { resident.loaded.config.hotkey == "f1" }
+    }
+    #endif
 
     // MARK: Shutdown
 
@@ -372,7 +497,7 @@ final class ResidentTests: XCTestCase {
         XCTAssertFalse(reload.ok)
         XCTAssertEqual(resident.loaded, first)
 
-        let hidden = await runOffMain { CLI.send(.hide, client: { try IPCClient.send($0, path: path) }, launch: {}) }
+        let hidden = await runOffMain { CLI.send(IPCRequest(.hide), client: { try IPCClient.send($0.command, path: path) }, launch: {}) }
         XCTAssertEqual(hidden, CLI.Output(status: 0))
         XCTAssertFalse(resident.isVisible)
 

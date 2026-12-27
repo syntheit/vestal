@@ -88,6 +88,8 @@ final class RenderPass {
     /// An evaluation read the time or `$meta`: from here on, nothing is
     /// replayed or recorded.
     private var moved = false
+    /// The code given to the templates of the popup being rendered.
+    private var popupCode: Set<String> = []
 
     init(model: RenderConfigModel, data: RenderData, now: Date, view: String,
          timeZone: TimeZone = .current, locale: Locale = .current, os: String = RenderPass.currentOS) {
@@ -191,9 +193,11 @@ final class RenderPass {
     }
 
     /// A popup: its widget is already expanded and its `{"expr"}`
-    /// values filled in.
-    func renderPopup(_ widget: [String: AnyJSON], replay: [MemoEntry] = []) -> RenderedChild {
+    /// values filled in. `code` is what its templates were given.
+    func renderPopup(_ widget: [String: AnyJSON], code: Set<String>, replay: [MemoEntry] = []) -> RenderedChild {
         begin(replay: replay)
+        popupCode = code
+        defer { popupCode = [] }
         let node = build(widget, id: "popup/0", scope: baseScope(), axis: .v)
         return finish(node)
     }
@@ -396,7 +400,7 @@ final class RenderPass {
                 return RenderNode.Grid.Column(width: width, align: align)
             }
         }
-        let count = max(1, Int(TextStyle.size(resolved) ?? Double(fallback)))
+        let count = Int(clamping: TextStyle.size(resolved) ?? Double(fallback), to: 1...100)
         return Array(repeating: RenderNode.Grid.Column(width: .fill), count: count)
     }
 
@@ -433,7 +437,7 @@ final class RenderPass {
         }
         if bool(w["reverse"], id: id, field: "reverse", scope: scope) == true { items.reverse() }
         if let limit = number(w["limit"], id: id, field: "limit", scope: scope), limit >= 0 {
-            items = Array(items.prefix(Int(limit)))
+            items = Array(items.prefix(Int(clamping: limit, to: 0...100_000)))
         }
         return items
     }
@@ -632,7 +636,7 @@ final class RenderPass {
             case nil: content = ""
             }
         }
-        let lines = number(w["lines"], id: id, field: "lines", scope: s).map { max(1, Int($0)) }
+        let lines = number(w["lines"], id: id, field: "lines", scope: s).map { Int(clamping: $0, to: 1...10_000) }
         let textAlign = RenderTextAlign(rawValue: string(w["align"], id: id, field: "align", scope: s) ?? "start") ?? .start
         guard let iconName = string(w["icon"], id: id, field: "icon", scope: s), !iconName.isEmpty else {
             return textNode(id: id, text: content, style: style, lines: lines, align: textAlign)
@@ -780,7 +784,7 @@ final class RenderPass {
             ringContent.dot = true
             ringContent.dotColor = w["dotColor"].flatMap { color($0, id: id, field: "dotColor", scope: s, value: s.vars["value"]) }
         }
-        ringContent.ticks = Swift.max(0, Swift.min(120, Int(number(w["ticks"], id: id, field: "ticks", scope: s) ?? 0)))
+        ringContent.ticks = Int(clamping: number(w["ticks"], id: id, field: "ticks", scope: s) ?? 0, to: 0...120)
         if case .array(let labels)? = w["labels"] {
             ringContent.labels = labels.prefix(4).map { label in
                 label.stringValue.map { renderText($0, id: id, field: "labels", scope: s) } ?? ""
@@ -945,7 +949,7 @@ final class RenderPass {
         if let v = string(w["alignSelf"], id: id, field: "alignSelf", scope: scope), let a = RenderAlign(rawValue: v), a != .baseline {
             node.alignSelf = a
         }
-        if let v = number(w["span"], id: id, field: "span", scope: scope) { node.span = Swift.max(1, Int(v)) }
+        if let v = number(w["span"], id: id, field: "span", scope: scope) { node.span = Int(clamping: v, to: 1...100) }
         if case .string(let alt)? = w["alt"] { node.alt = renderText(alt, id: id, field: "alt", scope: scope) }
     }
 
@@ -1030,7 +1034,12 @@ final class RenderPass {
 
     /// A color field: a name, hex, `name@alpha`, `{"steps", "of"}`
     /// or `{"expr"}`. Unknown names are reported and draw as `text`.
-    func color(_ value: AnyJSON, id: String, field: String, scope: Scope, value current: JQValue?) -> String? {
+    ///
+    /// An `{"expr"}` may give a color that holds code itself, as `$color` does
+    /// in a template used with `"color": {"expr": …}`. That code runs only when
+    /// it is written in the config, so fetched data can't add any, and `depth`
+    /// stops data that leads back to the same expression.
+    func color(_ value: AnyJSON, id: String, field: String, scope: Scope, value current: JQValue?, depth: Int = 0) -> String? {
         switch value {
         case .string(let text):
             if let resolved = model.palette.resolve(text) { return resolved }
@@ -1041,7 +1050,9 @@ final class RenderPass {
                 var s = scope
                 if let current { s.vars["value"] = current }
                 guard let result = eval(expression, id: id, field: field, scope: s), result != .null else { return nil }
-                return color(result.anyJSON, id: id, field: field, scope: scope, value: current)
+                var color = result.anyJSON
+                if case .object = color { color = ComputedValue.plain(color, keeping: depth < 8 ? model.writtenCode.union(popupCode) : []) }
+                return self.color(color, id: id, field: field, scope: scope, value: current, depth: depth + 1)
             }
             if case .array(let stops)? = members["steps"] {
                 var input: JQValue? = current
@@ -1055,7 +1066,7 @@ final class RenderPass {
                     if first == nil { first = pair[1] }
                     if x >= threshold { chosen = pair[1] }
                 }
-                return (chosen ?? first).flatMap { color($0, id: id, field: field, scope: scope, value: current) }
+                return (chosen ?? first).flatMap { color($0, id: id, field: field, scope: scope, value: current, depth: depth) }
             }
             report(id: id, field: field, severity: "warning", code: "unknown-color", message: "not a color")
             return nil
@@ -1145,25 +1156,8 @@ final class RenderPass {
     }
 
     static func formatExpression(_ name: String) -> String? {
-        let simple = [
-            "int": "fmt_int", "number": "fmt_number", "percent": "fmt_percent", "thousands": "fmt_thousands",
-            "compact": "fmt_compact", "bytes": "fmt_bytes", "rate": "fmt_rate", "duration": "fmt_duration",
-            "uptime": "fmt_uptime", "relative": "fmt_relative", "startsIn": "starts_in",
-            "integer": "fmt_legacy(\"int\")", "decimal": "fmt_legacy(\"decimal\")",
-        ]
-        if let fn = simple[name] { return fn }
-        let parts = name.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return nil }
-        let argument = parts[1]
-        func quoted(_ s: String) -> String { AnyJSON.string(s).canonicalText() }
-        switch parts[0] {
-        case "fixed": return Int(argument).map { "fmt_fixed(\($0))" }
-        case "percent": return Int(argument).map { "fmt_percent(\($0))" }
-        case "thousands": return Int(argument).map { "fmt_thousands(\($0))" }
-        case "duration": return Int(argument).map { "fmt_duration(\($0))" }
-        case "time": return "fmt_time(\(quoted(argument)))"
-        case "localized": return "fmt_localized(\(quoted(argument)))"
-        default: return nil
+        VestalFunctions.format(name).map { function, argument in
+            argument.map { "\(function)(\($0.jsonText()))" } ?? function
         }
     }
 

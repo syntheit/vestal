@@ -296,16 +296,10 @@
       "description": "A labeled value of a keyValueList. It needs pick or picks.",
       "properties": {
         "format": {
-          "description": "int (alias integer): a whole number. decimal (alias %.2f): two decimals. Absent: as is.",
-          "enum": [
-            "int",
-            "integer",
-            "decimal",
-            "%.2f"
-          ],
+          "description": "decimal (alias %.2f): two decimals. integer: the same as int. Or a format name of text, such as int, fixed:N, thousands or percent. Absent, or a value it can't format: as is.",
           "examples": [
-            "int",
-            "decimal"
+            "decimal",
+            "thousands"
           ],
           "type": "string",
           "x-vestal-kind": "literal",
@@ -1640,7 +1634,7 @@
           "x-vestal-since": "0.4"
         },
         "ics": {
-          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYSETPOS, BYWEEKNO, ...) are left out.",
+          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out.",
           "examples": [
             [
               "~/.calendars/work",
@@ -1714,7 +1708,7 @@
             }
           ],
           "default": "10s",
-          "description": "For ics and caldav URLs.",
+          "description": "Reading a file, a directory, a Thunderbird profile or a URL fails after this long.",
           "examples": [
             "5s"
           ],
@@ -5194,7 +5188,7 @@
           "x-vestal-since": "0.4"
         },
         "ics": {
-          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYSETPOS, BYWEEKNO, ...) are left out.",
+          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out.",
           "examples": [
             [
               "~/.calendars/work",
@@ -22748,7 +22742,7 @@
             "array",
             "null"
           ],
-          "x-vestal-kind": "literal",
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "loading": {

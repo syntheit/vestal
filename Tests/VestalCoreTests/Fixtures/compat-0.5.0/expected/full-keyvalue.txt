@@ -9,12 +9,12 @@ check-config --platform macos
 sources
   {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda"],"when":"always"}
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":["main/systemBar"],"when":"visible"}
-  {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":["main/systemBar"],"when":"visible"}
+  {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
   {"definition":{"parse":"exists","path":"~/.cache/privacy-mode","refresh":"1s","type":"file","when":"visible"},"name":"inline:502c204d","origin":"inline","refresh":"1s","status":"idle","type":"file","usedBy":["main/systemBar"],"when":"visible"}
   {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/spotify"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"refresh":"4h","type":"http","url":"https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,GBP,JPY"},"name":"rates","origin":"config","refresh":"4h","status":"idle","type":"http","usedBy":["main/exchange"],"when":"always"}
-  {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/systems","main/spotify"],"when":"visible"}
+  {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/spotify","main/systems"],"when":"visible"}
   {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/Lisbon?m&format=j1"},"name":"weather","origin":"config","refresh":"30m","status":"idle","type":"http","usedBy":["main/weather"],"when":"always"}
   {"definition":{"argv":["foyer-api","--host","https://backup.example.com","/api/health"],"maxAge":"30m","refresh":"5s","timeout":"10s","transform":"foyer_health","type":"command","when":"visible"},"name":"host:backup","origin":"health","refresh":"5s","status":"idle","type":"foyer","usedBy":["main/systems"],"when":"visible"}
   {"definition":{"argv":["foyer-api","--host","https://edge.example.com","/api/health"],"maxAge":"30m","refresh":"5s","timeout":"10s","transform":"foyer_health","type":"command","when":"visible"},"name":"host:edge","origin":"health","refresh":"5s","status":"idle","type":"foyer","usedBy":["main/systems"],"when":"visible"}

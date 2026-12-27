@@ -4,7 +4,7 @@
 # What each VESTAL binary costs, as a Markdown table with a column per binary:
 # the median of N runs (default 5) and their range. The runs of the binaries
 # alternate, so a change in the machine's load falls on all of them. One run of
-# one binary takes about 5 minutes. Use release builds, an otherwise idle
+# one binary takes about 6 minutes. Use release builds, an otherwise idle
 # machine, and the same render node every time ($VESTAL_RENDER_NODE, see
 # sandbox.sh). On NixOS, give it packages built by Nix, or run it in `nix
 # develop`: other builds crash when they format a time. It stops when the GTK UI
@@ -122,6 +122,12 @@ measure() {
   cli "\`toggle\`: CPU, ms" toggle
   quit
 
+  VESTAL_CONFIG=$dir/processes.json start --headless
+  tell show
+  sleep 5
+  shown "Headless, shown with topProcesses"
+  quit
+
   GDK_DEBUG=opengl start
   record "GTK, hidden before the first show: memory, MB" "$(rss)"
   tell show
@@ -215,6 +221,8 @@ STUB
     "weather": { "type": "file", "url": null, "path": "$root/Tests/VestalCoreTests/Fixtures/full/weather.json" },
     "calendar": { "ics": ["$dir/calendar.ics"] } } }
 JSON
+  sed '1a "views": { "main": { "children": ["clock", "systemBar", "media", "agenda", "systems", "weather", { "type": "topProcesses" }] } },' \
+    "$dir/home/.config/vestal/config.json" > "$dir/processes.json"
 done
 
 load=$(cut -d' ' -f1-3 /proc/loadavg)

@@ -9,7 +9,7 @@ The same for every command:
 | Code | Meaning |
 |---|---|
 | 0 | Success. Warnings may have been printed. |
-| 1 | Runtime failure: the config is unreadable or not JSON, a fetch failed, or no instance runs where one is required. |
+| 1 | Runtime failure: the config is missing, unreadable or not JSON (`vestal: <file>: <problem>`; a command that reads the file itself never uses the built-in defaults instead; `sources` and `fetch` show what a running instance uses, and `vestal status` says when that is the defaults), a fetch failed, or no instance runs where one is required. |
 | 2 | Usage error. |
 | 3 | The config or expression has errors (`check-config`, `eval`, `render --strict`; with `check-config --strict`, warnings too). |
 | 4 | Not found: an unknown source, view, docs topic or icon. A did-you-mean goes to stderr. |
@@ -20,15 +20,16 @@ With `--json`, a usage or lookup error goes to stderr as `{"error": {"code": "..
 ## Common options
 
 - `--config <path>` reads another config than the one vestal loads (`-` reads stdin, where supported). A config other than the running instance's is a draft.
+- `$VESTAL_CONFIG` names your own config, never a draft. When the running instance loaded another file, `sources`, `fetch`, `render`, `eval` and `screenshot` don't ask it.
 - `--at <time>` freezes `now`: epoch seconds or ISO 8601 (`2026-09-27T14:03:00Z`).
-- `TZ` and `VESTAL_LOCALE` (such as `en_US`) fix the time zone and locale, for reproducible output.
+- `TZ` and `VESTAL_LOCALE` (such as `en_US`) fix the time zone and locale, for reproducible output. With `VESTAL_LOCALE`, `render`, `eval` and `screenshot` don't ask the running instance. It answers in its own time zone: with `TZ` add `--cached`, `--fetch` or `--data`.
 
 For `render`, `eval`, `explain` and `screenshot`, data comes from:
 
 | Mode | Option | |
 |---|---|---|
-| auto | (default) | The running instance's data when the config is its own; else the disk cache when the source's definition matches; else fetched now. |
-| cached | `--cached` | The disk cache only; missing sources are not loaded. |
+| auto | (default) | The running instance's data when the config is its own (`explain` never asks it, but reads the cache it keeps); else the disk cache when the source's definition matches; else fetched now. |
+| cached | `--cached` | The disk cache only; missing sources are not loaded. It is kept by source name, so the data may come from an older definition or from another config's source of that name. |
 | fetch | `--fetch` | Fetch every source needed, now, in this process. |
 | fixtures | `--data <dir>` | `<dir>/<source>.json` (`.txt` for `parse: "raw"`, the type's name for inline sources, `<source>.error` for a failed fetch). Nothing is fetched. |
 
@@ -41,8 +42,8 @@ A draft makes HTTP requests and reads files, but its `command` sources and `comm
 | `vestal` | Start the dashboard and show it, or show the instance that runs already. |
 | `vestal daemon` | Start hidden (the launch agent and the systemd service run this). If an instance of this build runs, exit 0; one of another build is asked to quit and replaced. On Linux, with no display to connect to it exits 1 (the service restarts it). |
 | `vestal --headless`, `vestal daemon --headless` | The same without a UI (also `VESTAL_HEADLESS=1`): sources, these commands and stats; show and hide only change the state it reports. |
-| `vestal show [view]`, `vestal toggle [view]` | Show, or show or hide, the dashboard; start vestal if needed. `show` opens `view`, or `defaultView` without one (also when the dashboard is shown on another view). `toggle view` hides the dashboard when it is shown on that view, and otherwise shows that view. `view` must name a view of the config (exit 4 otherwise). |
-| `vestal press <key>` | Send a key to the running dashboard, as if typed on it (`h`, `2`, `tab`, `shift+tab`, `alt+i`, `escape`). Exit 1 when none runs or it is hidden. |
+| `vestal show [view]`, `vestal toggle [view]` | Show, or show or hide, the dashboard; start vestal if needed (on Linux as the systemd user service `vestal.service` when there is one, it answers within a few seconds and `$VESTAL_CONFIG` is unset, so also after a crash). `show` opens `view`, or `defaultView` without one (also when the dashboard is shown on another view). `toggle view` hides the dashboard when it is shown on that view, and otherwise shows that view. `view` must be a view of the running instance, or of the config when vestal has to start (exit 4 otherwise). |
+| `vestal press <key>` | Send a key to the running dashboard, as if typed on it (`h`, `2`, `tab`, `shift+tab`, `alt+i`, `escape`). Exit 1 when none runs, it is hidden, or the key is not bound to anything there. |
 | `vestal login-item on\|off\|status` | macOS, from `Vestal.app` (DMG or Homebrew): register or remove a login item that runs `vestal daemon` (hidden), through SMAppService; `status` prints `login-item: on`, `off` or that macOS waits for approval in System Settings. Off until turned on; independent of the Nix launch agent. Exit 1 from a bare executable and on Linux. |
 | `vestal hide`, `vestal reload`, `vestal quit` | Tell the running instance. Exit 1 when none runs; they never start one. |
 | `vestal status [--json]` | The running instance: pid, build, config file, warnings, each source's age and last error, and this machine's stats. |
@@ -56,11 +57,11 @@ What this machine supports: the OS; for each built-in source type (`system`, `me
 
 `vestal sources [--json] [--config <path>]`
 
-Every source (named, built-in, inline and adapter-made) with its type, refresh, `when`, age, status and the widgets that read it. It asks the running instance, else reads the disk cache (status `cache`).
+Every source (named, built-in, inline and adapter-made) with its type, refresh, `when`, age, status and what reads it, in every view (widgets with their popups, keys, `enabled` expressions, the background). It asks the running instance, else reads the disk cache (status `cache`).
 
 `vestal fetch <name> [--config <path>] [--raw] [--shape] [--json] [--cached] [--local] [--timeout <duration>] [--allow-commands] [--no-network]`
 
-Fetches a source now and prints its data, after `transform`, as pretty JSON with sorted keys. It asks the running instance when there is one; `--local` fetches in this process (a draft always does). `--raw`: the data before `transform`. `--cached`: the last data, without fetching. `--shape`: an outline of every path with its type and a sample value (`--shape --json`: `[{"path", "types", "nullable", "count", "sample"}]`). Exit 1 when the fetch fails (the error, with secrets scrubbed, on stderr), 4 for an unknown source.
+Fetches a source now and prints its data, after `transform`, as pretty JSON with sorted keys. It asks the running instance when there is one; `--local` fetches in this process (a draft always does). `--raw`: the data before `transform`. `--cached`: the last data, without fetching; the cache is kept by source name, so it may come from an older definition or another config. `--shape`: an outline of every path with its type and a sample value (`--shape --json`: `[{"path", "types", "nullable", "count", "sample"}]`). Exit 1 when the fetch fails (the error, with secrets scrubbed, on stderr), 4 for an unknown source.
 
 ## Writing a config
 
@@ -84,7 +85,7 @@ The JSON Schema (draft 2020-12, `$id` `urn:vestal:config:1`) of the config. Ever
 
 `vestal eval <expr> [--source <name> | --input <file|-> | --null-input] [--template] [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--allow-commands] [--no-network] [--json]`
 
-Evaluates a jq expression exactly as a widget would: the vestal functions, the config's `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the source's data (`--source`), a file (`--input`), or `null` (`--null-input`, `-n`). Prints each output as compact JSON on its own line. `--template` reads the argument as a text field with `{{ }}` holes and prints the string. `--var` binds `$name`. `--json`: `{"ok": true, "outputs": [...]}` or `{"ok": false, "error": {"kind", "offset", "message", "suggestion"}}`. Exit 3 for a compile or runtime error (with a caret under the position), 4 for an unknown source.
+Evaluates a jq expression exactly as a widget would: the vestal functions, the config's `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the source's data (`--source`), a file (`--input`), or `null` (`--null-input`, `-n`). Prints each output as compact JSON on its own line. `--template` reads the argument as a text field with `{{ }}` holes and prints the string. `--var` binds `$name`. `--json`: `{"ok": true, "outputs": [...]}` or `{"ok": false, "error": {"kind", "code", "offset", "message", "suggestion"}}`. A source it reads that has no data gives `null`, with the reason on stderr (`vestal: zpool: not loaded (draft: pass --allow-commands)`), or with `--json` in a `warnings` list; the exit code stays the same. Exit 3 for a compile or runtime error (with a caret under the position), 4 for an unknown source.
 
 ## Seeing the result
 
@@ -92,9 +93,9 @@ Evaluates a jq expression exactly as a widget would: the vestal functions, the c
 
 Builds the render model once and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
 
-`vestal explain <node id or widget key> [--view <name>] [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
+`vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
 
-Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics. A node id inside a widget (a list row) adds that node and its scope.
+Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics. A node id inside a widget (a list row) adds that node and its scope. An unknown view exits 4.
 
 ## Keys
 
@@ -114,7 +115,7 @@ Draws every sample (`vestal docs samples`) as `vestal screenshot` would, from th
 
 `vestal init [--starter <id>] [--list] [--print] [--force] [--path <file>]`
 
-Writes a starter dashboard's config (`vestal docs starters`) to the config path: `$VESTAL_CONFIG`, else `$XDG_CONFIG_HOME/vestal/config.json`, else `~/.config/vestal/config.json`; `--path` names another file. Without `--starter` it writes `default`. It prints what you must provide (a login, coordinates, a token) and how to edit the result with your agent (`vestal docs agents`). `--list` prints each starter's id, title and pitch; `--print` prints the config and writes nothing. An existing file is not replaced unless `--force`, which first copies it to `<file>.bak-<timestamp>`. A config that is a link into `/nix/store` is never touched: `init` prints `programs.vestal.starter = "<id>";` instead. Exit 4 for an unknown starter (with a did-you-mean), 1 when it refuses or can't write.
+Writes a starter dashboard's config (`vestal docs starters`) to the config path: `$VESTAL_CONFIG`, else `$XDG_CONFIG_HOME/vestal/config.json`, else `~/.config/vestal/config.json`; `--path` names another file. Without `--starter` it writes `default`. A running vestal switches to it at once, unless you gave `--path`. It prints what you must provide (a login, coordinates, a token) and how to edit the result with your agent (`vestal docs agents`). `--list` prints each starter's id, title and pitch; `--print` prints the config and writes nothing. An existing file is not replaced unless `--force`, which first copies it to `<file>.bak-<timestamp>`. A config that is a link into `/nix/store` is never touched: `init` prints `programs.vestal.starter = "<id>";` instead. Exit 4 for an unknown starter (with a did-you-mean), 1 when it refuses or can't write.
 
 ## Documentation
 

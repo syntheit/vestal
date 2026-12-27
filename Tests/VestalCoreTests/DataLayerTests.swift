@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 // The data layer, the pure parts: hashing and canonical JSON, source
@@ -110,12 +110,12 @@ final class SourceDefinitionTests: XCTestCase {
         XCTAssertEqual(config.origin(ofSource: "system"), "builtin")
         XCTAssertEqual(config.origin(ofSource: "rates"), "config")
 
-        let readers = SourceReaders.readers(of: config)
-        XCTAssertEqual(readers["system"], ["main/systemBar", "main/spotify", "main/systems"])
-        XCTAssertEqual(readers[spotify.inlineName], ["main/spotify"])
-        XCTAssertEqual(readers["claude"], ["main/systemBar"], "the claudeUsage item reads the named source")
-        XCTAssertEqual(readers["rates"], ["main/exchange"])
-        XCTAssertNil(readers["media"], "the built-in media source has no reader in a v0.3 layout")
+        let readers = TreeReaders(config: config)
+        XCTAssertEqual(readers.readers(of: "system"), ["main/systemBar", "main/spotify", "main/systems"])
+        XCTAssertEqual(readers.readers(of: spotify.inlineName), ["main/spotify"])
+        XCTAssertEqual(readers.readers(of: "claude"), ["main/systemBar"], "the claudeUsage item reads the named source")
+        XCTAssertEqual(readers.readers(of: "rates"), ["main/exchange"])
+        XCTAssertEqual(readers.readers(of: "media"), [], "the built-in media source has no reader in a v0.3 layout")
     }
 
     func testDefaultsDefineTheBuiltInSources() {
@@ -153,6 +153,144 @@ final class SecretsTests: XCTestCase {
         let resolved = try await store.resolve(source)
         XCTAssertEqual(resolved.url, "https://x.example/env-secret")
         XCTAssertEqual(resolved.headers, ["Authorization": "Bearer file-secret-value"])
+    }
+
+    /// A command that prints `value 1`, `value 2`… and the number of times it ran.
+    private func counter(_ directory: URL, before: String = "") -> (argv: [String], runs: () -> Int) {
+        let log = directory.appendingPathComponent("runs").path
+        return (["sh", "-c", "echo x >> \"$0\"; \(before) echo value $(wc -l < \"$0\")", log],
+                { (try? String(contentsOfFile: log, encoding: .utf8))?.count { $0 == "x" } ?? 0 })
+    }
+
+    func testSourcesThatWaitTogetherShareOneRun() async throws {
+        let command = counter(try makeTemporaryDirectory(), before: "sleep 0.3;")
+        let store = SecretStore(["c": SecretConfig(command: command.argv)])
+        let cancelled = Task { try await store.value("c") }
+        let others = (0..<3).map { _ in Task { try await store.value("c") } }
+        try await Task.sleep(nanoseconds: 100_000_000)
+        cancelled.cancel()
+        do {
+            _ = try await cancelled.value
+            XCTFail("a cancelled fetch does not wait for the command")
+        } catch {}
+        for other in others {
+            let value = try await other.value
+            XCTAssertEqual(value, "value 1")
+        }
+        XCTAssertEqual(command.runs(), 1)
+    }
+
+    func testAFailedRunIsTriedAgainAndSaysWhy() async throws {
+        let command = counter(try makeTemporaryDirectory(), before: "[ $(wc -l < \"$0\") = 1 ] && { echo not logged in >&2; exit 4; };")
+        let store = SecretStore(["c": SecretConfig(command: command.argv)])
+        do {
+            _ = try await store.value("c")
+            XCTFail("the first run fails")
+        } catch { XCTAssertEqual("\(error)", "secret \"c\": sh exited with status 4: not logged in") }
+        let value = try await store.value("c")
+        XCTAssertEqual(value, "value 2")
+    }
+
+    /// Answers a request that sends `accepted`, and refuses any other.
+    private func server(accepting accepted: Locked<String>) throws -> LocalHTTPServer {
+        let server = try LocalHTTPServer { request, write in
+            let ok = request.path == "/" + accepted.value
+            _ = write("HTTP/1.1 \(ok ? "200 OK" : "401 Unauthorized")\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+        }
+        addTeardownBlock { server.stop() }
+        return server
+    }
+
+    func testARefusedCommandSecretIsReadAgainButNotTooOften() async throws {
+        let command = counter(try makeTemporaryDirectory(), before: "printf t;")
+        let accepted = Locked("tvalue%201"), clock = FakeClock()
+        let server = try server(accepting: accepted)
+        let store = SecretStore(["c": SecretConfig(command: command.argv)], now: { clock.now })
+        let source = http("http://127.0.0.1:\(server.port)/{{ $secrets.c | @uri }}")
+        _ = try await store.fetch(source, with: LiveFetcher())
+        XCTAssertEqual(server.requests.count, 1)
+
+        // The token expires.
+        accepted.mutate { $0 = "tvalue%202" }
+        clock.advance(3600)
+        _ = try await store.fetch(source, with: LiveFetcher())
+        XCTAssertEqual(command.runs(), 2)
+        XCTAssertEqual(server.requests.map(\.path), ["/tvalue%201", "/tvalue%201", "/tvalue%202"], "read once more, sent once more")
+        XCTAssertEqual(store.scrub("tvalue 1, tvalue 2"), "<secret>, <secret>", "the replaced value too")
+
+        // Nothing helps: the command runs every five minutes, not on every retry.
+        accepted.mutate { $0 = "other" }
+        for _ in 0..<6 {
+            clock.advance(60)
+            do {
+                _ = try await store.fetch(source, with: LiveFetcher())
+                XCTFail("refused")
+            } catch { XCTAssertEqual("\(error)", "HTTP 401") }
+        }
+        XCTAssertEqual(command.runs(), 3)
+    }
+
+    func testARefusedFileSecretIsReadAgainAtOnce() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try "one".write(to: file, atomically: true, encoding: .utf8)
+        let server = try server(accepting: Locked("two"))
+        let store = SecretStore(["f": SecretConfig(file: file.path)])
+        let source = http("http://127.0.0.1:\(server.port)/{{ $secrets.f }}")
+        do {
+            _ = try await store.fetch(source, with: LiveFetcher())
+            XCTFail("refused")
+        } catch { XCTAssertEqual("\(error)", "HTTP 401") }
+        XCTAssertEqual(server.requests.count, 1, "an unchanged secret is not sent again")
+        try "two".write(to: file, atomically: true, encoding: .utf8)
+        _ = try await store.fetch(source, with: LiveFetcher())
+        XCTAssertEqual(server.requests.map(\.path), ["/one", "/one", "/two"])
+    }
+
+    func testEverySourceTypeSendsARefusedSecretAgain() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        let server = try server(accepting: Locked("two"))
+        let base = "http://127.0.0.1:\(server.port)/", url = base + "{{ $secrets.f }}"
+        var also = http(base + "two")
+        also.also = [url]
+        let sources = ["also": also, "ics": SourceConfig(type: "calendar", ics: [url]), "caldav": SourceConfig(type: "calendar", caldav: [url])]
+        for (name, source) in sources {
+            try "one".write(to: file, atomically: true, encoding: .utf8)
+            let store = SecretStore(["f": SecretConfig(file: file.path)])
+            try "two".write(to: file, atomically: true, encoding: .utf8)
+            let before = server.requests.count
+            // What the server then answers is no calendar.
+            _ = try? await store.fetch(source, with: LiveFetcher())
+            let paths = server.requests.dropFirst(before).map(\.path)
+            XCTAssertTrue(paths.contains("/one"), "\(name): \(paths)")
+            // `also` has one from the first round too.
+            XCTAssertGreaterThanOrEqual(paths.filter { $0 == "/two" }.count, name == "also" ? 2 : 1, "\(name): \(paths)")
+        }
+    }
+
+    /// A `flake`'s refused token leaves data and a note, not an error.
+    func testARefusalThatStillGaveDataReadsTheSecretAgain() async throws {
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try "one".write(to: file, atomically: true, encoding: .utf8)
+        let store = SecretStore(["f": SecretConfig(file: file.path)])
+        try "two".write(to: file, atomically: true, encoding: .utf8)
+        let fetcher = RefusingFetcher(accepted: "two")
+        let result = try await store.fetch(SourceConfig(type: "flake", headers: ["Authorization": "{{ $secrets.f }}"], path: "x", behind: true),
+                                           with: fetcher)
+        XCTAssertEqual(fetcher.sent.value, ["one", "two"])
+        XCTAssertFalse(result.refused)
+    }
+
+    func testALongSecretInACommandsErrorIsScrubbedWhole() async throws {
+        let token = String(repeating: "0123456789abcdef", count: 25)
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try token.write(to: file, atomically: true, encoding: .utf8)
+        let source = SourceConfig(type: "command", argv: ["sh", "-c", "echo \"bad credentials: Bearer $T\" >&2; exit 1"],
+                                  env: ["T": "{{ $secrets.f }}"])
+        let store = SecretStore(["f": SecretConfig(file: file.path)])
+        do {
+            _ = try await store.fetch(source, with: LiveFetcher())
+            XCTFail("the command fails")
+        } catch { XCTAssertEqual(store.scrub("\(error)"), "sh exited with status 1: bad credentials: Bearer <secret>") }
     }
 
     func testDraftsDontRunCommandSecretsAndUnknownSecretsFail() async {
@@ -206,6 +344,17 @@ final class HistoryStoreTests: XCTestCase {
         XCTAssertEqual(reloaded.values(source: "btc", name: "price"), [], "a new value expression starts over")
         XCTAssertFalse(reloaded.append(source: "btc", name: "other", value: 1, at: t0), "only configured histories")
     }
+
+    func testAClockSetBackLosesOnlyTheSamplesFromAfterTheNewTime() {
+        let store = HistoryStore(directory: nil), t0 = Date(timeIntervalSince1970: 1_790_000_000)
+        store.configure(source: "s", specs: ["v": HistorySpec(value: ".")], refresh: 60)
+        for (value, minute) in [(1.0, 0.0), (2, 1), (3, 61), (4, 62)] {
+            XCTAssertTrue(store.append(source: "s", name: "v", value: value, at: t0 + minute * 60))
+        }
+        XCTAssertTrue(store.append(source: "s", name: "v", value: 5, at: t0 + 120))
+        XCTAssertEqual(store.values(source: "s", name: "v"), [1, 2, 5])
+        XCTAssertFalse(store.append(source: "s", name: "v", value: 6, at: t0 + 90), "still `every` apart")
+    }
 }
 
 final class CachePrivacyTests: XCTestCase {
@@ -214,6 +363,7 @@ final class CachePrivacyTests: XCTestCase {
         let cache = SnapshotCache(directory: dir)
         let source = SourceConfig(type: "file", path: "/x")
         cache.save(SourceSnapshot(data: Data("[1]".utf8), fetchedAt: Date()), source: source, as: "a")
+        SnapshotCache.flush()
         let manager = FileManager.default
         XCTAssertEqual((try manager.attributesOfItem(atPath: dir)[.posixPermissions] as? NSNumber)?.intValue, 0o700)
         XCTAssertEqual((try manager.attributesOfItem(atPath: cache.path(for: "a"))[.posixPermissions] as? NSNumber)?.intValue, 0o600)
@@ -284,10 +434,10 @@ final class BuiltinShapeTests: XCTestCase {
         return members.keys.sorted().flatMap { key in [prefix + key] + keys(members[key]!, prefix: prefix + key + ".") }
     }
 
-    func testSystemShapeIsTheSameOnBothOperatingSystems() async {
-        let mac = await SystemSampler(stats: FixedStats(), audio: FixedAudio(VolumeInfo(level: 42, muted: false)),
+    func testSystemShapeIsTheSameOnBothOperatingSystems() async throws {
+        let mac = try await SystemSampler(stats: FixedStats(), audio: FixedAudio(VolumeInfo(level: 42, muted: false)),
                                       host: "atlas", os: "macos").read(SourceConfig(type: "system"))
-        let linux = await SystemSampler(stats: FixedStats(), audio: FixedAudio(nil), host: "mantle", os: "linux")
+        let linux = try await SystemSampler(stats: FixedStats(), audio: FixedAudio(nil), host: "mantle", os: "linux")
             .read(SourceConfig(type: "system"))
         XCTAssertEqual(keys(mac), keys(linux))
         XCTAssertEqual(keys(mac), [
@@ -325,13 +475,13 @@ final class BuiltinShapeTests: XCTestCase {
         XCTAssertEqual(l["audio"], .object(["volume": .null, "muted": .null]), "audio is always an object")
     }
 
-    func testUnknownValuesAreNullNeverZero() async {
+    func testUnknownValuesAreNullNeverZero() async throws {
         var stats = FixedStats()
         stats.bytes = nil
         stats.psi = nil
         stats.batteryInfo = nil
         stats.temperatureValue = 0
-        guard case .object(let o) = await SystemSampler(stats: stats, audio: nil, os: "linux").read(SourceConfig(type: "system"))
+        guard case .object(let o) = try await SystemSampler(stats: stats, audio: nil, os: "linux").read(SourceConfig(type: "system"))
         else { return XCTFail() }
         XCTAssertEqual(o["battery"], .null)
         XCTAssertEqual(o["temperature"], .object(["cpu": .null]))

@@ -74,20 +74,12 @@ public enum FlakeInputs {
             }
             inputs.append(Input(
                 name: name, type: type, owner: owner, repo: repo, ref: original["ref"]?.stringValue, rev: rev,
-                lastModified: integer(locked["lastModified"]), url: url,
+                lastModified: locked["lastModified"]?.intValue, url: url,
                 pinned: original["rev"]?.stringValue != nil,
                 comparable: type == "github" && host == nil && owner != nil && repo != nil && rev != nil,
                 behind: nil))
         }
         return inputs
-    }
-
-    private static func integer(_ value: AnyJSON?) -> Int? {
-        switch value {
-        case .int(let i)?: return i
-        case .double(let d)?: return d.isFinite ? Int(d) : nil
-        default: return nil
-        }
     }
 
     // MARK: Behind
@@ -124,7 +116,7 @@ public enum FlakeInputs {
         for index in inputs.indices {
             guard let repository = data["i\(index)"]?.objectValue else { continue }
             let branch = repository["ref"]?.objectValue ?? repository["defaultBranchRef"]?.objectValue
-            out[index].behind = integer(branch?["compare"]?.objectValue?["behindBy"])
+            out[index].behind = branch?["compare"]?.objectValue?["behindBy"]?.intValue
         }
         return out
     }

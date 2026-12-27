@@ -174,10 +174,6 @@ public enum InitCommand {
         return resolved.hasPrefix("/nix/store/")
     }
 
-    static func exists(_ path: String) -> Bool {
-        (try? FileManager.default.attributesOfItem(atPath: path)) != nil
-    }
-
     static func timestamp(_ date: Date) -> String {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
@@ -185,12 +181,14 @@ public enum InitCommand {
         return String(format: "%04d%02d%02d-%02d%02d%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0, c.hour ?? 0, c.minute ?? 0, c.second ?? 0)
     }
 
+    /// `reload` tells a running instance that its config was written.
     public static func run(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: String = CommandRunner.homeDirectory(),
         platform: ConfigPlatform = .current,
-        now: Date = Date()
+        now: Date = Date(),
+        reload: () -> Void = {}
     ) -> Output {
         let options: Options
         switch parse(arguments) {
@@ -236,7 +234,7 @@ public enum InitCommand {
         }
         var backup: String?
         var mode: NSNumber?
-        if exists(target) {
+        if ConfigLoader.entryExists(target) {
             guard options.force else {
                 return Output(status: 1, stderr: "vestal: \(target) exists; --force replaces it after copying it to \(target).bak-<timestamp>\n")
             }
@@ -245,7 +243,7 @@ public enum InitCommand {
             }
             var copy = target + ".bak-" + timestamp(now)
             var n = 1
-            while exists(copy) { n += 1; copy = target + ".bak-" + timestamp(now) + "-\(n)" }
+            while ConfigLoader.entryExists(copy) { n += 1; copy = target + ".bak-" + timestamp(now) + "-\(n)" }
             do {
                 let old = try Data(contentsOf: URL(fileURLWithPath: target))
                 try old.write(to: URL(fileURLWithPath: copy))
@@ -265,6 +263,7 @@ public enum InitCommand {
         } catch {
             return Output(status: 1, stderr: "vestal: can't write \(target): \(error.localizedDescription)\n")
         }
+        if options.path == nil { reload() }
 
         var out = "Wrote the \(starter.title) starter to \(target)\n"
         if let backup { out += "The file it replaced is at \(backup)\n" }

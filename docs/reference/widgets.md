@@ -35,7 +35,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `clip` | boolean | `false` | Clip the children to the frame. |
 | `spaceBefore` | number | the parent's gap | Space before this child in a stack or row. Ignored on the first visible child. |
 | `alignSelf` | `start`, `center`, `end`, `stretch` | the parent's `align` | |
-| `span` | integer | `1` | Grid columns this child takes. |
+| `span` | integer | `1` | Grid columns this child takes, at most 100. |
 | `action` | action or list | none | Run on click and on `key` (`vestal docs actions`). |
 | `key` | key or `"auto"` | none | A key that runs `action` (`vestal docs keys`). |
 | `keyHint` | text | the first text | Letters `"auto"` tries, in order. |
@@ -78,7 +78,7 @@ Children left to right. Same fields as `stack`; `align` defaults to `center` and
 
 ### `grid`
 
-Children row by row in aligned columns. `columns` is a count of equal `fill` columns, or a list of `{"width": number | "fill" | "fit", "align": "start" | "center" | "end"}`. A child may set `span`. `gap` is between columns, `rowGap` between rows.
+Children row by row in aligned columns. `columns` is a count of equal `fill` columns (at most 100), or a list of `{"width": number | "fill" | "fit", "align": "start" | "center" | "end"}`. A child may set `span`. `gap` is between columns, `rowGap` between rows.
 
 ```json
 { "type": "grid", "columns": [ { "width": 80 }, { "width": "fill" } ], "gap": 12, "rowGap": 6, "source": "system", "children": [

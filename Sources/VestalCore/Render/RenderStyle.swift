@@ -103,7 +103,7 @@ public struct RenderPalette: Equatable, Sendable {
 
     static func alphaSuffix(_ text: String) -> Double? {
         let parts = text.split(separator: "@", maxSplits: 1)
-        guard parts.count == 2, let alpha = Double(parts[1]) else { return nil }
+        guard parts.count == 2, let alpha = Double(parts[1]), alpha.isFinite else { return nil }
         return min(max(alpha, 0), 1)
     }
 
@@ -111,8 +111,7 @@ public struct RenderPalette: Equatable, Sendable {
     static func withAlpha(_ hex: String, _ alpha: Double) -> String {
         let digits = Array(hex.dropFirst())
         guard digits.count == 8, let a = Int(String(digits[6...7]), radix: 16) else { return hex }
-        let scaled = Int((Double(a) * alpha).rounded())
-        return "#" + String(digits[0..<6]) + String(format: "%02x", min(max(scaled, 0), 255))
+        return "#" + String(digits[0..<6]) + String(format: "%02x", Int(clamping: (Double(a) * alpha).rounded(), to: 0...255))
     }
 }
 
@@ -161,7 +160,7 @@ struct TextStyle: Equatable {
         switch value {
         case .int(let n)?: return Double(n)
         case .double(let d)?: return d.isFinite ? d : nil
-        case .string(let s)?: return sizeTokens[s] ?? Double(s)
+        case .string(let s)?: return sizeTokens[s] ?? Double(s).flatMap { $0.isFinite ? $0 : nil }
         default: return nil
         }
     }
@@ -169,8 +168,8 @@ struct TextStyle: Equatable {
     static func weight(_ value: AnyJSON?) -> Int? {
         switch value {
         case .int(let n)?: return min(max(n, 1), 1000)
-        case .double(let d)?: return d.isFinite ? min(max(Int(d.rounded()), 1), 1000) : nil
-        case .string(let s)?: return weightNames[s] ?? Int(s)
+        case .double(let d)?: return d.isFinite ? Int(clamping: d.rounded(), to: 1...1000) : nil
+        case .string(let s)?: return weightNames[s] ?? Int(s).map { min(max($0, 1), 1000) }
         default: return nil
         }
     }

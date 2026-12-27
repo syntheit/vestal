@@ -4,15 +4,15 @@ check-config --platform linux
 check-config --platform macos
   {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
 sources
-  {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda"],"when":"always"}
-  {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":["main/systemBar"],"when":"visible"}
-  {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":["main/systemBar"],"when":"visible"}
-  {"definition":{"path":"~/.local/share/vestal/habits.json","type":"file"},"name":"habits","origin":"config","refresh":"30s","status":"idle","type":"file","usedBy":[],"when":"always"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
+  {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["focus/next","main/agenda"],"when":"always"}
+  {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
+  {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
+  {"definition":{"path":"~/.local/share/vestal/habits.json","type":"file"},"name":"habits","origin":"config","refresh":"30s","status":"idle","type":"file","usedBy":["focus/3"],"when":"always"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
-  {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/media","main/systems"],"when":"visible"}
-  {"definition":{"focus":"25m","task":"Writing: onboarding copy","type":"timer"},"name":"timer","origin":"config","refresh":"1s","status":"idle","type":"timer","usedBy":[],"when":"visible"}
-  {"definition":{"parse":"checklist","path":"~/notes/todo.md","type":"file"},"name":"todo","origin":"config","refresh":"30s","status":"idle","type":"file","usedBy":[],"when":"always"}
+  {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar"],"when":"visible"}
+  {"definition":{"focus":"25m","task":"Writing: onboarding copy","type":"timer"},"name":"timer","origin":"config","refresh":"1s","status":"idle","type":"timer","usedBy":["focus/timer"],"when":"visible"}
+  {"definition":{"parse":"checklist","path":"~/notes/todo.md","type":"file"},"name":"todo","origin":"config","refresh":"30s","status":"idle","type":"file","usedBy":["focus/2"],"when":"always"}
   {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":["main/weather"],"when":"always"}
 render --view focus
   {"diagnostics":[],"minor":3,"pages":{"index":0,"indicator":"dots","items":[{"key":"1","name":"focus","title":"Focus"},{"key":"2","name":"main","title":"Main"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"grain","backgroundParams":{},"colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"display":"Geist Mono","mono":"Geist Mono","rounded":"Geist","sans":"Geist"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"focus","views":[{"key":"1","name":"focus","title":"Focus"},{"key":"2","name":"main","title":"Main"}],"visible":true}

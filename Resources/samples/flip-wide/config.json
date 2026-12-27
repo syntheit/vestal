@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "widgets": {
+    "flip": {
+      "type": "flip",
+      "text": "{{ now | fmt_time(\"HH:mm\") }}",
+      "small": "{{ now | fmt_time(\"ss\") }}",
+      "size": 60,
+      "color": "warn",
+      "width": "fill",
+      "height": 100,
+      "background": "track",
+      "radius": 12
+    }
+  },
+  "views": {
+    "main": {
+      "children": ["flip"],
+      "padding": 24
+    }
+  }
+}

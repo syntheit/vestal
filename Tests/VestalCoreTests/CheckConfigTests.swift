@@ -374,7 +374,7 @@ final class CheckConfigTests: XCTestCase {
         ])
         XCTAssertEqual(commands[0]["env"], .array([.string("X")]))
         XCTAssertEqual(commands[0]["trigger"], .string("an action of key \"r\" (a click or its key)"))
-        XCTAssertEqual(commands[1]["trigger"], .string("secret \"gh\", once when the config loads"))
+        XCTAssertEqual(commands[1]["trigger"], .string("secret \"gh\", when a source first needs it after a load, and after an HTTP 401 or 403"))
         XCTAssertEqual(commands[2]["argv"], .array([.string("foyer-api"), .string("--host"), .string("https://nas.example"), .string("/api/health")]))
         XCTAssertEqual(commands[2]["trigger"], .string("source \"nas\" (template \"foyer\"), every 5s, while the dashboard is shown"))
         XCTAssertEqual(commands[5]["trigger"], .string("an inline source of widget \"t\", every 1m"))

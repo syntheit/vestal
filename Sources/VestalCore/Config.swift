@@ -32,7 +32,7 @@ public struct Config: Equatable, Sendable {
     /// The config with templates expanded and the legacy adapter applied
     /// (ConfigExpansion), when it came from ConfigLoader: what the render
     /// engine draws, and where template-made sources are read from.
-    public var expanded: AnyJSON?
+    public var expanded: ExpandedConfig?
 
     public init(
         version: Int = 1,
@@ -58,9 +58,9 @@ public struct Config: Equatable, Sendable {
 extension Config {
     /// Takes the expansion's sources (named ones with source templates
     /// expanded, template-made inline ones, the adapter's `host:<name>`)
-    /// and its tree.
+    /// and keeps it.
     public mutating func adopt(_ expansion: ExpandedConfig) {
-        expanded = expansion.tree
+        expanded = expansion
         for (name, source) in expansion.sources { sources[name] = source }
         for (name, secret) in DefaultSecrets.needed(by: sources.values) where secrets[name] == nil { secrets[name] = secret }
     }
@@ -194,6 +194,9 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         return type == "claude" || type == "codex" || type == "astro" ? min(60, refreshSeconds) : nil
     }
 
+    /// The data covers the local day, so it is due again at midnight.
+    public var endsWithDay: Bool { type == "calendar" || type == "astro" }
+
     public var type: String                 // a key of `keysByType` (aliases resolved)
     public var url: String?                 // http
     public var refresh: String              // duration: "30s", "5m", "1h", "4h"; per type by default
@@ -313,7 +316,7 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         argv      = c.lenient([String].self, .argv)
         timeout   = c.lenient(String.self, .timeout) ?? Self.defaultTimeout
         env       = c.lenient([String: String].self, .env)
-        days      = c.lenientPositive(.days) ?? Self.defaultDays
+        days      = c.lenientPositive(.days).map { min($0, ConfigDuration.maxSeconds / 86_400) } ?? Self.defaultDays
         calendars = c.lenient([String].self, .calendars)
         when      = c.lenient(String.self, .when).flatMap { Self.whenValues.contains($0) ? $0 : nil }
             ?? Self.defaultWhen(for: canonical)
@@ -440,7 +443,7 @@ public struct HistorySpec: Codable, Equatable, Sendable {
 // MARK: - Secrets
 
 /// One named secret: read from a file, an environment
-/// variable or a command's output, once per load, and usable only in source
+/// variable or a command's output (SecretStore), and usable only in source
 /// definitions as `{{ $secrets.<name> }}`.
 public struct SecretConfig: Codable, Equatable, Sendable {
     public var file: String?
@@ -596,15 +599,6 @@ public struct WidgetConfig: Codable, Equatable, Sendable {
         if type == "keyValueList" { return key.prefix(1).uppercased() + key.dropFirst() }
         return Defaults.titles[type]
     }
-
-    /// Every source this widget reads: its own `source`, its items' and its
-    /// hosts' (`local` is not a source).
-    public var sourceNames: Set<String> {
-        var names = Set([source].compactMap { $0 })
-        names.formUnion((items ?? []).compactMap(\.source))
-        names.formUnion((hosts ?? []).compactMap(\.source).filter { $0 != HostConfig.local })
-        return names
-    }
 }
 
 public struct WorldClock: Codable, Equatable, Sendable {
@@ -738,9 +732,13 @@ public struct ViewConfig: Codable, Equatable, Sendable {
 // MARK: - Durations
 
 public enum ConfigDuration {
+    /// A century, which fits every timer and date.
+    static let maxSeconds = 36_525 * 86_400
+
     /// Parse "30s" / "5m" / "1h" / "4h" / "2d": a whole number above zero and
     /// a unit. Nil for anything else, including a number of seconds too large
-    /// for an Int; callers fall back to their default.
+    /// for an Int; callers fall back to their default. At most
+    /// `maxSeconds`.
     public static func parse(_ s: String) -> Duration? {
         let trimmed = s.trimmingCharacters(in: .whitespaces)
         guard let unit = trimmed.last else { return nil }
@@ -755,7 +753,7 @@ public enum ConfigDuration {
         default:  return nil
         }
         let (seconds, overflow) = value.multipliedReportingOverflow(by: unitSeconds)
-        return overflow ? nil : .seconds(seconds)
+        return overflow ? nil : .seconds(min(seconds, maxSeconds))
     }
 
     /// `parse`, in seconds.

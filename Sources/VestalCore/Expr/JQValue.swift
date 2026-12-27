@@ -624,62 +624,6 @@ extension JQValue {
             return .object(d)
         }
     }
-
-    /// From a JSONSerialization tree (`[String: Any]`, `[Any]`, NSNumber,
-    /// NSNull...). Dictionaries are unordered, so keys come out sorted; parse
-    /// the raw bytes with `JQValue.parse` to keep the document's order.
-    public init(foundation value: Any?) {
-        guard let value, !(value is NSNull) else { self = .null; return }
-        if type(of: value) == Bool.self, let b = value as? Bool { self = .bool(b); return }
-        if let n = value as? NSNumber {
-            if JQValue.isBoolNumber(n) { self = .bool(n.boolValue) } else { self = .number(n.doubleValue) }
-            return
-        }
-        switch value {
-        case let s as String: self = .string(s)
-        case let i as Int: self = .number(Double(i))
-        case let d as Double: self = .number(d)
-        case let a as [Any]: self = .array(a.map { JQValue(foundation: $0) })
-        case let a as [Any?]: self = .array(a.map { JQValue(foundation: $0) })
-        case let o as [String: Any]:
-            var obj = JQObject()
-            for k in o.keys.sorted(by: jqStringLess) { obj[k] = JQValue(foundation: o[k]) }
-            self = .object(obj)
-        case let o as [String: Any?]:
-            var obj = JQObject()
-            for k in o.keys.sorted(by: jqStringLess) { obj[k] = JQValue(foundation: o[k] ?? nil) }
-            self = .object(obj)
-        default:
-            self = .string(String(describing: value))
-        }
-    }
-
-    private static func isBoolNumber(_ n: NSNumber) -> Bool {
-        #if canImport(Darwin)
-        return CFGetTypeID(n) == CFBooleanGetTypeID()
-        #else
-        let t = String(cString: n.objCType)
-        return t == "c" || t == "B"
-        #endif
-    }
-
-    /// To a JSONSerialization-style tree: NSNull, Bool, Int (integral values)
-    /// or Double, String, [Any], [String: Any].
-    public var foundationObject: Any {
-        switch self {
-        case .null: return NSNull()
-        case .bool(let b): return b
-        case .number(let d):
-            if d == d.rounded(.towardZero), abs(d) < 9.0e15 { return Int(d) }
-            return d
-        case .string(let s): return s
-        case .array(let a): return a.map(\.foundationObject)
-        case .object(let o):
-            var d: [String: Any] = [:]
-            for (k, v) in o { d[k] = v.foundationObject }
-            return d
-        }
-    }
 }
 
 extension JQValue: CustomStringConvertible {

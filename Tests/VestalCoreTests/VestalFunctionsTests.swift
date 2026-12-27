@@ -253,9 +253,30 @@ final class VestalFunctionsTests: XCTestCase {
         XCTAssertEqual(try one("path_get(\"rates.nope\")", rates), .null)
         let weather = try json("wttr-j1.json")
         let path = ".nearest_area[0].areaName[0].value"
-        let expected = JSONPath.resolve(path, in: try Fixture.json("wttr-j1.json")) as? String
-        XCTAssertEqual(try one("path_get(\"\(path)\")", weather).stringValue, expected)
+        XCTAssertEqual(try one("path_get(\"\(path)\")", weather), "Lisbon")
         XCTAssertEqual(try one("{\"length\": 3} | path_get(\"length\")"), .number(3), "a field, never a builtin")
+    }
+
+    /// One value of every kind.
+    private static let mixed = """
+        {"int": 147, "whole": 1180.0, "frac": 5.4321, "half": 2.5, "neg": -3, "negfrac": -0.126, "text": "12.7",
+         "spaced": " 7 ", "word": "n/a", "empty": "", "yes": true, "no": false, "nothing": null, "big": 1e21,
+         "list": [1, "a"], "map": {"k": 1}}
+        """
+
+    /// The outputs of `expressions` over `input`, one JSON text each.
+    private func texts(_ expressions: [String], _ input: String = "null", data: ExprData? = nil) throws -> [String] {
+        let input = try JQValue.parse(input)
+        return try expressions.map { try one($0, input, data: data).jsonText() }
+    }
+
+    func testPathGetOnEveryKind() throws {
+        let paths = ["int", "whole", "frac", "negfrac", "yes", "nothing", "big", "list", "map", "missing",
+                     "list[1]", "list[2]", "list[-1]", "map.k", "int.x", "map[0]", "list.k"]
+        XCTAssertEqual(try texts(paths.map { "path_get(\"\($0)\")" }, Self.mixed),
+                       ["147", "1180", "5.4321", "-0.126", "true", "null", "1e+21", "[1,\"a\"]", "{\"k\":1}", "null",
+                        "\"a\"", "null", "null", "1", "null", "null", "null"])
+        XCTAssertEqual(try one("path_get(\"\")", JQValue.parse(Self.mixed)), try JQValue.parse(Self.mixed), "the value itself")
     }
 
     func testKeyValueLegacy() throws {
@@ -299,13 +320,86 @@ final class VestalFunctionsTests: XCTestCase {
         }
     }
 
+    func testKeyValueLegacyOnEveryKind() throws {
+        let data = TestData()
+        data.sources["s"] = try JQValue.parse(Self.mixed)
+        let picks = ["int", "whole", "frac", "half", "neg", "negfrac", "text", "spaced", "word", "empty", "yes", "no", "big", "missing",
+                     "nothing", "list", "map"]
+        for (format, expected) in [
+            ("null", ["147", "1180", "5.43", "2.50", "-3", "-0.13", "12.7", " 7 ", "n/a", "", "1", "0", "1000000000000000000000", "",
+                      "", "[1,\"a\"]", "{\"k\":1}"]),
+            ("\"int\"", ["147", "1180", "5", "2", "-3", "0", "12", " 7 ", "n/a", "", "1", "0", "1000000000000000000000", "",
+                           "", "[1,\"a\"]", "{\"k\":1}"]),
+            ("\"decimal\"", ["147.00", "1180.00", "5.43", "2.50", "-3.00", "-0.13", "12.70", " 7 ", "n/a", "", "1.00", "0.00",
+                           "1000000000000000000000.00", "", "", "[1,\"a\"]", "{\"k\":1}"]),
+        ] {
+            XCTAssertEqual(try picks.map { try string("{label: \"x\", pick: \"\($0)\", format: \(format)} | kv_legacy(.; \"s\") | .text", data: data) },
+                           expected, format)
+        }
+    }
+
+    func testKeyValueLegacyTakesTheSharedFormats() throws {
+        let data = TestData()
+        data.sources["s"] = try JQValue.parse("""
+            {"n": 1234.5, "text": "1234.5", "word": "n/a", "yes": true, "nothing": null, "at": "2026-09-27T14:00:00Z"}
+            """)
+        for (pick, format, expected) in [
+            ("n", "fixed:1", "1234.5"), ("n", "fixed:3", "1234.500"), ("n", "thousands", "1,235"), ("n", "thousands:1", "1,234.5"),
+            ("n", "number", "1234.50"), ("n", "compact", "1.2k"), ("n", "percent:1", "1234.5%"), ("n", "bytes", "1K"),
+            ("text", "thousands", "1,235"), ("at", "time:HH:mm", "14:00"), ("at", "relative", "3m ago"),
+            ("word", "thousands", "n/a"), ("yes", "fixed:2", "1"), ("nothing", "fixed:2", ""), ("missing", "fixed:2", ""),
+            ("n", "fixed:x", "1234.50"), ("n", "nope", "1234.50"), ("text", "", "1234.5"),
+        ] {
+            XCTAssertEqual(try string("{label: \"x\", pick: \"\(pick)\", format: \"\(format)\"} | kv_legacy(.; \"s\") | .text", data: data),
+                           expected, "\(pick) \(format)")
+        }
+        XCTAssertEqual(try string("{label: \"x\", picks: {buy: \"n\", sell: \"n\"}, format: \"fixed:0\"} | kv_legacy(.; \"s\") | .text", data: data),
+                       "1234 / 1234")
+    }
+
+    func testKeyValueLegacyMatch() throws {
+        let data = TestData()
+        data.sources["rows"] = try JQValue.parse("""
+            [{"n": 1, "s": "1", "b": true, "z": null, "v": "one"}, 7,
+             {"n": 2.5, "s": "two", "b": false, "l": [1, {"k": 2}], "v": "two"},
+             {"n": 3, "s": "3", "o": {"k": 1}, "v": "three"}]
+            """)
+        for (match, expected) in [
+            ("{n: 1}", "one"), ("{n: 1.0}", "one"), ("{n: 2.5}", "two"), ("{n: 2}", nil), ("{s: \"1\"}", "one"), ("{s: 1}", nil),
+            ("{b: true}", "one"), ("{b: false}", "two"), ("{b: 1}", "one"), ("{n: true}", "one"),
+            ("{z: null}", "one"), ("{o: null}", "one"), ("{o: null, n: 2.5}", "two"),
+            ("{l: [1, {k: 2}]}", "two"), ("{l: [1]}", nil), ("{o: {k: 1}}", "three"), ("{o: {k: 1, z: null}}", nil),
+            ("{n: 1, s: \"two\"}", nil), ("{}", "one"), ("[]", ""), ("null", ""),
+        ] {
+            XCTAssertEqual(try one("{label: \"x\", match: \(match), pick: \"v\"} | kv_legacy(.; \"rows\") | .text", data: data),
+                           expected.map(JQValue.string) ?? .null, match)
+        }
+    }
+
+    func testKeyValueLegacyItems() throws {
+        let data = TestData()
+        data.sources["s"] = try JQValue.parse(Self.mixed)
+        for (item, expected) in [
+            ("{pick: \"int\"}", nil), ("{label: 1, pick: \"int\"}", nil), ("{label: \"x\"}", nil), ("{label: \"x\", pick: 1}", nil),
+            ("{label: \"x\", pick: \"int\", picks: {buy: \"neg\", sell: \"text\"}}", "-3 / 12.7"),
+            ("{label: \"x\", picks: {buy: \"neg\"}}", "-3"), ("{label: \"x\", picks: {}}", ""),
+            ("{label: \"x\", picks: {buy: 1, sell: \"neg\"}}", nil),
+            ("{label: \"x\", pick: \"int\", picks: {buy: 1, sell: \"neg\"}}", "147"),
+            ("{label: \"x\", pick: \"int\", source: \"\"}", nil), ("{label: \"x\", pick: \"int\", source: 5}", "147"),
+            ("{label: \"x\", pick: \"int\", match: {a: 1}}", "147"), ("{label: \"x\", pick: \"int\", format: 5}", "147"),
+        ] {
+            XCTAssertEqual(try one("\(item) | kv_legacy(.; \"s\") | .text", data: data), expected.map(JQValue.string) ?? .null, item)
+        }
+        XCTAssertThrowsError(try one("3 | kv_legacy(.; \"s\")", data: data))
+    }
+
     /// `one` with a `$items` variable.
     private func one(_ expression: String, data: ExprData, items: JQValue) throws -> JQValue {
         try JQExpression(expression, functions: functions, variables: ["items"])
             .first(.null, variables: ["items": items], context: context(data)) ?? .null
     }
 
-    func testWeatherLegacyMatchesV03() throws {
+    func testWeatherLegacy() throws {
         let fields = [
             "location": ".nearest_area[0].areaName[0].value",
             "region": ".nearest_area[0].region[0].value",
@@ -314,40 +408,88 @@ final class VestalFunctionsTests: XCTestCase {
             "sunrise": ".weather[0].astronomy[0].sunrise",
             "sunset": ".weather[0].astronomy[0].sunset",
         ]
-        let v03 = try XCTUnwrap(AsyncData.parseWeather(try Fixture.data("wttr-j1.json"), fields: fields))
         let fieldsJSON = JQValue.object(JQObject(fields.sorted { $0.key < $1.key }.map { ($0.key, JQValue.string($0.value)) }))
         let result = try JQExpression("weather_legacy($f; \"metric\")", functions: functions, variables: ["f"])
             .first(try json("wttr-j1.json"), variables: ["f": fieldsJSON], context: context()) ?? .null
-        let object = try XCTUnwrap(result.objectValue)
-        XCTAssertEqual(object["location"], .string(v03.location))
-        XCTAssertEqual(object["condition"], .string(v03.condition))
-        XCTAssertEqual(object["temp"], .string(v03.temp))
-        XCTAssertEqual(object["sunrise"], v03.sunrise.map(JQValue.string) ?? .null)
-        XCTAssertEqual(object["sunset"], v03.sunset.map(JQValue.string) ?? .null)
+        XCTAssertEqual(result, ["location": "Lisbon, Lisboa", "condition": "Partly cloudy", "temp": "18°C",
+                                "sunrise": "7:16", "sunset": "19:24"])
         XCTAssertEqual(try one("null | weather_legacy({}; \"metric\")"), .null)
         let imperial = try one("weather_legacy({temp: \".t\"}; \"imperial\") | .temp", try JQValue.parse(#"{"t": "+64"}"#))
         XCTAssertEqual(imperial, .string("64°F"))
     }
 
+    func testWeatherLegacyOnEveryKind() throws {
+        let paths = ["int", "whole", "frac", "neg", "negfrac", "text", "word", "empty", "yes", "nothing", "big", "list", "map", "missing"]
+        XCTAssertEqual(try texts(paths.map { "weather_legacy({temp: \"\($0)\"}; \"metric\") | .temp" }, Self.mixed),
+                       ["\"147°C\"", "\"1180°C\"", "\"5.4321°C\"", "\"-3°C\"", "\"-0.126°C\"", "\"12.7°C\"", "\"n/a°C\"",
+                        "\"\"", "\"\"", "\"\"", "\"1e+21°C\"", "\"\"", "\"\"", "\"\""])
+        XCTAssertEqual(try texts(["weather_legacy({temp: 1, sunrise: \"int\"}; null) | [.temp, .sunrise]"], Self.mixed), ["[\"\",null]"])
+        let empty: JQValue = ["location": "", "condition": "", "temp": "", "sunrise": .null, "sunset": .null]
+        XCTAssertEqual(try one("{}, [1] | weather_legacy({}; \"metric\")"), empty)
+        XCTAssertEqual(try texts(["\"text\" | weather_legacy({}; \"metric\")", "3 | weather_legacy({}; \"metric\")"]), ["null", "null"])
+    }
+
     func testFoyerHealth() throws {
         let payload = try json("foyer-health.json")
-        let system = try one("foyer_health", payload)
-        XCTAssertEqual(try one("[.cpu.percent, .memory.percent, .memory.pressure, .temperature.cpu, .uptime]", system),
-                       try JQValue.parse("[23, 61, 4, 54, 1234567]"))
-        XCTAssertEqual(try one(".host", system), .string("server1"))
-        XCTAssertEqual(try one(".network", system), try JQValue.parse(#"{"rx": 9000, "tx": 7000}"#))
-        XCTAssertEqual(try one(".disks | map(.mount)", system), try JQValue.parse(#"["tank", "scratch", "/"]"#))
-        XCTAssertEqual(try one(".disks[0]", system), try JQValue.parse(
-            #"{"mount": "tank", "percent": 71, "used": 11408000000000, "total": 16000000000000, "health": "ONLINE", "pool": true}"#))
-        XCTAssertEqual(try one(".gpu.memTotal", system), .number(12_288 * 1_048_576))
-        XCTAssertEqual(try one(".services", system), try JQValue.parse(
-            #"{"docker": {"running": 2}, "jellyfin": {"streams": 2}, "minecraft": {"online": true, "players": 3, "max": 20}}"#))
-        // Missing numbers are 0, as v0.3 showed them.
-        let bare = try one("{} | foyer_health")
-        XCTAssertEqual(try one("[.cpu.percent, .memory.percent, .memory.pressure, .temperature.cpu, .uptime]", bare),
-                       try JQValue.parse("[0, 0, 0, 0, 0]"))
-        XCTAssertEqual(try one(".gpu", bare), .null)
+        // Percentages are cut, a pool without a name is dropped, and the
+        // network is the busiest interface (wg0), not the most received (eth0)
+        // or the sum, which counts bridges twice.
+        XCTAssertEqual(try one("foyer_health", payload), try JQValue.parse("""
+            {"host": "server1", "uptime": 1234567, "cpu": {"percent": 23}, "memory": {"percent": 61, "pressure": 4},
+             "temperature": {"cpu": 54},
+             "gpu": {"name": "RTX 3060", "percent": 12, "memUsed": 1073741824, "memTotal": 12884901888, "temperature": 45, "power": 31.5},
+             "disks": [{"mount": "tank", "percent": 71, "used": 11408000000000, "total": 16000000000000, "health": "ONLINE", "pool": true},
+                       {"mount": "scratch", "percent": 12, "used": 120000000000, "total": 1000000000000, "health": "DEGRADED", "pool": true},
+                       {"mount": "/", "percent": 40, "used": 201000000000, "total": 500000000000}],
+             "network": {"rx": 9000, "tx": 7000},
+             "services": {"docker": {"running": 2}, "jellyfin": {"streams": 2}, "minecraft": {"online": true, "players": 3, "max": 20}}}
+            """))
+        // A missing number is 0, a missing section null.
+        XCTAssertEqual(try one("{} | foyer_health"), try JQValue.parse("""
+            {"host": null, "uptime": 0, "cpu": {"percent": 0}, "memory": {"percent": 0, "pressure": 0}, "temperature": {"cpu": 0},
+             "gpu": null, "disks": [], "network": {"rx": 0, "tx": 0}, "services": {"docker": null, "jellyfin": null, "minecraft": null}}
+            """))
         XCTAssertEqual(try one("[1] | foyer_health"), .null, "not a health object")
+    }
+
+    /// The same value for every number of the payload: a percentage is cut to
+    /// a whole number, a temperature or count must be one, bytes can't be
+    /// negative, and nothing here fits an Int.
+    func testFoyerHealthNumbers() throws {
+        let max = "9223372036854775807"
+        for (value, expected) in [
+            // uptime, percent, temperature, bytes, MB in bytes, watts, streams, online, players
+            ("2.5", "[2, 2, 0, 0, 0, 2.5, null, false, 0]"),
+            ("-3", "[-3, -3, -3, 0, 0, -3, -3, false, -3]"),
+            ("-0.9", "[0, 0, 0, 0, 0, -0.9, null, false, 0]"),
+            ("\"12\"", "[0, 0, 0, 0, 0, 0, null, false, 0]"),
+            ("true", "[1, 1, 1, 1, 1048576, 1, 1, true, 1]"),
+            ("null", "[0, 0, 0, 0, 0, 0, null, false, 0]"),
+            ("54", "[54, 54, 54, 54, 56623104, 54, 54, false, 54]"),
+            ("1e19", "[\(max), \(max), 0, \(max), 9671406556917033000000000, 1e19, null, false, 0]"),
+            ("1e300", "[\(max), \(max), 0, 0, 0, 1e300, null, false, 0]"),
+        ] {
+            let result = try one("""
+                . as $v | {cpu: {usage_percent: $v}, system: {uptime_seconds: $v}, temperatures: {cpu: $v},
+                  gpu: {memory_used_mb: $v, power_watts: $v}, disk: {mounts: [{mountpoint: "/", used_bytes: $v}]},
+                  services: {jellyfin: {active_streams: $v}, minecraft: {online: $v, players: $v}}}
+                | foyer_health
+                | [.uptime, .cpu.percent, .temperature.cpu, .disks[0].used, .gpu.memUsed, .gpu.power,
+                   .services.jellyfin.streams, .services.minecraft.online, .services.minecraft.players]
+                """, JQValue.parse(value))
+            XCTAssertEqual(result, try JQValue.parse(expected), value)
+        }
+        XCTAssertEqual(try one("""
+            {network: {interfaces: [{rx_bytes_per_sec: 1e19, tx_bytes_per_sec: 1e19}, {rx_bytes_per_sec: 9e18, tx_bytes_per_sec: 9e18}]}}
+            | foyer_health | .network | [.rx, .tx]
+            """), try JQValue.parse("[\(max), \(max)]"))
+        XCTAssertEqual(try one("""
+            {hostname: 5, cpu: 1, memory: [], system: "x", gpu: {}, docker: {containers: []}, network: {interfaces: [1]},
+             disk: {pools: {}, mounts: [{mountpoint: "/a"}, {usage_percent: 4}]}, services: {jellyfin: {}, minecraft: 3}}
+            | foyer_health | [.host, .cpu.percent, .gpu.name, (.disks | map(.mount)), .services]
+            """), try JQValue.parse("""
+            [null, 0, "GPU", ["/a"], {"docker": {"running": 0}, "jellyfin": null, "minecraft": null}]
+            """))
     }
 
     func testHostHealth() throws {

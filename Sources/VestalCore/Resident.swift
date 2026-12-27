@@ -9,10 +9,10 @@ import Foundation
 // happens, so it is tested with fakes. The SwiftUI and GTK apps and the
 // headless `vestal daemon` all run on it.
 //
-// Visibility drives the runtime: host health, stats and media polling run
-// only while the dashboard is shown (`AppRuntime.setVisible`), and the
-// render engine (`engine`), which evaluates only while shown. The resident
-// owns the engine: `show`/`toggle` with a view switch it, `press`
+// Visibility drives the render engine (`engine`), which evaluates only while
+// shown, and through it the runtime: host health, stats and media polling
+// run only while the dashboard is shown (`AppRuntime.setVisible`). The
+// resident owns the engine: `show`/`toggle` with a view switch it, `press`
 // sends it a key, a reload hands it the new config, and its `hide` actions
 // and Escape come back here. A UI observes `engine` and sends it clicks and
 // keys; its actions run through `actions` (RenderActionRunner by default).
@@ -25,7 +25,8 @@ import Foundation
 // changed and rebuilds the dashboard. A file that can't be read or parsed
 // changes nothing: the running config stays and `vestal status` says why.
 // Deleting the file (with no $VESTAL_CONFIG) goes back to the built-in
-// defaults, as a start without it would.
+// defaults, as a start without it would; a link whose target is missing is a
+// file that can't be read.
 
 /// The dashboard window, as the resident app drives it. Called on the main
 /// actor.
@@ -172,6 +173,12 @@ public final class Resident {
         started = true
         registerHotkey()
         registerGesture()
+        let path = watchedPath()
+        if watcher != nil, path == ConfigLoader.searchPath() {
+            // A first config is noticed only in a directory that exists.
+            try? FileManager.default.createDirectory(
+                atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        }
         watch()
         runtime.start()
         if !hidden { show() }
@@ -267,13 +274,11 @@ public final class Resident {
     /// runtime's current data, off the main actor. The reply's `data` is the
     /// snapshot.
     private func render(_ request: IPCRequest, reply: @escaping IPCReply) {
+        if let failure = unknownView(request.view) { return reply(failure) }
         let now = request.at.map { Date(timeIntervalSince1970: $0) } ?? Date()
-        let view = request.view
         Task {
-            guard let snapshot = await renderSnapshot(view: view, at: now, press: request.press ?? []) else {
-                return reply(IPCResponse(ok: false, error: "no view named \"\(view ?? "")\"", code: IPCResponse.notFound))
-            }
-            let json = (try? RenderJSON.encoder.encode(snapshot)).flatMap(AnyJSON.decode)
+            let snapshot = await renderSnapshot(view: request.view, at: now, press: request.press ?? [])
+            let json = snapshot.flatMap { try? RenderJSON.encoder.encode($0) }.flatMap(AnyJSON.decode)
             reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json))
         }
     }
@@ -342,10 +347,6 @@ public final class Resident {
     private func beginShowing(view: String?) -> Bool {
         guard !stopped else { return false }
         isVisible = true
-        // Whatever went stale while hidden refreshes at once; `system` and
-        // `file` sources are read now, so the first frame is complete.
-        runtime.setVisible(true)
-        runtime.readNow()
         engine.show(view: view)
         return true
     }
@@ -354,9 +355,8 @@ public final class Resident {
     public func hide() {
         guard !stopped else { return }
         isVisible = false
-        engine.setVisible(false)
         // Nothing polls during the fade-out.
-        runtime.setVisible(false)
+        engine.setVisible(false)
         surface?.hide()
     }
 
@@ -415,15 +415,15 @@ public final class Resident {
     private func press(_ key: String?, reply: @escaping IPCReply) {
         guard let key, !key.isEmpty else { return reply(.failure("press needs a key")) }
         guard isVisible else { return reply(.failure("the dashboard is hidden; run `vestal show` first")) }
-        engine.key(key)
-        reply(.ok)
+        engine.key(key) { [engine] bound in
+            reply(bound ? .ok : .failure("key \(RenderKeyMap.normalize(key)): not bound in view \(engine.view)"))
+        }
     }
 
     /// A failure reply for a view the config doesn't have (exit 4), or nil.
     private func unknownView(_ view: String?) -> IPCResponse? {
-        guard let view else { return nil }
-        guard !engine.hasView(view) else { return nil }
-        return IPCResponse(ok: false, error: "no view named \"\(view)\"", code: IPCResponse.notFound)
+        guard let view, let message = engine.unknownView(view) else { return nil }
+        return IPCResponse(ok: false, error: message, code: IPCResponse.notFound)
     }
 
     /// `.ok`, with the surface's notice and the new state when it has one:
@@ -443,14 +443,13 @@ public final class Resident {
         pendingReload?.cancel()
         pendingReload = nil
         guard !stopped else { return .failure("vestal is quitting") }
-        let fresh = load()
         // An editor's save or Home Manager may have put a new file there.
+        // Watched before it is read, so that a save during the load counts.
         watch()
+        let fresh = load()
         if fresh.hasErrors {
             // The loader falls back to the defaults; a reload keeps what runs.
-            let problems = fresh.warnings.filter(\.isError)
-                .map { $0.description.replacingOccurrences(of: "; using the built-in defaults", with: "") }
-                .joined(separator: "; ")
+            let problems = fresh.warnings.filter(\.isError).map(\.description).joined(separator: "; ")
             let file = fresh.path ?? "the config"
             reloadProblem = "reload: \(file): \(problems); the previous config stays in effect"
             vestalLog(reloadProblem ?? "")
@@ -458,8 +457,10 @@ public final class Resident {
         }
         reloadProblem = nil
         guard fresh != loaded else {
-            // Nothing changed, but a previously refused hotkey still
-            // deserves another try (the other app may have let go).
+            // Nothing changed, but the secrets may have, and a previously
+            // refused hotkey still deserves another try (the other app may
+            // have let go).
+            runtime.apply(fresh.config)
             if hotkeyProblem != nil { registerHotkey() }
             if gestureProblem != nil { registerGesture() }
             return .ok
@@ -538,7 +539,7 @@ public final class Resident {
                                                fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError))
             }
         }
-        var warnings = loaded.warnings.map(\.description)
+        var warnings = loaded.runtimeWarnings
         if let reloadProblem { warnings.append(reloadProblem) }
         if let hotkeyProblem { warnings.append(hotkeyProblem) }
         if let gestureProblem { warnings.append(gestureProblem) }
@@ -568,6 +569,25 @@ public final class ResidentInbox {
     private var waiting: [(request: IPCRequest, reply: IPCReply)] = []
 
     public init() {}
+
+    /// Takes the socket for the app that is about to start, or does what
+    /// `CLI.claim` says about the instance that holds it and exits. Commands
+    /// that come in before the app is up wait in `shared`; the handler runs
+    /// on the main queue.
+    public nonisolated static func takeSocket(hidden: Bool) -> IPCServer {
+        let server = IPCServer.forRequests(queue: .main) { request, reply in
+            MainActor.assumeIsolated { shared.deliver(request, reply: reply) }
+        }
+        // `subscribe` streams the render model of the engine the app attaches
+        // to SubscriptionHub.shared.
+        server.subscriptionHandler = { request, stream in
+            MainActor.assumeIsolated { SubscriptionHub.shared.add(request, stream) }
+        }
+        switch CLI.claim(hidden: hidden, start: { try server.start() }, client: { try IPCClient.send($0) }) {
+        case .run: return server
+        case .exit(let output): CLI.emit(output)
+        }
+    }
 
     public func deliver(_ command: IPCCommand, reply: @escaping IPCReply) {
         deliver(IPCRequest(command), reply: reply)

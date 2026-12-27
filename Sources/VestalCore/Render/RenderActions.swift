@@ -25,9 +25,9 @@ public enum OpenTarget {
 public enum RenderActionEffect: Equatable, Sendable {
     /// Run an argv without a shell (`~` expanded), then refresh `refreshAfter`
     /// (nil: the widget's source). `optimistic` replaces the source's data
-    /// until the next fetch.
+    /// (as widgets see it, after `transform`) until the next fetch.
     case run(argv: [String], env: [String: String], timeout: TimeInterval?, refreshAfter: [String],
-             optimistic: AnyJSON?, source: String?)
+             optimistic: JQValue?, source: String?)
     case open(String)
     /// An `open` whose target came from data and is not a web or mail link;
     /// it is reported as a failed action, nothing is opened.
@@ -225,8 +225,9 @@ extension RenderSession {
         var effects: [RenderActionEffect] = []
         var hides = false
         if case .object(let widget)? = members["popup"] {
-            openPopup(expandPopup(widget, pass: pass, scope: scope),
-                      width: TextStyle.size(members["width"]) ?? 520)
+            let (expanded, code) = expandPopup(widget, pass: pass, scope: scope)
+            // A popup that opens another may pass it a color with code.
+            openPopup(expanded, width: TextStyle.size(members["width"]) ?? 520, code: code.union(popupCode))
             effects.append(.changed)
         } else if members["close"] != nil {
             closePopup()
@@ -248,9 +249,9 @@ extension RenderSession {
             case .string(let name)?: refreshAfter = [name]
             default: break
             }
-            var optimistic: AnyJSON?
+            var optimistic: JQValue?
             if case .string(let expression)? = members["optimistic"] {
-                optimistic = pass.eval(expression, id: "action", field: "optimistic", scope: scope)?.anyJSON
+                optimistic = pass.eval(expression, id: "action", field: "optimistic", scope: scope)
             }
             effects.append(.run(argv: resolved, env: env,
                                 timeout: members["timeout"]?.stringValue.flatMap(ConfigDuration.seconds),
@@ -293,23 +294,27 @@ extension RenderSession {
 
     /// A popup's widget at click time: its `{"expr"}` values evaluated in the
     /// clicked widget's scope, its text-valued parameters too, then
-    /// templates expanded.
-    private func expandPopup(_ widget: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope) -> [String: AnyJSON] {
+    /// templates expanded. What was evaluated stays data (`ComputedValue`).
+    /// Also the code its templates were given.
+    private func expandPopup(_ widget: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope)
+        -> (widget: [String: AnyJSON], code: Set<String>) {
         var resolved: [String: AnyJSON] = [:]
         let template = widget["type"]?.stringValue.flatMap { model.expanded.registry.lookup($0) }
         for (key, value) in widget {
             if case .object(let members) = value, members.count == 1, case .string(let expression)? = members["expr"] {
-                resolved[key] = pass.eval(expression, id: "popup", field: key, scope: scope)?.anyJSON ?? .null
+                resolved[key] = ComputedValue.mark(pass.eval(expression, id: "popup", field: key, scope: scope)?.anyJSON ?? .null)
             } else if case .string(let text) = value, let param = template?.params[key], param.isData,
                       TextTemplate.hasHoles(text) {
-                resolved[key] = .string(pass.renderText(text, id: "popup", field: key, scope: scope))
+                resolved[key] = ComputedValue.mark(.string(pass.renderText(text, id: "popup", field: key, scope: scope)))
             } else {
                 resolved[key] = value
             }
         }
         var expander = Expander(registry: model.expanded.registry, raw: model.widgets)
         let expanded = expander.widget(.object(resolved), path: "popup", depth: 0, chain: [])
-        return ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": expanded])]))
+        let sealed = AnyJSON.object(ComputedValue.seal(expanded.objectValue ?? [:]))
+        let popup = ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": sealed])]))
             .objectValue?["widgets"]?.objectValue?["popup"]?.objectValue ?? [:]
+        return (popup, expander.code)
     }
 }

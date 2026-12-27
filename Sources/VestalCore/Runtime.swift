@@ -7,27 +7,35 @@ import Foundation
 //
 //   - a source: every source in the config, the inline
 //     ones and those the legacy widgets read (`Config.runtimeSources`). An
-//     `always` source runs whether or not the dashboard is visible, every
-//     `refresh`, counted from the start of its last run so its cadence
-//     doesn't drift. A `visible` source (`system`, `media` and `claude` by
-//     default) runs only while the dashboard is shown and some widget of the
-//     main view reads it, counted from the end of its last run, so a hanging
+//     `always` source runs whether or not the dashboard is visible (an
+//     unchanged built-in one only when something that can come on screen
+//     reads it: `TreeReaders.reachable`), every `refresh`, counted from the
+//     start of its last run so its cadence doesn't drift. A `visible` source
+//     (`system`, `media` and `claude` by default) runs only while the
+//     dashboard is shown and something in the current view can read it
+//     (TreeReaders), counted from the end of its last run, so a hanging
 //     AppleScript or command never runs back to back; showing the dashboard
-//     fetches it at once when it is stale. Hiding the dashboard and reloading
-//     the config cancel its fetch in flight. Its last good result is kept on
-//     disk (SnapshotCache) unless `cache` is false, and served on the next
-//     start unless it is older than `maxAge`.
+//     fetches it at once when it is stale. A fetch in flight ends and is kept
+//     whatever is on screen by then; only a reload that changes or removes its
+//     source, or for `calendar` and `astro` a new time zone, cancels it. Its
+//     last good result is kept on disk (SnapshotCache) unless `cache` is
+//     false, and served on the next start unless it is older than `maxAge`.
 //   - a host's health (`host:<name>`), for each foyer host the main view
 //     shows: the command `foyer-api --host <url> /api/health`, every
 //     `interval`, visible-only as above, served from the cache on the next
 //     start if it is less than 30 minutes old.
 //
 // A job is due when it isn't running, it may run now and its interval has
-// passed; after an error it retries after min(interval, 60s), ±10% jitter.
+// passed; `calendar` and `astro` also once the local day of their last start
+// is over. After an error it waits 60 s, twice as long after each further one
+// up to 15 minutes, but never longer than the interval, ±10% jitter; showing
+// the dashboard tries again at once. It never asks before a server's
+// Retry-After.
 // One timer sleeps until the next job is due. A finished job, `setVisible`
 // and `apply` re-plan at once.
 //
-// Before a fetch, the source's load-time text is evaluated (SecretStore);
+// Before a fetch, the source's load-time text is evaluated (SecretStore),
+// again with fresh secrets if the server refuses the first ones;
 // every error is scrubbed of secret values. After a successful fetch its
 // histories are sampled (HistoryStore, through SourceExpressions).
 //
@@ -112,8 +120,8 @@ public struct SourceMeta: Codable, Equatable, Sendable {
     public var json: AnyJSON {
         .object([
             "name": .string(name),
-            "fetchedAt": fetchedAt.map { .int(Int($0.timeIntervalSince1970)) } ?? .null,
-            "age": age.map { .int(Int($0)) } ?? .null,
+            "fetchedAt": fetchedAt.flatMap { Int(fitting: $0.timeIntervalSince1970) }.map(AnyJSON.int) ?? .null,
+            "age": age.flatMap(Int.init(fitting:)).map(AnyJSON.int) ?? .null,
             "ok": .bool(ok),
             "error": error.map { .string($0) } ?? .null,
             "stale": .bool(stale),
@@ -129,8 +137,10 @@ public struct RuntimeObservation: Hashable, Sendable {
 
 @MainActor
 public final class AppRuntime {
-    /// A failed job retries after its interval or this, whichever is shorter.
-    static let maxRetryDelay: TimeInterval = 60
+    /// The wait after a job's first failure; it doubles up to
+    /// `maxRetryDelay`. The job's interval, if shorter, wins.
+    static let firstRetryDelay: TimeInterval = 60
+    static let maxRetryDelay: TimeInterval = 900
     /// How long one foyer health request may take.
     static let hostTimeout = "10s"
     /// A host's health from the disk cache shows at startup only if it is
@@ -143,12 +153,16 @@ public final class AppRuntime {
     public private(set) var isVisible = false
     /// When the dashboard was last shown (SourceConfig.showRefreshSeconds).
     private var shownAt: Date?
+    /// The system's time zone when the dashboard was last shown.
+    private var timeZone = TimeZone.current
     /// The view whose widgets count as readers: visible-only sources are
     /// fetched for this view only (views not shown cost nothing). The
     /// render engine sets it when it switches views.
     public private(set) var view = "main"
-    /// The config in effect, for replanning on a view switch.
+    /// The config in effect and what reads its sources, for replanning on a
+    /// view switch.
     private var config: Config
+    private var readers: TreeReaders
     /// The histories of every source.
     public let histories: HistoryStore
 
@@ -166,12 +180,11 @@ public final class AppRuntime {
     private let jitter: () -> Double
     private var jobs: [RuntimeKey: Job] = [:]
     /// Running jobs, apart from `jobs` so that deinit can cancel them.
-    private var tasks: [RuntimeKey: Task<Void, Never>] = [:]
+    private var tasks: [RuntimeKey: Task<Outcome, Never>] = [:]
     private var observers: [(id: Int, handler: @MainActor (RuntimeEvent) -> Void)] = []
     private var lastObserverID = 0
-    /// Numbers each start, across all jobs, so a result from a canceled or
-    /// replaced run never matches the job that took its place.
-    private var lastGeneration = 0
+    /// The latest start's number (`Start`), across all jobs.
+    public private(set) var lastStart = 0
     private var started = false
     /// The `player` lists of the `media` sources last handed to the fetcher
     /// to follow (`syncMediaFollow`).
@@ -198,13 +211,14 @@ public final class AppRuntime {
         self.fetcher = fetcher
         self.cache = cache
         self.config = config
+        readers = TreeReaders(config: config)
         expressions = SourceExpressions(config: config)
         self.makeSecrets = secrets
         self.secrets = secrets(config)
         self.now = now
         self.jitter = jitter
         histories = HistoryStore(cache: cache)
-        for (key, plan) in Self.plans(for: config, view: view) {
+        for (key, plan) in Self.plans(for: config, readers: readers, view: view) {
             jobs[key] = makeJob(key, plan)
         }
         configureHistories()
@@ -225,16 +239,14 @@ public final class AppRuntime {
 
     /// Makes `view`'s widgets the readers (the dashboard switched views):
     /// its visible-only sources become due (stale ones fetch at once while
-    /// shown), the previous view's stop. Sources keep their data.
+    /// shown), the previous view's no longer do. Sources keep their data.
     public func setView(_ view: String) {
         guard view != self.view else { return }
         self.view = view
-        let plans = Self.plans(for: config, view: view)
+        let plans = Self.plans(for: config, readers: readers, view: view)
         for (key, job) in jobs {
             guard let plan = plans[key], plan != job.plan, plan.source == job.plan.source else { continue }
             job.plan = plan
-            // A visible-only fetch the new view no longer reads stops now.
-            if plan.visibleOnly, !plan.wanted { cancel(key) }
         }
         replan()
     }
@@ -245,14 +257,20 @@ public final class AppRuntime {
         job(key)?.snapshot
     }
 
+    /// The number of the start (`lastStart`) that `snapshot(key)`'s data came
+    /// from; 0 for data from the disk cache.
+    public func dataNumber(_ key: RuntimeKey) -> Int {
+        job(key)?.dataNumber ?? 0
+    }
+
     /// The definition behind `key`: the source, or a host's health command.
     public func source(_ key: RuntimeKey) -> SourceConfig? {
         job(key)?.plan.source
     }
 
-    /// The main view's widgets that read `key` (`view/widget`).
+    /// What reads `key`, in every view (`view/widget`).
     public func readers(_ key: RuntimeKey) -> [String] {
-        job(key)?.plan.readers ?? []
+        readers.readers(of: key.description)
     }
 
     /// `key`'s metadata now.
@@ -306,31 +324,50 @@ public final class AppRuntime {
         for key in Array(tasks.keys) { cancel(key) }
         syncMediaFollow()
         CommandRunner.killRunningChildren()
+        SnapshotCache.flush()
     }
 
-    /// Visible-only jobs run only while this is true. Becoming visible runs
+    /// Visible-only jobs start only while this is true. Becoming visible runs
     /// every one whose interval has passed at once (or whose data is older
-    /// than its source's `showRefreshSeconds`); becoming hidden cancels
-    /// their fetches in flight.
+    /// than its source's `showRefreshSeconds`). The render engine sets it,
+    /// after `setView`, so only the view shown fetches.
     public func setVisible(_ visible: Bool) {
         guard visible != isVisible else { return }
         isVisible = visible
-        if visible { shownAt = now() }
-        if !visible { cancelVisibleOnlyFetches() }
+        if visible {
+            shownAt = now()
+            followTimeZone()
+        }
         replan()
+    }
+
+    /// Foundation keeps the zone it read first until told (macOS tells it).
+    /// What covers the local day is due at once in another zone, unless the
+    /// server said to wait. A read still running is for the old one.
+    private func followTimeZone() {
+        NSTimeZone.resetSystemTimeZone()
+        guard timeZone != .current else { return }
+        timeZone = .current
+        for (key, job) in jobs where job.plan.source.endsWithDay && job.retryAfter ?? .distantPast <= now() {
+            cancel(key)
+            job.lastStart = nil
+            job.lastEnd = nil
+        }
     }
 
     /// Switches to `config` (a reload). Unchanged sources and hosts keep their
     /// snapshot and schedule. Changed ones keep their data for now and fetch
     /// again at once. Removed ones are canceled and dropped.
-    /// Visible-only fetches in flight are canceled (and start again at once
-    /// if still due), and secrets are read again when next needed.
+    /// Secrets are read again when next needed. A source that failed is due
+    /// at once, unless the server said to wait.
     public func apply(_ config: Config) {
         self.config = config
+        readers = TreeReaders(config: config)
+        let oldSecrets = secrets
         secrets = makeSecrets(config)
+        secrets.follow(oldSecrets)
         expressions = SourceExpressions(config: config)
-        cancelVisibleOnlyFetches()
-        let plans = Self.plans(for: config, view: view)
+        let plans = Self.plans(for: config, readers: readers, view: view)
         var changed: [RuntimeKey] = []
         for (key, job) in jobs {
             guard let plan = plans[key] else {
@@ -339,8 +376,12 @@ public final class AppRuntime {
                 changed.append(key)
                 continue
             }
+            if job.refused || job.snapshot.lastError != nil, job.retryAfter ?? .distantPast <= now() {
+                job.lastStart = nil
+                job.lastEnd = nil
+            }
             guard plan != job.plan else { continue }
-            if plan.source == job.plan.source, plan.problem == nil, job.problem == nil {
+            if plan.fetchesSame(as: job.plan), plan.problem == nil, job.problem == nil {
                 // Only its readers or scheduling changed: keep its state.
                 job.plan = plan
                 continue
@@ -377,76 +418,39 @@ public final class AppRuntime {
 
     // MARK: Fetching on demand
 
-    /// Reads the sources whose type allows it synchronously (`system`,
-    /// `file`) and have no data younger than their interval, so the first
-    /// frame is complete. `keys` nil means every such
-    /// source. Their schedules count from now.
-    public func readNow(_ keys: [RuntimeKey]? = nil) {
-        let now = self.now()
-        for key in keys ?? self.keys {
-            guard let job = jobs[key], job.problem == nil, tasks[key] == nil,
-                  !LoadTimeText.hasHoles(job.plan.source.canonicalJSON)
-            else { continue }
-            if let fetchedAt = job.snapshot.fetchedAt, now.timeIntervalSince(fetchedAt) < job.plan.interval,
-               job.snapshot.data != nil { continue }
-            guard let data = fetcher.fetchNow(job.plan.source) else { continue }
-            job.snapshot = SourceSnapshot(data: data, fetchedAt: now)
-            job.lastStart = now
-            job.lastEnd = now
-            job.failed = false
-            notify(.snapshot(key))
-        }
-        replan()
-    }
-
-    /// Fetches `key` now, whether or not it is scheduled (`vestal fetch`),
-    /// and takes the result as its new snapshot if the source is still the
-    /// same. Fails after `timeout` seconds if given.
+    /// Fetches `key` now, whether or not it is scheduled (`vestal fetch`, a
+    /// `refresh` action), and lands the result if the source is still the
+    /// same. It never joins a fetch already running, which may have started
+    /// before the change it is asked to see. Fails after `timeout` seconds
+    /// if given.
     public func fetchNow(_ key: RuntimeKey, timeout: TimeInterval? = nil) async -> Result<SourceSnapshot, SourceError> {
         guard let job = job(key) else { return .failure(SourceError("no source named \"\(key)\"")) }
         let plan = job.plan
         if let problem = job.problem { return .failure(SourceError(problem)) }
-        let startedAt = now()
-        let request = FetchRequest(source: plan.source, histories: plan.source.history ?? [:],
-                                   cacheName: plan.cacheName, lastCached: nil, lastCachedData: nil,
-                                   cacheInterval: 0)
-        let fetcher = self.fetcher, cache = self.cache, secrets = self.secrets, expressions = self.expressions
-        let work = Task { () -> Outcome in
-            await AppRuntime.fetch(request, fetcher: fetcher, cache: cache, secrets: secrets,
-                                   expressions: expressions, startedAt: startedAt)
-        }
+        let start = nextStart()
+        let fetch = fetching(plan.source, name: key.description)
         let outcome: Outcome
         if let timeout {
-            outcome = await Self.withTimeout(timeout, work)
+            do {
+                outcome = try await withTimeout(timeout) { await fetch() }
+            } catch {
+                // The caller's limit says nothing about the source.
+                return .failure(SourceError(Self.describe(error)))
+            }
         } else {
-            outcome = await work.value
+            // Not canceled with the caller: PlayerctlBackend answers a cancel
+            // with "no player", and that would land as data.
+            outcome = await Task(operation: fetch).value
+        }
+        if !stopped, let current = self.job(key), current.plan.fetchesSame(as: plan) {
+            land(key, current, start, outcome)
         }
         switch outcome {
-        case .fetched(let data, let info, let samples, _):
-            if let current = self.job(key), current.plan.source == plan.source {
-                current.snapshot = SourceSnapshot(data: data, fetchedAt: startedAt, info: info)
-                current.failed = false
-                record(samples, source: key, at: startedAt)
-                notify(.snapshot(key))
-            }
-            return .success(SourceSnapshot(data: data, fetchedAt: startedAt, info: info))
-        case .failed(let message):
+        case .fetched(let data, let info, _, _):
+            return .success(SourceSnapshot(data: data, fetchedAt: start.time, info: info))
+        case .failed(let message, _):
             return .failure(SourceError(message))
         }
-    }
-
-    /// `work`'s outcome, or a failure after `seconds` (the work is canceled).
-    private static func withTimeout(_ seconds: TimeInterval, _ work: Task<Outcome, Never>) async -> Outcome {
-        let timer = Task { () -> Void in
-            try? await Task.sleep(nanoseconds: UInt64(max(seconds, 0.001) * 1_000_000_000))
-            work.cancel()
-        }
-        let outcome = await work.value
-        timer.cancel()
-        if case .failed(let message) = outcome, message == "cancelled" {
-            return .failed("timed out after \(CLI.age(seconds))")
-        }
-        return outcome
     }
 
     // MARK: Scheduling
@@ -456,6 +460,9 @@ public final class AppRuntime {
     public func startDueJobs() {
         guard !stopped else { return }
         let now = self.now()
+        // The clock went back: a show in the future would make every run look
+        // older than it, and due again.
+        shownAt = shownAt.map { min($0, now) }
         for (key, job) in jobs {
             if let due = nextRun(key, job, now: now), due <= now { launch(key, job, at: now) }
         }
@@ -531,14 +538,23 @@ public final class AppRuntime {
         guard job.problem == nil, tasks[key] == nil, isVisible || !plan.visibleOnly, plan.wanted else { return nil }
         // Never ran, or the clock went back: due now.
         guard let last = plan.fromEnd ? job.lastEnd : job.lastStart, last <= now else { return now }
+        if job.failures > 0 {
+            var retry = last.addingTimeInterval(
+                min(plan.interval, Self.maxRetryDelay, Self.firstRetryDelay * pow(2, Double(job.failures - 1))) * job.retryJitter)
+            // Shown since it failed: due now.
+            if isVisible, let shownAt, let ended = job.lastEnd, ended < shownAt { retry = min(retry, shownAt) }
+            return max(retry, job.retryAfter ?? retry)
+        }
         // Shown with data older than the source's show threshold, and not
         // run since: due now, once per show.
         if plan.visibleOnly, let threshold = plan.source.showRefreshSeconds, let shownAt,
            last < shownAt, shownAt.timeIntervalSince(last) >= threshold {
             return min(shownAt, now)
         }
-        let wait = job.failed ? min(plan.interval, Self.maxRetryDelay) * job.retryJitter : plan.interval
-        return last.addingTimeInterval(wait)
+        let next = last.addingTimeInterval(plan.interval)
+        guard plan.source.endsWithDay,
+              let midnight = Calendar.current.dateInterval(of: .day, for: job.lastStart ?? last)?.end else { return next }
+        return min(next, midnight)
     }
 
     private func setTimer(now: Date) {
@@ -558,104 +574,111 @@ public final class AppRuntime {
     }
 
     private func launch(_ key: RuntimeKey, _ job: Job, at now: Date) {
+        let start = nextStart(at: now)
         job.lastStart = now
-        lastGeneration &+= 1
-        job.generation = lastGeneration
-        let generation = lastGeneration, plan = job.plan
-        let request = FetchRequest(
-            source: plan.source, histories: plan.source.history ?? [:], cacheName: plan.cacheName,
-            lastCached: job.lastCached, lastCachedData: job.lastCachedData,
-            cacheInterval: plan.interval < Self.minCacheInterval ? Self.minCacheInterval : 0)
-        let fetcher = self.fetcher, cache = self.cache, secrets = self.secrets, expressions = self.expressions
-        tasks[key] = Task { [weak self] in
-            let outcome = await AppRuntime.fetch(request, fetcher: fetcher, cache: cache, secrets: secrets,
-                                                 expressions: expressions, startedAt: now)
-            self?.finish(key, generation, outcome)
+        job.running = start.number
+        let work = Task(operation: fetching(job.plan.source, name: key.description))
+        tasks[key] = work
+        Task { [weak self] in
+            let outcome = await work.value
+            self?.finish(key, start, outcome)
         }
     }
 
-    /// What one fetch needs, taken on the main actor at launch.
-    private struct FetchRequest: Sendable {
-        var source: SourceConfig
-        var histories: [String: HistorySpec]
-        var cacheName: String?
-        var lastCached: Date?
-        var lastCachedData: Data?
-        /// Write the cache no more often than this (0: every change).
-        var cacheInterval: TimeInterval
+    /// One start of a fetch, scheduled or on demand.
+    private struct Start {
+        /// Later starts have higher numbers, whatever the clock does.
+        var number: Int
+        var time: Date
     }
 
-    /// Off the main actor: load-time text, the fetch, the cache write after
-    /// a success, and the history values.
+    private func nextStart(at time: Date? = nil) -> Start {
+        lastStart += 1
+        return Start(number: lastStart, time: time ?? now())
+    }
+
+    private func fetching(_ source: SourceConfig, name: String) -> @Sendable () async -> Outcome {
+        let fetcher = self.fetcher, secrets = self.secrets, expressions = self.expressions
+        return { await Self.fetch(source, name: name, fetcher: fetcher, secrets: secrets, expressions: expressions) }
+    }
+
+    /// Off the main actor: load-time text, the fetch and the history values.
     nonisolated private static func fetch(
-        _ request: FetchRequest, fetcher: SourceFetcher, cache: SnapshotCache?,
-        secrets: SecretStore, expressions: SourceExpressions, startedAt: Date
+        _ source: SourceConfig, name: String, fetcher: SourceFetcher, secrets: SecretStore, expressions: SourceExpressions
     ) async -> Outcome {
-        let source = request.source
         do {
-            let resolved = try await secrets.resolve(source)
-            let result = try await fetcher.fetchResult(resolved)
-            var cached = false
-            if let cache, let name = request.cacheName, source.cache, result.data != request.lastCachedData,
-               request.lastCached.map({ startedAt.timeIntervalSince($0) >= request.cacheInterval }) ?? true {
-                cache.save(SourceSnapshot(data: result.data, fetchedAt: startedAt), source: source, as: name)
-                cached = true
-            }
+            let result = try await secrets.fetch(source, name: name, with: fetcher)
             return .fetched(result.data, info: result.info.map(secrets.scrub),
-                            samples: samples(result.data, request: request, expressions: expressions),
-                            cached: cached)
+                            samples: samples(result.data, source: source, expressions: expressions), refused: result.refused)
         } catch {
-            return .failed(secrets.scrub(describe(error)))
+            return .failed(secrets.scrub(describe(error)), retryAfter: (error as? SourceError)?.retryAfter)
         }
     }
 
     /// Each history's value for freshly fetched data (after `transform`).
     nonisolated private static func samples(
-        _ data: Data, request: FetchRequest, expressions: SourceExpressions
+        _ data: Data, source: SourceConfig, expressions: SourceExpressions
     ) -> [String: Double] {
-        guard !request.histories.isEmpty,
-              let json = try? SourceData.transformed(data, source: request.source, expressions: expressions)
+        guard let histories = source.history, !histories.isEmpty,
+              let json = try? SourceData.transformed(data, source: source, expressions: expressions)
         else { return [:] }
-        var samples: [String: Double] = [:]
-        for (name, spec) in request.histories {
-            if let value = expressions.number(spec.value, json) { samples[name] = value }
-        }
-        return samples
+        return histories.compactMapValues { expressions.number($0.value, json) }
     }
 
-    private func finish(_ key: RuntimeKey, _ generation: Int, _ outcome: Outcome) {
+    /// A scheduled run ended.
+    private func finish(_ key: RuntimeKey, _ start: Start, _ outcome: Outcome) {
         // The result of a run that was canceled, or whose job was replaced
         // or removed since, is dropped.
-        guard let job = jobs[key], job.generation == generation else { return }
+        guard let job = jobs[key], job.running == start.number else { return }
         tasks[key] = nil
-        job.lastEnd = now()
-        // An on-demand fetch (`fetchNow`) that started later may have landed
-        // first: its newer data, history samples and success stay.
-        let superseded = job.snapshot.fetchedAt.flatMap { newer in job.lastStart.map { newer > $0 } } ?? false
+        let ended = now()
+        job.lastEnd = ended
+        land(key, job, start, outcome)
+        // Unless newer data landed meanwhile.
+        if case .failed(_, let retryAfter) = outcome, start.number > job.dataNumber {
+            job.failures += 1
+            job.retryAfter = retryAfter.map(ended.addingTimeInterval)
+            job.retryJitter = jitter()
+        }
+        replan()
+    }
+
+    /// Takes a fetch's outcome, the only place that does. Data and history
+    /// samples count when no fetch that started later gave data, an error
+    /// when none that started later has ended.
+    private func land(_ key: RuntimeKey, _ job: Job, _ start: Start, _ outcome: Outcome) {
+        let latest = start.number > job.lastLanded
+        if latest { job.lastLanded = start.number }
         switch outcome {
-        case .fetched(let data, let info, let samples, let cached):
-            job.failed = false
-            if superseded {
-                job.snapshot.lastError = nil
-            } else {
-                job.snapshot = SourceSnapshot(data: data, fetchedAt: job.lastStart, info: info)
-                if let start = job.lastStart { record(samples, source: key, at: start) }
-            }
-            if cached {
-                job.lastCached = job.lastStart
-                job.lastCachedData = data
-            }
-        case .failed where superseded:
-            break
-        case .failed(let message):
+        case .fetched(let data, let info, let samples, let refused) where start.number > job.dataNumber:
+            job.dataNumber = start.number
+            job.refused = refused
+            job.failures = 0
+            job.snapshot = SourceSnapshot(data: data, fetchedAt: start.time,
+                                          lastError: latest ? nil : job.snapshot.lastError, info: info)
+            record(samples, source: key, at: start.time)
+            store(job)
+        case .failed(let message, _) where latest:
             // Once per new error, not on every retry.
             if message != job.snapshot.lastError { vestalLog("\(key.logName): \(message)") }
-            job.failed = true
-            job.retryJitter = jitter()
             job.snapshot.lastError = message
+        default:
+            break
         }
         notify(.snapshot(key))
-        replan()
+    }
+
+    /// Writes new data to the disk cache, for a source that refreshes fast
+    /// only every `minCacheInterval`.
+    private func store(_ job: Job) {
+        guard let cache, let name = job.plan.cacheName, job.snapshot.data != job.lastCachedData,
+              let time = job.snapshot.fetchedAt else { return }
+        // A negative age: the clock went back.
+        if job.plan.interval < Self.minCacheInterval, let last = job.lastCached,
+           (0..<Self.minCacheInterval).contains(time.timeIntervalSince(last)) { return }
+        cache.save(job.snapshot, source: job.plan.source, secrets: job.plan.secrets, as: name)
+        job.lastCached = time
+        job.lastCachedData = job.snapshot.data
     }
 
     private func record(_ samples: [String: Double], source key: RuntimeKey, at time: Date) {
@@ -683,13 +706,7 @@ public final class AppRuntime {
 
     private func cancel(_ key: RuntimeKey) {
         tasks.removeValue(forKey: key)?.cancel()
-        jobs[key]?.generation = 0   // no run has 0
-    }
-
-    /// Hide and reload. The job keeps its last end,
-    /// so it is due again as soon as it may run.
-    private func cancelVisibleOnlyFetches() {
-        for (key, job) in jobs where job.plan.visibleOnly { cancel(key) }
+        jobs[key]?.running = 0   // no run has 0
     }
 
     private func notify(_ event: RuntimeEvent) {
@@ -711,6 +728,8 @@ public final class AppRuntime {
     /// A source or host job as the config describes it; `apply` compares them.
     private struct Plan: Equatable {
         var source: SourceConfig
+        /// The definitions of the secrets the source reads.
+        var secrets: [String: SecretConfig] = [:]
         var interval: TimeInterval
         var visibleOnly: Bool
         /// The disk cache entry.
@@ -721,16 +740,17 @@ public final class AppRuntime {
         var fromEnd = false
         /// Set when the config rules the job out (an unknown provider).
         var problem: String?
-        /// The main view's widgets that read it.
-        var readers: [String] = []
-        /// Scheduled at all: an `always` job, or a visible-only one that a
-        /// widget reads.
+        /// Scheduled at all: something on screen can read it, or it is an
+        /// `always` source, and not a built-in one that nothing can bring on
+        /// screen.
         var wanted = true
+
+        func fetchesSame(as other: Plan) -> Bool { source == other.source && secrets == other.secrets }
     }
 
     private enum Outcome: Sendable {
-        case fetched(Data, info: String?, samples: [String: Double], cached: Bool)
-        case failed(String)
+        case fetched(Data, info: String?, samples: [String: Double], refused: Bool)
+        case failed(String, retryAfter: TimeInterval?)
     }
 
     private final class Job {
@@ -740,14 +760,22 @@ public final class AppRuntime {
         var snapshot = SourceSnapshot()
         var lastStart: Date?
         var lastEnd: Date?
-        var failed = false
+        /// The failed runs since the last success.
+        var failures = 0
+        /// The server asked for no request before this, when the last run failed.
+        var retryAfter: Date?
+        /// The data came, but a server refused the credentials for part of it.
+        var refused = false
         /// The current retry's jitter factor.
         var retryJitter: Double = 1
         /// When and what the cache last got from this job.
         var lastCached: Date?
         var lastCachedData: Data?
-        /// The running start's number (`lastGeneration`); 0 when none runs.
-        var generation = 0
+        /// The scheduled run's start number; 0 when none runs.
+        var running = 0
+        /// The start `snapshot`'s data came from, and the latest one to end.
+        var dataNumber = 0
+        var lastLanded = 0
 
         init(_ plan: Plan) { self.plan = plan }
     }
@@ -758,16 +786,17 @@ public final class AppRuntime {
     /// instead. A name listed twice keeps its first entry, as on the
     /// dashboard (`DashboardLayout.hosts`), so a later `url` host of that
     /// name gets no job.
-    private static func plans(for config: Config, view: String) -> [RuntimeKey: Plan] {
+    private static func plans(for config: Config, readers: TreeReaders, view: String) -> [RuntimeKey: Plan] {
         var plans: [RuntimeKey: Plan] = [:]
-        let readers = SourceReaders.readers(of: config, view: view)
+        let shown = readers.sources(in: view)
         for (name, source) in config.runtimeSources {
             let visibleOnly = source.isVisibleOnly
-            let used = readers[name] ?? []
+            let runsUnread = !visibleOnly && (readers.reachable.contains(name) || config.origin(ofSource: name) != "builtin")
             plans[.source(name)] = Plan(
-                source: source, interval: source.refreshSeconds, visibleOnly: visibleOnly,
+                source: source, secrets: LoadTimeText.definitions(for: source, in: config.secrets),
+                interval: source.refreshSeconds, visibleOnly: visibleOnly,
                 cacheName: name, maxCacheAge: source.maxAge.flatMap(ConfigDuration.seconds),
-                fromEnd: visibleOnly, readers: used, wanted: !visibleOnly || !used.isEmpty)
+                fromEnd: visibleOnly, wanted: shown.contains(name) || runsUnread)
         }
         let defaultInterval = ConfigDuration.seconds(HostConfig.defaultInterval) ?? 5
         var names = Set<String>()
@@ -784,8 +813,7 @@ public final class AppRuntime {
                     source: command, interval: ConfigDuration.seconds(host.interval) ?? defaultInterval,
                     visibleOnly: true, cacheName: "host:\(host.name)", maxCacheAge: hostCacheMaxAge,
                     fromEnd: true,
-                    problem: provider == "foyer" ? nil : "unknown health provider \"\(provider)\"",
-                    readers: ["main/\(entry.key)"])
+                    problem: provider == "foyer" ? nil : "unknown health provider \"\(provider)\"")
             }
         }
         return plans
@@ -810,19 +838,20 @@ public final class AppRuntime {
             job.snapshot.lastError = problem
             return job
         }
-        guard hydrate, let cache, let name = plan.cacheName else { return job }
+        guard let cache, let name = plan.cacheName else { return job }
         guard plan.source.cache else {
             // `"cache": false`: nothing stays on disk, not even an old entry.
             cache.remove(name)
             return job
         }
-        if let entry = cache.load(name), servable(entry, for: plan) {
+        if hydrate, let entry = cache.load(name), servable(entry, for: plan) {
             job.snapshot = entry.snapshot
             // Data from another definition of the source shows until the new
             // fetch lands, which runs at once. A file from before definitions
             // were recorded (nil) counts as this one.
-            if entry.source == nil || entry.source == SnapshotCache.fingerprint(plan.source) {
+            if entry.source == nil || entry.source == SnapshotCache.fingerprint(plan.source, secrets: plan.secrets) {
                 job.lastStart = entry.snapshot.fetchedAt
+                job.lastEnd = entry.snapshot.fetchedAt
                 job.lastCached = entry.snapshot.fetchedAt
                 job.lastCachedData = entry.snapshot.data
             }

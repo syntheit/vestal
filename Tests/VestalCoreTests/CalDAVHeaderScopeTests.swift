@@ -1,5 +1,8 @@
 import XCTest
 import VestalCore
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 /// A source's configured `headers` (which may carry a token) follow the same
 /// host rule as the entry's credentials: the entry's host, and for iCloud its
@@ -24,7 +27,8 @@ final class CalDAVHeaderScopeTests: XCTestCase {
         let transport: CalDAVClient.Transport = { request in
             let first = log.all.isEmpty
             log.add(request.url?.absoluteString ?? "", request.value(forHTTPHeaderField: "Authorization"))
-            return first ? (Data(body.utf8), 207) : (Data(), 500)
+            let response = HTTPURLResponse(url: request.url!, statusCode: first ? 207 : 500, httpVersion: nil, headerFields: nil)!
+            return (first ? Data(body.utf8) : Data(), response)
         }
         let client = CalDAVClient(location: ICSLocation(entry)!, timeout: 5, headers: ["Authorization": Self.token],
                                   transport: transport, cache: CalDAVDiscoveryCache(), now: { Date(timeIntervalSince1970: 1_790_000_000) })

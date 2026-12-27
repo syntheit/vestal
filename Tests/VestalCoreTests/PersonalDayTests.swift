@@ -135,7 +135,6 @@ final class TimerStateTests: XCTestCase {
         XCTAssertEqual(object["length"], .int(600))
         XCTAssertEqual(object["rounds"], .int(3))
         XCTAssertEqual(object["endsAt"], .int(1_790_000_600))
-        XCTAssertEqual(fetcher.fetchNow(source), data, "the first frame reads the same")
     }
 
     func testTimerSourceDefaults() throws {
@@ -195,6 +194,12 @@ final class TodoChecklistTests: XCTestCase {
         XCTAssertEqual(items[5]["sections"], .array([.string("Notes"), .string("Today"), .string("Deeper")]))
         XCTAssertEqual(items[5]["section"], .string("Deeper"))
         XCTAssertEqual(items[6]["sections"], .array([.string("Notes"), .string("Later")]))
+    }
+
+    func testClosingHashesOfAHeadingFollowASpace() throws {
+        for (heading, section) in ["# C#": "C#", "## Topic #": "Topic", "## F# notes ##": "F# notes", "# a\t#": "a", "# #": ""] {
+            XCTAssertEqual(try items(heading + "\n- [ ] x\n").first?["section"], .string(section), heading)
+        }
     }
 
     func testShapeCarriesTheFileIdentity() throws {
@@ -303,6 +308,18 @@ final class MeetingLinkTests: XCTestCase {
         XCTAssertEqual(MeetingLink.link(in: ["https://acme.webex.com/meet/pat"]), "https://acme.webex.com/meet/pat")
         XCTAssertEqual(MeetingLink.link(in: ["see (https://zoom.us/j/9)", ""]), "https://zoom.us/j/9", "a closing bracket is not the URL's")
         XCTAssertEqual(MeetingLink.link(in: ["https://zoom.us/my/x_(y)"]), "https://zoom.us/my/x_(y)")
+    }
+
+    func testOnlyASlackHuddleIsACall() {
+        let channel = "https://acme.slack.com/archives/C1"
+        XCTAssertEqual(MeetingLink.link(in: [channel, "Join https://zoom.us/j/1"]), "https://zoom.us/j/1")
+        XCTAssertEqual(MeetingLink.link(in: [channel]), channel)
+        XCTAssertEqual(MeetingLink.link(in: ["https://example.com/a", "https://app.slack.com/huddle/T1/C1"]), "https://app.slack.com/huddle/T1/C1")
+    }
+
+    func testTheLinkOfHTMLNotesIsUnescaped() {
+        XCTAssertEqual(MeetingLink.link(in: [#"<a href="https://zoom.us/j/1?pwd=a&amp;from=addon">Join</a>"#]),
+                       "https://zoom.us/j/1?pwd=a&from=addon")
     }
 
     func testAnyHTTPSLinkIsTheFallback() {

@@ -7,18 +7,19 @@ import Glibc
 // MARK: - Config file watcher (inotify)
 //
 // The Linux counterpart of VestalMac's DispatchConfigWatcher: one inotify
-// descriptor with two watches, on the config file's directory and on the file
-// itself. The directory catches Home Manager's switch, which replaces the
-// symlink `config.json` (the file it points to, in the Nix store, never
-// changes), and editors that save through a temporary file and a rename; it
-// only counts events for the config's own name, or for the directory itself
-// going away. The file watch follows a symlink, so it catches writes in place
-// to a file that lives elsewhere (an out-of-store symlink). Attribute changes
-// are left out, as on macOS. `Resident` calls `watch` again after every
-// reload, which watches whatever is there now, and debounces (300ms).
+// descriptor that watches the config file's directory and the file itself. The
+// directory catches Home Manager's switch, which replaces the symlink
+// `config.json` (the file it points to, in the Nix store, never changes), and
+// editors that save through a temporary file and a rename; it only counts
+// events for the config's own name, or for the directory itself going away.
+// The file watch follows a symlink, so it catches writes in place to a file
+// that lives elsewhere (an out-of-store symlink); while that file is missing,
+// its directory, or the nearest one above that exists, is watched for its
+// return. Attribute changes are left out, as on macOS. `Resident` calls `watch` again at every reload, which watches
+// whatever is there now, and debounces (300ms).
 //
-// If neither the directory nor the file exists, nothing is watched; SIGHUP
-// and `vestal reload` still work.
+// A directory that doesn't exist yet, or a link to one that is pointed
+// elsewhere, goes unnoticed; SIGHUP and `vestal reload` still work.
 //
 // The event decoding and the choice of which events count are portable and
 // tested on every platform; the watcher itself is Linux-only.
@@ -38,9 +39,10 @@ public enum Inotify {
     public static let ignored: UInt32 = 0x0000_8000
     public static let onlyDirectory: UInt32 = 0x0100_0000
 
-    /// What the directory watch asks for.
+    /// What a directory watch asks for. Not `modify`: every write to a file
+    /// that stays open next to the config would wake vestal.
     public static let directoryMask: UInt32 =
-        modify | closeWrite | movedFrom | movedTo | create | delete | deleteSelf | moveSelf | onlyDirectory
+        closeWrite | movedFrom | movedTo | create | delete | deleteSelf | moveSelf | onlyDirectory
     /// What the file watch asks for.
     public static let fileMask: UInt32 = modify | closeWrite | deleteSelf | moveSelf
 
@@ -82,14 +84,13 @@ public enum Inotify {
     }
 
     /// Whether `event` may mean the config changed: anything on the file's
-    /// own watch, the directory itself going away, a change to the entry
-    /// named `fileName` in the directory, or lost events (queue overflow).
-    public static func affectsConfig(_ event: Event, directoryWatch: Int32?, fileWatch: Int32?, fileName: String) -> Bool {
+    /// own watch, a watched directory itself going away, a change to an
+    /// entry in `names` (by directory watch), or lost events (queue overflow).
+    public static func affectsConfig(_ event: Event, names: [Int32: Set<String>], fileWatch: Int32?) -> Bool {
         if event.mask & queueOverflow != 0 { return true }
         if let fileWatch, event.watch == fileWatch { return true }
-        guard let directoryWatch, event.watch == directoryWatch else { return false }
-        if event.mask & (deleteSelf | moveSelf | unmount) != 0 { return true }
-        return !event.name.isEmpty && event.name == fileName
+        guard let names = names[event.watch] else { return false }
+        return event.mask & (deleteSelf | moveSelf | unmount) != 0 || names.contains(event.name)
     }
 }
 
@@ -107,22 +108,26 @@ public final class InotifyConfigWatcher: ConfigWatcher {
             vestalLog("config watch: inotify_init1 failed (errno \(errno)); reload with SIGHUP or `vestal reload`")
             return
         }
-        let parent = (path as NSString).deletingLastPathComponent
-        let fileName = (path as NSString).lastPathComponent
-        let directory = inotify_add_watch(fd, parent.isEmpty ? "." : parent, Inotify.directoryMask)
+        var names: [Int32: Set<String>] = [:]
+        for entry in ConfigLoader.watchedEntries(path) {
+            let parent = (entry as NSString).deletingLastPathComponent
+            let watch = inotify_add_watch(fd, parent.isEmpty ? "." : parent, Inotify.directoryMask)
+            if watch >= 0 { names[watch, default: []].insert((entry as NSString).lastPathComponent) }
+        }
         let file = inotify_add_watch(fd, path, Inotify.fileMask)
-        guard directory >= 0 || file >= 0 else {
-            // Neither is there (yet).
+        let fileWatch: Int32? = file >= 0 ? file : nil
+        guard !names.isEmpty || fileWatch != nil else {
             close(fd)
             return
         }
-        let directoryWatch: Int32? = directory >= 0 ? directory : nil
-        let fileWatch: Int32? = file >= 0 ? file : nil
         let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
         source.setEventHandler {
-            let events = Self.drain(fd)
-            let changed = events.contains {
-                Inotify.affectsConfig($0, directoryWatch: directoryWatch, fileWatch: fileWatch, fileName: fileName)
+            // One read: the source fires again while there is more.
+            var buffer = [UInt8](repeating: 0, count: 4096)
+            let count = Glibc.read(fd, &buffer, buffer.count)
+            guard count > 0 else { return }
+            let changed = Inotify.events(Array(buffer[..<count])).contains {
+                Inotify.affectsConfig($0, names: names, fileWatch: fileWatch)
             }
             if changed { MainActor.assumeIsolated { onChange() } }
         }
@@ -134,22 +139,6 @@ public final class InotifyConfigWatcher: ConfigWatcher {
     public func stop() {
         source?.cancel()
         source = nil
-    }
-
-    /// Everything readable now; the descriptor is non-blocking.
-    private nonisolated static func drain(_ fd: Int32) -> [Inotify.Event] {
-        var bytes: [UInt8] = []
-        var buffer = [UInt8](repeating: 0, count: 4096)
-        while true {
-            let count = buffer.withUnsafeMutableBytes { Glibc.read(fd, $0.baseAddress, $0.count) }
-            if count > 0 {
-                bytes.append(contentsOf: buffer[0..<count])
-                continue
-            }
-            if count < 0 && errno == EINTR { continue }
-            break
-        }
-        return Inotify.events(bytes)
     }
 }
 #endif

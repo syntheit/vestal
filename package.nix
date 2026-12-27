@@ -2,10 +2,11 @@
 # `swift build -c release`). flake.nix calls this with callPackage.
 #
 # darwin: $out/Applications/Vestal.app, plus $out/bin/vestal for the CLI.
-# Linux: $out/bin/vestal, the CLI and the GTK 4 UI. Its wrapper puts wpctl
-# (WirePlumber) and playerctl on PATH, after the caller's own, for the volume
-# and media providers. The UI's fonts (Geist, Geist Mono, Phosphor) are installed
-# in $out/share/vestal/{fonts,icons}, where the binary looks for them.
+# Linux: $out/bin/vestal, the CLI, which starts the GTK 4 UI,
+# $out/libexec/vestal/vestal-ui. Its wrapper puts wpctl (WirePlumber) and
+# playerctl on PATH, after the caller's own, for the volume and media
+# providers. The UI's fonts (Geist, Geist Mono, Phosphor) are installed in
+# $out/share/vestal/{fonts,icons}, where the binaries look for them.
 {
   lib,
   stdenv,
@@ -100,7 +101,7 @@ in
 
   # Only what SwiftPM reads, so editing docs doesn't trigger a rebuild.
   # Package.swift declares the test target, and SwiftPM refuses the package
-  # without its directory even when it builds only `vestal`.
+  # without its directory even when it builds no tests.
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
@@ -137,12 +138,6 @@ in
   env.LD_LIBRARY_PATH = lib.optionalString stdenv.hostPlatform.isLinux (
     lib.makeLibraryPath [ swiftPackages.swift-corelibs-libdispatch ]
   );
-
-  # The executable only; the test target is not built.
-  swiftpmFlags = [
-    "--product"
-    "vestal"
-  ];
 
   # Stamp the commit into BuildInfo. The full literal assignment is replaced
   # so the word "dev" anywhere else in the file (comments etc.) is untouched.
@@ -192,7 +187,8 @@ in
     else
       # --suffix: a wpctl or playerctl the user has on PATH comes first.
       ''
-        install -Dm755 "$(swiftpmBinPath)/vestal" "$out/libexec/vestal/vestal"
+        # `vestal` looks for vestal-ui in its own directory.
+        install -Dm755 -t "$out/libexec/vestal" "$(swiftpmBinPath)/vestal" "$(swiftpmBinPath)/vestal-ui"
         mkdir -p "$out/share/vestal/fonts" "$out/share/vestal/icons"
         ln -s ${geist-font}/share/fonts/opentype "$out/share/vestal/fonts/geist"
         # The other typefaces (theme.typeface), a directory per family with its
@@ -226,8 +222,6 @@ in
   # the RUNPATH; fails if a stock entry isn't there to replace.
   postFixup = lib.optionalString stdenv.hostPlatform.isLinux (
     ''
-      bin="$out/libexec/vestal/vestal"
-      rpath=$(patchelf --print-rpath "$bin")
       swap() {
         case ":$rpath:" in
           *":$1:"*) ;;
@@ -238,6 +232,8 @@ in
         rpath=''${rpath#:}
         rpath=''${rpath%:}
       }
+      for bin in "$out"/libexec/vestal/*; do
+        rpath=$(patchelf --print-rpath "$bin")
     ''
     + lib.concatStrings (
       lib.zipListsWith (stock: patched: ''
@@ -245,7 +241,8 @@ in
       '') stockFoundationLibs foundationLibs
     )
     + ''
-      patchelf --set-rpath "$rpath" "$bin"
+        patchelf --set-rpath "$rpath" "$bin"
+      done
     ''
   );
 

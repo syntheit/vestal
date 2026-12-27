@@ -342,8 +342,9 @@ public enum SchemaRegistry {
                       + "A legacy path, never jq."),
             SchemaKey("picks", .shape("picks"), examples: [.object(["buy": .string("compra"), "sell": .string("venta")])],
                       "Paths of two values, shown as buy / sell."),
-            SchemaKey("format", .oneOf(PickItem.formats), examples: [.string("int"), .string("decimal")],
-                      "int (alias integer): a whole number. decimal (alias %.2f): two decimals. Absent: as is."),
+            SchemaKey("format", .string, examples: [.string("decimal"), .string("thousands")],
+                      "decimal (alias %.2f): two decimals. integer: the same as int. Or a format name of text, such as int, fixed:N, thousands or percent. "
+                      + "Absent, or a value it can't format: as is."),
         ]),
         SchemaShape("history", "A number history of a source: one sample per successful fetch, at most every `every`.", keys: [
             SchemaKey("value", .string, kind: .expr, required: true, since: "0.4", examples: [.string(".bitcoin.usd")],
@@ -411,7 +412,7 @@ public enum SchemaRegistry {
             SchemaKey("ics", .any, kind: .text, since: "0.4",
                       examples: [.array([.string("~/.calendars/work"), .string("https://example.com/cal.ics")])],
                       "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and "
-                      + "Linux yields no events. Recurrences with unsupported rules (BYSETPOS, BYWEEKNO, ...) are left out."),
+                      + "Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out."),
             SchemaKey("caldav", .any, kind: .text, since: "0.4",
                       examples: [.array([.string("https://me:{{ $secrets.dav }}@dav.example.com/")])],
                       "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are "
@@ -422,7 +423,7 @@ public enum SchemaRegistry {
                       "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its "
                       + "calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, "
                       + "and adds to ics and caldav when set."),
-            timeout("For ics and caldav URLs."),
+            timeout("Reading a file, a directory, a Thunderbird profile or a URL fails after this long."),
         ] + common("30m", "always")),
         SchemaEntityType("file", since: "0.4", "Reads a file.", keys: [
             SchemaKey("path", .string, kind: .text, required: true, examples: [.string("~/.local/state/notes.json")],

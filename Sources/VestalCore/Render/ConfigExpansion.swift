@@ -196,10 +196,9 @@ public enum ConfigExpansion {
     /// reload: a budget far under a frame.
     static let parameterEnvironment = ExprEnvironment(limits: JQLimits(maxSteps: 10_000, maxDuration: 0.005))
 
-    /// Source-definition text fields.
-    static let loadTimeFields = ["url", "path", "body"]
-    static let loadTimeLists = ["argv", "ics", "caldav", "also"]
-    static let loadTimeMaps = ["env", "headers"]
+    /// The source-definition fields whose strings are load-time text, as in
+    /// `SourceConfig.mapLoadTimeText`.
+    static let loadTimeFields = ["url", "path", "body", "argv", "ics", "caldav", "also", "env", "headers"]
 
     /// `source` with every `{{ }}` hole that reads only template
     /// parameters evaluated now, so the definition (and its inline name)
@@ -211,9 +210,8 @@ public enum ConfigExpansion {
         for (name, value) in params { variables[name] = JQValue(value) }
         let names = Set(params.keys).union(["params"])
         let environment = parameterEnvironment
-        func text(_ value: AnyJSON) -> AnyJSON {
-            guard case .string(let s) = value, TextTemplate.hasHoles(s),
-                  case .success(let template) = TextTemplate.parse(s) else { return value }
+        func text(_ text: String) -> String {
+            guard TextTemplate.hasHoles(text), case .success(let template) = TextTemplate.parse(text) else { return text }
             var out = ""
             var changed = false
             for part in template.parts {
@@ -246,24 +244,9 @@ public enum ConfigExpansion {
                     }
                 }
             }
-            return changed ? .string(out) : value
+            return changed ? out : text
         }
-        func deep(_ value: AnyJSON) -> AnyJSON {
-            switch value {
-            case .string: return text(value)
-            case .array(let items): return .array(items.map(deep))
-            case .object(let map): return .object(map.mapValues(deep))
-            default: return value
-            }
-        }
-        for field in loadTimeFields { if let v = members[field] { members[field] = field == "body" ? deep(v) : text(v) } }
-        for field in loadTimeLists {
-            if case .array(let items)? = members[field] { members[field] = .array(items.map(text)) }
-            else if let v = members[field] { members[field] = text(v) }
-        }
-        for field in loadTimeMaps {
-            if case .object(let map)? = members[field] { members[field] = .object(map.mapValues(text)) }
-        }
+        for field in loadTimeFields { members[field] = members[field]?.mapStrings(text) }
         // `transform` runs on every fetch, long after expansion: the
         // parameters it reads are bound in front of it as `(value) as $name | …`.
         if case .string(let transform)? = members["transform"], case .success(let compiled) = environment.compile(transform) {
@@ -285,6 +268,8 @@ struct Expander {
     /// `widgets` as merged, before expansion.
     let raw: [String: AnyJSON]
     var warnings: [ConfigWarning] = []
+    /// The `{"expr"}` and `{"of"}` code in the parameters given to templates.
+    private(set) var code: Set<String> = []
     private var done: [String: AnyJSON] = [:]
     private var inProgress: Set<String> = []
 
@@ -368,7 +353,7 @@ struct Expander {
             if let child = members[key] { members[key] = widget(child, path: "\(path).\(key)", depth: depth, chain: chain) }
         }
         for key in ["empty", "loading"] {
-            if case .object? = members[key] {
+            if case .object? = members[key], ComputedValue.value(of: members[key]) == nil {
                 members[key] = widget(members[key]!, path: "\(path).\(key)", depth: depth, chain: chain)
             }
         }
@@ -417,7 +402,7 @@ struct Expander {
             var value = values[name]
             if value == .null { value = nil }
             if legacy, let given = value,
-               !param.accepts(given) || (param.enumValues.map { !$0.contains(given) } ?? false) {
+               !param.accepts(given) || (param.enumValues.map { !$0.contains(ComputedValue.raw(given)) } ?? false) {
                 value = nil
             }
             if value == nil { value = param.defaultValue }
@@ -432,20 +417,26 @@ struct Expander {
                 return error("\(path).\(name)", "\"\(name)\" must be \(param.typeDescription), found \(value.kindDescription)",
                              code: "type-mismatch", expected: param.type, found: value.jsonTypeName)
             }
-            if let allowed = param.enumValues, !allowed.contains(value), value.objectValue == nil {
+            let raw = ComputedValue.raw(value)
+            if let allowed = param.enumValues, !allowed.contains(raw), raw.objectValue == nil {
                 return error("\(path).\(name)", "\"\(name)\" must be one of \(allowed.map { $0.canonicalText() }.joined(separator: ", "))",
-                             code: "invalid-value", found: value.canonicalText())
+                             code: "invalid-value", found: raw.canonicalText())
             }
             resolved[name] = value
         }
         var chosen: AnyJSON = body
-        if let selector = template.variantParam, let name = resolved[selector]?.stringValue, let variant = template.variants[name] {
+        if let selector = template.variantParam, let value = resolved[selector],
+           let name = ComputedValue.raw(value).stringValue, let variant = template.variants[name] {
             chosen = variant
         }
         guard case .object(var root)? = substitute(chosen, resolved) else {
             return errorNode("template \"\(template.name)\" expands to nothing")
         }
-        let data = resolved.filter { template.params[$0.key]?.isData == true }
+        var data: [String: AnyJSON] = [:]
+        for (name, value) in resolved where template.params[name]?.isData == true {
+            ComputedValue.collectCode(value, into: &code)
+            data[name] = ComputedValue.raw(value)
+        }
         root = bindSourceParameters(root, data)
         for (key, value) in common {
             switch key {
@@ -569,7 +560,13 @@ struct Expander {
             for item in items {
                 if let reference = Self.parameterReference(item) {
                     guard let v = Self.lookup(reference, values) else { continue }
-                    if case .array(let spliced) = v { out.append(contentsOf: spliced) } else { out.append(v) }
+                    if case .array(let spliced) = v {
+                        out.append(contentsOf: spliced)
+                    } else if case .array(let spliced)? = ComputedValue.value(of: v) {
+                        out.append(contentsOf: spliced.map(ComputedValue.mark))
+                    } else {
+                        out.append(v)
+                    }
                 } else if let s = substitute(item, values) {
                     out.append(s)
                 }
@@ -591,14 +588,15 @@ struct Expander {
         let parts = reference.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
         var current = values[parts[0]]
         for part in parts.dropFirst() {
-            current = current?.objectValue?[part]
+            current = current.map(ComputedValue.spread)?.objectValue?[part]
         }
         if current == .null { return nil }
         return current
     }
 
     private func merged(_ base: AnyJSON?, _ overlay: AnyJSON) -> AnyJSON {
-        guard case .object(var b)? = base, case .object(let o) = overlay else { return overlay }
+        guard case .object(var b)? = base.map(ComputedValue.spread),
+              case .object(let o) = ComputedValue.spread(overlay) else { return overlay }
         for (key, value) in o { b[key] = value }
         return .object(b)
     }

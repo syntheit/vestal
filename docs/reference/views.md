@@ -23,7 +23,7 @@ A view is one screen of widgets. The dashboard opens `defaultView` (default `mai
 | `title` | the name, capitalized | Shown by UIs that list views. |
 | `key` | none | A key that switches to this view while the dashboard is open. |
 | `layout` | `stack` | The root container: `stack` (top to bottom), `row` or `grid`. |
-| `columns` | `2` | For `layout: "grid"`. |
+| `columns` | `2` | For `layout: "grid"`, at most 100. |
 | `gap` | `24` (`12` with `theme.density` `compact`) | Between root children (the presets set their own `spaceBefore`). |
 | `align` | `center` | Cross-axis alignment of the root children. |
 | `padding` | `48` | Inside `maxWidth`: a number or `[top, right, bottom, left]`. |

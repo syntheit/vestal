@@ -186,8 +186,7 @@ public enum ClaudeOAuthUsage {
     public static func get(_ credentials: Credentials) async throws -> Response {
         let (body, response) = try await URLSession.vestalData(for: request(credentials), limit: maxBytes)
         let http = response as? HTTPURLResponse
-        let retry = http?.value(forHTTPHeaderField: "Retry-After").flatMap { TimeInterval($0.trimmingCharacters(in: .whitespaces)) }
-        return Response(status: http?.statusCode ?? 0, body: body, retryAfter: retry)
+        return Response(status: http?.statusCode ?? 0, body: body, retryAfter: http?.retryAfter)
     }
 
     // MARK: Choosing

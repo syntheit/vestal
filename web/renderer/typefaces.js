@@ -25,8 +25,13 @@ export const FONT_FILES = [
   ["Nunito", "nunito/Nunito-Variable.ttf", "200 1000"],
 ];
 
-/** The @font-face rules for the bundled families, loading from `base` (a URL with a trailing slash). */
-export function fontFaceCSS(base) {
-  return FONT_FILES.map(([family, file, weight]) =>
-    `@font-face{font-family:"${family}";src:url("${base}${file}") format("truetype");font-weight:${weight};font-display:swap}`).join("\n");
+/** The `src` of a font file at `url`, a .ttf; with `woff2`, of the .woff2 a host keeps in its place. */
+export function fontSrc(url, woff2 = false) {
+  return woff2 ? `url("${url.replace(/\.ttf$/, ".woff2")}") format("woff2")` : `url("${url}") format("truetype")`;
+}
+
+/** The @font-face rules for the bundled families not `declared` already, loading from `base` (a URL with a trailing slash). */
+export function fontFaceCSS(base, woff2 = false, declared = []) {
+  return FONT_FILES.filter(([family]) => !declared.includes(family)).map(([family, file, weight]) =>
+    `@font-face{font-family:"${family}";src:${fontSrc(base + file, woff2)};font-weight:${weight};font-display:swap}`).join("\n");
 }

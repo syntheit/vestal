@@ -61,6 +61,10 @@ in
           vestal check-config --commands ${../examples/full.json} > /dev/null
           vestal init --list | grep -q '^default '
           vestal init --print --starter developer | jq -e '.hotkey == "cmd+shift+space"' > /dev/null
+          for starter in $(vestal init --list | cut -d' ' -f1); do
+            vestal init --starter "$starter" --path "$TMPDIR/$starter.json" > /dev/null
+            vestal check-config "$TMPDIR/$starter.json" > /dev/null
+          done
           vestal print-config --origins ${../examples/full.json} | grep -q '^/widgets/claude/type  *"claudeUsage"  *user$'
           # The schema is the committed one, and the docs are built in.
           vestal schema | cmp - ${../docs/vestal.schema.json}
@@ -106,6 +110,8 @@ in
         + lib.optionalString isLinux ''
           export XDG_RUNTIME_DIR="$TMPDIR/run" XDG_CONFIG_HOME="$TMPDIR/config" XDG_CACHE_HOME="$TMPDIR/cache"
           mkdir -m 700 "$XDG_RUNTIME_DIR"
+          # No display, so this only checks every installed sample.
+          vestal gallery --out "$TMPDIR/gallery"
           # No display in the sandbox: the GTK daemon says so and exits 1
           # (so systemd restarts it), leaving the socket free.
           rc=0

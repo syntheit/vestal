@@ -3,12 +3,9 @@
 // data/), drawn by web/renderer. The mount manager (mounts.js) mounts each
 // preview as it scrolls near and drops it once it is far, and lets only what
 // is on screen move; the renderer shares one WebGL context.
-//
-// The single-file preview sets globalThis.__VESTAL_SITE with the asset bases
-// and an image resolver, and carries every render model inline, so nothing
-// here fetches.
 
-import { boot, sample, screen, pager, lightboxSet, expandable, wireHash, wireCopy, wireNavFade, esc, highlightJSON, reduced, saveData, hasIO, EAGER } from "./common.js";
+import { boot, sample, screen, pager, dashboard, dashboardItem, onSwipe, lightboxSet, expandable, wireHash, wireCopy, wireNavFade, reduced, saveData, hasIO, EAGER } from "./common.js";
+import { esc } from "./text.js";
 
 let data;
 
@@ -31,16 +28,10 @@ async function main() {
 // MARK: Sections
 
 function fillStatic() {
-  for (const pre of document.querySelectorAll("[data-snippet]")) pre.innerHTML = highlightJSON(data.snippets[pre.dataset.snippet] || "");
+  for (const pre of document.querySelectorAll("[data-snippet]")) pre.innerHTML = data.snippets[pre.dataset.snippet] || "";
   const docs = document.getElementById("docs-index");
   if (docs) docs.innerHTML = `<span class="p">$</span> vestal docs\n${esc(data.docsIndex)}`;
 }
-
-// A dashboard in the lightbox: the largest that fits, pageable.
-const dashItem = (token, kind, d, extra = {}) => ({
-  token, kind, title: d.name || "Main", pages: d.pages, ...extra,
-  open: (box, onView) => screen(box, { ...d.render, size: data.screen, contain: true, now: true, animate: true, label: `${d.name || "vestal"} dashboard`, onView }),
-});
 
 // The hero's pages are starters, each a dashboard of its own; the first is in
 // the page, the others load once it is drawn.
@@ -84,7 +75,7 @@ function hero() {
   document.querySelector(".hero-prev").addEventListener("click", () => { stop(); ctl.key("ArrowLeft"); });
   document.querySelector(".hero-next").addEventListener("click", () => { stop(); ctl.key("ArrowRight"); });
 
-  lightboxSet("hero", () => [dashItem("hero", "Dashboard", { name: "Three starters", pages: h.pages, render: heroRender() },
+  lightboxSet("hero", () => [dashboardItem("hero", "Dashboard", { name: "Three starters", pages: h.pages }, heroRender(),
     { html: "<p>Three of the starters, as at the top of the page, each drawn from its config and sample data.</p>" })]);
   expandable(box, "hero", { click: false, label: "Show the dashboard larger" });
 
@@ -150,7 +141,7 @@ function asks() {
     art.innerHTML = `<h4 class="ask-q">${esc(a.ask)}</h4>
       <div class="ask-log">${log(a.steps)}<p>${prose(a.done)}</p></div>
       <figure class="ask-result"><div class="frame" style="aspect-ratio:${a.size[0]}/${a.size[1]}"></div><figcaption class="note">The result, drawn from the config the agent checked.</figcaption></figure>
-      <details class="ask-change"${narrow ? "" : " open"}><summary>The change to the config</summary><pre class="code">${highlightJSON(a.change)}</pre></details>`;
+      <details class="ask-change"${narrow ? "" : " open"}><summary>The change to the config</summary><pre class="code">${a.change}</pre></details>`;
     track.appendChild(art);
     const frame = art.querySelector(".frame");
     expandable(frame, `ask-${a.id}`, { label: "Show the result larger" });
@@ -225,22 +216,9 @@ function asks() {
     step(d);
   });
   // A horizontal swipe (touch or pen) or a drag of the result (mouse).
-  let swipe = null, swiped = 0;
-  root.addEventListener("pointerdown", (e) => {
-    swipe = null;
-    if (!e.isPrimary || e.target.closest("button, a, summary, .ask-change, .run")) return;
-    if (e.pointerType === "mouse" && !e.target.closest(".frame")) return;
-    swipe = { x: e.clientX, y: e.clientY, id: e.pointerId };
-  });
-  root.addEventListener("pointerup", (e) => {
-    if (!swipe || e.pointerId !== swipe.id) return;
-    const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-    swipe = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) { swiped = Date.now(); step(dx < 0 ? 1 : -1); }
-  });
+  const swiped = onSwipe(root, step, (e) => !e.target.closest("button, a, summary, .ask-change, .run") && (e.pointerType !== "mouse" || e.target.closest(".frame")));
   // The click that ends a drag of the result does not open the lightbox.
-  root.addEventListener("click", (e) => { if (Date.now() - swiped < 400 && e.target.closest(".frame")) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });
-  root.addEventListener("pointercancel", () => { swipe = null; });
+  root.addEventListener("click", (e) => { if (swiped() && e.target.closest(".frame")) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });
   // A two-finger swipe on a trackpad: one step per gesture.
   let wheel = 0, quietUntil = 0, idle = null;
   root.addEventListener("wheel", (e) => {
@@ -262,24 +240,20 @@ function starters() {
   const grid = document.getElementById("starter-grid");
   const caption = (s) => `<p>${esc(s.pitch)}</p><p class="mono"><span class="p">$</span> ${esc(s.init)}</p>`;
   const render = (s) => ({ key: s.key, view: s.view, background: s.background, wall: s.wall });
-  lightboxSet("starters", () => data.starters.map((s) => dashItem(`starter-${s.id}`, "Starter", { ...s, render: render(s) }, { html: caption(s) })));
+  lightboxSet("starters", () => data.starters.map((s) => dashboardItem(`starter-${s.id}`, "Starter", s, render(s), { html: caption(s) })));
   for (const s of data.starters) {
     const art = document.createElement("article");
     art.className = "dash";
     art.id = `starter-${s.id}`;
     art.innerHTML = `<div class="frame"></div><div class="pager"></div>
       <div class="meta">
-        <div class="t"><h3>${esc(s.name)}</h3><span class="tag bg">${esc(s.background)} background</span>${s.real ? "" : '<span class="tag pending" title="Composed from the widget samples until this starter ships its own sample">composed preview</span>'}</div>
+        <div class="t"><h3>${esc(s.name)}</h3><span class="tag bg">${esc(s.background)} background</span></div>
         <p>${esc(s.pitch)}</p>
         <div class="install"><code><span class="p">$</span> ${esc(s.init)}</code><code>${esc(s.nix)}</code></div>
       </div>`;
     grid.appendChild(art);
-    let update = () => {};
-    const frame = art.querySelector(".frame");
-    const ctl = screen(frame, { ...render(s), size: data.screen, label: `${s.name} starter`, onView: (v) => update(v) });
-    update = pager(art.querySelector(".pager"), s.pages, ctl);
-    update(ctl.current());
-    expandable(frame, `starter-${s.id}`, { label: `Show the ${s.name} starter larger` });
+    dashboard(art.querySelector(".frame"), art.querySelector(".pager"), `starter-${s.id}`, s.pages,
+      { ...render(s), size: data.screen, label: `${s.name} starter` }, `Show the ${s.name} starter larger`);
   }
 }
 

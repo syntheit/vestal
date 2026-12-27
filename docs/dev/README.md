@@ -28,7 +28,7 @@ Configs written for 0.5.0 keep their meaning. `CompatibilityTests` compares what
 
 `nix flake check` runs all of these, builds the package and the website, and smoke-tests the CLI.
 
-CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` on two samples, compares pictures with the base of the pull request (below), starts, reloads and quits the app with `scripts/smoke-macos.sh` (which also checks the `system` source against `sysctl`), then runs `swift test`.
+CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` on two samples, compares pictures with the base of the pull request (below), starts, reloads and quits the app with `scripts/smoke-macos.sh` (which also checks the `system` source against `sysctl`, and every sample and starter in the bundle), then runs `swift test`.
 
 ## Checks that draw
 
@@ -82,7 +82,8 @@ Tried once on GitHub's `macos-15` runner (macOS 15.8, Apple M1 (Virtual), 3 core
 | `Sources/VestalLinux` | The Linux app: GTK 4 with layer shell. |
 | `Sources/CGtk4`, `CSQLite`, `CWaylandCapture` | C modules: GTK headers, the system SQLite (Thunderbird caches), Wayland screen capture for the Linux blurred backdrop. |
 | `Sources/vestal` | `main.swift`, the entry point. |
-| `web/renderer` | The web renderer used by the site and `vestal gallery`, dependency-free JavaScript. |
+| `Sources/vestal-ui` | The GTK program, Linux only. `vestal` replaces itself with it for the dashboard and starts it to draw a screenshot, so commands do not load GTK. It has to be in the same directory. |
+| `web/renderer` | The web renderer used by the site and `web/build-gallery.mjs`, dependency-free JavaScript. |
 | `Resources` | Bundled fonts, Phosphor icons, background shaders, preset samples and starters. |
 | `nix` | Package checks, the Home Manager module, the site build and the generators below. |
 | `site` | The website; `node site/build.mjs` writes `site/dist`. See [site/README.md](../../site/README.md). |
@@ -105,7 +106,7 @@ These are committed. A test fails when one drifts from its source, so rerun the 
 | File | Source | Command |
 | --- | --- | --- |
 | `Sources/VestalCore/Generated/EmbeddedDocs.swift` | `AGENTS.md`, `docs/reference/*.md`, `docs/guide/*.md` | `python3 nix/gen-docs.py` |
-| `Sources/VestalCore/Generated/IconMap.swift`, `web/renderer/icons.js` | `Resources/icons/*.css` | `python3 nix/gen-iconmap.py` |
+| `Sources/VestalCore/Generated/IconMap.swift` | `Resources/icons/*.css` | `python3 nix/gen-iconmap.py` |
 | `Sources/VestalCore/Generated/EmbeddedShaders.swift` | `Resources/shaders` | `python3 nix/gen-shaders.py` |
 | `docs/vestal.schema.json` | the widget and source registries | `vestal schema --out docs/vestal.schema.json` |
 | `Tests/VestalCoreTests/Fixtures/expr-cases.json` | `expr-cases.txt`, run through the real jq | `scripts/gen-expr-fixtures.py` |

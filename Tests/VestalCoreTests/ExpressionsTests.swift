@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 // Text templates, the expression environment (limits, user functions),
@@ -134,45 +134,59 @@ final class ExprEnvironmentTests: XCTestCase {
 }
 
 final class LoadTimeTextTests: XCTestCase {
-    private let lookup: (String) async throws -> String? = { path in
-        switch path {
-        case "$env.HOME": return "/home/me"
-        case "$secrets.token": return "s3cret"
-        default: return nil
-        }
+    private func evaluate(_ text: String) throws -> String {
+        try LoadTimeText.evaluate(text, secrets: ["token": "s3cret"], environment: ["HOME": "/home/me"])
     }
 
-    func testHolesAreJq() async throws {
-        let home = try await LoadTimeText.evaluate(#"{{ $env.HOME + "/x" }}"#, lookup: lookup)
-        XCTAssertEqual(home, "/home/me/x")
-        let url = try await LoadTimeText.evaluate("https://a.example/?k={{ $secrets.token | ascii_upcase }}", lookup: lookup)
-        XCTAssertEqual(url, "https://a.example/?k=S3CRET")
-        let escaped = try await LoadTimeText.evaluate("{{{{ literal", lookup: lookup)
-        XCTAssertEqual(escaped, "{{ literal")
+    func testHolesAreJq() throws {
+        XCTAssertEqual(try evaluate(#"{{ $env.HOME + "/x" }}"#), "/home/me/x")
+        XCTAssertEqual(try evaluate("https://a.example/?k={{ $secrets.token | ascii_upcase }}"), "https://a.example/?k=S3CRET")
+        XCTAssertEqual(try evaluate("{{{{ literal"), "{{ literal")
     }
 
-    func testSecretNames() {
-        XCTAssertEqual(LoadTimeText.secretNames(in: "{{ $secrets.a }} and {{$secrets.b}} {{ $env.X }}"), ["a", "b"])
+    /// An unset variable is null, as a missing key is in jq. Until 0.5.0 it
+    /// was an empty text.
+    func testAnUnsetVariableIsNull() throws {
+        XCTAssertEqual(try evaluate("[{{ $env.X }}]"), "[]")
+        XCTAssertEqual(try evaluate(#"{{ $env.X // "default" }}"#), "default")
+        XCTAssertEqual(try evaluate(#"{{ $env.X + "/x" }}"#), "/x")
+        XCTAssertEqual(try evaluate("{{ $env.X | @uri }}"), "null")
+        XCTAssertEqual(try evaluate(#"{{ "a\($env.X)" }}"#), "anull")
+        XCTAssertEqual(try evaluate(#"{{ $env.X == "" }}"#), "false")
+        XCTAssertEqual(try evaluate(#"{{ if $env.X then "set" else "unset" end }}"#), "unset")
+        XCTAssertThrowsError(try evaluate("{{ $env.X | ascii_downcase }}"))
+        XCTAssertEqual(try evaluate(#"{{ ($env.X // "") | ascii_downcase | @uri }}"#), "")
+        // Set but empty is still an empty text.
+        XCTAssertEqual(try LoadTimeText.evaluate(#"[{{ $env.X // "default" }}]"#, secrets: [:], environment: ["X": ""]), "[]")
     }
 
-    func testOnlySecretsAndEnvAreInScope() async {
-        for text in ["{{ $data.x }}", "{{ .x | round }}"] {
-            do {
-                _ = try await LoadTimeText.evaluate(text, lookup: lookup)
-                XCTFail("\(text) evaluated")
-            } catch let error as SourceError {
-                XCTAssertTrue(error.description.contains("only $secrets"), error.description)
-            } catch {
-                XCTFail("\(error)")
+    /// The walk over a definition and the names that the validator and the
+    /// expansion use for its JSON are the same fields.
+    func testEveryLoadTimeFieldIsWalked() throws {
+        let fields = ConfigExpansion.loadTimeFields
+        var json: [String: AnyJSON] = ["type": .string("http")]
+        for field in fields {
+            let hole = AnyJSON.string("{{ $secrets.\(field) }}")
+            switch field {
+            case "url", "path": json[field] = hole
+            case "env", "headers": json[field] = .object(["x": hole])
+            case "body": json[field] = .object(["a": .array([.object(["b": hole]), .int(1)])])
+            default: json[field] = .array([hole])
             }
         }
-        do {
-            _ = try await LoadTimeText.evaluate("{{ $secrets.missing }}", lookup: lookup)
-            XCTFail("unknown secret evaluated")
-        } catch let error as SourceError {
-            XCTAssertTrue(error.description.contains("unknown $secrets.missing"), error.description)
-        } catch {
-            XCTFail("\(error)")
+        let source = try JSONDecoder().decode(SourceConfig.self, from: AnyJSON.object(json).canonicalData())
+        XCTAssertEqual(try LoadTimeText.secretNames(in: source), Set(fields))
+        let mapped = try source.mapLoadTimeText {
+            try LoadTimeText.evaluate($0, secrets: Dictionary(uniqueKeysWithValues: fields.map { ($0, "ok") }), environment: [:])
+        }
+        XCTAssertFalse(mapped.canonicalJSON.contains("{{"), mapped.canonicalJSON)
+    }
+
+    func testOnlySecretsAndEnvAreInScope() {
+        for (text, message) in [("{{ $data.x }}", "only $secrets"), ("{{ .x | round }}", "only $secrets"),
+                                ("{{ now }}", "no `now`"), ("{{ $secrets | keys }}", "name the secret"),
+                                ("{{ $secrets.missing }}", "unknown $secrets.missing")] {
+            XCTAssertThrowsError(try evaluate(text), text) { XCTAssertTrue("\($0)".contains(message), "\($0)") }
         }
     }
 }

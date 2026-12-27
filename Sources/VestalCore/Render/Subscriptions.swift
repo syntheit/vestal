@@ -283,7 +283,7 @@ public final class SubscriptionHub {
     private func queue(_ ops: [RenderPatchOp], for subscriber: Subscriber) {
         for op in ops { RenderCoalescing.add(op, to: &subscriber.pending) }
         guard subscriber.flush == nil else { return }
-        let wait = subscriber.lastPatch.map { coalesceInterval - Date().timeIntervalSince($0) } ?? 0
+        let wait = subscriber.lastPatch.map { coalesceInterval - (ProcessInfo.processInfo.systemUptime - $0) } ?? 0
         if wait <= 0 { return flushPatch(subscriber) }
         subscriber.flush = Task { @MainActor [weak self, weak subscriber] in
             try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
@@ -304,7 +304,7 @@ public final class SubscriptionHub {
         }
         subscriber.pending = []
         subscriber.seq += 1
-        subscriber.lastPatch = Date()
+        subscriber.lastPatch = ProcessInfo.processInfo.systemUptime
         send(data, to: subscriber)
     }
 
@@ -347,7 +347,8 @@ public final class SubscriptionHub {
         /// A snapshot was sent and the client follows the engine's model.
         var hasModel = false
         var pending: [RenderPatchOp] = []
-        var lastPatch: Date?
+        /// By the system's uptime, which a clock change leaves alone.
+        var lastPatch: TimeInterval?
         var flush: Task<Void, Never>?
 
         init(id: Int, stream: IPCSubscription, role: Role, control: Bool, whileHidden: Bool, minor: Int,

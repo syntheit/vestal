@@ -3,12 +3,11 @@ import Foundation
 // MARK: - JSON path resolver
 //
 // Walks a path string like `.nearest_area[0].areaName[0].value` or
-// `rates.BRL` against parsed JSON (the Any tree produced by
-// JSONSerialization). Supports field access (`.field` or `field` at
-// segment start) and array indexing (`[N]`). Empty path returns input.
+// `rates.BRL` through a value: fields (`.field`, or `field` at the start) and
+// array indexes (`[N]`). An empty path is the value itself.
 //
-// Used by widget extractors (weather fields, exchange items) so users can
-// express data shape in config without code changes.
+// These are the paths of the older widgets (the weather card's `fields`, a
+// keyValueList's `pick`) and of `path_get`.
 
 public enum JSONPath {
     public enum Segment: Equatable, Sendable {
@@ -58,28 +57,21 @@ public enum JSONPath {
         return segments
     }
 
-    /// Resolve a path against a parsed-JSON root. Returns nil if any segment
-    /// fails (missing key, out-of-bounds index, type mismatch).
-    public static func resolve(_ path: String, in root: Any) -> Any? {
-        let segments = tokenize(path)
-        if segments.isEmpty { return root }
-        var current: Any? = root
-        for seg in segments {
-            switch seg {
-            case .field(let name):
-                if let dict = current as? [String: Any] {
-                    current = dict[name]
-                } else {
-                    return nil
-                }
-            case .index(let i):
-                if let arr = current as? [Any] {
-                    current = (i >= 0 && i < arr.count) ? arr[i] : nil
-                } else {
-                    return nil
-                }
+    /// The value at `path`; nil when a key or an index is missing, or a
+    /// segment doesn't fit the value's type.
+    public static func resolve(_ path: String, in root: JQValue) -> JQValue? {
+        var current = root
+        for segment in tokenize(path) {
+            switch (segment, current) {
+            case (.field(let name), .object(let fields)):
+                guard let value = fields[name] else { return nil }
+                current = value
+            case (.index(let i), .array(let items)):
+                guard items.indices.contains(i) else { return nil }
+                current = items[i]
+            default:
+                return nil
             }
-            if current == nil { return nil }
         }
         return current
     }

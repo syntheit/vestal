@@ -898,6 +898,17 @@ null | reverse
 "a1b2" | [match("\\d"; "g") | .offset]
 "aaa" | [match("a*?"; "g") | .offset]
 "xyz" | [match("q"; "g")]
+"aaa" | [match("^a"; "g").offset]
+"ab" | [match("a|(?<=a)b"; "g").offset]
+"a😀b" | [match("\\b|😀"; "g") | [.offset, .length]]
+"baab" | [match("a*"; "gn").offset]
+"baab" | test("a*"; "gn")
+"a,b" | [splits("\\b")]
+"foobar" | [scan("(?<!o)[a-z]")]
+"aaa" | gsub("^a"; "b")
+"007" | sub("^0"; ""; "g")
+"foo bar" | gsub("\\b(?<c>[a-z])"; .c | ascii_upcase)
+"abb" | gsub("(?<=[ab])b"; "x")
 "foo bar foo" | capture("(?<first>\\w+) (?<second>\\w+)")
 "xyz-123" | capture("(?<letters>[a-z]+)-(?<numbers>[0-9]+)")
 "k1=v1 k2=v2" | [capture("(?<key>\\w+)=(?<value>\\w+)"; "g")]
@@ -918,6 +929,16 @@ null | reverse
 "2023-01-15" | sub("(?<y>\\d+)-(?<m>\\d+)-(?<d>\\d+)"; "\(.d)/\(.m)/\(.y)")
 "  x  " | gsub("^\\s+|\\s+$"; "")
 "a.b.c" | gsub("\\."; "/")
+"a1b2" | [gsub("(?<l>[a-z])(?<d>\\d)"; "\(.d)\(.l)", "<\(.l)>")]
+"a1b2" | [gsub("[a-z]"; empty)]
+"é1😀2z" | gsub("\\d"; "-")
+"abc" | [sub("b", "c"; "X", "Y")]
+@jq18
+"a1b2" | [splits("\\d", "b"; "i", null)]
+"é1😀2z" | [splits("\\d")]
+1 | splits("a")
+"a" | splits("a"; 1)
+1 | gsub("a"; "b")
 "abc" | [sub("(?<x>.)"; "\(.x)1", "\(.x)2")]
 @loose
 "abc" | test("(")

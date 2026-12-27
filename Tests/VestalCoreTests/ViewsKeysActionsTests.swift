@@ -83,12 +83,25 @@ final class ViewsKeysActionsTests: XCTestCase {
                 }
                 return await MainActor.run { log.result }
             }
+            runner.launch = { argv in
+                await MainActor.run {
+                    log.commands.append(argv)
+                    return log.launchResult
+                }
+            }
             if observe {
                 resident.engine.observe { [weak self] update in self?.updates.append(update) }
             }
         }
 
         var engine: RenderEngine { resident.engine }
+
+        /// What a reload hands on.
+        func reload(_ config: String) {
+            let loaded = ConfigLoader.load(data: Data(config.utf8), path: "/test/config.json")
+            runtime.apply(loaded.config)
+            engine.apply(loaded)
+        }
 
         func text(_ id: String) -> String? {
             guard case .text(let t)? = engine.snapshot?.root.node(withId: id)?.content else { return nil }
@@ -104,6 +117,8 @@ final class ViewsKeysActionsTests: XCTestCase {
     final class CommandLog {
         var commands: [[String]] = []
         var result = CommandResult(status: 0, stdout: Data(), stderr: Data())
+        /// What an opened program did in its first seconds; nil: still open.
+        var launchResult: CommandResult?
         var hold = false
         var released = false
     }
@@ -240,6 +255,102 @@ final class ViewsKeysActionsTests: XCTestCase {
         XCTAssertEqual(h.engine.snapshot?.view, h.engine.view)
     }
 
+    private static let pages = #"""
+        { "sources": { "a": { "type": "http", "url": "https://a.example", "when": "visible" },
+                       "b": { "type": "http", "url": "https://b.example", "when": "visible" },
+                       "on": { "type": "http", "url": "https://on.example" } },
+          "widgets": { "a": { "type": "text", "source": "a", "text": "a" }, "b": { "type": "text", "source": "b", "text": "b" } },
+          "views": { "a": { "children": ["a"] }, "b": { "children": ["b"] },
+                     "c": { "enabled": "$sources.on != null", "children": ["b"] } },
+          "defaultView": "a" }
+        """#
+
+    @MainActor
+    func testShowingAViewFetchesNothingForTheOneBefore() async {
+        for view in ["b", "c"] {
+            let h = Harness(config: Self.pages)
+            h.resident.start(hidden: true)
+            await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+            h.resident.show(view: view)
+            await waitUntil("view \(view)") { h.engine.snapshot?.view == view }
+            await waitUntil("b") { h.fetcher.count("https://b.example") == 1 }
+            await settle()
+            XCTAssertEqual(h.fetcher.count("https://a.example"), 0)
+        }
+    }
+
+    /// `show` of a view whose `enabled` is still being evaluated, then a hide
+    /// or a reload, in every order.
+    @MainActor
+    func testShowThenHideOrReloadEndsAsAsked() async {
+        let steps: [String: (Harness) -> Void] = [
+            "hide": { $0.resident.hide() },
+            "reload": { $0.reload(ViewsKeysActionsTests.pages) },
+        ]
+        for order in [["hide"], ["reload"], ["hide", "reload"], ["reload", "hide"]] {
+            for whileHidden in [false, true] {
+                let h = Harness(config: Self.pages)
+                h.engine.evaluatesWhileHidden = whileHidden
+                h.resident.start(hidden: true)
+                await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+                await settle()
+                let gate = DispatchSemaphore(value: 0)
+                h.engine.queue.async { gate.wait() }
+                h.resident.show(view: "c")
+                for step in order { steps[step]?(h) }
+                gate.signal()
+                let shown = !order.contains("hide")
+                if shown { await waitUntil("view c") { h.engine.isVisible && h.engine.snapshot?.view == "c" } }
+                await settle()
+                let name = "\(order) \(whileHidden)"
+                XCTAssertEqual(h.resident.isVisible, shown, name)
+                XCTAssertEqual(h.engine.isVisible, shown, name)
+                XCTAssertEqual(h.runtime.isVisible, shown, name)
+                XCTAssertEqual(h.fetcher.count("https://a.example"), 0, name)
+            }
+        }
+    }
+
+    /// `show` and `press` right after each other: the key is pressed on the
+    /// view asked for, and `press` is answered.
+    @MainActor
+    func testAKeyWhileAShowIsPendingGoesToItsView() async {
+        let h = Harness(config: Self.pages.replacingOccurrences(of: #""children": ["b"] } },"#,
+                                                                with: #""keys": { "g": { "view": "b" } }, "children": ["b"] } },"#))
+        h.resident.start(hidden: true)
+        await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+        await settle()
+        let gate = DispatchSemaphore(value: 0)
+        h.engine.queue.async { gate.wait() }
+        h.resident.show(view: "c")
+        let replies = Locked<[IPCResponse]>([])
+        for key in ["q", "g"] {
+            var press = IPCRequest(.press)
+            press.key = key
+            h.resident.handle(press) { replies.append($0) }
+        }
+        gate.signal()
+        await waitUntil("view b") { h.engine.snapshot?.view == "b" }
+        XCTAssertEqual(replies.value, [.failure("key q: not bound in view c"), .ok])
+    }
+
+    /// Hidden before the first evaluation ended: nobody hears "visible" last.
+    @MainActor
+    func testAHideDuringTheFirstEvaluationIsTheLastWord() async {
+        let h = Harness(config: Self.pages)
+        h.engine.evaluatesWhileHidden = true
+        h.resident.start(hidden: true)
+        await waitUntil("evaluated") { h.engine.snapshot != nil }
+        h.resident.show(view: "b")
+        h.resident.hide()
+        await waitUntil("evaluated on b") { h.engine.snapshot?.view == "b" }
+        await settle()
+        let visible = h.updates.compactMap { update -> Bool? in
+            if case .visibility(let visible, _) = update { return visible } else { return nil }
+        }
+        XCTAssertEqual(visible, [false])
+    }
+
     @MainActor
     func testShowAndToggleWithViews() async {
         let h = Harness()
@@ -281,8 +392,9 @@ final class ViewsKeysActionsTests: XCTestCase {
         h.resident.handle(IPCRequest(.show, view: "nope")) { replies.append($0) }
         XCTAssertEqual(replies.value.last?.ok, false)
         XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
-        h.resident.handle(IPCRequest(.toggle, view: "nope")) { replies.append($0) }
+        h.resident.handle(IPCRequest(.toggle, view: "focsu")) { replies.append($0) }
         XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
+        XCTAssertEqual(replies.value.last?.error, "no view named \"focsu\"; did you mean \"focus\"? (the config has: focus, main)")
         XCTAssertTrue(h.resident.isVisible)
     }
 
@@ -321,8 +433,12 @@ final class ViewsKeysActionsTests: XCTestCase {
         var press = IPCRequest(.press)
         press.key = "2"
         h.resident.handle(press) { replies.append($0) }
-        XCTAssertEqual(replies.value.last, .ok)
         await waitUntil("press 2") { h.engine.snapshot?.view == "focus" }
+        XCTAssertEqual(replies.value, [.ok])
+        press.key = "Q"
+        h.resident.handle(press) { replies.append($0) }
+        await waitUntil("press q") { replies.value.count == 2 }
+        XCTAssertEqual(replies.value.last, .failure("key q: not bound in view focus"))
         h.resident.hide()
         h.resident.handle(press) { replies.append($0) }
         XCTAssertEqual(replies.value.last?.ok, false)
@@ -384,6 +500,19 @@ final class ViewsKeysActionsTests: XCTestCase {
     }
 
     @MainActor
+    func testTheNextFetchReplacesAFlipAlsoAfterTheClockWentBack() async {
+        let h = Harness()
+        h.engine.now = { Date().addingTimeInterval(3600) }
+        h.resident.start(hidden: false)
+        await waitUntil("playing") { h.text("main/play") == "playing" }
+        h.engine.key("x")
+        await waitUntil("paused at once") { h.text("main/play") == "paused" }
+        h.engine.now = Date.init
+        _ = await h.runtime.fetchNow(.source("m"))
+        await waitUntil("the real state") { h.text("main/play") == "playing" }
+    }
+
+    @MainActor
     func testAudioMutesAtOnce() async {
         let h = Harness()
         h.resident.start(hidden: false)
@@ -398,6 +527,40 @@ final class ViewsKeysActionsTests: XCTestCase {
         XCTAssertEqual(step(#"{"audio": {"volume": 98, "muted": false}}"#, "volumeUp"), #"{"audio":{"muted":false,"volume":100}}"#)
         XCTAssertEqual(step(#"{"audio": {"volume": 3, "muted": false}}"#, "volumeDown"), #"{"audio":{"muted":false,"volume":0}}"#)
         XCTAssertNil(step(#"{"audio": {"volume": null, "muted": null}}"#, "toggleMute"), "no output device: nothing to flip")
+    }
+
+    @MainActor
+    func testAFailedRunIsScrubbedBeforeItIsShortened() async throws {
+        let token = String(repeating: "0123456789abcdef", count: 25)
+        let file = try makeTemporaryDirectory().appendingPathComponent("token")
+        try token.write(to: file, atomically: true, encoding: .utf8)
+        let h = Harness(config: """
+        {"version": 1, "secrets": {"t": {"file": "\(file.path)"}}, "keys": {"x": {"run": ["deploy"]}}}
+        """)
+        h.resident.start(hidden: false)
+        let shown = "deploy exited with status 1: bad credentials: Bearer <secret>"
+        for (end, text) in [("", shown), (String(repeating: "x", count: 900), shown + String(repeating: "x", count: 300 - shown.count) + "...")] {
+            h.commandResult = CommandResult(status: 1, stdout: Data(), stderr: Data("bad credentials: Bearer \(token)\(end)\n".utf8))
+            let before = h.effects.count
+            h.engine.key("x")
+            await waitUntil("notify") { h.effects.count > before }
+            XCTAssertEqual(h.effects.last, .notify(level: "error", text: text))
+        }
+    }
+
+    @MainActor
+    func testAFailedOpenIsReported() async {
+        let h = Harness()
+        h.resident.start(hidden: false)
+        h.log.launchResult = CommandResult(status: 3, stdout: Data(), stderr: Data())
+        h.engine.key("o")
+        await waitUntil("notify") { !h.effects.isEmpty }
+        #if os(macOS)
+        let program = "open"
+        #else
+        let program = "xdg-open"
+        #endif
+        XCTAssertEqual(h.effects, [.notify(level: "error", text: "\(program) https://example.com/main exited with status 3")])
     }
 
     @MainActor
@@ -423,6 +586,110 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("refetched") { h.fetcher.count("https://t.example") >= fetches + 2 }
         await waitUntil("real value") { h.text("main/flag") == "false" }
         await waitUntil("diagnostic") { h.engine.snapshot?.diagnostics.contains { $0.code == "action-failed" } == true }
+    }
+
+    /// The effects of the `run` actions so far, held by the caller.
+    @MainActor
+    private func runs(_ recorder: Recorder) -> [RenderActionEffect] {
+        recorder.effects.filter { if case .run = $0 { return true } else { return false } }
+    }
+
+    @MainActor
+    func testTheDockerRecipeShowsAContainerRestarting() async throws {
+        let recipe = try XCTUnwrap(DocsCommand.recipes.first { $0.name == "docker" })
+        let h = Harness(config: try XCTUnwrap(RecipeTests.jsonBlocks(recipe.text).first).text)
+        h.fetcher.reply("docker ps --all --format json", .data(#"""
+            ["{\"ID\":\"a1\",\"Names\":\"db\",\"Image\":\"postgres\",\"State\":\"running\",\"Status\":\"Up 2 days\"}",
+             "{\"ID\":\"b2\",\"Names\":\"web\",\"Image\":\"caddy\",\"State\":\"running\",\"Status\":\"Up 3 days\"}"]
+            """#))
+        h.fetcher.reply("calendar", .data("[]"))
+        h.holdCommands = true
+        h.resident.start(hidden: false)
+        func texts() -> [String] { h.engine.snapshot?.root.node(withId: "main/docker")?.allTexts ?? [] }
+        await waitUntil("the containers") { texts().contains("Up 3 days") }
+        XCTAssertEqual(texts(), ["CONTAINERS (2 RUNNING)", "db", "postgres", "Up 2 days", "web", "caddy", "Up 3 days"])
+        h.engine.invoke(id: "main/docker/1/@b2")
+        await waitUntil("restarting") { texts().contains("Restarting") }
+        XCTAssertEqual(h.commands, [["docker", "restart", "web"]])
+        XCTAssertEqual(texts(), ["CONTAINERS (1 RUNNING)", "db", "postgres", "Up 2 days", "web", "caddy", "Restarting"])
+        XCTAssertEqual(h.engine.snapshot?.diagnostics, [])
+        h.released = true
+        await waitUntil("the real state") { texts().contains("Up 3 days") }
+    }
+
+    @MainActor
+    func testAnOptimisticTextOfARawSourceIsUsedAsItIs() async {
+        let h = Harness(config: """
+            { "version": 1, "sources": { "t": { "type": "http", "url": "https://t.example", "parse": "raw", "refresh": "1h" } },
+              "widgets": { "w": { "type": "text", "source": "t", "text": "{{ . }}", "key": "f",
+                                  "action": { "run": ["x"], "optimistic": "\\"now \\" + ." } } },
+              "views": { "main": { "children": ["w"] } } }
+            """)
+        h.fetcher.reply("https://t.example", .data("on"))
+        h.holdCommands = true
+        h.resident.start(hidden: false)
+        await waitUntil("on") { h.text("main/w") == "on" }
+        h.engine.key("f")
+        await waitUntil("now on") { h.text("main/w") == "now on" }
+        h.released = true
+        await waitUntil("on again") { h.text("main/w") == "on" }
+    }
+
+    @MainActor
+    func testOverlappingRunsKeepTheOptimisticValueUntilBothEnd() async {
+        let h = Harness()
+        let recorder = Recorder()
+        h.engine.actions = recorder
+        h.fetcher.reply("https://t.example", .data(#"{"on": false, "n": 0}"#))
+        h.reload(Self.config.replacingOccurrences(of: ". + {on: (.on | not)}", with: ". + {on: (.n + 1), n: (.n + 1)}"))
+        h.resident.start(hidden: false)
+        await waitUntil("off") { h.text("main/flag") == "false" }
+        h.engine.key("f")
+        await waitUntil("the first") { h.text("main/flag") == "1" }
+        h.engine.key("f")
+        await waitUntil("the second, on top") { h.text("main/flag") == "2" }
+        let effects = runs(recorder)
+        XCTAssertEqual(effects.count, 2)
+        h.engine.actionFinished(effects[0], error: nil)
+        _ = await h.runtime.fetchNow(.source("t"))
+        await settle()
+        XCTAssertEqual(h.text("main/flag"), "2", "the second still runs")
+        h.engine.actionFinished(effects[1], error: nil)
+        await settle()
+        XCTAssertEqual(h.text("main/flag"), "2", "until the next fetch")
+        _ = await h.runtime.fetchNow(.source("t"))
+        await waitUntil("the real value") { h.text("main/flag") == "false" }
+    }
+
+    @MainActor
+    func testAMediaActionGoesThroughTheTransformOnceAlsoDuringARun() async {
+        // `title` is gone after the transform: twice would fail.
+        let h = Harness(config: """
+            { "version": 1,
+              "sources": { "m": { "type": "media", "player": "Spotify", "refresh": "1h", "transform": "{state, shown: (.title | ascii_upcase)}" } },
+              "widgets": {
+                "w": { "type": "text", "source": "m", "text": "{{ .state }} {{ .shown }}", "key": "x", "action": { "media": "playPause" } },
+                "like": { "type": "text", "source": "m", "text": "like", "key": "f",
+                          "action": { "run": ["like"], "optimistic": ". + {shown: (.shown + \\" LIKED\\")}" } } },
+              "views": { "main": { "children": ["w", "like"] } } }
+            """)
+        let recorder = Recorder()
+        h.engine.actions = recorder
+        h.resident.start(hidden: false)
+        await waitUntil("playing") { h.text("main/w") == "playing T" }
+        h.engine.key("x")
+        await waitUntil("paused") { h.text("main/w") == "paused T" }
+        h.engine.key("f")
+        await waitUntil("liked, on top of the flip") { h.text("main/w") == "paused T LIKED" }
+        h.engine.key("x")
+        await waitUntil("playing, on top of the run") { h.text("main/w") == "playing T LIKED" }
+        XCTAssertEqual(h.engine.snapshot?.diagnostics, [])
+        _ = await h.runtime.fetchNow(.source("m"))
+        await settle()
+        XCTAssertEqual(h.text("main/w"), "playing T LIKED", "the run has not ended")
+        for effect in runs(recorder) { h.engine.actionFinished(effect, error: nil) }
+        _ = await h.runtime.fetchNow(.source("m"))
+        await waitUntil("the real title") { h.text("main/w") == "playing T" }
     }
 
     @MainActor
@@ -522,6 +789,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         let cache = SnapshotCache(directory: try makeTemporaryDirectory().path)
         let source = SourceConfig(type: "http", url: "https://f.example")
         cache.save(SourceSnapshot(data: Data(#"{"v": 1}"#.utf8), fetchedAt: Date()), source: source, as: "f")
+        SnapshotCache.flush()
         let file = URL(fileURLWithPath: cache.path(for: "f"))
         let whole = try Data(contentsOf: file)
         try whole.prefix(whole.count / 2).write(to: file)

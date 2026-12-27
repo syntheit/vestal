@@ -3,7 +3,8 @@
 #
 # Starts the built app (Vestal.app/Contents/MacOS/vestal) in the sandbox with a
 # config of its own and checks that it answers, shows its window, reloads an
-# edited config and quits, and that the `system` source reads this Mac. It
+# edited config and quits, that the `system` source reads this Mac, and that
+# the bundle has every sample and starter. It
 # opens a window, so it is for CI rather than a Mac in use.
 set -euo pipefail
 
@@ -93,6 +94,16 @@ quit() {
 
 mkdir -p "${config%/*}"
 
+echo "== the bundled samples and starters"
+# Some are links to others.
+broken=$(find -L "${vestal%/*}/../Resources/samples" -type l)
+[ -z "$broken" ] || fail "broken links: $broken"
+"$vestal" gallery --out "$TMPDIR/gallery" --scale 1
+for starter in $("$vestal" init --list | cut -d' ' -f1); do
+  "$vestal" init --starter "$starter" --path "$TMPDIR/$starter.json" > /dev/null
+  "$vestal" check-config "$TMPDIR/$starter.json" > /dev/null
+done
+
 echo "== start"
 start one
 status '.visible == false'
@@ -145,9 +156,10 @@ jq -r --argjson cores "$(sysctl -n hw.logicalcpu)" --argjson memory "$(sysctl -n
     "the busy loop in the core loads": ($loads | map(.percent) | add > 50),
     "the busy loop in the CPU load": (.cpu.percent | within(50 / $cores; 100)),
     "the busy loop in the processes": any(.processes[]; .pid == $busy and .name == "yes" and (.cpu | within(50; 110))),
-    "the transfer on lo0": ($lo.name == "lo0" and all($lo.rx, $lo.tx; . * $seconds / $bytes | within(0.9; 1.3)))
+    "the transfer on lo0": ($lo.name == "lo0" and all($lo.rx, $lo.tx; . * $seconds / $bytes | within(0.9; 1.3))),
+    "the transfer in the traffic of today": all(.network.today.rx, .network.today.tx; . / $bytes | within(1; 1.3))
   } | to_entries[] | "\(if .value then "ok  " else "FAIL" end) \(.key)"' "$TMPDIR/machine.json" | tee "$TMPDIR/checks"
-[ "$(grep -c '^ok' "$TMPDIR/checks")" = 10 ] || fail "wrong system values"
+[ "$(grep -c '^ok' "$TMPDIR/checks")" = 11 ] || fail "wrong system values"
 
 echo "== show"
 "$vestal" show
@@ -160,6 +172,18 @@ eventually has_source two
 write_config three > "$config.new"
 mv "$config.new" "$config"
 eventually has_source three
+
+echo "== a linked config whose file goes away with its folder and comes back"
+mkdir "$HOME/dotfiles"
+write_config linked > "$HOME/dotfiles/linked.json"
+ln -sf "$HOME/dotfiles/linked.json" "$config"
+eventually has_source linked
+rm -r "$HOME/dotfiles"
+eventually status 'any(.warnings[]; contains("linked.json, which is missing"))'
+has_source linked || fail "the running config was dropped"
+mkdir "$HOME/dotfiles"
+write_config returned > "$HOME/dotfiles/linked.json"
+eventually has_source returned
 shown || fail "no window after a reload"
 
 echo "== hide"

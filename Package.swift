@@ -32,11 +32,12 @@ let linuxTargets: [Target] = [
     .target(name: "CWaylandCapture", dependencies: ["CGtk4"], exclude: ["protocols"],
             cSettings: [.define("_GNU_SOURCE")]),
     .target(name: "VestalLinux", dependencies: ["VestalCore", "CGtk4", "CWaylandCapture"]),
+    // The program `vestal` becomes for the dashboard, so that its commands
+    // don't load GTK. `vestal` looks for it in its own directory.
+    .executableTarget(name: "vestal-ui", dependencies: ["VestalCore", "VestalLinux"]),
 ]
-let linuxUI: [Target.Dependency] = ["VestalLinux"]
 #else
 let linuxTargets: [Target] = []
-let linuxUI: [Target.Dependency] = []
 #endif
 
 let package = Package(
@@ -75,7 +76,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "vestal",
-            dependencies: ["VestalCore", "VestalMac"] + linuxUI
+            dependencies: ["VestalCore", "VestalMac"]
         ),
         .testTarget(
             name: "VestalCoreTests",

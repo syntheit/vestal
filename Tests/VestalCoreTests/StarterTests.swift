@@ -119,6 +119,21 @@ final class StarterTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: dir + "/home/.config/vestal/config.json"))
     }
 
+    func testTellsTheRunningInstanceWhenItWroteTheConfig() throws {
+        let dir = try makeTemporaryDirectory().path
+        var reloads = 0
+        func run(_ arguments: [String]) -> Int32 {
+            InitCommand.run(arguments + ["--starters", Self.directory], environment: ["XDG_CONFIG_HOME": dir],
+                            home: dir, reload: { reloads += 1 }).status
+        }
+        XCTAssertEqual([run(["--list"]), run(["--print"]), run(["--path", dir + "/other.json"])], [0, 0, 0])
+        XCTAssertEqual(reloads, 0)
+        XCTAssertEqual(run([]), 0)
+        XCTAssertEqual(reloads, 1)
+        XCTAssertEqual(run([]), 1, "refused: there is a file now")
+        XCTAssertEqual(reloads, 1)
+    }
+
     func testRefusesToOverwriteWithoutForce() throws {
         let path = try makeTemporaryDirectory().path + "/config.json"
         try Data("{\"version\": 1}".utf8).write(to: URL(fileURLWithPath: path))

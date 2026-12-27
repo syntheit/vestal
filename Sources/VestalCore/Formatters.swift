@@ -35,7 +35,7 @@ public enum Format {
 
     /// A CSS color, `rgba(r, g, b, a)`, from channels in 0...1.
     public static func cssRGBA(red: Double, green: Double, blue: Double, alpha: Double) -> String {
-        func byte(_ c: Double) -> Int { Int((min(max(c, 0), 1) * 255).rounded()) }
+        func byte(_ c: Double) -> Int { Int(clamping: (c * 255).rounded(), to: 0...255) }
         return "rgba(\(byte(red)), \(byte(green)), \(byte(blue)), \(printf("%.3f", min(max(alpha, 0), 1))))"
     }
 
@@ -96,16 +96,16 @@ public enum Format {
     public static func sunContext(
         sunrise: String?, sunset: String?, now: Date, calendar: Calendar = .current
     ) -> String? {
-        guard let sr = sunrise, let ss = sunset else { return nil }
-        let srParts = sr.split(separator: ":"), ssParts = ss.split(separator: ":")
-        guard srParts.count == 2, ssParts.count == 2,
-              let srH = Int(srParts[0]), let srM = Int(srParts[1]),
-              let ssH = Int(ssParts[0]), let ssM = Int(ssParts[1]) else { return nil }
+        func minutes(_ time: String?) -> Int? {
+            let parts = (time ?? "").split(separator: ":").map { Int($0) }
+            guard parts.count == 2, let hour = parts[0], let minute = parts[1],
+                  (0...23).contains(hour), (0...59).contains(minute) else { return nil }
+            return hour * 60 + minute
+        }
+        guard let rise = minutes(sunrise), let set = minutes(sunset) else { return nil }
         let nowH = calendar.component(.hour, from: now)
         let nowM = calendar.component(.minute, from: now)
         let current = nowH * 60 + nowM
-        let rise = srH * 60 + srM
-        let set = ssH * 60 + ssM
         if current < rise {
             let d = rise - current
             return d < 60 ? "rises in \(d)m" : "rises in \(d / 60)h \(d % 60)m"

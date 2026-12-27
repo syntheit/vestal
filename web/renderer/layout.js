@@ -16,9 +16,10 @@
 // MARK: - Node accessors
 
 import { flipLayout, matrixLayout } from "./clock.js";
+import { fillDefaults, isKnown } from "./nodes.js";
 
-export const DEFAULTS = {
-  textSize: 13,
+/** The sizes of the types that have no content to measure. */
+const SIZES = {
   barSize: [48, 6],
   ringSize: 40,
   sparkSize: [60, 20],
@@ -29,7 +30,7 @@ export const DEFAULTS = {
 };
 
 export function padding(node) {
-  const p = node.padding || [0, 0, 0, 0];
+  const p = node.padding;
   return { t: p[0], r: p[1], b: p[2], l: p[3], h: p[1] + p[3], v: p[0] + p[2] };
 }
 
@@ -49,20 +50,20 @@ function clampH(node, h) {
 
 /** Children as the layout sees them: a stack's or grid's, a ring's `center`. */
 export function childrenOf(node) {
-  if (node.type === "stack" || node.type === "grid") return node.children || [];
+  if (node.type === "stack" || node.type === "grid") return node.children;
   if (node.type === "ring" && node.center) return [node.center];
   return [];
 }
 
 export function heatmapColumns(node) {
-  const rows = Math.max(node.rows ?? 7, 1);
-  const n = (node.cells || []).length;
+  const rows = Math.max(node.rows, 1);
+  const n = node.cells.length;
   return n === 0 ? 0 : Math.ceil(n / rows);
 }
 
 /** Column and row of heatmap cell `index`. */
 export function heatmapPosition(node, index) {
-  const rows = Math.max(node.rows ?? 7, 1);
+  const rows = Math.max(node.rows, 1);
   if (node.direction === "rows") {
     const columns = Math.max(heatmapColumns(node), 1);
     return { column: index % columns, row: Math.floor(index / columns) };
@@ -75,7 +76,7 @@ export function gridCells(children, columnCount) {
   const cells = [];
   let row = 0, column = 0;
   for (const child of children) {
-    const span = Math.min(Math.max(1, child.span || 1), columnCount);
+    const span = Math.min(Math.max(1, child.span), columnCount);
     if (column + span > columnCount) { row += 1; column = 0; }
     cells.push({ row, column, span });
     column += span;
@@ -95,18 +96,13 @@ export class Layout {
   }
 
   prepare(node, parentAxis) {
-    const kids = childrenOf(node);
-    const axis = node.type === "stack" ? node.axis || "v" : null;
+    const kids = childrenOf(fillDefaults(node));
+    const axis = node.type === "stack" ? node.axis : null;
     for (const kid of kids) this.prepare(kid, axis);
-    const hasBaseline = node.type === "text" || !this.isKnown(node)
+    const hasBaseline = node.type === "text" || !isKnown(node.type)
       || ((node.type === "stack" || node.type === "grid") && kids.some((k) => this.meta.get(k).hasBaseline));
     this.meta.set(node, { parentAxis, hasBaseline });
     this.memo.set(node, { fw: undefined, fh: new Map(), arr: new Map(), bl: new Map() });
-  }
-
-  isKnown(node) {
-    return ["stack", "grid", "text", "icon", "bar", "ring", "spark", "divider", "spacer", "bars",
-      "stackedBar", "heatmap", "timeline", "image", "analog", "flip", "moon", "matrix"].includes(node.type);
   }
 
   // MARK: Box (one node's frame around its content)
@@ -115,27 +111,25 @@ export class Layout {
   intrinsic(node) {
     const pa = this.meta.get(node).parentAxis;
     switch (node.type) {
-      case "icon": return [node.size ?? DEFAULTS.textSize, node.size ?? DEFAULTS.textSize];
-      case "bar": return DEFAULTS.barSize;
-      case "spark": return DEFAULTS.sparkSize;
-      case "divider": return node.axis === "v" ? [node.thickness ?? 0.5, 0] : [0, node.thickness ?? 0.5];
-      case "spacer": return [pa === "h" ? node.min || 0 : 0, pa === "v" ? node.min || 0 : 0];
-      case "bars": return DEFAULTS.barsSize;
-      case "stackedBar": return DEFAULTS.stackedBarSize;
+      case "icon": case "analog": case "moon": return [node.size, node.size];
+      case "bar": return SIZES.barSize;
+      case "spark": return SIZES.sparkSize;
+      case "divider": return node.axis === "v" ? [node.thickness, 0] : [0, node.thickness];
+      case "spacer": return [pa === "h" ? node.min : 0, pa === "v" ? node.min : 0];
+      case "bars": return SIZES.barsSize;
+      case "stackedBar": return SIZES.stackedBarSize;
       case "heatmap": {
-        const cols = heatmapColumns(node), rows = node.rows ?? 7, cell = node.cell ?? 8, gap = node.gap ?? 2;
+        const cols = heatmapColumns(node), { rows, cell, gap } = node;
         return [cols * cell + Math.max(0, cols - 1) * gap, rows * cell + Math.max(0, rows - 1) * gap];
       }
-      case "timeline": return DEFAULTS.timelineSize;
-      case "image": return DEFAULTS.imageSize;
-      case "analog": return [node.size ?? 236, node.size ?? 236];
-      case "moon": return [node.size ?? 22, node.size ?? 22];
+      case "timeline": return SIZES.timelineSize;
+      case "image": return SIZES.imageSize;
       case "matrix": {
-        const layout = matrixLayout(node.text, node.cells === "segments", node.size ?? 84);
+        const layout = matrixLayout(node.text, node.cells === "segments", node.size);
         return [layout.width, layout.height];
       }
       case "flip": {
-        const layout = flipLayout(node.text, node.small, node.size ?? 90, node.smallSize ?? 40);
+        const layout = flipLayout(node.text, node.small, node.size, node.smallSize);
         return [layout.width, layout.height];
       }
       default: return null;
@@ -144,17 +138,17 @@ export class Layout {
 
   textNode(node) {
     // An unknown type draws its plain-text rendition.
-    return node.type === "text" ? node : { type: "text", text: node.alt || "", size: DEFAULTS.textSize, color: "subtle" };
+    return node.type === "text" ? node : fillDefaults({ type: "text", text: node.alt, color: "subtle" });
   }
 
   contentWidth(node) {
-    if (node.type === "ring") return DEFAULTS.ringSize;
+    if (node.type === "ring") return SIZES.ringSize;
     const fixed = this.intrinsic(node);
     if (fixed) return fixed[0];
     if (node.type === "stack") return this.naturalWidth(node);
     if (node.type === "grid") {
       const widths = this.columnWidths(node, null);
-      return widths.reduce((a, b) => a + b, 0) + (node.gap || 0) * Math.max(0, widths.length - 1);
+      return widths.reduce((a, b) => a + b, 0) + node.gap * Math.max(0, widths.length - 1);
     }
     return this.measureText(this.textNode(node), null).width;
   }
@@ -226,16 +220,16 @@ export class Layout {
   // MARK: Stack
 
   gapBefore(stack, i) {
-    return i === 0 ? 0 : (stack.children[i].spaceBefore ?? stack.gap ?? 0);
+    return i === 0 ? 0 : stack.children[i].spaceBefore ?? stack.gap;
   }
 
   alignOf(stack, child) {
-    return child.alignSelf || stack.align || "start";
+    return child.alignSelf || stack.align;
   }
 
   naturalWidth(stack) {
-    const kids = stack.children || [];
-    if ((stack.axis || "v") === "h") {
+    const kids = stack.children;
+    if (stack.axis === "h") {
       let total = 0;
       kids.forEach((k, i) => { total += this.gapBefore(stack, i) + this.fitWidth(k); });
       return total;
@@ -249,14 +243,14 @@ export class Layout {
     const key = `${width}|${height}`;
     let a = memo.get(key);
     if (!a) {
-      a = (stack.axis || "v") === "h" ? this.arrangeRow(stack, width, height) : this.arrangeColumn(stack, width, height);
+      a = stack.axis === "h" ? this.arrangeRow(stack, width, height) : this.arrangeColumn(stack, width, height);
       memo.set(key, a);
     }
     return a;
   }
 
   arrangeRow(stack, width, height) {
-    const kids = stack.children || [];
+    const kids = stack.children;
     const n = kids.length;
     if (n === 0) return { frames: [], height: 0, baseline: null };
     const widths = new Array(n).fill(0);
@@ -274,7 +268,7 @@ export class Layout {
     } else if (remaining < 0) {
       // Overflow: texts with a line limit give way, down to their minimum.
       const shrinkable = kids.map((_, i) => i).filter((i) => kids[i].type === "text" && kids[i].lines != null && kids[i].width == null);
-      const minimum = (i) => (kids[i].size ?? DEFAULTS.textSize) + padding(kids[i]).h;
+      const minimum = (i) => kids[i].size + padding(kids[i]).h;
       const capacity = shrinkable.map((i) => Math.max(0, widths[i] - minimum(i)));
       const total = capacity.reduce((a, b) => a + b, 0);
       if (total > 0) {
@@ -301,7 +295,7 @@ export class Layout {
     const frames = [];
     let x = 0, extraGap = 0;
     if (!fills.length && remaining > 0) {
-      switch (stack.justify || "start") {
+      switch (stack.justify) {
         case "center": x = remaining / 2; break;
         case "end": x = remaining; break;
         case "between": extraGap = n > 1 ? remaining / (n - 1) : 0; break;
@@ -330,7 +324,7 @@ export class Layout {
   }
 
   arrangeColumn(stack, width, height) {
-    const kids = stack.children || [];
+    const kids = stack.children;
     const n = kids.length;
     if (n === 0) return { frames: [], height: 0, baseline: null };
     const widths = new Array(n).fill(0), heights = new Array(n).fill(0);
@@ -350,7 +344,7 @@ export class Layout {
     }
     let y = 0, extraGap = 0;
     if (!fills.length && remaining > 0) {
-      switch (stack.justify || "start") {
+      switch (stack.justify) {
         case "center": y = remaining / 2; break;
         case "end": y = remaining; break;
         case "between": extraGap = n > 1 ? remaining / (n - 1) : 0; break;
@@ -377,12 +371,12 @@ export class Layout {
   // MARK: Grid
 
   gridColumns(grid) {
-    return grid.columns && grid.columns.length ? grid.columns : [{ width: "fit" }];
+    return grid.columns.length ? grid.columns : [{ width: "fit" }];
   }
 
   columnWidths(grid, width) {
     const columns = this.gridColumns(grid);
-    const kids = grid.children || [];
+    const kids = grid.children;
     const cells = gridCells(kids, columns.length);
     const widest = new Array(columns.length).fill(0);
     kids.forEach((child, i) => {
@@ -390,7 +384,7 @@ export class Layout {
     });
     const widths = new Array(columns.length).fill(0);
     const fills = [];
-    let used = (grid.gap || 0) * Math.max(0, columns.length - 1);
+    let used = grid.gap * Math.max(0, columns.length - 1);
     columns.forEach((col, i) => {
       if (isNum(col.width)) { widths[i] = col.width; used += col.width; }
       else if (col.width === "fill") {
@@ -410,8 +404,8 @@ export class Layout {
     let a = memo.get(key);
     if (a) return a;
     const columns = this.gridColumns(grid);
-    const kids = grid.children || [];
-    const gap = grid.gap || 0, rowGap = grid.rowGap || 0;
+    const kids = grid.children;
+    const { gap, rowGap } = grid;
     const widths = this.columnWidths(grid, width);
     const cells = gridCells(kids, columns.length);
     const xs = [];

@@ -409,46 +409,21 @@ struct SparkDrawing: View {
         let color = style.color(spark.color, default: "accent")
         let fill = spark.fill.map { style.color($0) }
         Canvas { context, size in
-            let values = spark.values
-            guard values.count >= 2, size.width > 0, size.height > 0 else { return }
-            let lo = spark.min ?? values.min()!, hi = spark.max ?? values.max()!
-            let inset = spark.strokeWidth / 2 + (spark.dotAt != nil ? spark.strokeWidth * 2.5 : spark.dot ? spark.strokeWidth : 0)
-            let plot = CGRect(x: inset, y: inset, width: max(0, Double(size.width) - 2 * inset),
-                              height: max(0, Double(size.height) - 2 * inset))
-            func point(_ i: Int) -> CGPoint {
-                let x = plot.minX + plot.width * CGFloat(i) / CGFloat(values.count - 1)
-                let t = hi > lo ? (min(max(values[i], lo), hi) - lo) / (hi - lo) : 0.5
-                return CGPoint(x: x, y: plot.minY + plot.height * CGFloat(1 - t))
-            }
+            guard let g = SparkGeometry(spark, width: size.width, height: size.height) else { return }
             var line = Path()
-            line.move(to: point(0))
-            for i in 1..<values.count { line.addLine(to: point(i)) }
-            if let fill {
-                var area = Path()
-                area.move(to: CGPoint(x: point(0).x, y: size.height))
-                area.addLine(to: point(0))
-                for i in 1..<values.count { area.addLine(to: point(i)) }
-                area.addLine(to: CGPoint(x: point(values.count - 1).x, y: size.height))
+            line.addLines(g.points.map { CGPoint(x: $0.x, y: $0.y) })
+            if let fill, let first = g.points.first, let last = g.points.last {
+                var area = line
+                area.addLine(to: CGPoint(x: last.x, y: size.height))
+                area.addLine(to: CGPoint(x: first.x, y: size.height))
                 area.closeSubpath()
                 context.fill(area, with: .color(fill))
             }
             context.stroke(line, with: .color(color),
                            style: StrokeStyle(lineWidth: CGFloat(spark.strokeWidth), lineCap: .round, lineJoin: .round))
-            if let at = spark.dotAt {
-                // Between two points, at a fraction of the width.
-                let position = min(max(at, 0), 1) * Double(values.count - 1)
-                let i = min(Int(position), values.count - 2)
-                let a = point(i), b = point(i + 1)
-                let t = CGFloat(position - Double(i))
-                let r = CGFloat(spark.strokeWidth * 2.5)
-                let x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t
-                context.fill(Path(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)),
-                             with: .color(spark.dotColor.map { style.color($0) } ?? color))
-            } else if spark.dot {
-                let last = point(values.count - 1)
-                let r = CGFloat(spark.strokeWidth * 1.5)
-                context.fill(Path(ellipseIn: CGRect(x: last.x - r, y: last.y - r, width: 2 * r, height: 2 * r)),
-                             with: .color(color))
+            if let dot = g.dot {
+                context.fill(Path(ellipseIn: CGRect(x: dot.x - dot.radius, y: dot.y - dot.radius, width: 2 * dot.radius, height: 2 * dot.radius)),
+                             with: .color(spark.dotAt == nil ? color : spark.dotColor.map { style.color($0) } ?? color))
             }
         }
     }
