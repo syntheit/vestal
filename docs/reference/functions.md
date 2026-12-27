@@ -2,7 +2,7 @@
 
 Every expression can call the jq builtins of vestal's jq subset (listed at the end of this page), the vestal functions below, and the config's own `functions` (`vestal docs expressions`). Try any of them with `vestal eval '<expr>' --null-input`.
 
-Numbers may arrive as JSON numbers or as numeric strings: `"12.5"` works wherever a number is expected. Times may be epoch seconds or ISO 8601 strings. A formatter given `null` returns `null`, so a `{{ }}` hole over missing data stays empty; a value that isn't a number where one is needed is a runtime error.
+Numbers may arrive as JSON numbers or as numeric strings: `"12.5"` works wherever a number is expected. Times may be epoch seconds, ISO 8601 strings, or dates as mail, HTTP and RSS write them (RFC 822). A formatter given `null` returns `null`, so a `{{ }}` hole over missing data stays empty; a value that isn't a number where one is needed is a runtime error.
 
 ## Formatting
 
@@ -47,7 +47,7 @@ Arguments see the piped input, not the row: inside `now | fmt_time("HH:mm"; …)
 
 | Function | Meaning | Example |
 |---|---|---|
-| `to_epoch` | ISO 8601 (with or without fractional seconds and offset) or epoch → epoch seconds | `"2026-09-26T18:02:11Z" \| to_epoch` → `1790445731` |
+| `to_epoch` | ISO 8601 (with or without fractional seconds and offset), RFC 822 (`Sun, 27 Sep 2026 14:03:00 GMT`, with an offset or a common zone name such as `EST`) or epoch → epoch seconds; without a zone it is UTC, and `null` for anything else | `"2026-09-26T18:02:11Z" \| to_epoch` → `1790445731` |
 | `tz_valid` | whether a text is a known IANA time zone | `"Europe/Lisbon" \| tz_valid` → `true` |
 | `tz_offset(zone)` | time → seconds the IANA zone is ahead of UTC at that time (`null` for the local zone) | `now \| tz_offset("Asia/Tokyo")` → `32400` |
 | `sun_context(sunrise; sunset)` | `"H:mm"` times → `"sets in 5h 17m"` and the like, from now | `sun_context(.sunrise; .sunset)` |

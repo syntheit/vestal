@@ -40,4 +40,21 @@ final class CivilDateTests: XCTestCase {
         }
         XCTAssertEqual(CivilDate.iso8601("2026-09-26T18:02:11XYZ", unknownZone: 0)?.seconds, 1_790_445_731)
     }
+
+    func testTimesInExpressions() throws {
+        var functions = JQFunctions()
+        VestalFunctions.register(into: &functions)
+        for (text, expected) in [
+            ("Sun, 27 Sep 2026 14:03:00 GMT", 1_790_517_780), ("27 Sep 2026 14:03", 1_790_517_780),
+            ("Sun, 27 Sep 26 10:03:00 EDT", 1_790_517_780), ("Sep 27, 2026 16:03:00 +0200", 1_790_517_780),
+            // A wrong time is worse than none.
+            ("Sep 27, 2026 2:03 PM", nil), ("Sun, 27 Sep 2026 14:03:00 XYZ", nil), ("27 Sep 2026 14:xx:03 GMT", nil),
+            ("Sun, 31 Sep 2026 14:03:00 GMT", nil), ("1 Jan 9223372036854775807 00:00:00 GMT", nil),
+            ("Sep 27, 2026", nil), ("hourly", nil),
+        ] as [(String, Double?)] {
+            let value = try JQExpression("to_epoch", functions: functions).first(.string(text))
+            XCTAssertEqual(value, expected.map(JQValue.number) ?? .null, text)
+            XCTAssertEqual(RenderCommands.parseTime(text)?.timeIntervalSince1970, expected, text)
+        }
+    }
 }

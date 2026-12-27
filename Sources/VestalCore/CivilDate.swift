@@ -70,10 +70,11 @@ enum CivilDate {
 
     // MARK: Read
 
-    /// Epoch seconds from a number or ISO 8601.
+    /// Epoch seconds from a number, ISO 8601 or RFC 822.
     static func time(_ text: String) -> Double? {
         if let number = Double(text.trimmingCharacters(in: .whitespaces)) { return number }
-        return iso8601(text).map { Double($0.seconds) + $0.fraction }
+        if let time = iso8601(text) { return Double(time.seconds) + time.fraction }
+        return rfc822(text).map(Double.init)
     }
 
     /// ISO 8601 / RFC 3339: `YYYY-MM-DD`, or that plus `THH:MM[:SS[.fff]]`

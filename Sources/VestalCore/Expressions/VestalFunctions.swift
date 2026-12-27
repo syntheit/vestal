@@ -337,14 +337,14 @@ public enum VestalFunctions {
         return try text(value, name)
     }
 
-    /// Epoch seconds from a number, a numeric string or ISO 8601; nil for null.
+    /// Epoch seconds from a number, a numeric string, ISO 8601 or RFC 822; nil for null.
     static func time(_ value: JQValue, _ name: String) throws -> Double? {
         switch value {
         case .null: return nil
         case .number(let d): return d
         case .string(let s):
             if let t = CivilDate.time(s) { return t }
-            throw JQError.runtime("\(name): \"\(s)\" is not a time (epoch seconds or ISO 8601)")
+            throw JQError.runtime("\(name): \"\(s)\" is not a time (epoch seconds, ISO 8601 or RFC 822)")
         default:
             throw JQError.runtime("\(name): \(value.typeName) (\(value.jsonText())) is not a time")
         }
