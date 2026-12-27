@@ -54,7 +54,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 ### `stack`
 
-Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`).
+Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`). `hideEmpty: true` is for a stack whose first child is a heading: the stack is hidden when none of its other children is drawn. A heading written without other children stays.
 
 ```json
 { "type": "stack", "gap": 4, "align": "center", "children": [

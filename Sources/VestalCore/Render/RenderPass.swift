@@ -358,8 +358,13 @@ final class RenderPass {
 
     // MARK: Containers
 
-    private func stack(_ w: [String: AnyJSON], id: String, scope: Scope, axis: RenderAxis) -> RenderNode {
+    private func stack(_ w: [String: AnyJSON], id: String, scope: Scope, axis: RenderAxis) -> RenderNode? {
         let children = childNodes(w["children"], parent: id, scope: scope, axis: axis)
+        if case .array(let written)? = w["children"], written.count > 1,
+           bool(w["hideEmpty"], id: id, field: "hideEmpty", scope: scope) == true {
+            let heading = childId(written[0], 0, parent: id)
+            if children.allSatisfy({ $0.id == heading }) { return nil }
+        }
         let defaultAlign: RenderAlign = axis == .h ? .center : .start
         return RenderNode(id: id, .stack(.init(
             axis: axis,
@@ -367,6 +372,12 @@ final class RenderPass {
             align: align(w["align"], id: id, scope: scope) ?? defaultAlign,
             justify: RenderJustify(rawValue: string(w["justify"], id: id, field: "justify", scope: scope) ?? "") ?? .start,
             children: children)))
+    }
+
+    private func childId(_ child: AnyJSON, _ index: Int, parent: String) -> String {
+        let widget = child.stringValue.flatMap { model.widgets[$0] } ?? child
+        let id = widget.objectValue?["id"]?.stringValue.map(Self.encode)
+        return "\(parent)/\(id ?? String(index))"
     }
 
     private func childNodes(_ value: AnyJSON?, parent: String, scope: Scope, axis: RenderAxis) -> [RenderNode] {
@@ -389,8 +400,7 @@ final class RenderPass {
                 object = nil
             }
             guard let object else { continue }
-            let childId = object["id"]?.stringValue.map { "\(parent)/\(Self.encode($0))" } ?? "\(parent)/\(index)"
-            if let node = build(object, id: childId, scope: childScope, axis: axis) { nodes.append(node) }
+            if let node = build(object, id: childId(child, index, parent: parent), scope: childScope, axis: axis) { nodes.append(node) }
         }
         return nodes
     }

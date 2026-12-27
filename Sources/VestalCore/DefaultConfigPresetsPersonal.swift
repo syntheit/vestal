@@ -65,6 +65,7 @@ extension DefaultPresets {
           "vars": {
             "fmt": "if $hour12 then \"h:mm a\" else \"HH:mm\" end",
             "ev": "[.[]? | select(.allDay | not) | select(.end > now)] | sort_by(.start) | .[0]",
+            "day": "if $ev == null then \"\" else (($ev.start | fmt_time(\"yyyy-MM-dd\") | to_epoch) - (now | fmt_time(\"yyyy-MM-dd\") | to_epoch)) / 86400 | if . <= 0 then \"\" elif . == 1 then \"Tomorrow \" else ($ev.start | fmt_localized(\"EEEd\")) + \" \" end end",
             "link": "$ev | meeting_link",
             "mins": "if $ev == null then 0 else (($ev.start - now) / 60 | if . < 0 then ceil else floor end) end",
             "where": "($ev.location // \"\") as $loc | if ($loc | length) > 0 and ($loc | startswith(\"http\") | not) then \" · \" + $loc elif $link != null then \" · video call\" else \"\" end",
@@ -78,7 +79,7 @@ extension DefaultPresets {
                 { "type": "text", "text": "{{ $mins | starts_in }}",
                   "style": { "size": 12, "weight": "semibold", "color": { "expr": "if $mins <= $warn then \"warn\" else \"accent\" end" } } }
               ] },
-              { "type": "text", "text": "{{ $ev.start | fmt_time($fmt) }}–{{ $ev.end | fmt_time($fmt) }}{{ $where }}", "lines": 1,
+              { "type": "text", "text": "{{ $day }}{{ $ev.start | fmt_time($fmt) }}–{{ $ev.end | fmt_time($fmt) }}{{ $where }}", "lines": 1,
                 "style": { "size": 12, "font": "mono", "color": "subtle" } },
               { "type": "text", "when": "$note != null", "text": "{{ $note }}", "lines": 1, "style": { "size": 11, "color": "dim" } }
             ] },
@@ -95,7 +96,7 @@ extension DefaultPresets {
                 "children": [
                   { "type": "text", "text": "{{ $copyKey }}", "background": "track", "radius": 4, "padding": [1, 5, 1, 5],
                     "style": { "size": 10, "weight": "medium", "color": "dim", "case": "upper" } },
-                  { "type": "text", "text": "copy link", "style": { "size": 10.5, "color": "dim" } }
+                  { "type": "text", "text": "copy link", "style": { "size": "sm", "color": "dim" } }
                 ] }
             ] }
           ]
@@ -182,7 +183,7 @@ extension DefaultPresets {
           },
           "children": [
             { "type": "text", "text": "{{ $path }}{{ if ($section | length) > 0 then \" · ## \" + $section else \"\" end }}", "lines": 1,
-              "style": { "size": 10.5, "font": "mono", "color": "dim" } },
+              "style": { "size": "sm", "font": "mono", "color": "dim" } },
             { "type": "text", "when": ". == null and $meta.error != null", "text": "{{ $meta.error }}", "lines": 1, "style": { "size": 11, "color": "bad" } },
             { "type": "list", "when": ". != null", "gap": 8, "width": "fill", "items": "$rows", "rowId": ".line",
               "row": { "type": "switch", "on": "if .done then \"done\" else \"open\" end", "cases": {
@@ -201,7 +202,7 @@ extension DefaultPresets {
                 ] }
               } } },
             { "type": "text", "when": ". != null", "text": "{{ if $open == 0 then \"all done\" else \"\\($open) open · press a letter to tick it off\" end }}",
-              "style": { "size": 10.5, "color": "dim" } }
+              "style": { "size": "sm", "color": "dim" } }
           ]
         }
       },
@@ -244,7 +245,7 @@ extension DefaultPresets {
                     "style": { "size": 11, "font": "mono", "color": { "expr": "if $streak > 0 then $tint else \"dim\" end" } } }
                 ]
               } },
-            { "type": "text", "text": "last {{ $weeks }} week{{ if $weeks == 1 then \"\" else \"s\" end }} · outline is today", "style": { "size": 10.5, "color": "dim" } }
+            { "type": "text", "text": "last {{ $weeks }} week{{ if $weeks == 1 then \"\" else \"s\" end }} · outline is today", "style": { "size": "sm", "color": "dim" } }
           ]
         }
       }

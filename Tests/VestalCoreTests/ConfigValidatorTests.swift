@@ -159,7 +159,7 @@ final class ConfigValidatorTests: XCTestCase {
         {"theme": {"palette": "dracula", "background": "glass"},
          "sources": {"weather": {"parse": "xml"}},
          "widgets": {"weather": {"units": "kelvin"}, "systems": {"provider": "netdata"},
-                     "systemBar": {"show": ["uptime", "cpu"]},
+                     "systemBar": {"show": ["uptime", "fan"]},
                      "fx": {"type": "keyValueList", "source": "weather", "items": [{"label": "A", "pick": "a", "format": "hex"}, {"label": "B", "pick": "b", "format": "fixed:2"}]}},
          "views": {"main": {"layout": "masonry"}}}
         """)
@@ -208,14 +208,23 @@ final class ConfigValidatorTests: XCTestCase {
           {"name": "b", "url": "https://b.example", "key": "a"},
           {"name": "c", "url": "https://c.example", "key": "p"},
           {"name": "d", "url": "https://d.example", "key": "dd"},
-          {"name": "e", "url": "https://e.example", "key": "i"}
+          {"name": "e", "url": "https://e.example", "key": "i"},
+          {"name": "f", "url": "https://f.example", "key": "auto"},
+          {"name": "g", "url": "https://g.example", "key": "esc"}
         ]}}}
         """)
-        XCTAssertEqual(found.map(\.path), [
-            "widgets.systems.hosts[1].key", "widgets.systems.hosts[2].key", "widgets.systems.hosts[3].key",
-            "widgets.systems.hosts[4].key",
-        ])
+        XCTAssertEqual(found.map(\.path), ["widgets.systems.hosts[1].key", "widgets.systems.hosts[3].key", "widgets.systems.hosts[6].key"])
+        XCTAssertEqual(found.map { $0.severity ?? .warning }, [.warning, .warning, .warning])
         XCTAssertEqual(found[0].message, "\"a\" is already the key of widgets.systems.hosts[0]")
+        // p is taken only when a system bar has a privacy toggle on it.
+        func withPrivacy(_ more: String) -> [String] {
+            warnings("""
+            {"widgets": {"systems": {"hosts": [{"name": "c", "url": "https://c.example", "key": "p"}]},
+                         "systemBar": {"show": ["privacy"], "privacy": {"command": ["t"], "stateFile": "/s"}\(more)}}}
+            """).map(\.path)
+        }
+        XCTAssertEqual(withPrivacy(""), ["widgets.systems.hosts[0].key"])
+        XCTAssertEqual(withPrivacy(#", "privacyKey": "x""#), [])
     }
 
     func testPrivacyNeedsCommandAndStateFile() {

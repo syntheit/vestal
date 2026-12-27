@@ -667,7 +667,7 @@ User (on Linux): *"Show my work calendar (synced by vdirsyncer) and the family c
     }
   },
   "widgets": {
-    "agenda": { "type": "agendaList", "source": "calendar", "title": "Today", "maxEvents": 6 }
+    "agenda": { "type": "agendaList", "source": "calendar", "title": "Agenda", "maxEvents": 6 }
   },
   "views": { "main": { "children": ["clock", "systemBar", "agenda", "weather"] } }
 }

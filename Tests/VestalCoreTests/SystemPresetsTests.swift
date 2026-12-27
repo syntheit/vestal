@@ -112,12 +112,12 @@ final class SystemPresetsTests: XCTestCase {
     }
 
     func testNetworkRatesHistoryAndTotals() throws {
-        let text = try render(#"{ "n": { "type": "networkRates", "samples": 30, "minutes": 1 } }"#, system: try systemData())
+        let text = try render(#"{ "n": { "type": "networkRates", "samples": 30, "minutes": 10 } }"#, system: try systemData())
         XCTAssertTrue(text.contains("4.8"), text)
         XCTAssertTrue(text.contains("MB/s"), text)
         XCTAssertTrue(text.contains("412"), text)
         XCTAssertTrue(text.contains("today 18.2 GB down, 1.4 GB up"), text)
-        XCTAssertTrue(text.contains("last 1 min"), text)
+        XCTAssertTrue(text.contains("last 1m 30s"), text)
         let expanded = ConfigExpansion.expand(try parse(#"{ "sources": { "system": { "type": "system" } }, "widgets": { "n": { "type": "networkRates", "samples": 30 } }, "views": { "main": { "children": ["n"] } } }"#))
         let history = expanded.sources["system"]?.history ?? [:]
         XCTAssertEqual(history.count, 2)

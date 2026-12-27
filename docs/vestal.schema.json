@@ -252,7 +252,7 @@
           "x-vestal-since": "0.3"
         },
         "key": {
-          "description": "Shortcut letter, a to z; p and i are reserved. Default: the first free letter of the name.",
+          "description": "Shortcut key, such as a letter. Default: the first free letter of the name, never p or i.",
           "examples": [
             "w"
           ],
@@ -14857,7 +14857,7 @@
         },
         "face": {
           "default": "mono",
-          "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix",
+          "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix. A theme.typeface, or theme.fonts.display, replaces the font of its own that a face has",
           "examples": [
             "mono"
           ],
@@ -31171,10 +31171,10 @@
           "x-vestal-since": "0.4"
         },
         "player": {
-          "default": "Spotify",
-          "description": "The player application: over AppleScript on macOS, the MPRIS player (playerctl, lowercased) on Linux.",
+          "default": "auto",
+          "description": "The player application, over AppleScript on macOS (auto: Spotify, then Music), or the MPRIS player, through playerctl on Linux (auto: the first playing one).",
           "examples": [
-            "Music"
+            "Spotify"
           ],
           "type": [
             "string",
@@ -32577,14 +32577,9 @@
           "x-vestal-since": "0.4"
         },
         "minutes": {
-          "default": 3,
-          "description": "Minutes of history in the sparklines (a sample every 3 seconds)",
+          "description": "Ignored (no longer used): the history is `samples` long",
           "examples": [
-            3
-          ],
-          "type": [
-            "number",
-            "null"
+            "x"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -34524,7 +34519,7 @@
           "x-vestal-since": "0.4"
         },
         "face": {
-          "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix",
+          "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix. A theme.typeface, or theme.fonts.display, replaces the font of its own that a face has",
           "examples": [
             "mono"
           ],
@@ -34561,7 +34556,7 @@
               "type": "null"
             }
           ],
-          "description": "Paths of the values to show.",
+          "description": "Paths of the values to show. Default: those of wttr.in's JSON. Given ones stand alone: a value without a path is not shown.",
           "examples": [
             {
               "temp": ".current_condition[0].temp_C"
@@ -34743,6 +34738,25 @@
           "examples": [
             24,
             "fill"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "hideEmpty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For a stack whose first child is a heading: hide it when no other child is drawn. A heading written alone stays.",
+          "examples": [
+            true
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -35299,13 +35313,9 @@
           "x-vestal-since": "0.4"
         },
         "minutes": {
-          "description": "Minutes of history in the sparklines (a sample every 3 seconds)",
+          "description": "Ignored (no longer used): the history is `samples` long",
           "examples": [
-            3
-          ],
-          "type": [
-            "number",
-            "null"
+            "x"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -35663,9 +35673,9 @@
           "x-vestal-since": "0.4"
         },
         "player": {
-          "description": "The player application: over AppleScript on macOS, the MPRIS player (playerctl, lowercased) on Linux.",
+          "description": "The player application, over AppleScript on macOS (auto: Spotify, then Music), or the MPRIS player, through playerctl on Linux (auto: the first playing one).",
           "examples": [
-            "Music"
+            "Spotify"
           ],
           "type": [
             "string",
@@ -38701,7 +38711,7 @@
     },
     "widget.section": {
       "additionalProperties": false,
-      "description": "A titled block: upper-case header with a rule, then the children",
+      "description": "A titled block: upper-case header with a rule, then the children. Hidden when none of them is drawn",
       "properties": {
         "action": {
           "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
@@ -40475,6 +40485,26 @@
           "examples": [
             24,
             "fill"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "hideEmpty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "description": "For a stack whose first child is a heading: hide it when no other child is drawn. A heading written alone stays.",
+          "examples": [
+            true
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -43368,7 +43398,7 @@
             "network",
             "privacy"
           ],
-          "description": "Items, left to right. privacy is always drawn at the right end. Absent or empty shows every item but codexUsage (it runs `codex app-server`).",
+          "description": "Items, left to right. privacy is always drawn at the right end. Absent or empty shows uptime, disk, battery, claudeUsage, network and privacy.",
           "examples": [
             [
               "uptime",
@@ -43381,6 +43411,9 @@
               "uptime",
               "disk",
               "battery",
+              "cpu",
+              "memory",
+              "temperature",
               "claudeUsage",
               "codexUsage",
               "network",
@@ -49152,7 +49185,15 @@
               "type": "null"
             }
           ],
-          "description": "Paths of the values to show.",
+          "default": {
+            "condition": ".current_condition[0].weatherDesc[0].value",
+            "location": ".nearest_area[0].areaName[0].value",
+            "region": ".nearest_area[0].region[0].value",
+            "sunrise": ".weather[0].astronomy[0].sunrise",
+            "sunset": ".weather[0].astronomy[0].sunset",
+            "temp": ".current_condition[0].temp_C"
+          },
+          "description": "Paths of the values to show. Default: those of wttr.in's JSON. Given ones stand alone: a value without a path is not shown.",
           "examples": [
             {
               "temp": ".current_condition[0].temp_C"

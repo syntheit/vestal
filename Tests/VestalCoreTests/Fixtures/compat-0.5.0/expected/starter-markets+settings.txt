@@ -9,6 +9,7 @@ sources
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
   {"definition":{"refresh":"5m","transform":"([\"bitcoin\",\"ethereum\",\"solana\"]) as $coins | (\"usd\") as $currency | map({ id, symbol: (.symbol | ascii_upcase), name, price: .current_price, currency: $currency, change24h: .price_change_percentage_24h, history: ((.sparkline_in_7d.price // []) | .[-24:]) }) | sort_by(.id as $i | ($coins | index($i)) // 1000)","type":"http","url":"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana&sparkline=true&price_change_percentage=24h&per_page=100","when":"visible"},"name":"coins","origin":"config","refresh":"5m","status":"idle","type":"http","usedBy":["markets/3"],"when":"visible"}
   {"definition":{"headers":{"User-Agent":"Mozilla/5.0 (compatible; vestal)"},"refresh":"5m","transform":"([\"^GSPC\",\"^IXIC\",\"^VIX\"]) as $symbols | . as $d | $symbols | map(select($d[.] != null) | . as $s | $d[$s] | ((.close // []) | map(select(. != null))) as $c | (.chartPreviousClose // .previousClose) as $prev | select(($c | length) > 0) | { symbol: $s, last: ($c | last), previousClose: $prev, change: (if $prev then ((($c | last) - $prev) / $prev * 100) else null end), history: $c, time: ((.timestamp // [] | last) // .end) })","type":"http","url":"https://query1.finance.yahoo.com/v8/finance/spark?symbols=%5EGSPC,%5EIXIC,%5EVIX&range=1d&interval=5m","when":"visible"},"name":"indices","origin":"config","refresh":"5m","status":"idle","type":"http","usedBy":["markets/indices"],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"inline:38c8c4dc","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/music"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"headers":{"User-Agent":"Mozilla/5.0 (compatible; vestal)"},"refresh":"5m","transform":"([\"ACME\",\"GLOBX\",\"INITECH\",\"VWRL\",\"UMBR\"]) as $symbols | . as $d | $symbols | map(select($d[.] != null) | . as $s | $d[$s] | ((.close // []) | map(select(. != null))) as $c | (.chartPreviousClose // .previousClose) as $prev | select(($c | length) > 0) | { symbol: $s, last: ($c | last), previousClose: $prev, change: (if $prev then ((($c | last) - $prev) / $prev * 100) else null end), history: $c, time: ((.timestamp // [] | last) // .end) })","type":"http","url":"https://query1.finance.yahoo.com/v8/finance/spark?symbols=ACME,GLOBX,INITECH,VWRL,UMBR&range=1d&interval=5m","when":"visible"},"name":"quotes","origin":"config","refresh":"5m","status":"idle","type":"http","usedBy":["markets/2"],"when":"visible"}
@@ -77,7 +78,7 @@ render --view markets
             {"color":"bad","height":18,"id":"markets/2/1/1/@UMBR/1","type":"spark","values":[28.16,28.18,28.21,28.25,28.21,28.27,28.27,28.29,28.32,28.37,28.33,28.3,28.32,28.32,28.35,28.32,28.37,28.29,28.32,28.29,28.21,28.23,28.15,28.11,28.07,28.01,27.96,27.89,27.93,27.86,27.8,27.73,27.78,27.77,27.81,27.87,27.86,27.83,27.81,27.76,27.77,27.82,27.81,27.84,27.89,27.92,27.94,27.93,27.87,27.84,27.88,27.86,27.88,27.83,27.84,27.79,27.82,27.85,27.77,27.79,27.72,27.77,27.72,27.66,27.7,27.71,27.63,27.62,27.65,27.6,27.62,27.58,27.56,27.54,27.47,27.44,27.44,27.44],"width":"fill"}
             {"font":"mono","id":"markets/2/1/1/@UMBR/2","lines":1,"text":"27.44","textAlign":"end","type":"text","width":70}
             {"color":"bad","font":"mono","id":"markets/2/1/1/@UMBR/3","lines":1,"size":12,"text":"-2.70%","textAlign":"end","type":"text","width":58}
-        {"color":"dim","font":"mono","id":"markets/2/1/2","size":10.5,"text":"market closed · last quote 20:00 · may be delayed 15 min","type":"text"}
+        {"color":"dim","font":"mono","id":"markets/2/1/2","size":11,"text":"market closed · last quote 20:00 · may be delayed 15 min","type":"text"}
     {"gap":8,"id":"markets/3","type":"stack","width":"fill"}
       {"color":"dim","id":"markets/3/0","size":9,"text":"CRYPTO","tracking":1.2,"type":"text","weight":600}
       {"gap":10,"id":"markets/3/1","type":"stack","width":"fill"}
@@ -157,11 +158,11 @@ render --view main
       {"color":"dim","id":"main/agenda/0","size":9,"text":"NEXT","tracking":1.2,"type":"text","weight":600}
       {"gap":3,"id":"main/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"main/agenda/1/@Rent due%401790478000/1","size":12,"text":"Rent due","type":"text","weight":500}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","lines":1,"size":12,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":11,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":11,"text":"18:00","type":"text"}
-          {"id":"main/agenda/1/@Design review%401790532000/1","size":12,"text":"Design review","type":"text","weight":500}
+          {"id":"main/agenda/1/@Design review%401790532000/1","lines":1,"size":12,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":11,"text":"in 56m","type":"text","weight":500}
     {"gap":8,"id":"main/problems","type":"stack","width":"fill"}
       {"color":"dim","id":"main/problems/0","size":9,"text":"FULL DISKS","tracking":1.2,"type":"text","weight":600}
@@ -194,9 +195,9 @@ render --view old
       {"color":"dim","id":"old/agenda/0","size":9,"text":"NEXT","tracking":1.2,"type":"text","weight":600}
       {"gap":3,"id":"old/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":8,"id":"old/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"old/agenda/1/@Rent due%401790478000/1","size":12,"text":"Rent due","type":"text","weight":500}
+          {"id":"old/agenda/1/@Rent due%401790478000/1","lines":1,"size":12,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"old/agenda/1/@Rent due%401790478000/2/=allDay","size":11,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"old/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"old/agenda/1/@Design review%401790532000/0","size":11,"text":"18:00","type":"text"}
-          {"id":"old/agenda/1/@Design review%401790532000/1","size":12,"text":"Design review","type":"text","weight":500}
+          {"id":"old/agenda/1/@Design review%401790532000/1","lines":1,"size":12,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"old/agenda/1/@Design review%401790532000/2/=next","size":11,"text":"in 56m","type":"text","weight":500}

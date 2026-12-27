@@ -9,10 +9,10 @@ sources
   {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda"],"when":"always"}
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"inline:38c8c4dc","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
   {"definition":{"argv":["tailscale","status","--json"],"maxAge":"10m","refresh":"10s","timeout":"10s","transform":"def epoch: to_epoch | if . != null and . > 0 then . else null end; def hidden: .ShareeNode == true or (.ExitNodeOption == true and .ExitNode != true and (.DNSName // \"\" | endswith(\"mullvad.ts.net.\"))); def device($self): { name: ((.DNSName // \"\" | split(\".\")[0]) // .HostName // \"?\"), ip: ((.TailscaleIPs // []) | map(select(test(\"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))) | first // null), os: .OS, online: (.Online == true), self: $self, active: (.Active == true), exitNode: (.ExitNodeOption == true), usingExit: (.ExitNode == true), subnet: ((.PrimaryRoutes // []) | length > 0), expired: (.Expired == true), tags: (.Tags // []), since: ([(.LastHandshake | epoch), (.LastWrite | epoch), (.LastSeen | epoch)] | map(select(. != null)) | max), lastSeen: (.LastSeen | epoch) }; { state: (.BackendState // \"Unknown\"), tailnet: (.CurrentTailnet.Name // null), devices: ( if .BackendState != \"Running\" then [] else ([.Self | device(true)] + [(.Peer // {}) | to_entries[] | .value | select(hidden | not) | device(false)]) | sort_by([(if .self then 0 elif .online then 1 else 2 end), (.name | ascii_downcase)]) end) }","type":"command","when":"visible"},"name":"inline:4fa30a5f","origin":"inline","refresh":"10s","status":"idle","type":"command","usedBy":["network/1","overview/overview"],"when":"visible"}
   {"definition":{"path":"~/.local/state/vestal/backups","refresh":"30s","type":"file","when":"visible"},"name":"inline:613e6403","origin":"inline","refresh":"30s","status":"idle","type":"file","usedBy":["nas/2","overview/overview"],"when":"visible"}
   {"definition":{"argv":["docker","ps","-a","--format","json"],"env":{"CONTAINER_HOST":"ssh://nas","DOCKER_HOST":"ssh://nas"},"maxAge":"10m","parse":"raw","refresh":"15s","timeout":"20s","transform":"def rows: . as $t | try ($t | fromjson | if type == \"array\" then . else [.] end) catch [$t | split(\"\\n\")[] | select(length > 0) | fromjson];def unit: {second: \"s\", minute: \"m\", hour: \"h\", day: \"d\", week: \"w\", month: \"mo\", year: \"y\"}[.]; def short: ascii_downcase | gsub(\"less than a second\"; \"<1s\") | gsub(\"about an? (?<u>second|minute|hour|day|week|month|year)\"; \"~1\" + (.u | unit)) | gsub(\"(?<n>[0-9]+) (?<u>second|minute|hour|day|week|month|year)s?\"; .n + (.u | unit)) | sub(\" \\\\(healthy\\\\)\"; \"\"); rows | map( (if (.Names | type) == \"array\" then .Names[0] else .Names end) as $name | (.Status // \"\") as $status | ((.State // \"\") | ascii_downcase | if . == \"stopped\" then \"exited\" else . end) as $state | ((($status | capture(\"\\\\((?<c>[0-9]+)\\\\)\")? | .c | tonumber) // .ExitCode) // null) as $code | { name: $name, image: .Image, state: $state, code: $code, text: ($status | short), kind: ( if $state == \"running\" then (if (($status | test(\"unhealthy\"; \"i\")) or .HealthStatus == \"unhealthy\") then \"unhealthy\" elif ($status | test(\"starting\"; \"i\")) then \"starting\" elif ($status | test(\"paused\"; \"i\")) then \"paused\" else \"up\" end) elif $state == \"restarting\" then \"restarting\" elif $state == \"paused\" then \"paused\" elif $state == \"exited\" then (if $code == null or $code == 0 or $code == 130 or $code == 143 then \"exited\" else \"failed\" end) elif $state == \"dead\" then \"failed\" else \"created\" end) })","type":"command","when":"visible"},"name":"inline:80f3e086","origin":"inline","refresh":"15s","status":"idle","type":"command","usedBy":["nas/1","overview/overview"],"when":"visible"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
   {"definition":{"argv":["docker","stats","--no-stream","--format","json"],"env":{"CONTAINER_HOST":"ssh://nas","DOCKER_HOST":"ssh://nas"},"maxAge":"10m","parse":"raw","refresh":"15s","timeout":"30s","transform":"def rows: . as $t | try ($t | fromjson | if type == \"array\" then . else [.] end) catch [$t | split(\"\\n\")[] | select(length > 0) | fromjson];def bytes: capture(\"^(?<n>[0-9.]+) ?(?<u>[A-Za-z]*)\") | (.n | tonumber) * ({\"B\": 1, \"kB\": 1000, \"KB\": 1000, \"KiB\": 1024, \"MB\": 1000000, \"MiB\": 1048576, \"GB\": 1000000000, \"GiB\": 1073741824, \"TB\": 1000000000000, \"TiB\": 1099511627776}[.u] // 1); rows | map({ name: (.Name // .name // .Container), cpu: (((.CPUPerc // .cpu_percent // .cpu) | tostring | rtrimstr(\"%\") | tonumber?) // null), mem: (((.MemUsage // .mem_usage) | tostring | split(\" / \")[0] | bytes?) // null) })","type":"command","when":"visible"},"name":"inline:b495f778","origin":"inline","refresh":"15s","status":"idle","type":"command","usedBy":["nas/1","overview/overview"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"also":["https://status.example.com/api/status-page/heartbeat/main"],"maxAge":"1h","refresh":"1m","transform":"def epoch: sub(\"\\\\.[0-9]+$\"; \"\") | sub(\" \"; \"T\") | . + \"Z\" | to_epoch; def bar: {\"1\": \"good\", \"0\": \"bad\", \"2\": \"warn\", \"3\": \"warn\"}[tostring] // \"none\"; def spacing($b): if ($b | length) > 1 then ((($b[-1].time | epoch) - ($b[0].time | epoch)) / (($b | length) - 1)) else 60 end; def lastrun($b): reduce range(0; $b | length) as $i (null; $b[$i].status as $s | if $s == 1 or $s == 3 then (if . != null then .open = false else . end) elif . != null and .open then .end = $i | .down = (.down or $s == 0) else {start: $i, end: $i, open: true, down: ($s == 0)} end) | if . == null then null else ($b[.start].time | epoch) as $from | {status: (if .down then \"down\" else \"degraded\" end), at: $from, seconds: (($b[.end].time | epoch) - $from + spacing($b)), ongoing: .open} end; .[0] as $page | .[1] as $hb | (($page.incidents // [])[0] // $page.incident) as $notice | ($page.publicGroupList // [] | map(.monitorList // []) | add // []) as $monitors | ($monitors | map( . as $m | ($hb.heartbeatList[($m.id | tostring)] // []) as $b | ($b | .[-45:]) as $last | { name: $m.name, state: (if ($b | length) == 0 then \"unknown\" else ({\"1\": \"up\", \"0\": \"down\", \"2\": \"degraded\", \"3\": \"maintenance\"}[($b[-1].status | tostring)] // \"unknown\") end), days: (([range(0; 45 - ($last | length))] | map(\"none\")) + ($last | map(.status | bar))), uptime: ($hb.uptimeList[(($m.id | tostring) + \"_24\")] | if . == null or ($b | length) == 0 then null else ((. * 10000 | round) / 100) end), incident: lastrun($b) })) as $services | { notice: (if $notice == null then null else {text: ($notice.title // \"Notice\"), at: (($notice.createdDate // null) | if . == null then null else epoch end)} end), window: \"last 45 checks\", services: $services }","type":"http","url":"https://status.example.com/api/status-page/main","when":"visible"},"name":"status","origin":"config","refresh":"1m","status":"idle","type":"http","usedBy":["network/2","overview/overview"],"when":"visible"}
@@ -183,7 +183,7 @@ render --view overview
                 {"gap":2,"id":"overview/overview/1/1/1/0/@Photos to nas/1","type":"stack","width":"fill"}
                   {"align":"baseline","axis":"h","gap":8,"id":"overview/overview/1/1/1/0/@Photos to nas/1/0","type":"stack"}
                     {"id":"overview/overview/1/1/1/0/@Photos to nas/1/0/0","text":"Photos to nas","type":"text","weight":500}
-                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Photos to nas/1/0/1","size":10.5,"text":"borg","type":"text"}
+                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Photos to nas/1/0/1","size":11,"text":"borg","type":"text"}
                   {"color":"bad","id":"overview/overview/1/1/1/0/@Photos to nas/1/1","lines":1,"size":11,"text":"failed 26h ago · lock held by pid 4410","type":"text"}
                 {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Photos to nas/2","size":11,"text":"next 17:18","type":"text"}
               {"align":"center","axis":"h","gap":10,"id":"overview/overview/1/1/1/0/@Postgres dump","type":"stack","width":"fill"}
@@ -191,14 +191,14 @@ render --view overview
                 {"gap":2,"id":"overview/overview/1/1/1/0/@Postgres dump/1","type":"stack","width":"fill"}
                   {"align":"baseline","axis":"h","gap":8,"id":"overview/overview/1/1/1/0/@Postgres dump/1/0","type":"stack"}
                     {"id":"overview/overview/1/1/1/0/@Postgres dump/1/0/0","text":"Postgres dump","type":"text","weight":500}
-                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Postgres dump/1/0/1","size":10.5,"text":"cron","type":"text"}
+                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Postgres dump/1/0/1","size":11,"text":"cron","type":"text"}
                   {"color":"warn","id":"overview/overview/1/1/1/0/@Postgres dump/1/1","lines":1,"size":11,"text":"2d ago · late by 1d","type":"text"}
               {"align":"center","axis":"h","gap":10,"id":"overview/overview/1/1/1/0/@Home to B2","type":"stack","width":"fill"}
                 {"color":"good","glyph":"","id":"overview/overview/1/1/1/0/@Home to B2/0","name":"check-circle","type":"icon","width":16}
                 {"gap":2,"id":"overview/overview/1/1/1/0/@Home to B2/1","type":"stack","width":"fill"}
                   {"align":"baseline","axis":"h","gap":8,"id":"overview/overview/1/1/1/0/@Home to B2/1/0","type":"stack"}
                     {"id":"overview/overview/1/1/1/0/@Home to B2/1/0/0","text":"Home to B2","type":"text","weight":500}
-                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Home to B2/1/0/1","size":10.5,"text":"restic","type":"text"}
+                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Home to B2/1/0/1","size":11,"text":"restic","type":"text"}
                   {"color":"subtle","id":"overview/overview/1/1/1/0/@Home to B2/1/1","lines":1,"size":11,"text":"3h ago · 1.2T","type":"text"}
                 {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Home to B2/2","size":11,"text":"next 02:00","type":"text"}
               {"align":"center","axis":"h","gap":10,"id":"overview/overview/1/1/1/0/@Time Machine","type":"stack","width":"fill"}
@@ -206,7 +206,7 @@ render --view overview
                 {"gap":2,"id":"overview/overview/1/1/1/0/@Time Machine/1","type":"stack","width":"fill"}
                   {"align":"baseline","axis":"h","gap":8,"id":"overview/overview/1/1/1/0/@Time Machine/1/0","type":"stack"}
                     {"id":"overview/overview/1/1/1/0/@Time Machine/1/0/0","text":"Time Machine","type":"text","weight":500}
-                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Time Machine/1/0/1","size":10.5,"text":"local","type":"text"}
+                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Time Machine/1/0/1","size":11,"text":"local","type":"text"}
                   {"color":"subtle","id":"overview/overview/1/1/1/0/@Time Machine/1/1","lines":1,"size":11,"text":"48 min ago · 640 GB free","type":"text"}
                 {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Time Machine/2","size":11,"text":"hourly","type":"text"}
         {"gap":8,"id":"overview/overview/1/2","type":"stack","width":"fill"}
@@ -292,18 +292,18 @@ render --view main
       {"color":"dim","id":"main/agenda/0","size":9,"text":"TODAY","tracking":1.2,"type":"text","weight":600}
       {"gap":3,"id":"main/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"main/agenda/1/@Rent due%401790478000/1","size":12,"text":"Rent due","type":"text","weight":500}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","lines":1,"size":12,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":11,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":11,"text":"18:00","type":"text"}
-          {"id":"main/agenda/1/@Design review%401790532000/1","size":12,"text":"Design review","type":"text","weight":500}
+          {"id":"main/agenda/1/@Design review%401790532000/1","lines":1,"size":12,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":11,"text":"in 56m","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@1:1 with Ana%401790537400","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@1:1 with Ana%401790537400/0","size":11,"text":"19:30","type":"text"}
-          {"id":"main/agenda/1/@1:1 with Ana%401790537400/1","size":12,"text":"1:1 with Ana","type":"text","weight":500}
+          {"id":"main/agenda/1/@1:1 with Ana%401790537400/1","lines":1,"size":12,"text":"1:1 with Ana","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Dinner with Sam%401790546400","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Dinner with Sam%401790546400/0","size":11,"text":"22:00","type":"text"}
-          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","size":12,"text":"Dinner with Sam","type":"text","weight":500}
+          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","lines":1,"size":12,"text":"Dinner with Sam","type":"text","weight":500}
     {"gap":3,"id":"main/systems","spaceBefore":16,"type":"stack","width":"fill"}
       {"action":true,"align":"center","axis":"h","gap":8,"id":"main/systems/@<host>","type":"stack","width":"fill"}
         {"font":"mono","id":"main/systems/@<host>/1","lines":1,"minWidth":"<w>","size":12,"text":"<host>","type":"text","weight":600}
@@ -446,7 +446,7 @@ render --view nas
             {"gap":2,"id":"nas/2/1/0/@Photos to nas/1","type":"stack","width":"fill"}
               {"align":"baseline","axis":"h","gap":8,"id":"nas/2/1/0/@Photos to nas/1/0","type":"stack"}
                 {"id":"nas/2/1/0/@Photos to nas/1/0/0","text":"Photos to nas","type":"text","weight":500}
-                {"color":"dim","font":"mono","id":"nas/2/1/0/@Photos to nas/1/0/1","size":10.5,"text":"borg","type":"text"}
+                {"color":"dim","font":"mono","id":"nas/2/1/0/@Photos to nas/1/0/1","size":11,"text":"borg","type":"text"}
               {"color":"bad","id":"nas/2/1/0/@Photos to nas/1/1","lines":1,"size":11,"text":"failed 26h ago · lock held by pid 4410","type":"text"}
             {"color":"dim","font":"mono","id":"nas/2/1/0/@Photos to nas/2","size":11,"text":"next 17:18","type":"text"}
           {"align":"center","axis":"h","gap":10,"id":"nas/2/1/0/@Postgres dump","type":"stack","width":"fill"}
@@ -454,14 +454,14 @@ render --view nas
             {"gap":2,"id":"nas/2/1/0/@Postgres dump/1","type":"stack","width":"fill"}
               {"align":"baseline","axis":"h","gap":8,"id":"nas/2/1/0/@Postgres dump/1/0","type":"stack"}
                 {"id":"nas/2/1/0/@Postgres dump/1/0/0","text":"Postgres dump","type":"text","weight":500}
-                {"color":"dim","font":"mono","id":"nas/2/1/0/@Postgres dump/1/0/1","size":10.5,"text":"cron","type":"text"}
+                {"color":"dim","font":"mono","id":"nas/2/1/0/@Postgres dump/1/0/1","size":11,"text":"cron","type":"text"}
               {"color":"warn","id":"nas/2/1/0/@Postgres dump/1/1","lines":1,"size":11,"text":"2d ago · late by 1d","type":"text"}
           {"align":"center","axis":"h","gap":10,"id":"nas/2/1/0/@Home to B2","type":"stack","width":"fill"}
             {"color":"good","glyph":"","id":"nas/2/1/0/@Home to B2/0","name":"check-circle","type":"icon","width":16}
             {"gap":2,"id":"nas/2/1/0/@Home to B2/1","type":"stack","width":"fill"}
               {"align":"baseline","axis":"h","gap":8,"id":"nas/2/1/0/@Home to B2/1/0","type":"stack"}
                 {"id":"nas/2/1/0/@Home to B2/1/0/0","text":"Home to B2","type":"text","weight":500}
-                {"color":"dim","font":"mono","id":"nas/2/1/0/@Home to B2/1/0/1","size":10.5,"text":"restic","type":"text"}
+                {"color":"dim","font":"mono","id":"nas/2/1/0/@Home to B2/1/0/1","size":11,"text":"restic","type":"text"}
               {"color":"subtle","id":"nas/2/1/0/@Home to B2/1/1","lines":1,"size":11,"text":"3h ago · 1.2T","type":"text"}
             {"color":"dim","font":"mono","id":"nas/2/1/0/@Home to B2/2","size":11,"text":"next 02:00","type":"text"}
           {"align":"center","axis":"h","gap":10,"id":"nas/2/1/0/@Time Machine","type":"stack","width":"fill"}
@@ -469,7 +469,7 @@ render --view nas
             {"gap":2,"id":"nas/2/1/0/@Time Machine/1","type":"stack","width":"fill"}
               {"align":"baseline","axis":"h","gap":8,"id":"nas/2/1/0/@Time Machine/1/0","type":"stack"}
                 {"id":"nas/2/1/0/@Time Machine/1/0/0","text":"Time Machine","type":"text","weight":500}
-                {"color":"dim","font":"mono","id":"nas/2/1/0/@Time Machine/1/0/1","size":10.5,"text":"local","type":"text"}
+                {"color":"dim","font":"mono","id":"nas/2/1/0/@Time Machine/1/0/1","size":11,"text":"local","type":"text"}
               {"color":"subtle","id":"nas/2/1/0/@Time Machine/1/1","lines":1,"size":11,"text":"48 min ago · 640 GB free","type":"text"}
             {"color":"dim","font":"mono","id":"nas/2/1/0/@Time Machine/2","size":11,"text":"hourly","type":"text"}
 render --view network
@@ -490,7 +490,7 @@ render --view network
             {"font":"mono","id":"network/0/1/1/0/1","lines":1,"size":16,"text":"412","type":"text"}
             {"color":"subtle","id":"network/0/1/1/0/2","lines":1,"size":11,"text":"KB/s","type":"text"}
           {"color":"purple","dot":true,"fill":"#ba99f726","height":28,"id":"network/0/1/1/1","min":0,"type":"spark","values":[104858,144703,195035,268435,309330,379585,300941,294650,369099,394265,419430,354419,349176,307233,314573,326107,245367,197132,160432,230687,274727,218104,267387,206569,226492,163578,80740,142606,94372,46137,126878,189792,154141,231735,238027,268435,219152,292553,325059,402653,419430,385876,362807,306184,246415,174064,140509,158335,74449,104858,77595,45089,98566,95420,65012,61866,95420,22020,101712,20972],"width":280}
-        {"color":"dim","font":"mono","id":"network/0/1/2","lines":1,"size":10.5,"text":"en0 · today 18.2 GB down, 1.4 GB up · last 3 min","type":"text"}
+        {"color":"dim","font":"mono","id":"network/0/1/2","lines":1,"size":11,"text":"en0 · today 18.2 GB down, 1.4 GB up · last 3m","type":"text"}
     {"gap":8,"id":"network/1","type":"stack","width":"fill"}
       {"color":"dim","id":"network/1/0","size":9,"text":"TAILNET","tracking":1.2,"type":"text","weight":600}
       {"gap":8,"id":"network/1/1","type":"stack","width":"fill"}

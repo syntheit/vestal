@@ -7,6 +7,7 @@ sources
   {"definition":{"days":2,"refresh":"5m","type":"eventkit"},"name":"calendar","origin":"config","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda","old/agenda"],"when":"always"}
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"inline:38c8c4dc","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/music"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/music","main/problems","old/systemBar"],"when":"visible"}
@@ -53,11 +54,11 @@ render --view main
         {"id":"main/agenda/0/1","type":"divider","width":"fill"}
       {"gap":8,"id":"main/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"main/agenda/1/@Rent due%401790478000/1","text":"Rent due","type":"text","weight":500}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","lines":1,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":12,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":12,"text":"18:00","type":"text"}
-          {"id":"main/agenda/1/@Design review%401790532000/1","text":"Design review","type":"text","weight":500}
+          {"id":"main/agenda/1/@Design review%401790532000/1","lines":1,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":12,"text":"in 56m","type":"text","weight":500}
     {"gap":8,"id":"main/problems","type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":8,"id":"main/problems/0","type":"stack","width":"fill"}
@@ -94,9 +95,9 @@ render --view old
         {"id":"old/agenda/0/1","type":"divider","width":"fill"}
       {"gap":8,"id":"old/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":10,"id":"old/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"old/agenda/1/@Rent due%401790478000/1","text":"Rent due","type":"text","weight":500}
+          {"id":"old/agenda/1/@Rent due%401790478000/1","lines":1,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"old/agenda/1/@Rent due%401790478000/2/=allDay","size":12,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"old/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"old/agenda/1/@Design review%401790532000/0","size":12,"text":"18:00","type":"text"}
-          {"id":"old/agenda/1/@Design review%401790532000/1","text":"Design review","type":"text","weight":500}
+          {"id":"old/agenda/1/@Design review%401790532000/1","lines":1,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"old/agenda/1/@Design review%401790532000/2/=next","size":12,"text":"in 56m","type":"text","weight":500}

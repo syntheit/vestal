@@ -13,5 +13,5 @@ stack v gap=24 align=center w=fill maxWidth=680 [main]
         text "J" size=10 weight=500 color=dim [main/nextMeeting/1/0/2]
       stack h gap=6 align=center action [main/nextMeeting/1/1]
         text "C" size=10 weight=500 color=dim [main/nextMeeting/1/1/0]
-        text "copy link" size=10.5 color=dim [main/nextMeeting/1/1/1]
+        text "copy link" size=11 color=dim [main/nextMeeting/1/1/1]
 diagnostics: 0

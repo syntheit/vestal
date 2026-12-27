@@ -161,7 +161,7 @@ extension DefaultPresets {
         "description": "Download and upload rates with a few minutes of history, and today's totals",
         "params": {
           "source": { "type": "source", "default": "system", "description": "A system source" },
-          "minutes": { "type": "number", "default": 3, "description": "Minutes of history in the sparklines (a sample every 3 seconds)" },
+          "minutes": { "type": "any", "description": "Ignored (no longer used): the history is `samples` long" },
           "samples": { "type": "number", "default": 60, "description": "Samples kept, at most 10000: 20 per minute" }
         },
         "widget": {
@@ -169,8 +169,8 @@ extension DefaultPresets {
           "children": [
             \#(rateRow(icon: "arrow-down", field: ".network.rx", color: "cyan")),
             \#(rateRow(icon: "arrow-up", field: ".network.tx", color: "purple")),
-            { "type": "text", "lines": 1, "style": { "size": 10.5, "font": "mono", "color": "dim" },
-              "text": "{{ [(if (.network.interfaces | length) == 1 then .network.interfaces[0].name else null end), (if .network.today != null then \"today \\(\#(jsonText(sizeText(".network.today.rx")))) down, \\(\#(jsonText(sizeText(".network.today.tx")))) up\" else null end), \"last \\($minutes) min\"] | map(select(. != null)) | join(\" · \") }}" }
+            { "type": "text", "lines": 1, "style": { "size": "sm", "font": "mono", "color": "dim" },
+              "text": "{{ [(if (.network.interfaces | length) == 1 then .network.interfaces[0].name else null end), (if .network.today != null then \"today \\(\#(jsonText(sizeText(".network.today.rx")))) down, \\(\#(jsonText(sizeText(".network.today.tx")))) up\" else null end), \"last \\($samples * 3 | fmt_duration)\"] | map(select(. != null)) | join(\" · \") }}" }
           ]
         }
       },

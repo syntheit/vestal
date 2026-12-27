@@ -581,8 +581,6 @@ private struct Walker {
                             "unknown field (known: \(known.joined(separator: ", ")))",
                             suggestions: DidYouMean.suggestions(for: key, among: known))
                     }
-                } else if isAbsent(widget["fields"]) {
-                    add(.missingKey, path, "missing \"fields\"; the card stays empty")
                 }
                 oneOf(widget["units"], "\(path).units", OriginalWidgets.unitSystems)
             case "claudeUsage":
@@ -697,18 +695,21 @@ private struct Walker {
     }
 
     private mutating func hostKey(_ key: String, _ path: String) {
-        let letter = key.lowercased()
-        guard letter.count == 1, let ch = letter.first, ch.isASCII, ch.isLetter else {
-            add(.invalidValue, path, "\"\(key)\" is not a single letter; a key is assigned instead", code: "invalid-key", found: key)
-            return
-        }
-        if RenderKeyMap.autoReserved.contains(ch) {
-            add(.invalidValue, path, "\"\(letter)\" is reserved (p: privacy, i: info); a key is assigned instead",
-                code: "key-conflict", found: key)
-        } else if let other = hostKeys[letter] {
-            add(.invalidValue, path, "\"\(letter)\" is already the key of \(other)", code: "key-conflict", found: key)
+        v04.keyName(key, path: path, allowAuto: true, severity: .warning)
+        guard key != "auto" else { return }
+        let name = RenderKeyMap.normalize(key)
+        if let other = hostKeys[name] {
+            add(.invalidValue, path, "\"\(name)\" is already the key of \(other)", code: "key-conflict", found: key)
         } else {
-            hostKeys[letter] = String(path.dropLast(".key".count))
+            hostKeys[name] = String(path.dropLast(".key".count))
+        }
+        let privacyTakesP = (top["widgets"]?.objectValue ?? [:]).values.contains { value in
+            guard let bar = value.objectValue, bar["type"]?.stringValue == "systemBar", LegacyAdapter.privacyShows(bar) else { return false }
+            return bar["privacyKey"].map { $0.stringValue == "p" } ?? true
+        }
+        if name == "p", privacyTakesP {
+            add(.invalidValue, path, "\"p\" is the system bar's privacy key: it works for whichever of the two is drawn first",
+                code: "key-conflict", found: key)
         }
     }
 

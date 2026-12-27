@@ -614,8 +614,8 @@ public enum VestalFunctions {
         return .object(JQObject([("label", .string(label)), ("text", .string(result))]))
     }
 
-    /// The weather card's texts, picked by the paths in `fields`. `units` only
-    /// picks the temperature's suffix.
+    /// The weather card's texts, picked by the paths in `fields`; null when
+    /// none of them leads to anything. `units` only picks the temperature's suffix.
     static func weatherLegacy(_ input: JQValue, fields: JQObject, units: String?) -> JQValue {
         guard input.objectValue != nil || input.arrayValue != nil else { return .null }
         func text(_ key: String) -> String {
@@ -633,12 +633,16 @@ public enum VestalFunctions {
         var temp = text("temp")
         if temp.hasPrefix("+") { temp.removeFirst() }
         if !temp.isEmpty { temp += units == "imperial" ? "°F" : "°C" }
+        // wttr.in sends "Cloudy ".
+        let condition = text("condition").trimmingCharacters(in: .whitespaces)
+        let sunrise = sunTime("sunrise"), sunset = sunTime("sunset")
+        if location.isEmpty, condition.isEmpty, temp.isEmpty, sunrise == .null, sunset == .null { return .null }
         return .object(JQObject([
             ("location", .string(location)),
-            ("condition", .string(text("condition"))),
+            ("condition", .string(condition)),
             ("temp", .string(temp)),
-            ("sunrise", sunTime("sunrise")),
-            ("sunset", sunTime("sunset")),
+            ("sunrise", sunrise),
+            ("sunset", sunset),
         ]))
     }
 
