@@ -66,7 +66,7 @@ public enum IconsCommand {
                     "codePoints": .object(points),
                 ])
             }
-            return Output(status: 0, stdout: AnyJSON.array(list).prettyPrinted() + "\n")
+            return Output(status: 0, stdout: AnyJSON.array(list).canonicalText(indent: 2) + "\n")
         }
         let width = shown.map(\.count).max() ?? 0
         var out = ""

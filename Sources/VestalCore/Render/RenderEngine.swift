@@ -389,9 +389,8 @@ public final class RenderEngine {
         }
         var data = runtime.snapshot(source)?.data
         if case .raw(let replaced)? = optimistic[source]?.contents { data = replaced }
-        guard let json = data.flatMap(AnyJSON.decode), let changed = change(json), changed != json,
-              let encoded = try? JSONEncoder().encode(changed) else { return }
-        replace(source, .raw(encoded))
+        guard let json = data.flatMap(AnyJSON.decode), let changed = change(json), changed != json else { return }
+        replace(source, .raw(changed.canonicalData()))
     }
 
     /// A `media` reading with `state` flipped between playing and paused.

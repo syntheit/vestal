@@ -555,7 +555,6 @@ final class ExprTests: XCTestCase {
     func testDeepJSONIsRejectedWhenParsing() {
         let deep = String(repeating: "[", count: 300) + String(repeating: "]", count: 300)
         XCTAssertThrowsError(try JQValue.parse(deep))
-        XCTAssertNoThrow(try JQValue.parse(deep, maxDepth: 400))
         XCTAssertEqual(error(#""\#(deep)" | fromjson"#)?.kind, .runtime)
     }
 

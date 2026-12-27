@@ -167,9 +167,7 @@ final class BackgroundTests: XCTestCase {
 
     private func warnings(_ theme: String) -> [ConfigDiagnostic] {
         let text = #"{"version": 1, "theme": \#(theme), "sources": {"system": {"type": "system"}}}"#
-        let data = Data(text.utf8)
-        let loaded = ConfigLoader.load(data: data, platform: .linux, otherPlatforms: false)
-        return ConfigDiagnostics.make(loaded, user: AnyJSON.decode(data)?.objectValue, platform: .linux, positions: JSONPositions(data))
+        return diagnose(text, otherPlatforms: false)
     }
 
     func testCheckConfig() {

@@ -174,40 +174,14 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(warning.kind, .invalidJSON)
         XCTAssertTrue(warning.isError)
         XCTAssertEqual(warning.line, 3)
-        XCTAssertNotNil(warning.column)
-        XCTAssertTrue(warning.description.hasPrefix("line 3, column "), warning.description)
+        XCTAssertEqual(warning.column, 13)
+        XCTAssertEqual(warning.description, "line 3, column 13: invalid JSON: invalid value")
     }
 
     func testTruncatedFilePointsAtTheEnd() {
         let result = AnyJSON.parse(Data("{\n \"a\": [1, 2\n".utf8))
         guard case .failure(let error) = result else { return XCTFail("parsed a truncated document") }
-        #if os(Linux)
-        // corelibs reports no position for a truncated file; the end is where it broke.
-        XCTAssertEqual(error.line, 3)
-        XCTAssertEqual(error.column, 1)
-        #endif
-        XCTAssertFalse(error.message.isEmpty)
-    }
-
-    func testPositionsFromEachFoundationErrorForm() {
-        let data = Data("{\n  \"a\": x\n}".utf8)
-        func locate(_ info: [String: Any]) -> JSONParseError {
-            AnyJSON.locate(NSError(domain: NSCocoaErrorDomain, code: 3840, userInfo: info), in: data)
-        }
-        // corelibs: a byte offset in the message.
-        XCTAssertEqual(locate([NSDebugDescriptionErrorKey: "Invalid value around character 9."]),
-                       JSONParseError(message: "invalid value", line: 2, column: 8))
-        // Darwin: the offset in userInfo wins over the message's line and column.
-        XCTAssertEqual(locate([NSDebugDescriptionErrorKey: "Unexpected character 'x' around line 2, column 8.",
-                               "NSJSONSerializationErrorIndex": 9]),
-                       JSONParseError(message: "unexpected character 'x'", line: 2, column: 8))
-        // Darwin's message alone: its columns count from 0.
-        XCTAssertEqual(locate([NSDebugDescriptionErrorKey: "Invalid value around line 2, column 7."]),
-                       JSONParseError(message: "invalid value", line: 2, column: 8))
-        XCTAssertEqual(locate([NSDebugDescriptionErrorKey: "Unexpected end of file during JSON parse."]),
-                       JSONParseError(message: "unexpected end of file during JSON parse", line: 3, column: 2))
-        XCTAssertEqual(locate([NSDebugDescriptionErrorKey: "Something else."]),
-                       JSONParseError(message: "something else"))
+        XCTAssertEqual(error, JSONParseError(message: "unexpected end of file", line: 3, column: 1))
     }
 
     func testTrailingCommasAreErrorsEverywhere() {
@@ -239,17 +213,6 @@ final class ConfigLoaderTests: XCTestCase {
             XCTAssertEqual(loaded.warnings.map(\.kind), [.invalidJSON], text)
             XCTAssertEqual(loaded.config, DefaultConfig.config, text)
         }
-    }
-
-    func testLineAndColumnFromOffset() {
-        let data = Data("{\n  \"é\": x\n}".utf8)
-        XCTAssertEqual(AnyJSON.lineAndColumn(ofOffset: 0, in: data).line, 1)
-        XCTAssertEqual(AnyJSON.lineAndColumn(ofOffset: 0, in: data).column, 1)
-        // "x" is byte 10 ("é" takes two bytes) but the 8th character of line 2.
-        XCTAssertEqual(AnyJSON.lineAndColumn(ofOffset: 10, in: data).line, 2)
-        XCTAssertEqual(AnyJSON.lineAndColumn(ofOffset: 10, in: data).column, 8)
-        XCTAssertEqual(AnyJSON.lineAndColumn(ofOffset: 99, in: data).line, 3)
-        XCTAssertEqual(AnyJSON.lineAndColumn(ofOffset: 99, in: data).column, 2)
     }
 
     // MARK: A view's list

@@ -303,7 +303,7 @@ final class ConfigReachTests: XCTestCase {
             """#
         XCTAssertEqual(programs(try reach(user)), [])
         let expanded = ConfigExpansion.expand(try XCTUnwrap(AnyJSON.decode(Data(user.utf8))))
-        XCTAssertFalse(expanded.tree.compactPrinted().contains("evil"))
+        XCTAssertFalse(expanded.tree.canonicalText().contains("evil"))
         XCTAssertEqual(expanded.warnings.map(\.path), [
             "views.main.children[0].action.popup.action.$computed", "views.main.children[1].cases.$params",
         ])

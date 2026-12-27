@@ -42,7 +42,7 @@ final class RecipeTests: XCTestCase {
 
     private func write(_ json: AnyJSON) throws -> URL {
         let url = try makeTemporaryDirectory().appendingPathComponent("config.json")
-        try Data(json.prettyPrinted().utf8).write(to: url)
+        try Data(json.canonicalText(indent: 2).utf8).write(to: url)
         return url
     }
 

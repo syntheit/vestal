@@ -82,7 +82,7 @@ public enum CapabilitiesCommand {
         }
         let report = gather(loaded: loaded, host: host, environment: environment, home: home, client: client,
                             executable: executable)
-        return Output(status: 0, stdout: json ? report.prettyPrinted() + "\n" : text(report))
+        return Output(status: 0, stdout: json ? report.canonicalText(indent: 2) + "\n" : text(report))
     }
 
     // MARK: Gathering

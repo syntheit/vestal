@@ -161,9 +161,7 @@ public enum ConfigExpansion {
 
     /// A source definition decoded; nil when it has no `type`.
     static func decodeSource(_ json: AnyJSON) -> SourceConfig? {
-        guard case .object(let members) = json, members["type"]?.stringValue != nil,
-              let data = try? JSONEncoder().encode(json) else { return nil }
-        return try? JSONDecoder().decode(SourceConfig.self, from: data)
+        json.objectValue?["type"]?.stringValue == nil ? nil : json.decoded(as: SourceConfig.self)
     }
 
     /// Whether a source has its type's required key (`url`, `argv`, `path`).

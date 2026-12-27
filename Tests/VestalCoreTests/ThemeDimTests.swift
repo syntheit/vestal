@@ -14,10 +14,7 @@ final class ThemeDimTests: XCTestCase {
     }
 
     private func diagnose(_ text: String, platform: ConfigPlatform) -> [ConfigDiagnostic] {
-        let data = Data(text.utf8)
-        let loaded = ConfigLoader.load(data: data, platform: platform, otherPlatforms: false)
-        guard case .success(let tree) = AnyJSON.parse(data) else { return [] }
-        return ConfigDiagnostics.make(loaded, user: tree.objectValue, platform: platform, positions: JSONPositions(data))
+        VestalCoreTests.diagnose(text, platform: platform, otherPlatforms: false)
     }
 
     // MARK: Decoding

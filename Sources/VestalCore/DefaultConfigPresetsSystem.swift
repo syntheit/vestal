@@ -27,8 +27,8 @@ extension DefaultPresets {
         { "type": "row", "gap": 14, "children": [
           { "type": "row", "gap": 6, "width": 110, "align": "baseline", "children": [
             { "type": "icon", "name": "\#(icon)", "size": 11, "color": "\#(color)" },
-            { "type": "text", "text": "{{ \#(jsonText(rateValue(field))) }}", "lines": 1, "style": { "size": 16, "font": "mono" } },
-            { "type": "text", "text": "{{ \#(jsonText(rateUnit(field))) }}", "lines": 1, "style": { "size": 11, "color": "subtle" } }
+            { "type": "text", "text": "{{ \#(jsonEscaped(rateValue(field))) }}", "lines": 1, "style": { "size": 16, "font": "mono" } },
+            { "type": "text", "text": "{{ \#(jsonEscaped(rateUnit(field))) }}", "lines": 1, "style": { "size": 11, "color": "subtle" } }
           ] },
           { "type": "sparkline", "value": "\#(field)", "history": { "size": { "param": "samples" }, "every": "3s" },
             "min": 0, "width": 280, "height": 28, "color": "\#(color)", "fill": "\#(color)@0.15", "dot": true }
@@ -46,12 +46,6 @@ extension DefaultPresets {
     /// "740 / 994 GB": two sizes in the unit of the second.
     private static func pairText(_ used: String, _ total: String) -> String {
         "(\(total)) as $t | (if $t >= 1099511627776 then 1099511627776 elif $t >= 1073741824 then 1073741824 else 1048576 end) as $d | (if $d == 1099511627776 then \"TB\" elif $d == 1073741824 then \"GB\" else \"MB\" end) as $u | \"\\((\(used)) / $d * 10 | round / 10) / \\($t / $d * 10 | round / 10) \\($u)\""
-    }
-
-    /// An expression as it appears inside a JSON string.
-    private static func jsonText(_ text: String) -> String {
-        text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-            .replacingOccurrences(of: "\n", with: " ")
     }
 
     /// The memory legend's segments, as a jq array.
@@ -119,7 +113,7 @@ extension DefaultPresets {
                 } }
               ] }
             ] },
-            { "type": "stackedBar", "height": 10, "legend": true, "total": ".memory.total", "segments": "\#(jsonText(memorySegments))" }
+            { "type": "stackedBar", "height": 10, "legend": true, "total": ".memory.total", "segments": "\#(jsonEscaped(memorySegments))" }
           ]
         }
       },
@@ -140,17 +134,17 @@ extension DefaultPresets {
                   { "type": "text", "text": "{{ .mount }}", "lines": 1, "style": { "size": 13, "weight": "semibold", "font": "mono" } },
                   { "type": "text", "when": ".name != null", "text": "{{ .name }}", "lines": 1, "style": { "size": 13, "color": "subtle" } },
                   { "type": "spacer" },
-                  { "type": "text", "text": "{{ \#(jsonText(pairText(".used", ".total"))) }}", "lines": 1, "style": { "size": 12, "font": "mono" } }
+                  { "type": "text", "text": "{{ \#(jsonEscaped(pairText(".used", ".total"))) }}", "lines": 1, "style": { "size": 12, "font": "mono" } }
                 ] },
                 { "type": "switch", "on": "$usage", "default": { "type": "stackedBar", "height": 8, "legend": true, "source": { "param": "usage" }, "loading": { "type": "stackedBar", "height": 8, "total": "$disk.total", "segments": "[{value: $disk.used, label: \"Used \\($disk.used | fmt_bytes)\", color: {\"steps\": [[0, \"good\"], [80, \"warn\"], [95, \"bad\"]], \"of\": $disk.percent}}]" },
-                    "total": "$disk.total", "segments": "\#(jsonText(diskSegments))" },
+                    "total": "$disk.total", "segments": "\#(jsonEscaped(diskSegments))" },
                   "cases": { "": { "type": "stackedBar", "height": 8, "total": "$disk.total", "segments": "[{value: $disk.used, label: \"Used \\($disk.used | fmt_bytes)\", color: \"accent\"}]" } } }
               ] } },
             { "type": "list", "items": ".disks[1:]", "rowId": ".mount", "gap": 6, "row": {
               "type": "row", "gap": 10, "children": [
                 { "type": "text", "text": "{{ .name // (.mount | split(\"/\") | map(select(. != \"\")) | last // \"/\") }}", "lines": 1, "width": 64, "style": { "size": 12, "font": "mono" } },
                 { "type": "progress", "value": ".percent", "width": 220, "height": 6, "textWidth": 90,
-                  "text": "{{ \#(jsonText(pairText(".used", ".total"))) }}",
+                  "text": "{{ \#(jsonEscaped(pairText(".used", ".total"))) }}",
                   "color": { "steps": [[0, "good"], [80, "warn"], [95, "bad"]] } }
               ] } }
           ]
@@ -170,7 +164,7 @@ extension DefaultPresets {
             \#(rateRow(icon: "arrow-down", field: ".network.rx", color: "cyan")),
             \#(rateRow(icon: "arrow-up", field: ".network.tx", color: "purple")),
             { "type": "text", "lines": 1, "style": { "size": "sm", "font": "mono", "color": "dim" },
-              "text": "{{ [(if (.network.interfaces | length) == 1 then .network.interfaces[0].name else null end), (if .network.today != null then \"today \\(\#(jsonText(sizeText(".network.today.rx")))) down, \\(\#(jsonText(sizeText(".network.today.tx")))) up\" else null end), \"last \\($samples * 3 | fmt_duration)\"] | map(select(. != null)) | join(\" · \") }}" }
+              "text": "{{ [(if (.network.interfaces | length) == 1 then .network.interfaces[0].name else null end), (if .network.today != null then \"today \\(\#(jsonEscaped(sizeText(".network.today.rx")))) down, \\(\#(jsonEscaped(sizeText(".network.today.tx")))) up\" else null end), \"last \\($samples * 3 | fmt_duration)\"] | map(select(. != null)) | join(\" · \") }}" }
           ]
         }
       },
@@ -197,7 +191,7 @@ extension DefaultPresets {
                 { "type": "text", "text": "{{ .name }}", "lines": 1, "width": "fill" },
                 { "type": "text", "text": "{{ if .cpu == null then \"–\" else \"\\(.cpu | round)%\" end }}", "width": 60, "align": "end",
                   "style": { "size": 12, "font": "mono", "color": { "expr": "if (.cpu // 0) >= $warn then \"warn\" else \"text\" end" } } },
-                { "type": "text", "text": "{{ \#(jsonText(sizeText(".memory"))) }}", "width": 70, "align": "end", "style": { "size": 12, "font": "mono", "color": "subtle" } },
+                { "type": "text", "text": "{{ \#(jsonEscaped(sizeText(".memory"))) }}", "width": 70, "align": "end", "style": { "size": 12, "font": "mono", "color": "subtle" } },
                 { "type": "progress", "value": "[.cpu // 0, 100] | min", "width": 80, "height": 4, "text": "",
                   "color": { "expr": "if (.cpu // 0) >= $warn then \"warn\" else \"cyan\" end" } }
               ] } }

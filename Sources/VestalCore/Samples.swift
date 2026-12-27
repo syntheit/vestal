@@ -218,22 +218,3 @@ public enum SampleLibrary {
         return report
     }
 }
-
-extension AnyJSON {
-    /// An int or a double, as a Double.
-    var numberValue: Double? {
-        switch self {
-        case .int(let v): return Double(v)
-        case .double(let v): return v
-        default: return nil
-        }
-    }
-
-    var intValue: Int? {
-        switch self {
-        case .int(let v): return v
-        case .double(let v): return Int(exactly: v)
-        default: return nil
-        }
-    }
-}

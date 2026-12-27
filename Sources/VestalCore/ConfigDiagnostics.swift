@@ -113,8 +113,8 @@ public enum ConfigDiagnostics {
                 }
                 segments = self.segments(of: warning.path, in: merged[target]!)
             }
-            let origin = segments.first == "platform"
-                ? (layer: ConfigLayer.user, pointer: JSONPositions.pointer(segments))
+            let origin = warning.pointer != nil || segments.first == "platform"
+                ? (layer: ConfigLayer.user, pointer: warning.pointer ?? JSONPositions.pointer(segments))
                 : self.origin(of: segments, user: user, platform: target)
             var line = warning.line
             var column = warning.column

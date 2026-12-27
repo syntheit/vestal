@@ -39,7 +39,7 @@ public enum RenderText {
             parts = ["grid", "columns=\(g.columns.count)"]
             if g.gap != 0 { parts.append("gap=\(number(g.gap))") }
         case .text(let t):
-            parts = ["text", quoted(t.text)]
+            parts = ["text", AnyJSON.quoted(t.text)]
             if t.size != 13 { parts.append("size=\(number(t.size))") }
             if t.weight != 400 { parts.append("weight=\(t.weight)") }
             if t.font != "sans" { parts.append("font=\(t.font)") }
@@ -95,22 +95,22 @@ public enum RenderText {
             if let now = t.now { parts.append("now=\(number(now))") }
             for item in t.items {
                 parts.append("(\(number(item.start))" + (item.end.map { "-\(number($0))" } ?? "")
-                    + (item.label.map { " \(quoted($0))" } ?? "") + ")")
+                    + (item.label.map { " \(AnyJSON.quoted($0))" } ?? "") + ")")
             }
         case .image(let i):
-            parts = ["image", i.path.map(quoted) ?? "empty", "fit=\(i.fit)"]
+            parts = ["image", i.path.map(AnyJSON.quoted) ?? "empty", "fit=\(i.fit)"]
         case .analog(let a):
             parts = ["analog", "size=\(number(a.size))", "ticks=\(a.ticks)", "seconds=\(a.seconds)"]
             if a.dateWindow { parts.append("dateWindow") }
             if a.numerals { parts.append("numerals") }
             if let zone = a.zone { parts.append("zone=\(zone)") }
         case .matrix(let m):
-            parts = ["matrix", quoted(m.text), "cells=\(m.cells)", "size=\(number(m.size))"]
+            parts = ["matrix", AnyJSON.quoted(m.text), "cells=\(m.cells)", "size=\(number(m.size))"]
         case .moon(let m):
             parts = ["moon", "phase=\(number(m.phase))", "size=\(number(m.size))"]
         case .flip(let f):
-            parts = ["flip", quoted(f.text)]
-            if !f.small.isEmpty { parts.append("small=\(quoted(f.small))") }
+            parts = ["flip", AnyJSON.quoted(f.text)]
+            if !f.small.isEmpty { parts.append("small=\(AnyJSON.quoted(f.small))") }
             parts.append("size=\(number(f.size))")
             if !f.animate { parts.append("static") }
         case .unknown(let type):
@@ -202,9 +202,5 @@ public enum RenderText {
         case .fill: return "fill"
         case .points(let v): return number(v)
         }
-    }
-
-    static func quoted(_ s: String) -> String {
-        AnyJSON.string(s).canonicalText()
     }
 }

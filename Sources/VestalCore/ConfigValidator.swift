@@ -214,13 +214,7 @@ private struct Walker {
             }
         }
         if let value = theme["backgroundResolution"], value != .null {
-            let number: Double?
-            switch value {
-            case .int(let n): number = Double(n)
-            case .double(let d): number = d
-            default: number = nil
-            }
-            if let number {
+            if let number = value.numberValue {
                 if !(Backgrounds.resolutionRange ~= number) {
                     add(.invalidValue, "theme.backgroundResolution", "must be between 0.1 and 1; using \(number < 0.1 ? "0.1" : "1")",
                         expected: "a number from 0.1 to 1", found: "\(number)")
@@ -280,12 +274,10 @@ private struct Walker {
     /// `theme.blur`: a number, clamped to `RenderTheme.blurRange`.
     private mutating func themeBlur(_ theme: [String: AnyJSON]) {
         guard let value = theme["blur"], value != .null else { return }
-        let number: Double, found: String
-        switch value {
-        case .int(let n): (number, found) = (Double(n), "\(n)")
-        case .double(let d): (number, found) = (d, "\(d)")
-        default: return wrongType(value, "theme.blur", expected: "a number", "treated as absent; the UI's default applies")
+        guard let number = value.numberValue else {
+            return wrongType(value, "theme.blur", expected: "a number", "treated as absent; the UI's default applies")
         }
+        let found = value.canonicalText()
         let range = RenderTheme.blurRange
         guard range.contains(number) else {
             let clamped = number < range.lowerBound ? "0" : "200"
@@ -300,12 +292,10 @@ private struct Walker {
     /// transparent to blur behind.
     private mutating func themeDim(_ theme: [String: AnyJSON]) {
         guard let value = theme["dim"], value != .null else { return }
-        let number: Double, found: String
-        switch value {
-        case .int(let n): (number, found) = (Double(n), "\(n)")
-        case .double(let d): (number, found) = (d, "\(d)")
-        default: return wrongType(value, "theme.dim", expected: "a number", "treated as absent; the UI's default applies")
+        guard let number = value.numberValue else {
+            return wrongType(value, "theme.dim", expected: "a number", "treated as absent; the UI's default applies")
         }
+        let found = value.canonicalText()
         guard (0...1).contains(number) else {
             let clamped = number < 0 ? "0" : "1"
             return add(.invalidValue, "theme.dim", "must be between 0 and 1; using \(clamped)",
@@ -453,18 +443,15 @@ private struct Walker {
             }
         case "astro":
             for (key, limit) in [("latitude", 90.0), ("longitude", 180.0)] {
-                let value: Double?
-                switch source[key] {
-                case .int(let n)?: value = Double(n)
-                case .double(let d)?: value = d
-                case nil, .null?:
+                guard let value = source[key], value != .null else {
                     add(.missingKey, path, "missing \"\(key)\"; the source never computes")
-                    value = nil
-                case let other?:
-                    wrongType(other, "\(path).\(key)", expected: "a number")
-                    value = nil
+                    continue
                 }
-                if let value, abs(value) > limit {
+                guard let number = value.numberValue else {
+                    wrongType(value, "\(path).\(key)", expected: "a number")
+                    continue
+                }
+                if abs(number) > limit {
                     add(.invalidValue, "\(path).\(key)", "must be between -\(Int(limit)) and \(Int(limit))")
                 }
             }

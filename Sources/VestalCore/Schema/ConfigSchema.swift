@@ -28,7 +28,7 @@ public enum ConfigSchema {
 
     /// With a config's own templates as types (`vestal schema --config`).
     public static func text(templates: TemplateRegistry?) -> String {
-        document(templates: templates).prettyPrinted() + "\n"
+        document(templates: templates).canonicalText(indent: 2) + "\n"
     }
 
     public static var document: AnyJSON { document(templates: nil) }

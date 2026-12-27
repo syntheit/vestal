@@ -104,15 +104,6 @@ public enum AIUsage {
             ])
         }
     }
-
-    /// A JSON number as a Double (nil for anything else).
-    static func number(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let i)?: return Double(i)
-        case .double(let d)?: return d.isFinite ? d : nil
-        default: return nil
-        }
-    }
 }
 
 // MARK: - Codex
@@ -162,9 +153,9 @@ public enum CodexRateLimits {
         var session: AIUsage.Window?
         var weekly: AIUsage.Window?
         for (index, key) in ["primary", "secondary"].enumerated() {
-            guard let w = limits[key]?.objectValue, let used = AIUsage.number(w["usedPercent"]) else { continue }
-            let window = AIUsage.Window(percent: used, resetsAt: AIUsage.number(w["resetsAt"]), now: now)
-            let short = AIUsage.number(w["windowDurationMins"]).map { $0 <= 24 * 60 } ?? (index == 0)
+            guard let w = limits[key]?.objectValue, let used = w["usedPercent"]?.numberValue else { continue }
+            let window = AIUsage.Window(percent: used, resetsAt: w["resetsAt"]?.numberValue, now: now)
+            let short = w["windowDurationMins"]?.numberValue.map { $0 <= 24 * 60 } ?? (index == 0)
             if short { session = session ?? window } else { weekly = weekly ?? window }
         }
         return AIUsage.Reading(session: session, weekly: weekly, updatedAt: Int(now.timeIntervalSince1970),

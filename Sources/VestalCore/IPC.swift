@@ -243,8 +243,7 @@ public struct IPCRequest: Equatable, Sendable {
         }
         switch object["timeout"] {
         case nil, .null?: break
-        case .int(let seconds)?: request.timeout = Double(seconds)
-        case .double(let seconds)?: request.timeout = seconds
+        case .int?, .double?: request.timeout = object["timeout"]?.numberValue
         case let other?:
             return .failure(IPCRequestError("invalid request: \"timeout\" must be a number, not \(other.kindDescription)"))
         }
@@ -253,11 +252,7 @@ public struct IPCRequest: Equatable, Sendable {
         if case .string(let expression)? = object["expr"] { request.expression = expression }
         if case .bool(let flag)? = object["template"] { request.template = flag }
         if case .string(let key)? = object["key"] { request.key = key }
-        switch object["at"] {
-        case .int(let seconds)?: request.at = Double(seconds)
-        case .double(let seconds)?: request.at = seconds
-        default: break
-        }
+        request.at = object["at"]?.numberValue
         // `screenshot`'s arguments.
         if case .string(let path)? = object["path"] { request.path = path }
         if case .string(let frames)? = object["frames"] { request.frames = frames }

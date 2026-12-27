@@ -48,11 +48,19 @@ public struct JQObject: Sendable, Sequence {
         get { storage[key] }
         set {
             if let newValue {
-                if storage.updateValue(newValue, forKey: key) == nil { keys.append(key) }
+                updateValue(newValue, forKey: key)
             } else if storage.removeValue(forKey: key) != nil {
                 keys.removeAll { $0 == key }
             }
         }
+    }
+
+    /// Sets a member and returns the one it replaces.
+    @discardableResult
+    mutating func updateValue(_ value: JQValue, forKey key: String) -> JQValue? {
+        let old = storage.updateValue(value, forKey: key)
+        if old == nil { keys.append(key) }
+        return old
     }
 
     public var values: [JQValue] { keys.map { storage[$0]! } }
@@ -304,26 +312,7 @@ extension JQValue {
     }
 
     static func writeJSONString(_ s: String, to out: inout String) {
-        out += "\""
-        for u in s.unicodeScalars {
-            switch u {
-            case "\"": out += "\\\""
-            case "\\": out += "\\\\"
-            case "\n": out += "\\n"
-            case "\t": out += "\\t"
-            case "\r": out += "\\r"
-            case "\u{08}": out += "\\b"
-            case "\u{0C}": out += "\\f"
-            default:
-                if u.value < 0x20 || u.value == 0x7F {
-                    let hex = String(u.value, radix: 16)
-                    out += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
-                } else {
-                    out.unicodeScalars.append(u)
-                }
-            }
-        }
-        out += "\""
+        AnyJSON.writeString(s, to: &out, escapeDelete: true)
     }
 
     /// jq's `tostring`: strings as they are, everything else as JSON.
@@ -352,42 +341,99 @@ extension JQValue {
 // MARK: - JSON parsing
 
 extension JQValue {
-    /// Parse one JSON document, keeping object key order. Errors carry a
-    /// jq-like message with line and column.
-    public static func parse(_ text: String, maxDepth: Int = 256) throws -> JQValue {
-        var parser = JSONTextParser(Array(text.utf8), maxDepth: maxDepth)
+    /// Parse one JSON document as jq does, keeping object key order. Errors
+    /// carry a jq-like message with line and column.
+    public static func parse(_ text: String) throws -> JQValue {
+        var parser = JSONTextParser<JQValue>(Array(text.utf8))
         return try parser.parseDocument()
     }
 
-    public static func parse(_ data: Data, maxDepth: Int = 256) throws -> JQValue {
-        var bytes = [UInt8](data)
-        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { bytes.removeFirst(3) }
-        var parser = JSONTextParser(bytes, maxDepth: maxDepth)
+    public static func parse(_ data: Data) throws -> JQValue {
+        var parser = JSONTextParser<JQValue>(data)
         return try parser.parseDocument()
     }
 }
 
-struct JSONTextParser {
+/// What JSONTextParser builds: a JQValue as jq reads JSON, or an AnyJSON from
+/// strict JSON.
+protocol ParsedJSON {
+    associatedtype Members: ParsedMembers where Members.Value == Self
+    /// Refuses what jq lets pass or repairs: `nan`, `01`, `1e400`, raw control
+    /// characters in strings, half a surrogate pair, bytes that aren't UTF-8.
+    static var isStrict: Bool { get }
+    static var null: Self { get }
+    static func bool(_: Bool) -> Self
+    static func string(_: String) -> Self
+    static func array(_: [Self]) -> Self
+    static func object(_: Members) -> Self
+    /// The number that `text` spells; nil when it can't be held.
+    static func parsedNumber(_ text: String) -> Self?
+}
+
+protocol ParsedMembers {
+    associatedtype Value
+    init()
+    /// Sets a member and returns the one it replaces.
+    mutating func updateValue(_ value: Value, forKey key: String) -> Value?
+}
+
+extension JQObject: ParsedMembers {}
+extension Dictionary: ParsedMembers where Key == String {}
+
+extension JQValue: ParsedJSON {
+    static var isStrict: Bool { false }
+
+    /// Out-of-range literals saturate as in jq (1e1000 -> DBL_MAX).
+    static func parsedNumber(_ text: String) -> JQValue? {
+        guard let d = Double(text) else { return nil }
+        return .number(d.isInfinite ? (d > 0 ? 1 : -1) * Double.greatestFiniteMagnitude : d)
+    }
+}
+
+struct JSONTextParser<Value: ParsedJSON> {
+    static var maxDepth: Int { 256 }
+
     let bytes: [UInt8]
-    let maxDepth: Int
     var pos = 0
     var depth = 0
+    /// Where each value starts, by pointer (see JSONPositions), and the
+    /// members that a later one with the same key replaced. Recorded when
+    /// `offsets` isn't nil.
+    var offsets: [String: Int]?
+    var duplicates: [(pointer: String, offset: Int, first: Value, last: Value)] = []
 
-    init(_ bytes: [UInt8], maxDepth: Int) {
+    init(_ bytes: [UInt8]) {
         self.bytes = bytes
-        self.maxDepth = maxDepth
     }
 
-    mutating func parseDocument() throws -> JQValue {
+    /// Skips a byte order mark, and reads UTF-16 that starts with one.
+    init(_ data: Data) {
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]), let text = String(data: data, encoding: .utf16) {
+            self.init(Array(text.utf8))
+        } else {
+            self.init([UInt8](data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data))
+        }
+    }
+
+    mutating func parseDocument() throws -> Value {
         skipWhitespace()
         if pos >= bytes.count { throw fail("Expected JSON value", position: false) }
-        let v = try parseValue()
+        offsets?[""] = pos
+        let v = try parseValue(at: offsets == nil ? nil : "")
         skipWhitespace()
         if pos < bytes.count { throw fail("Unexpected extra JSON values", position: false) }
         return v
     }
 
-    func fail(_ message: String, position: Bool = true) -> JQError {
+    /// For strict JSON a JSONParseError at `offset` (nil: here) that says
+    /// `strict`, else a JQError.
+    func fail(_ message: String, strict: String? = nil, at offset: Int? = nil, position: Bool = true) -> Error {
+        if Value.isStrict {
+            let place = JSONPosition(of: offset ?? pos, in: bytes)
+            let message = offset == nil && pos >= bytes.count ? "unexpected end of file"
+                : strict ?? message.prefix(1).lowercased() + message.dropFirst()
+            return JSONParseError(message: message, line: place.line, column: place.column)
+        }
         guard position else { return JQError(kind: .runtime, message: message) }
         var line = 1, col = 0
         for b in bytes.prefix(pos) {
@@ -398,10 +444,11 @@ struct JSONTextParser {
     }
 
     /// jq reads any other bare word as a number and fails on it.
-    mutating func badLiteral() -> JQError {
+    mutating func badLiteral() -> Error {
+        let start = pos
         while pos < bytes.count, isWordByte(bytes[pos]) || bytes[pos] == UInt8(ascii: ".")
                 || bytes[pos] == UInt8(ascii: "+") || bytes[pos] == UInt8(ascii: "-") { pos += 1 }
-        return fail("Invalid numeric literal")
+        return fail("Invalid numeric literal", strict: "invalid value", at: start)
     }
 
     mutating func skipWhitespace() {
@@ -413,71 +460,89 @@ struct JSONTextParser {
         }
     }
 
-    mutating func parseValue() throws -> JQValue {
+    /// Moves past `byte` if it is next.
+    mutating func skip(_ byte: UInt8) -> Bool {
+        guard pos < bytes.count, bytes[pos] == byte else { return false }
+        pos += 1
+        return true
+    }
+
+    /// Whether another member or element follows the one just read; if not,
+    /// `close` has been read.
+    mutating func continues(until close: UInt8) throws -> Bool {
+        skipWhitespace()
+        if skip(close) { return false }
+        guard pos < bytes.count else { throw fail("Unfinished JSON term") }
+        let comma = pos
+        guard skip(UInt8(ascii: ",")) else { throw fail("Expected separator between values") }
+        skipWhitespace()
+        if Value.isStrict, pos < bytes.count, bytes[pos] == close { throw fail("trailing comma", at: comma) }
+        return true
+    }
+
+    /// The value at `pos`, whose pointer is `pointer` (nil when nothing is
+    /// recorded).
+    mutating func parseValue(at pointer: String?) throws -> Value {
         guard pos < bytes.count else { throw fail("Unfinished JSON term") }
         switch bytes[pos] {
         case UInt8(ascii: "{"):
             depth += 1
-            if depth > maxDepth { throw fail("Exceeds depth limit for parsing") }
+            if depth > Self.maxDepth { throw fail("Exceeds depth limit for parsing") }
             defer { depth -= 1 }
             pos += 1
-            var obj = JQObject()
+            var members = Value.Members()
             skipWhitespace()
-            if pos < bytes.count && bytes[pos] == UInt8(ascii: "}") { pos += 1; return .object(obj) }
-            while true {
-                skipWhitespace()
+            if skip(UInt8(ascii: "}")) { return .object(members) }
+            repeat {
                 guard pos < bytes.count else { throw fail("Unfinished JSON term") }
                 guard bytes[pos] == UInt8(ascii: "\"") else { throw fail("Object keys must be strings") }
+                let start = pos
                 let key = try parseString()
+                let child = pointer.map { $0 + "/" + JSONPositions.escape(key) }
+                if let child { offsets?[child] = start }
                 skipWhitespace()
-                guard pos < bytes.count, bytes[pos] == UInt8(ascii: ":") else {
+                guard skip(UInt8(ascii: ":")) else {
                     throw fail(pos < bytes.count ? "Objects must consist of key:value pairs" : "Unfinished JSON term at EOF")
                 }
-                pos += 1
                 skipWhitespace()
-                obj[key] = try parseValue()
-                skipWhitespace()
-                guard pos < bytes.count else { throw fail("Unfinished JSON term") }
-                if bytes[pos] == UInt8(ascii: ",") { pos += 1; continue }
-                if bytes[pos] == UInt8(ascii: "}") { pos += 1; return .object(obj) }
-                throw fail("Expected separator between values")
-            }
+                let value = try parseValue(at: child)
+                if let first = members.updateValue(value, forKey: key), let child {
+                    duplicates.append((child, start, first, value))
+                }
+            } while try continues(until: UInt8(ascii: "}"))
+            return .object(members)
         case UInt8(ascii: "["):
             depth += 1
-            if depth > maxDepth { throw fail("Exceeds depth limit for parsing") }
+            if depth > Self.maxDepth { throw fail("Exceeds depth limit for parsing") }
             defer { depth -= 1 }
             pos += 1
-            var arr: [JQValue] = []
+            var arr: [Value] = []
             skipWhitespace()
-            if pos < bytes.count && bytes[pos] == UInt8(ascii: "]") { pos += 1; return .array(arr) }
-            while true {
-                skipWhitespace()
-                arr.append(try parseValue())
-                skipWhitespace()
-                guard pos < bytes.count else { throw fail("Unfinished JSON term") }
-                if bytes[pos] == UInt8(ascii: ",") { pos += 1; continue }
-                if bytes[pos] == UInt8(ascii: "]") { pos += 1; return .array(arr) }
-                throw fail("Expected separator between values")
-            }
+            if skip(UInt8(ascii: "]")) { return .array(arr) }
+            repeat {
+                let child = pointer.map { "\($0)/\(arr.count)" }
+                if let child { offsets?[child] = pos }
+                arr.append(try parseValue(at: child))
+            } while try continues(until: UInt8(ascii: "]"))
+            return .array(arr)
         case UInt8(ascii: "\""):
             return .string(try parseString())
         case UInt8(ascii: "t"): return try literal("true", .bool(true))
         case UInt8(ascii: "f"): return try literal("false", .bool(false))
         case UInt8(ascii: "n"):
-            if bytes[pos...].starts(with: Array("nan".utf8)) { pos += 3; return .number(.nan) }
+            if !Value.isStrict, bytes[pos...].starts(with: "nan".utf8), let nan = Value.parsedNumber("nan") { pos += 3; return nan }
             return try literal("null", .null)
         case UInt8(ascii: "-"), UInt8(ascii: "0")...UInt8(ascii: "9"):
-            return .number(try parseNumber())
+            return try parseNumber()
         default:
             throw badLiteral()
         }
     }
 
-    mutating func literal(_ word: String, _ value: JQValue) throws -> JQValue {
-        let w = Array(word.utf8)
-        guard bytes[pos...].starts(with: w) else { throw badLiteral() }
-        pos += w.count
-        if pos < bytes.count, isWordByte(bytes[pos]) { throw badLiteral() }
+    mutating func literal(_ word: String, _ value: Value) throws -> Value {
+        let end = pos + word.utf8.count
+        guard bytes[pos...].starts(with: word.utf8), end >= bytes.count || !isWordByte(bytes[end]) else { throw badLiteral() }
+        pos = end
         return value
     }
 
@@ -485,62 +550,60 @@ struct JSONTextParser {
         (b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F
     }
 
-    mutating func parseNumber() throws -> Double {
+    mutating func parseNumber() throws -> Value {
         let start = pos
-        if bytes[pos] == UInt8(ascii: "-") { pos += 1 }
-        let digitsStart = pos
-        while pos < bytes.count, bytes[pos] >= 0x30, bytes[pos] <= 0x39 { pos += 1 }
-        if pos == digitsStart { throw fail("Invalid numeric literal") }
-        if pos < bytes.count, bytes[pos] == UInt8(ascii: ".") {
-            pos += 1
-            let f = pos
+        func bad(_ strict: String = "invalid number") -> Error { fail("Invalid numeric literal", strict: strict, at: start) }
+        func digits() throws {
+            let first = pos
             while pos < bytes.count, bytes[pos] >= 0x30, bytes[pos] <= 0x39 { pos += 1 }
-            if pos == f { throw fail("Invalid numeric literal") }
+            if pos == first { throw bad() }
         }
-        if pos < bytes.count, bytes[pos] == UInt8(ascii: "e") || bytes[pos] == UInt8(ascii: "E") {
-            pos += 1
-            if pos < bytes.count, bytes[pos] == UInt8(ascii: "+") || bytes[pos] == UInt8(ascii: "-") { pos += 1 }
-            let e = pos
-            while pos < bytes.count, bytes[pos] >= 0x30, bytes[pos] <= 0x39 { pos += 1 }
-            if pos == e { throw fail("Invalid numeric literal") }
+        _ = skip(UInt8(ascii: "-"))
+        let first = pos
+        try digits()
+        if Value.isStrict, bytes[first] == 0x30, pos > first + 1 { throw bad("number with leading zero") }
+        if skip(UInt8(ascii: ".")) { try digits() }
+        if skip(UInt8(ascii: "e")) || skip(UInt8(ascii: "E")) {
+            _ = skip(UInt8(ascii: "+")) || skip(UInt8(ascii: "-"))
+            try digits()
         }
-        if pos < bytes.count, isWordByte(bytes[pos]) { throw fail("Invalid numeric literal") }
-        let text = String(decoding: bytes[start..<pos], as: UTF8.self)
-        guard let d = Double(text) else { throw fail("Invalid numeric literal") }
-        // Out-of-range literals saturate as in jq (1e1000 -> DBL_MAX).
-        if d.isInfinite { return d > 0 ? Double.greatestFiniteMagnitude : -Double.greatestFiniteMagnitude }
-        return d
+        if pos < bytes.count, isWordByte(bytes[pos]) { throw bad() }
+        guard let value = Value.parsedNumber(String(decoding: bytes[start..<pos], as: UTF8.self)) else { throw bad("number out of range") }
+        return value
     }
 
     mutating func parseString() throws -> String {
         pos += 1  // opening quote
-        var scalars = String.UnicodeScalarView()
+        var text = ""
         var runStart = pos
-        func flush(_ p: Int) {
-            if p > runStart { scalars.append(contentsOf: String(decoding: bytes[runStart..<p], as: UTF8.self).unicodeScalars) }
+        func run() throws -> String {
+            let run = bytes[runStart..<pos], decoded = String(decoding: run, as: UTF8.self)
+            if Value.isStrict, !decoded.utf8.elementsEqual(run) { throw fail("invalid UTF-8", at: runStart) }
+            return decoded
         }
         while pos < bytes.count {
             let b = bytes[pos]
             if b == UInt8(ascii: "\"") {
-                flush(pos)
+                let last = try run()
                 pos += 1
-                return String(scalars)
+                return text.isEmpty ? last : text + last
             }
             if b == UInt8(ascii: "\\") {
-                flush(pos)
+                text += try run()
+                let start = pos
                 pos += 1
                 guard pos < bytes.count else { break }
                 let e = bytes[pos]
                 pos += 1
                 switch e {
-                case UInt8(ascii: "\""): scalars.append("\"")
-                case UInt8(ascii: "\\"): scalars.append("\\")
-                case UInt8(ascii: "/"): scalars.append("/")
-                case UInt8(ascii: "b"): scalars.append("\u{08}")
-                case UInt8(ascii: "f"): scalars.append("\u{0C}")
-                case UInt8(ascii: "n"): scalars.append("\n")
-                case UInt8(ascii: "r"): scalars.append("\r")
-                case UInt8(ascii: "t"): scalars.append("\t")
+                case UInt8(ascii: "\""): text += "\""
+                case UInt8(ascii: "\\"): text += "\\"
+                case UInt8(ascii: "/"): text += "/"
+                case UInt8(ascii: "b"): text += "\u{08}"
+                case UInt8(ascii: "f"): text += "\u{0C}"
+                case UInt8(ascii: "n"): text += "\n"
+                case UInt8(ascii: "r"): text += "\r"
+                case UInt8(ascii: "t"): text += "\t"
                 case UInt8(ascii: "u"):
                     var code = try hex4()
                     if code >= 0xD800 && code < 0xDC00,
@@ -554,16 +617,17 @@ struct JSONTextParser {
                             pos = save
                         }
                     }
-                    scalars.append(Unicode.Scalar(code) ?? "\u{FFFD}")
+                    let scalar = Unicode.Scalar(code)
+                    if Value.isStrict, scalar == nil { throw fail("half a surrogate pair", at: start) }
+                    text.unicodeScalars.append(scalar ?? "\u{FFFD}")
                 default:
-                    throw fail("Invalid escape")
+                    throw fail("Invalid escape", at: start)
                 }
                 runStart = pos
                 continue
             }
-            if b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D {
-                // jq accepts raw control characters inside strings.
-            }
+            // jq accepts raw control characters inside strings.
+            if Value.isStrict, b < 0x20 { throw fail("unescaped control character") }
             pos += 1
         }
         throw fail("Unfinished JSON term")

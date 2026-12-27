@@ -646,9 +646,7 @@ public struct LiveFetcher: SourceFetcher {
         case "feed":
             return try FeedParser.parse(data).canonicalData()
         default:
-            guard (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil else {
-                throw SourceError("not valid JSON")
-            }
+            guard AnyJSON.decode(data) != nil else { throw SourceError("not valid JSON") }
             return data
         }
     }
