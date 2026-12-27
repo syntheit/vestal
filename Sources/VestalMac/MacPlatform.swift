@@ -91,7 +91,7 @@ final class MacSystemStats: SystemStatsProvider {
     func topProcesses(_ count: Int) -> [ProcessUsage]? {
         let samples = SystemBridge.getProcessSamples()
         guard !samples.isEmpty else { return nil }
-        let now = Date().timeIntervalSince1970
+        let now = ProcessInfo.processInfo.systemUptime
         defer { lastProcesses = (now, samples) }
         return SystemRates.topProcesses(count, samples, since: lastProcesses?.samples ?? [:],
                                         elapsed: lastProcesses.map { now - $0.time } ?? 0,
@@ -100,7 +100,7 @@ final class MacSystemStats: SystemStatsProvider {
 
     func interfaceRates(_ names: [String]?) -> [InterfaceRate]? {
         guard let totals = SystemBridge.getInterfaceTotals() else { return nil }
-        let now = Date().timeIntervalSince1970
+        let now = ProcessInfo.processInfo.systemUptime
         defer { lastInterfaces = (now, totals) }
         return SystemRates.interfaceRates(selectedInterfaces(names, of: totals), totals, since: lastInterfaces?.totals ?? [:],
                                           elapsed: lastInterfaces.map { now - $0.time } ?? 0)
