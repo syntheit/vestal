@@ -167,6 +167,9 @@ private struct Walker {
         checkKeys(theme, keys("theme"), "theme", for: "theme")
         let palettes = ThemeConfig.palettes + (theme["palettes"]?.objectValue?.keys.sorted() ?? [])
         oneOf(theme["palette"], "theme.palette", palettes)
+        for name in (theme["palettes"]?.objectValue ?? [:]).keys.sorted() where NewerNames.current.palettes.contains(name) {
+            warnings.append(NewerNames.note("palette", name, path: "theme.palettes.\(name)"))
+        }
         oneOf(theme["icons"], "theme.icons", ["native", "phosphor"])
         for problem in RenderPalette(theme: value).problems where problem.hasPrefix("color") {
             add(.invalidValue, "theme.colors", problem, code: "unknown-color")

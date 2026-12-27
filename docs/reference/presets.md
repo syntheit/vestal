@@ -4,7 +4,7 @@ The presets are templates that ship with vestal, written in the same config lang
 
 Every preset ships a sample (its config and data, drawn by `vestal gallery`): `vestal docs samples`, and `docs/reference/samples.md` for the format. A new preset must ship one.
 
-A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole.
+A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole (a preset that came after 0.5.0 gives way without it).
 
 ## General-purpose
 

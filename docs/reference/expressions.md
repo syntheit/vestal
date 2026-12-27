@@ -103,7 +103,7 @@ For every widget, vestal records the sources it reads (its `source`, `$sources.<
 }
 ```
 
-Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function. A function may call the others; a cycle is an error.
+Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function, except one that came after 0.5.0: then yours wins, with an info note. A function may call the others; a cycle is an error.
 
 ## Trying an expression
 

@@ -162,6 +162,8 @@ struct V04Checker {
             if let error = environment.functionErrors[name] {
                 add(.invalidValue, "functions.\(name)", error.message, code: error.code, severity: .error,
                     suggestions: error.suggestion.map { [$0] } ?? [])
+            } else if NewerNames.current.functions.contains(name) {
+                warnings.append(NewerNames.note("function", name, path: "functions.\(name)"))
             }
         }
     }

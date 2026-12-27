@@ -1663,7 +1663,7 @@ For every widget, vestal records the sources it reads (its `source`, `$sources.<
 }
 ```
 
-Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function. A function may call the others; a cycle is an error.
+Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function, except one that came after 0.5.0: then yours wins, with an info note. A function may call the others; a cycle is an error.
 
 ## Trying an expression
 
@@ -2103,7 +2103,7 @@ The presets are templates that ship with vestal, written in the same config lang
 
 Every preset ships a sample (its config and data, drawn by `vestal gallery`): `vestal docs samples`, and `docs/reference/samples.md` for the format. A new preset must ship one.
 
-A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole.
+A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole (a preset that came after 0.5.0 gives way without it).
 
 ## General-purpose
 
@@ -4348,7 +4348,7 @@ Templates are expanded once, when the config loads, before anything is checked o
 5. Common widget fields on the instance (`source`, `when`, `width`, `spaceBefore`, `action`, …; `vestal docs widgets`) apply to the expanded root and win over the body's, except that `vars` merge, and a parameter named like a common field takes it instead.
 6. An instance key that is neither a parameter nor a common field is a warning with a did-you-mean. A missing `required` parameter or a value of the wrong type is an error, and that widget isn't shown.
 7. Templates may use templates, 16 deep at most. One that leads back to itself is an error; putting a `section` inside a `section` is not.
-8. A template may not take a primitive's name (`text`, `list`, …). A template named like a built-in is an error unless it sets `"override": true`, which replaces the built-in whole. To build on a preset, give yours a new name and use the preset inside it.
+8. A template may not take a primitive's name (`text`, `list`, …). A template named like a built-in is an error unless it sets `"override": true`, which replaces the built-in whole. Yours also wins over a built-in that came after 0.5.0; `check-config` then has an info note. To build on a preset, give yours a new name and use the preset inside it.
 
 Reserved variable names (`value`, `data`, `item`, …; `vestal docs expressions`) can't be data parameter names.
 

@@ -218,7 +218,7 @@ Your own jq functions, with no arguments, callable from every expression:
 }
 ```
 
-`.used | gib`. Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function. A function may call the others; a cycle is an error.
+`.used | gib`. Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function, except one that came after 0.5.0: then yours wins, with an info note. A function may call the others; a cycle is an error.
 
 ## Sources
 
@@ -554,7 +554,7 @@ Templates are expanded once, when the config loads:
 5. Fields of every widget (`source`, `when`, `width`, `spaceBefore`, …) set on the instance apply to the expanded root and win over the body's, except that `vars` merge; a parameter named like one of those fields takes it instead.
 6. An unknown instance key is a warning; a missing `required` parameter or a value of the wrong type is an error, and the widget is not shown.
 7. Templates may use templates, 16 deep at most; a cycle is an error.
-8. A template may not take a primitive's name. A built-in template's name needs `"override": true`. To build on a preset, give yours a new name and use the preset inside it.
+8. A template may not take a primitive's name. A built-in template's name needs `"override": true`, unless the built-in came after 0.5.0: then yours wins, with an info note, as for `functions` and `palettes`. To build on a preset, give yours a new name and use the preset inside it.
 
 `vestal print-config --expanded` shows what every template became, and `vestal schema --config <file>` adds your templates to the JSON Schema.
 
