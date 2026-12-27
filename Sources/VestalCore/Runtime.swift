@@ -159,7 +159,7 @@ public final class AppRuntime {
     private var stopped = false
     private var timer: Task<Void, Never>?
 
-    /// Plans the config's sources and serves the disk cache at once
+    /// Makes the config's jobs and serves the disk cache at once
     /// (`snapshot(_:)`); nothing runs until `start()`. `cache` nil keeps
     /// nothing on disk (histories included).
     public init(
@@ -180,9 +180,8 @@ public final class AppRuntime {
         self.now = now
         self.jitter = jitter
         histories = HistoryStore(cache: cache)
-        for (key, plan) in Self.plans(for: config, readers: readers, view: view) {
-            jobs[key] = makeJob(key, plan)
-        }
+        for (key, source) in config.sources { jobs[key] = makeJob(key, source) }
+        updateWanted()
         configureHistories()
     }
 
@@ -205,11 +204,7 @@ public final class AppRuntime {
     public func setView(_ view: String) {
         guard view != self.view else { return }
         self.view = view
-        let plans = Self.plans(for: config, readers: readers, view: view)
-        for (key, job) in jobs {
-            guard let plan = plans[key], plan != job.plan, plan.source == job.plan.source else { continue }
-            job.plan = plan
-        }
+        updateWanted()
         replan()
     }
 
@@ -226,7 +221,7 @@ public final class AppRuntime {
 
     /// The definition of the source `key`.
     public func source(_ key: String) -> SourceConfig? {
-        jobs[key]?.plan.source
+        jobs[key]?.source
     }
 
     /// What reads `key`, in every view (`view/widget`).
@@ -237,7 +232,7 @@ public final class AppRuntime {
     /// `key`'s metadata now.
     public func meta(_ key: String) -> SourceMeta? {
         guard let job = jobs[key] else { return nil }
-        return SourceMeta(name: key, snapshot: job.snapshot, refresh: job.plan.interval, now: now())
+        return SourceMeta(name: key, snapshot: job.snapshot, refresh: job.source.refreshSeconds, now: now())
     }
 
     /// The name of every source, sorted.
@@ -291,7 +286,7 @@ public final class AppRuntime {
         NSTimeZone.resetSystemTimeZone()
         guard timeZone != .current else { return }
         timeZone = .current
-        for (key, job) in jobs where job.plan.source.endsWithDay && job.retryAfter ?? .distantPast <= now() {
+        for (key, job) in jobs where job.source.endsWithDay && job.retryAfter ?? .distantPast <= now() {
             cancel(key)
             job.lastStart = nil
             job.lastEnd = nil
@@ -310,12 +305,15 @@ public final class AppRuntime {
         secrets = makeSecrets(config)
         secrets.follow(oldSecrets)
         expressions = SourceExpressions(config: config)
-        let plans = Self.plans(for: config, readers: readers, view: view)
         var changed: [String] = []
-        for (key, job) in jobs {
-            guard let plan = plans[key] else {
-                cancel(key)
-                jobs[key] = nil
+        for key in jobs.keys where config.sources[key] == nil {
+            cancel(key)
+            jobs[key] = nil
+            changed.append(key)
+        }
+        for (key, source) in config.sources {
+            guard let job = jobs[key] else {
+                jobs[key] = makeJob(key, source)
                 changed.append(key)
                 continue
             }
@@ -323,23 +321,15 @@ public final class AppRuntime {
                 job.lastStart = nil
                 job.lastEnd = nil
             }
-            guard plan != job.plan else { continue }
-            if plan.fetchesSame(as: job.plan), job.problem == nil {
-                // Only its readers or scheduling changed: keep its state.
-                job.plan = plan
-                continue
-            }
+            if job.source == source, job.secrets == LoadTimeText.definitions(for: source, in: config.secrets) { continue }
             cancel(key)
-            let replacement = makeJob(key, plan, hydrate: false)
+            let replacement = makeJob(key, source, hydrate: false)
             replacement.snapshot.data = job.snapshot.data
             replacement.snapshot.fetchedAt = job.snapshot.fetchedAt
             jobs[key] = replacement
             changed.append(key)
         }
-        for (key, plan) in plans where jobs[key] == nil {
-            jobs[key] = makeJob(key, plan)
-            changed.append(key)
-        }
+        updateWanted()
         configureHistories()
         for key in changed { notify(key) }
         replan()
@@ -369,10 +359,9 @@ public final class AppRuntime {
     /// if given.
     public func fetchNow(_ key: String, timeout: TimeInterval? = nil) async -> Result<SourceSnapshot, SourceError> {
         guard let job = jobs[key] else { return .failure(SourceError("no source named \"\(key)\"")) }
-        let plan = job.plan
         if let problem = job.problem { return .failure(SourceError(problem)) }
         let start = nextStart()
-        let fetch = fetching(plan.source, name: key)
+        let fetch = fetching(job.source, name: key)
         let outcome: Outcome
         if let timeout {
             do {
@@ -386,7 +375,7 @@ public final class AppRuntime {
             // with "no player", and that would land as data.
             outcome = await Task(operation: fetch).value
         }
-        if !stopped, let current = jobs[key], current.plan.fetchesSame(as: plan) {
+        if !stopped, let current = jobs[key], current.source == job.source, current.secrets == job.secrets {
             land(key, current, start, outcome)
         }
         switch outcome {
@@ -423,7 +412,7 @@ public final class AppRuntime {
     /// The `media` sources a shown dashboard reads.
     private func readMediaKeys() -> [String] {
         guard started, !stopped, isVisible else { return [] }
-        return jobs.filter { $0.value.problem == nil && $0.value.plan.wanted && $0.value.plan.source.type == "media" }
+        return jobs.filter { $0.value.problem == nil && $0.value.wanted && $0.value.source.type == "media" }
             .keys.sorted()
     }
 
@@ -434,7 +423,7 @@ public final class AppRuntime {
     private func syncMediaFollow() {
         var lists: [[String]] = []
         for key in readMediaKeys() {
-            let list = jobs[key]?.plan.source.player ?? [SourceConfig.defaultPlayer]
+            let list = jobs[key]?.source.player ?? [SourceConfig.defaultPlayer]
             if !lists.contains(list) { lists.append(list) }
         }
         if lists.isEmpty {
@@ -476,27 +465,27 @@ public final class AppRuntime {
     /// When `job` should next start; nil while it runs, can never run, waits
     /// for the dashboard to show, or is a visible-only source nobody reads.
     /// The interval counts from the last start, or from the last end for a
-    /// `fromEnd` job.
+    /// visible-only source.
     private func nextRun(_ key: String, _ job: Job, now: Date) -> Date? {
-        let plan = job.plan
-        guard job.problem == nil, tasks[key] == nil, isVisible || !plan.visibleOnly, plan.wanted else { return nil }
+        let source = job.source, interval = source.refreshSeconds
+        guard job.problem == nil, tasks[key] == nil, isVisible || !source.isVisibleOnly, job.wanted else { return nil }
         // Never ran, or the clock went back: due now.
-        guard let last = plan.fromEnd ? job.lastEnd : job.lastStart, last <= now else { return now }
+        guard let last = source.isVisibleOnly ? job.lastEnd : job.lastStart, last <= now else { return now }
         if job.failures > 0 {
             var retry = last.addingTimeInterval(
-                min(plan.interval, Self.maxRetryDelay, Self.firstRetryDelay * pow(2, Double(job.failures - 1))) * job.retryJitter)
+                min(interval, Self.maxRetryDelay, Self.firstRetryDelay * pow(2, Double(job.failures - 1))) * job.retryJitter)
             // Shown since it failed: due now.
             if isVisible, let shownAt, let ended = job.lastEnd, ended < shownAt { retry = min(retry, shownAt) }
             return max(retry, job.retryAfter ?? retry)
         }
         // Shown with data older than the source's show threshold, and not
         // run since: due now, once per show.
-        if plan.visibleOnly, let threshold = plan.source.showRefreshSeconds, let shownAt,
+        if source.isVisibleOnly, let threshold = source.showRefreshSeconds, let shownAt,
            last < shownAt, shownAt.timeIntervalSince(last) >= threshold {
             return min(shownAt, now)
         }
-        let next = last.addingTimeInterval(plan.interval)
-        guard plan.source.endsWithDay,
+        let next = last.addingTimeInterval(interval)
+        guard source.endsWithDay,
               let midnight = Calendar.current.dateInterval(of: .day, for: job.lastStart ?? last)?.end else { return next }
         return min(next, midnight)
     }
@@ -521,7 +510,7 @@ public final class AppRuntime {
         let start = nextStart(at: now)
         job.lastStart = now
         job.running = start.number
-        let work = Task(operation: fetching(job.plan.source, name: key))
+        let work = Task(operation: fetching(job.source, name: key))
         tasks[key] = work
         Task { [weak self] in
             let outcome = await work.value
@@ -618,9 +607,9 @@ public final class AppRuntime {
         guard let cache, job.snapshot.data != job.lastCachedData,
               let time = job.snapshot.fetchedAt else { return }
         // A negative age: the clock went back.
-        if job.plan.interval < Self.minCacheInterval, let last = job.lastCached,
+        if job.source.refreshSeconds < Self.minCacheInterval, let last = job.lastCached,
            (0..<Self.minCacheInterval).contains(time.timeIntervalSince(last)) { return }
-        cache.save(job.snapshot, source: job.plan.source, secrets: job.plan.secrets, as: key)
+        cache.save(job.snapshot, source: job.source, secrets: job.secrets, as: key)
         job.lastCached = time
         job.lastCachedData = job.snapshot.data
     }
@@ -632,14 +621,14 @@ public final class AppRuntime {
             if histories.append(source: key, name: history, value: value, at: time) { appended = true }
         }
         // `"cache": false` keeps its histories in memory too.
-        guard appended, cache != nil, jobs[key]?.plan.source.cache ?? false else { return }
+        guard appended, cache != nil, jobs[key]?.source.cache ?? false else { return }
         histories.save(key)
     }
 
     private func configureHistories() {
         for (key, job) in jobs {
-            histories.configure(source: key, specs: job.plan.source.history ?? [:], refresh: job.plan.interval,
-                                persist: job.plan.source.cache)
+            histories.configure(source: key, specs: job.source.history ?? [:], refresh: job.source.refreshSeconds,
+                                persist: job.source.cache)
         }
         histories.retain(sources: Set(jobs.keys))
     }
@@ -665,34 +654,21 @@ public final class AppRuntime {
 
     // MARK: Jobs
 
-    /// A job as the config describes it; `apply` compares them.
-    private struct Plan: Equatable {
-        var source: SourceConfig
-        /// The definitions of the secrets the source reads.
-        var secrets: [String: SecretConfig] = [:]
-        var interval: TimeInterval
-        var visibleOnly: Bool
-        /// A cache entry older than this is not served.
-        var maxCacheAge: TimeInterval?
-        /// The interval counts from the end of the last run.
-        var fromEnd = false
-        /// Scheduled at all: something on screen can read it, or it is an
-        /// `always` source, and not a built-in one that nothing can bring on
-        /// screen.
-        var wanted = true
-
-        func fetchesSame(as other: Plan) -> Bool { source == other.source && secrets == other.secrets }
-    }
-
     private enum Outcome: Sendable {
         case fetched(Data, info: String?, samples: [String: Double], refused: Bool)
         case failed(String, retryAfter: TimeInterval?)
     }
 
     private final class Job {
-        var plan: Plan
+        let source: SourceConfig
+        /// The definitions of the secrets the source reads.
+        let secrets: [String: SecretConfig]
         /// Why the job can never run; it is never scheduled.
         var problem: String?
+        /// Scheduled at all: something on screen can read it, or it is an
+        /// `always` source, and not a built-in one that nothing can bring on
+        /// screen.
+        var wanted = false
         var snapshot = SourceSnapshot()
         var lastStart: Date?
         var lastEnd: Date?
@@ -713,53 +689,48 @@ public final class AppRuntime {
         var dataNumber = 0
         var lastLanded = 0
 
-        init(_ plan: Plan) { self.plan = plan }
+        init(_ source: SourceConfig, secrets: [String: SecretConfig]) { self.source = source; self.secrets = secrets }
     }
 
-    /// A plan for every source.
-    private static func plans(for config: Config, readers: TreeReaders, view: String) -> [String: Plan] {
+    /// After a change of the view or the config.
+    private func updateWanted() {
         let shown = readers.sources(in: view)
-        return Dictionary(uniqueKeysWithValues: config.sources.map { name, source in
-            let visibleOnly = source.isVisibleOnly
-            let runsUnread = !visibleOnly && (readers.reachable.contains(name) || config.origin(ofSource: name) != "builtin")
-            return (name, Plan(
-                source: source, secrets: LoadTimeText.definitions(for: source, in: config.secrets),
-                interval: source.refreshSeconds, visibleOnly: visibleOnly,
-                maxCacheAge: source.maxAge.flatMap(ConfigDuration.seconds),
-                fromEnd: visibleOnly, wanted: shown.contains(name) || runsUnread))
-        })
+        for (key, job) in jobs {
+            job.wanted = shown.contains(key) || !job.source.isVisibleOnly
+                && (readers.reachable.contains(key) || config.origin(ofSource: key) != "builtin")
+        }
     }
 
-    /// A cache entry to show at startup: one younger than `maxCacheAge`, if
-    /// the plan has one.
-    private func servable(_ entry: SnapshotCache.Entry, for plan: Plan) -> Bool {
-        guard let maxAge = plan.maxCacheAge else { return true }
+    /// A cache entry to show at startup: one younger than `maxAge`, if the
+    /// source has one.
+    private func servable(_ entry: SnapshotCache.Entry, for source: SourceConfig) -> Bool {
+        guard let maxAge = source.maxAge.flatMap(ConfigDuration.seconds) else { return true }
         guard let fetchedAt = entry.snapshot.fetchedAt else { return false }
         return now().timeIntervalSince(fetchedAt) < maxAge
     }
 
-    /// A job for `plan`, with its snapshot from the disk cache if `hydrate`.
-    private func makeJob(_ key: String, _ plan: Plan, hydrate: Bool = true) -> Job {
-        let job = Job(plan)
-        let knownType = SourceConfig.keysByType[plan.source.type] != nil
-        if let problem = knownType ? fetcher.problem(with: plan.source) : "unknown source type \"\(plan.source.type)\"" {
+    /// A job for `source`, with its snapshot from the disk cache if `hydrate`.
+    private func makeJob(_ key: String, _ source: SourceConfig, hydrate: Bool = true) -> Job {
+        let job = Job(source, secrets: LoadTimeText.definitions(for: source, in: config.secrets))
+        let knownType = SourceConfig.keysByType[source.type] != nil
+        if let problem = knownType ? fetcher.problem(with: source) : "unknown source type \"\(source.type)\"" {
             vestalLog("source \(key): \(problem)")
             job.problem = problem
             job.snapshot.lastError = problem
             return job
         }
         guard let cache else { return job }
-        guard plan.source.cache else {
+        guard source.cache else {
             // `"cache": false`: nothing stays on disk, not even an old entry.
             cache.remove(key)
             return job
         }
-        if hydrate, let entry = cache.load(key), servable(entry, for: plan) {
+        if hydrate, let entry = cache.load(key), servable(entry, for: source) {
             job.snapshot = entry.snapshot
             // Data from another definition of the source shows until the new
             // fetch lands, which runs at once. A file from before definitions
             // were recorded (nil) counts as this one.
-            if entry.source == nil || entry.source == SnapshotCache.fingerprint(plan.source, secrets: plan.secrets) {
+            if entry.source == nil || entry.source == SnapshotCache.fingerprint(source, secrets: job.secrets) {
                 job.lastStart = entry.snapshot.fetchedAt
                 job.lastEnd = entry.snapshot.fetchedAt
                 job.lastCached = entry.snapshot.fetchedAt
