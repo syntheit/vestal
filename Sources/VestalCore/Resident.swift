@@ -305,7 +305,8 @@ public final class Resident {
         Task.detached {
             let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
             let result = EvalCommand.evaluate(expression, template: template, source: source, model: model, data: data, now: now)
-            reply(IPCResponse(ok: true, data: result, missing: data.missing(EvalCommand.names(expression, source: source, model: model))))
+            let names = EvalCommand.names(expression, source: source, model: model).union(data.reads)
+            reply(IPCResponse(ok: true, data: result, missing: data.missing(names)))
         }
     }
 

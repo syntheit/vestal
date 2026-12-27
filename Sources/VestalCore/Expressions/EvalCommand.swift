@@ -114,7 +114,7 @@ public enum EvalCommand {
         let model = RenderConfigModel(loaded: loaded)
         let now = options.at ?? Date()
 
-        // The data: the named source and every source the expression names.
+        // The data: the named source and every source the expression reads.
         if let source = options.source, !model.sourceNames.contains(source) {
             return failure(SourceCommands.unknownSourceMessage(source, among: Array(model.sourceNames)),
                            kind: "not-found", status: 4, options: options)
@@ -130,22 +130,25 @@ public enum EvalCommand {
         let loader = RenderLoader(model: model, mode: options.mode, platform: platform, cache: cache,
                                   allowCommands: !target.draft || options.allowCommands, allowNetwork: !options.noNetwork,
                                   now: now, secrets: loaded.config.secrets, environment: environment, home: home)
-        loader.load(names)
-        let data = loader.data
 
         var input: JQValue = .null
-        if let source = options.source {
-            input = data.data(source) ?? .null
-        } else if let path = options.input {
+        if let path = options.input {
             let bytes = path == "-" ? stdin() : FileManager.default.contents(atPath: CommandRunner.expandTilde(path, home: home))
             guard let bytes else { return Output(status: 1, stderr: "vestal: can't read \(path)\n") }
             guard let value = try? JQValue.parse(bytes) else { return Output(status: 1, stderr: "vestal: \(path) is not JSON\n") }
             input = value
         }
-        let result = evaluate(expression, template: options.template, input: input, meta: options.source.flatMap { data.meta($0) },
-                              extra: options.variables, model: model, data: data, now: now,
-                              locale: SystemLocale.time(environment: environment))
-        return present(noting(names, in: data, model: model, reasons: loader.missing, result), expression: expression, options: options)
+        let (result, read) = loader.settle { data in
+            data.resetReads()
+            let result = evaluate(expression, template: options.template,
+                                  input: options.source.map { data.data($0) ?? .null } ?? input,
+                                  meta: options.source.flatMap { data.meta($0) }, extra: options.variables, model: model, data: data,
+                                  now: now, locale: SystemLocale.time(environment: environment))
+            let read = names.union(data.reads)
+            return ((result, read), read)
+        }
+        return present(noting(read, in: loader.data, model: model, reasons: loader.missing, result),
+                       expression: expression, options: options)
     }
 
     /// Asks the running instance (its data, its permissions); nil when none
@@ -179,12 +182,13 @@ public enum EvalCommand {
         let result = evaluate(expression, template: template, input: source.flatMap { data.data($0) } ?? .null,
                               meta: source.flatMap { data.meta($0) }, extra: [:], model: model, data: data, now: now,
                               locale: SystemLocale.time())
-        return noting(names(expression, source: source, model: model), in: data, model: model, result)
+        return noting(names(expression, source: source, model: model).union(data.reads), in: data, model: model, result)
     }
 
-    /// The sources `expression` names, and `source`.
+    /// `source` and the sources `expression` names: all of them when it
+    /// computes a name for `$sources`.
     static func names(_ expression: String, source: String?, model: RenderConfigModel) -> Set<String> {
-        TreeReaders.named(in: expression, model: model).union(source.map { [$0] } ?? [])
+        TreeReaders.reads(["value": .string(expression)], model: model).union(source.map { [$0] } ?? [])
     }
 
     /// `result` with a `warnings` line for each of `names` that has no data:

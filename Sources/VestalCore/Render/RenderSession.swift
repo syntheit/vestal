@@ -315,20 +315,22 @@ public final class RenderSession {
     }
 
     /// `render`, then each of `keys` pressed in order, with the sources all
-    /// of it takes: those it read. Asking `$sources` for every name reads
-    /// them all and may need none, so then it is those `readers` knows of.
+    /// of it takes: those it read. A widget that asks `$sources` for every name
+    /// reads them all and may need none, so for it they are those `readers`
+    /// knows of.
     func render(data: RenderData, now: Date, pressing keys: [String], readers: TreeReaders) -> (RenderSnapshot, reads: Set<String>) {
         var snapshot = render(data: data, now: now)
         var known = readers.sources(in: view)
         func taken(_ read: Set<String>) -> Set<String> { read.contains("*") ? known : read }
-        var reads = taken(sourcesRead)
+        func drawn() -> Set<String> { rendered.reduce(into: []) { $0.formUnion(taken($1.sources)) } }
+        var reads = drawn()
         for key in keys {
             let effects = self.key(key, data: data, now: now)
             reads.formUnion(taken(actionReads))
             guard effects.contains(.changed) else { continue }
             snapshot = render(data: data, now: now)
             known = readers.sources(in: view)
-            reads.formUnion(taken(sourcesRead))
+            reads.formUnion(drawn())
         }
         return (snapshot, reads)
     }

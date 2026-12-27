@@ -104,13 +104,6 @@ public struct TreeReaders: Sendable {
         var scan = SourceScan(model: model, popups: false)
         return scan.names(in: .object(fields))
     }
-
-    /// The sources `expression` (or text with holes) names.
-    static func named(in expression: String, model: RenderConfigModel) -> Set<String> {
-        var scan = SourceScan(model: model, popups: false)
-        scan.collect(.string(expression), SourceScan.Scope())
-        return scan.found
-    }
 }
 
 /// Collects the sources a widget or action can read, and the views it opens.

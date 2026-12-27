@@ -114,6 +114,28 @@ final class RenderLoaderTests: XCTestCase {
         XCTAssertEqual(ran, ["a", "a"])
     }
 
+    func testAWidgetThatAsksForEveryNameLeavesTheOthersTheirs() throws {
+        let config = try write("c.json", """
+            { "sources": { \(command("a", "1")), \(command("b", "2")) },
+              "views": { "main": { "children": [{ "type": "text", "text": "{{ [\\"a\\"] | map(meta(.).ok) }}" },
+                                                { "type": "text", "text": "{{ $sources | keys | length > 0 }}" }] } } }
+            """)
+        XCTAssertTrue(run(["render"], config).stdout.contains(#"text "[true]""#))
+        XCTAssertEqual(ran, ["a"])
+    }
+
+    func testEvalLoadsAComputedName() throws {
+        let others = #""claude": null, "codex": null, "system": null, "media": null, "calendar": null, "weather": null"#
+        let config = try write("c.json", #"{ "sources": { \#(others), \#(command("a", "1")), \#(command("b", "2")) } }"#)
+        XCTAssertEqual(run(["eval", #"["a"] | map(meta(.).ok)"#], config), .init(status: 0, stdout: "[true]\n"))
+        XCTAssertEqual(ran, ["a"])
+        // The name may be any source's.
+        XCTAssertEqual(run(["eval", #""a" as $n | $sources[$n]"#], config), .init(status: 0, stdout: "1\n"))
+        XCTAssertEqual(ran.sorted(), ["a", "a", "b"])
+        XCTAssertEqual(run(["eval", #"["a"] | map(meta(.).ok)"#, "--cached"], config),
+                       .init(status: 0, stdout: "[false]\n", stderr: "vestal: a: no data yet\n"))
+    }
+
     func testEveryRoundPressesTheKeysAnew() throws {
         let popup = #"{ "type": "stack", "source": "b", "children": [{ "type": "text", "text": "b {{ . }}" }, { "type": "text", "source": "c", "text": "c {{ . }}" }] }"#
         let config = try write("c.json", """
@@ -236,14 +258,17 @@ final class RenderLoaderTests: XCTestCase {
 
     @MainActor
     func testTheInstanceFetchesWhatEvalReads() async throws {
-        let config = try write("c.json", #"{ "sources": { "hn": { "type": "command", "argv": ["hn"], "when": "visible" } }, "views": { "main": { "children": ["clock"] } } }"#)
+        let config = try write("c.json", #"{ "sources": { "hn": { "type": "command", "argv": ["hn"], "when": "visible" }, "b": { "type": "command", "argv": ["b"], "when": "visible" } }, "views": { "main": { "children": ["clock"] } } }"#)
         let fetcher = FakeFetcher()
         fetcher.reply("hn", .data("[7]"))
+        fetcher.reply("b", .data("1"))
         let (client, asked, resident) = instance(config, fetcher)
         defer { resident.shutdown() }
         let out = await Task.detached { [self] in run(["eval", "length", "--source", "hn"], config, client: client) }.value
         XCTAssertEqual(out, .init(status: 0, stdout: "1\n"))
         XCTAssertEqual(asked.value, ["eval hn", "fetch hn", "eval hn"])
+        let named = await Task.detached { [self] in run(["eval", #"["b"] | map(meta(.).ok)"#], config, client: client) }.value
+        XCTAssertEqual(named, .init(status: 0, stdout: "[true]\n"))
     }
 
     func testEvalSaysWhyTheInstanceHasNoData() throws {
