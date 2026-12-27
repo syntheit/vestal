@@ -81,9 +81,10 @@ public enum TodoChecklist {
         while i < bytes.endIndex, bytes[i] == 0x23 { i += 1; level += 1 }
         guard (1...6).contains(level), i < bytes.endIndex, bytes[i] == 0x20 || bytes[i] == 0x09 else { return nil }
         var text = String(decoding: bytes[i...], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        // Closing hashes: `## Today ##`.
-        while text.hasSuffix("#") { text.removeLast() }
-        text = text.trimmingCharacters(in: .whitespaces)
+        // Closing hashes: `## Today ##`, but not those of `# C#`.
+        var open = text
+        while open.hasSuffix("#") { open.removeLast() }
+        if open.isEmpty || open.hasSuffix(" ") || open.hasSuffix("\t") { text = open.trimmingCharacters(in: .whitespaces) }
         return (level, text)
     }
 

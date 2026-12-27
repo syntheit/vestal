@@ -72,7 +72,7 @@ public enum ThunderbirdCalendar {
             throw SourceError("can't read \(prefsPath)")
         }
         let calendars = registered(prefs)
-        var result = ICSCalendar.Result(entries: [], skipped: [])
+        var result = ICSCalendar.Result()
         guard !calendars.isEmpty else { return result }
 
         let names = Dictionary(calendars.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
@@ -93,9 +93,7 @@ public enum ThunderbirdCalendar {
             guard let blocks = documents[calendar.id], !blocks.isEmpty else { continue }
             let text = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-WR-CALNAME:\(escape(calendar.name))\r\n"
                 + blocks.joined() + "END:VCALENDAR\r\n"
-            let part = ICSCalendar.events(in: text, defaultCalendar: calendar.name, from: start, to: end, localZone: localZone)
-            result.entries += part.entries
-            result.skipped += part.skipped
+            result += ICSCalendar.events(in: text, defaultCalendar: calendar.name, from: start, to: end, localZone: localZone)
         }
         if unreadable > 0 {
             result.skipped.append("\(unreadable) Thunderbird event\(unreadable == 1 ? "" : "s") unreadable")
@@ -350,8 +348,8 @@ public enum ThunderbirdCalendar {
     // MARK: prefs.js
 
     /// The enabled calendars, in prefs.js order. Only the
-    /// `calendar.registry.<id>.name`, `.type`, `.disabled` and `.color`
-    /// lines are looked at; every other line is skipped unread, and `.uri`
+    /// `calendar.registry.<id>.name`, `.type` and `.disabled` lines are
+    /// looked at; every other line is skipped unread, and `.uri`
     /// is never read.
     public static func registered(_ prefs: String) -> [Registered] {
         var order: [String] = []
@@ -366,7 +364,7 @@ public enum ThunderbirdCalendar {
             guard let dot = key.lastIndex(of: ".") else { continue }
             let id = String(key[..<dot])
             let field = key[key.index(after: dot)...]
-            guard ["name", "type", "disabled", "color"].contains(field) else { continue }
+            guard ["name", "type", "disabled"].contains(field) else { continue }
             if !order.contains(id) { order.append(id) }
             var value = rest[rest.index(after: quote)...].drop(while: { $0 == "," || $0 == " " })
             switch field {

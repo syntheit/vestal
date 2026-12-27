@@ -196,6 +196,12 @@ final class TodoChecklistTests: XCTestCase {
         XCTAssertEqual(items[6]["sections"], .array([.string("Notes"), .string("Later")]))
     }
 
+    func testClosingHashesOfAHeadingFollowASpace() throws {
+        for (heading, section) in ["# C#": "C#", "## Topic #": "Topic", "## F# notes ##": "F# notes", "# a\t#": "a", "# #": ""] {
+            XCTAssertEqual(try items(heading + "\n- [ ] x\n").first?["section"], .string(section), heading)
+        }
+    }
+
     func testShapeCarriesTheFileIdentity() throws {
         let data = Data("- [ ] a\n".utf8)
         let shape = try XCTUnwrap(TodoChecklist.shape(data, path: "/p/t.md", modified: Date(timeIntervalSince1970: 5)).objectValue)
@@ -302,6 +308,18 @@ final class MeetingLinkTests: XCTestCase {
         XCTAssertEqual(MeetingLink.link(in: ["https://acme.webex.com/meet/pat"]), "https://acme.webex.com/meet/pat")
         XCTAssertEqual(MeetingLink.link(in: ["see (https://zoom.us/j/9)", ""]), "https://zoom.us/j/9", "a closing bracket is not the URL's")
         XCTAssertEqual(MeetingLink.link(in: ["https://zoom.us/my/x_(y)"]), "https://zoom.us/my/x_(y)")
+    }
+
+    func testOnlyASlackHuddleIsACall() {
+        let channel = "https://acme.slack.com/archives/C1"
+        XCTAssertEqual(MeetingLink.link(in: [channel, "Join https://zoom.us/j/1"]), "https://zoom.us/j/1")
+        XCTAssertEqual(MeetingLink.link(in: [channel]), channel)
+        XCTAssertEqual(MeetingLink.link(in: ["https://example.com/a", "https://app.slack.com/huddle/T1/C1"]), "https://app.slack.com/huddle/T1/C1")
+    }
+
+    func testTheLinkOfHTMLNotesIsUnescaped() {
+        XCTAssertEqual(MeetingLink.link(in: [#"<a href="https://zoom.us/j/1?pwd=a&amp;from=addon">Join</a>"#]),
+                       "https://zoom.us/j/1?pwd=a&from=addon")
     }
 
     func testAnyHTTPSLinkIsTheFallback() {
