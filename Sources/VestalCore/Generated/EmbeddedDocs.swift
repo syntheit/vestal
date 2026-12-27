@@ -311,6 +311,7 @@ diagnostics: 0
 - `--view <name>` renders another view; `--press <key>` presses keys first (switch views, open popups; nothing is run).
 - `--data <dir>` renders from fixture files (`<dir>/<source>.json`) instead of live data, to test states you can't produce: a CPU at 95%, an empty list, a failed source (`<dir>/<source>.error`). `--at <time>` freezes the clock.
 - Anything but `diagnostics: 0` is a problem: an expression that failed at runtime, an unknown icon or color. `--strict` exits 3 on any.
+- A line on stderr such as `vestal: prs: not loaded (draft: pass --allow-commands)` names a source that had no data: its widgets are missing from the outline, which `diagnostics: 0` doesn't tell.
 
 To see what a key does, without running anything: `vestal press <key> --dry-run --config /tmp/vestal-draft.json` prints its binding (widget, view or global) and each effect (`run [argv]`, `open <url>`, `show view …`). `vestal press <key>` sends it to the running dashboard for real.
 
@@ -402,10 +403,12 @@ Common mistakes:
 
 ## 4. Test data
 
-Write fixtures to test looks and edge cases without waiting for live data: a directory with `<source name>.json` (the data before `transform`; for `parse: "lines"` a JSON list of strings; a `.txt` for `parse: "raw"`), `<source>.error` holding an error message for a failed source, and the built-ins as `system.json`, `media.json`, `calendar.json`, `claude.json`. An inline source reads the file named after its type (`file.json`). `<source>.history.json` fills the histories sparklines record: `{".network.rx": [1200, 3400, …]}`, oldest first.
+Write fixtures to test looks and edge cases without waiting for live data: a directory with `<source name>.json` (the data before `transform`; for `parse: "lines"` a JSON list of strings; a `.txt` for `parse: "raw"`), `<source>.error` holding an error message for a failed source, and the built-ins as `system.json`, `media.json`, `calendar.json`, `claude.json`. An inline source reads the file named after its source template (`dockerPs.txt`) or its type (`file.json`). A missing file is named on stderr; one of a source that shows only inside another comes up once that one has its file. `<source>.history.json` fills the histories sparklines record: `{".network.rx": [1200, 3400, …]}`, oldest first.
+
+Start from the live data. `render --record` writes the files for everything the view reads into a new folder; they hold the user's real data, so don't share or commit them. A single one is `vestal fetch <name> --raw` (without `--raw` the data is after `transform`, which a fixture must not be).
 
 ```text
-$ mkdir /tmp/fx && vestal fetch system --local > /tmp/fx/system.json
+$ vestal render --config /tmp/vestal-draft.json --allow-commands --record /tmp/fx
 $ (edit /tmp/fx/system.json: "cpu": {"percent": 95, …})
 $ vestal render --config /tmp/vestal-draft.json --data /tmp/fx --at 2026-09-27T17:03:22Z
 ```
@@ -1094,7 +1097,9 @@ For `render`, `eval`, `explain` and `screenshot`, data comes from:
 | auto | (default) | The running instance's data when the config is its own (`explain` never asks it, but reads the cache it keeps); else the disk cache when the source's definition matches; else fetched now. |
 | cached | `--cached` | The disk cache only; missing sources are not loaded. It is kept by source name, so the data may come from an older definition or from another config's source of that name. |
 | fetch | `--fetch` | Fetch every source needed, now, in this process. |
-| fixtures | `--data <dir>` | `<dir>/<source>.json` (`.txt` for `parse: "raw"`, the type's name for inline sources, `<source>.error` for a failed fetch). Nothing is fetched. |
+| fixtures | `--data <dir>` | `<dir>/<source>.json` (`.txt` for `parse: "raw"`; an inline source may be named after its source template or its type; `<source>.error` for a failed fetch). Nothing is fetched. A folder that doesn't exist is an error (exit 1). |
+
+What is fetched is what the render read and has no data for. The render is then done again, as a source inside another one's widget only turns up once that one has loaded: at most four times, all within `--timeout` (10 s). A running instance answers from its data; the command has it fetch what was missing, then asks again. With `--no-network` it doesn't. A source that still has no data is named on stderr with the reason, or with the fixture file that is missing (`vestal: hn: no fixture (hn.json)`); the exit code stays the same.
 
 A draft makes HTTP requests and reads files, but its `command` sources and `command` secrets stay "not loaded" unless you pass `--allow-commands`. `--no-network` skips HTTP too. Actions never run from `render`, `eval` or `check-config`.
 
@@ -1159,9 +1164,11 @@ Evaluates a jq expression exactly as a widget would: the vestal functions, the c
 
 ## Seeing the result
 
-`vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>]`
+`vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]`
 
-Builds the render model once and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
+Builds the render model and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
+
+`--record <dir>` also keeps the data as fixtures for `--data`. It fetches every source the render reads, in this process, and writes them as they were before `transform`, with each failed fetch's error and the recorded histories. `<dir>` must not exist yet; only you can open it (0700, files 0600). The values of the config's `secrets` are replaced by `<secret>`, but the files hold your real data: read them before you share them. It ends with the `--data` and `--at` that render the same again; a history's samples come back evenly spaced.
 
 `vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
 
@@ -3089,7 +3096,7 @@ Any vestal instance serves subscribers, including one without a window (`vestal 
 
 - The instance's unix socket: `$XDG_RUNTIME_DIR/vestal.sock` on Linux (else `/run/user/<uid>/vestal.sock`, else `vestal-<uid>.sock` in the temporary directory); `vestal-<uid>.sock` in the per-user temporary directory on macOS. The instance logs the path when it starts.
 - Only the owner's processes get in: the socket is `0600` and both ends check the peer's uid.
-- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes.
+- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none.
 
 ## Subscribing
 
@@ -3402,7 +3409,7 @@ A minimal config: the preset (or page) alone in `views.main`, with the sources i
 
 ### `data/`
 
-What `vestal render --data` reads: `<source name>.json` for each source (`.txt` for `raw` ones), `<type>.json` for an inline source such as `media` or `claude`, `<source name>.error` for a source whose last fetch failed, and `<source name>.history.json` for the histories a sparkline records: an object of number lists (oldest first) keyed by the history's `value` expression (`".network.rx"`) or its name, the last sample being at the render's time and the others one `every` (the source's refresh) apart. A source with no file reads as having no data yet, which draws placeholders: if the image shows dashes, the data does not match what the config reads. `vestal fetch <name> --shape` shows the shape a real source has.
+What `vestal render --data` reads: `<source name>.json` for each source (`.txt` for `raw` ones), for an inline source its source template's name (`dockerPs.txt` in the `containers` sample) or its type (`media.json`), `<source name>.error` for a source whose last fetch failed, and `<source name>.history.json` for the histories a sparkline records: an object of number lists (oldest first) keyed by the history's `value` expression (`".network.rx"`) or its name, the last sample being at the render's time and the others one `every` (the source's refresh) apart. A source with no file reads as having no data yet, which draws placeholders; `render` names each file that is missing. If the image shows dashes all the same, the data does not match what the config reads. `vestal render --record <dir>` writes these files from live data (`vestal docs cli`), and `vestal fetch <name> --shape` shows the shape a real source has.
 
 Keep the data realistic and generic: no personal names, hosts or places beyond a generic city, and nothing copied from a real machine.
 

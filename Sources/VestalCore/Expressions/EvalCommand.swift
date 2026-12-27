@@ -115,23 +115,23 @@ public enum EvalCommand {
         let now = options.at ?? Date()
 
         // The data: the named source and every source the expression names.
-        var names = TreeReaders.named(in: expression, model: model)
-        if let source = options.source {
-            guard model.sourceNames.contains(source) else {
-                return failure(SourceCommands.unknownSourceMessage(source, among: Array(model.sourceNames)),
-                               kind: "not-found", status: 4, options: options)
-            }
-            names.insert(source)
+        if let source = options.source, !model.sourceNames.contains(source) {
+            return failure(SourceCommands.unknownSourceMessage(source, among: Array(model.sourceNames)),
+                           kind: "not-found", status: 4, options: options)
         }
+        if let problem = options.mode.problem { return failure(problem, kind: "data", status: 1, options: options) }
+        let names = Self.names(expression, source: options.source, model: model)
         let target = SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
         if target.instance, options.mode == .auto, options.input == nil, options.variables.isEmpty,
            environment["VESTAL_LOCALE", default: ""].isEmpty,
            let result = remote(options, client: client) {
             return present(result, expression: expression, options: options)
         }
-        let data = loadData(model: model, names: names, options: options, platform: platform, cache: cache,
-                            allowCommands: !target.draft || options.allowCommands, now: now,
-                            secrets: loaded.config.secrets, environment: environment, home: home)
+        let loader = RenderLoader(model: model, mode: options.mode, platform: platform, cache: cache,
+                                  allowCommands: !target.draft || options.allowCommands, allowNetwork: !options.noNetwork,
+                                  now: now, secrets: loaded.config.secrets, environment: environment, home: home)
+        loader.load(names)
+        let data = loader.data
 
         var input: JQValue = .null
         if let source = options.source {
@@ -145,7 +145,7 @@ public enum EvalCommand {
         let result = evaluate(expression, template: options.template, input: input, meta: options.source.flatMap { data.meta($0) },
                               extra: options.variables, model: model, data: data, now: now,
                               locale: SystemLocale.time(environment: environment))
-        return present(noting(names, in: data, model: model, result), expression: expression, options: options)
+        return present(noting(names, in: data, model: model, reasons: loader.missing, result), expression: expression, options: options)
     }
 
     /// Asks the running instance (its data, its permissions); nil when none
@@ -155,7 +155,7 @@ public enum EvalCommand {
         request.expression = options.expression
         request.template = options.template ? true : nil
         request.at = options.at?.timeIntervalSince1970
-        guard let response = try? client(request, 15) else { return nil }
+        guard let response = SourceCommands.ask(request, timeout: 10, fetching: !options.noNetwork, client: client)?.response else { return nil }
         if response.ok, let data = response.data { return data }
         if response.code == IPCResponse.notFound {
             return .object(["ok": .bool(false), "error": .object([
@@ -173,13 +173,18 @@ public enum EvalCommand {
         let result = evaluate(expression, template: template, input: source.flatMap { data.data($0) } ?? .null,
                               meta: source.flatMap { data.meta($0) }, extra: [:], model: model, data: data, now: now,
                               locale: SystemLocale.time())
-        return noting(TreeReaders.named(in: expression, model: model).union(source.map { [$0] } ?? []), in: data,
-                      model: model, result)
+        return noting(names(expression, source: source, model: model), in: data, model: model, result)
+    }
+
+    /// The sources `expression` names, and `source`.
+    static func names(_ expression: String, source: String?, model: RenderConfigModel) -> Set<String> {
+        TreeReaders.named(in: expression, model: model).union(source.map { [$0] } ?? [])
     }
 
     /// `result` with a `warnings` line for each of `names` that has no data:
     /// `zpool: not loaded (draft: pass --allow-commands)`.
-    private static func noting(_ names: Set<String>, in data: RenderData, model: RenderConfigModel, _ result: AnyJSON) -> AnyJSON {
+    private static func noting(_ names: Set<String>, in data: RenderData, model: RenderConfigModel, reasons: [String: String] = [:],
+                               _ result: AnyJSON) -> AnyJSON {
         let missing = names.filter { data.sources[$0] == nil }.sorted()
         guard !missing.isEmpty, case .object(var object) = result else { return result }
         object["warnings"] = .array(missing.map { name in
@@ -187,7 +192,7 @@ public enum EvalCommand {
                 return .string(SourceCommands.unknownSourceMessage(name, among: Array(model.sourceNames)))
             }
             let error = data.metas[name]?.anyJSON.objectValue?["error"]?.stringValue
-            return .string("\(name): \(data.problems[name]?.message ?? error ?? "no data yet")")
+            return .string("\(name): \(data.problems[name]?.message ?? reasons[name] ?? error ?? "no data yet")")
         })
         return .object(object)
     }
@@ -263,15 +268,6 @@ public enum EvalCommand {
         if case .int(let n)? = error["offset"] { offset = n }
         return Output(status: status, stderr: compileError(message, offset: offset, suggestion: error["suggestion"]?.stringValue,
                                                            source: expression))
-    }
-
-    static func loadData(model: RenderConfigModel, names: Set<String>, options: Options, platform: SourcePlatform,
-                         cache: SnapshotCache, allowCommands: Bool, now: Date, secrets: [String: SecretConfig],
-                         environment: [String: String], home: String) -> RenderData {
-        // Only the named sources are fetched; the rest come from the cache.
-        RenderSources.load(model: model, view: model.defaultView, mode: options.mode, platform: platform,
-                           cache: cache, allowCommands: allowCommands, allowNetwork: !options.noNetwork,
-                           timeout: 10, now: now, secrets: secrets, environment: environment, home: home, needed: names)
     }
 
     // MARK: Errors

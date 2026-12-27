@@ -679,7 +679,7 @@ public final class RenderEngine {
 
 // MARK: - The runtime's data for a render
 
-extension RenderSources {
+public enum RenderSources {
     /// Every source's snapshot, metadata and histories from the running
     /// runtime, raw (on the main actor: cheap, no parsing).
     @MainActor

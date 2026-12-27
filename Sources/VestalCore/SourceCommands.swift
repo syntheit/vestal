@@ -318,6 +318,46 @@ public enum SourceCommands {
             == URL(fileURLWithPath: running).standardizedFileURL.path
     }
 
+    /// Asks the running instance something it answers from the data it has,
+    /// has it fetch what the answer lacked, and asks again: at most
+    /// `RenderLoader.maxRounds` times, all within `timeout`. With the last
+    /// answer, why each source still has no data. Nil when none answers.
+    static func ask(_ request: IPCRequest, timeout: TimeInterval, fetching: Bool,
+                    client: Client) -> (response: IPCResponse, missing: [String: String])? {
+        let deadline = DispatchTime.now() + timeout
+        var tried: [String: String] = [:]
+        var round = 0
+        while true {
+            guard let response = try? client(request, 15) else { return nil }
+            let missing = response.missing ?? []
+            let wanted = missing.filter { tried[$0] == nil }
+            let left = RenderLoader.seconds(until: deadline)
+            guard fetching, !wanted.isEmpty, left > 0, round < RenderLoader.maxRounds else {
+                let reason = fetching ? RenderLoader.untried(left: left, timeout: timeout) : "no data yet"
+                return (response, Dictionary(missing.map { ($0, tried[$0] ?? reason) }) { first, _ in first })
+            }
+            round += 1
+            let lock = NSLock()
+            nonisolated(unsafe) var errors: [String: String] = [:]
+            withoutActuallyEscaping(client) { client in
+                nonisolated(unsafe) let client = client
+                DispatchQueue.concurrentPerform(iterations: wanted.count) { index in
+                    let name = wanted[index], left = RenderLoader.seconds(until: deadline)
+                    guard left > 0 else { return }
+                    var error = "no data yet"
+                    do {
+                        let response = try client(IPCRequest(.fetch, source: name, timeout: left), left + 5)
+                        if let message = response.error { error = message.hasPrefix("\(name): ") ? String(message.dropFirst(name.count + 2)) : message }
+                    } catch let failure {
+                        error = "\(failure)"
+                    }
+                    lock.withLock { errors[name] = error }
+                }
+            }
+            tried.merge(errors) { _, new in new }
+        }
+    }
+
     /// Runs `body` to completion from synchronous code (the CLI's main
     /// thread), on the cooperative pool.
     static func blocking<T>(_ body: @escaping @Sendable () async -> T) -> T {

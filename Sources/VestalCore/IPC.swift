@@ -435,10 +435,12 @@ public struct IPCResponse: Codable, Equatable, Sendable {
     public var data: AnyJSON?
     /// For `fetch`: when that data was fetched.
     public var fetchedAt: Date?
+    /// For `render` and `eval`: the sources they read that have no data.
+    public var missing: [String]?
 
     public init(ok: Bool, error: String? = nil, status: IPCStatus? = nil, message: String? = nil,
                 code: String? = nil, sources: [IPCSourceInfo]? = nil, data: AnyJSON? = nil,
-                fetchedAt: Date? = nil) {
+                fetchedAt: Date? = nil, missing: [String]? = nil) {
         self.ok = ok
         self.error = error
         self.status = status
@@ -447,6 +449,7 @@ public struct IPCResponse: Codable, Equatable, Sendable {
         self.sources = sources
         self.data = data
         self.fetchedAt = fetchedAt
+        self.missing = missing
     }
 
     /// `{"ok":true}`

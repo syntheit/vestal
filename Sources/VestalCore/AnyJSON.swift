@@ -84,6 +84,12 @@ extension AnyJSON {
         return nil
     }
 
+    /// An object without `key`, and what that held.
+    func removing(_ key: String) -> (rest: AnyJSON, value: AnyJSON?) {
+        guard case .object(var members) = self, let value = members.removeValue(forKey: key) else { return (self, nil) }
+        return (.object(members), value)
+    }
+
     /// This value with `change` applied to every string in it, keys aside.
     func mapStrings(_ change: (String) throws -> String) rethrows -> AnyJSON {
         switch self {

@@ -23,10 +23,7 @@ struct FixtureRender {
         session = RenderSession(model: model, view: view)
         session.timeZone = try XCTUnwrap(TimeZone(identifier: zone))
         session.locale = Locale(identifier: locale)
-        // Fixture data never reads the cache.
-        data = RenderSources.load(
-            model: model, view: session.view, mode: .fixtures(directory.path), platform: SourcePlatform(),
-            cache: SnapshotCache(directory: "/nonexistent"), allowCommands: false, allowNetwork: false, timeout: 1, now: now)
+        data = RenderLoader(model: model, mode: .fixtures(directory.path), now: now).data
         self.now = now
     }
 

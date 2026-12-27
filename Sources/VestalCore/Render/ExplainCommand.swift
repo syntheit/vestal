@@ -42,7 +42,7 @@ extension RenderCommands {
                 + "[--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]\n")
         }
         guard let target else { return usage("give a widget key or a node id") }
-        if let option = rest.first(where: { ["--strict", "--format"].contains($0) }) {
+        if let option = rest.first(where: { ["--strict", "--format", "--record"].contains($0) }) {
             return usage("unknown argument '\(option)'")
         }
         let options: Options
@@ -52,7 +52,12 @@ extension RenderCommands {
         }
         let prepared: Prepared
         switch prepare(options, local: true, environment: environment, home: home, platform: platform, client: client,
-                       cache: cache) {
+                       cache: cache, then: { session, _, _ in
+                           // What `trace` evaluates, wherever the widget is.
+                           let widget = session.model.widgets[target]?.objectValue ?? [:]
+                           return TreeReaders.reads(widget.filter { ["source", "input", "vars", "when", "$params", "$template"].contains($0.key) },
+                                                    model: session.model)
+                       }) {
         case .failure(let failure): return failure.output
         case .success(let result): prepared = result
         }
@@ -127,9 +132,9 @@ extension RenderCommands {
             return .object(o)
         })
         if options.json {
-            return Output(status: 0, stdout: AnyJSON.object(report).prettyPrinted() + "\n")
+            return Output(status: 0, stdout: AnyJSON.object(report).prettyPrinted() + "\n", stderr: prepared.notes)
         }
-        return Output(status: 0, stdout: explainText(report))
+        return Output(status: 0, stdout: explainText(report), stderr: prepared.notes)
     }
 
     static func explainText(_ report: [String: AnyJSON]) -> String {

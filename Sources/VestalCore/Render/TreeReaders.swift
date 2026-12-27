@@ -99,6 +99,12 @@ public struct TreeReaders: Sendable {
         return scan.names(in: expressions, scopes)
     }
 
+    /// The sources `fields` of a widget can read.
+    static func reads(_ fields: [String: AnyJSON], model: RenderConfigModel) -> Set<String> {
+        var scan = SourceScan(model: model, popups: false)
+        return scan.names(in: .object(fields))
+    }
+
     /// The sources `expression` (or text with holes) names.
     static func named(in expression: String, model: RenderConfigModel) -> Set<String> {
         var scan = SourceScan(model: model, popups: false)

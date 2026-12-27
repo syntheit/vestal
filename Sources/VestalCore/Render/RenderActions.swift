@@ -128,6 +128,7 @@ extension RenderSession {
     /// the pages or does what `repeats` allows.
     public func key(_ key: String, isRepeat: Bool = false, data: RenderData, now: Date) -> [RenderActionEffect] {
         let key = RenderKeyMap.normalize(key)
+        actionReads = []
         if isRepeat, key == "escape" || key == "alt+i" { return [] }
         if key == "escape" {
             let shown = popupShows
@@ -218,10 +219,12 @@ extension RenderSession {
         default: list = [binding.action]
         }
         var effects: [RenderActionEffect] = []
+        data.resetReads()
         for action in list {
             guard case .object(let members) = action, !isRepeat || Self.repeats(members) else { continue }
             effects += perform(members, pass: pass, scope: scope)
         }
+        actionReads = pass.sources.union(data.reads)
         return effects
     }
 

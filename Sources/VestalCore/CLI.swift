@@ -183,9 +183,10 @@ public enum CLI {
                                Evaluate a jq expression as a widget would, with the
                                vestal functions and the config's functions
           render [--format tree|json|text] [--view <name>] [--press <key>]... [--at <time>]
-                 [--cached|--fetch|--data <dir>] [--strict]
+                 [--cached|--fetch|--data <dir>] [--strict] [--record <dir>]
                                Print the render model of a view: an outline (tree),
-                               the snapshot (json) or a rough picture (text)
+                               the snapshot (json) or a rough picture (text);
+                               --record keeps the live data as fixtures for --data
           explain <node id or widget key> [--view <name>] [--json]
                                Everything about one widget: template chain, source,
                                vars, when, fields as written and as resolved
