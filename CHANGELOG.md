@@ -225,3 +225,4 @@
 - The socket: a request with an argument of the wrong type (`{"cmd": "eval", "expr": "now", "at": "2020"}`, a `press` that is not a list, or a single number as `protocol`) gets an error that names it. Most of these arguments were ignored.
 - `vestal daemon` also replaces a running instance of another build whose status it can't read, instead of ending with an error.
 - 32 connected subscribers no longer keep `vestal toggle`, `status`, `quit` and the other commands out. One more subscriber is told that there are too many; it often saw only `send: Broken pipe`.
+- `vestal render` and `eval` no longer do the work over again when a busy instance takes between 4 and 14 seconds to answer, and `vestal fetch --timeout 10m` says after 5 minutes, the most an instance takes, that the source timed out.

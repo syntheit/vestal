@@ -322,7 +322,7 @@ public final class Resident {
             return reply(SourceListing.reply(name, runtime.snapshot(name) ?? SourceSnapshot(), source: source, raw: raw,
                                              environment: runtime.values.environment))
         }
-        let timeout = min(request.timeout ?? IPC.defaultFetchTimeout, IPC.maxFetchTimeout)
+        let timeout = request.fetchTimeout
         let environment = runtime.values.environment
         Task { [runtime] in
             switch await runtime.fetchNow(name, timeout: timeout) {

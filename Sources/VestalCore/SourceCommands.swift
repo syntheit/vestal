@@ -22,8 +22,8 @@ import Foundation
 
 public enum SourceCommands {
     public typealias Output = ConfigCommands.Output
-    /// Sends a request to the running instance with a timeout (IPCClient).
-    public typealias Client = (IPCRequest, TimeInterval) throws -> IPCResponse
+    /// Sends a request to the running instance (IPCClient).
+    public typealias Client = (IPCRequest) throws -> IPCResponse
 
     // MARK: sources
 
@@ -49,7 +49,7 @@ public enum SourceCommands {
         }
         var listing: [IPCSourceInfo]?
         if target(configPath, environment: environment, home: home, client: client).instance {
-            if let response = try? client(IPCRequest(.sources), 5), response.ok { listing = response.sources ?? [] }
+            if let response = try? client(IPCRequest(.sources)), response.ok { listing = response.sources ?? [] }
         }
         if listing == nil {
             switch load(configPath, environment: environment, home: home) {
@@ -135,9 +135,8 @@ public enum SourceCommands {
         if !options.local && target.instance {
             let request = IPCRequest(.fetch, source: options.name, raw: options.raw ? true : nil,
                                      cached: options.cached ? true : nil, timeout: options.timeout)
-            let wait = (options.timeout ?? IPC.defaultFetchTimeout) + 5
             do {
-                let response = try client(request, wait)
+                let response = try client(request)
                 if response.ok { return print(response.data ?? .null, options: options) }
                 let message = response.error ?? "fetch failed"
                 return failure(message, code: response.code == IPCResponse.notFound ? 4 : 1, options: options)
@@ -296,7 +295,7 @@ public enum SourceCommands {
     /// nothing runs.
     private static func isRunningConfig(_ path: String, home: String, client: Client) -> Bool {
         guard path != "-" else { return false }
-        guard let response = try? client(IPCRequest(.status), 5), let running = response.status?.configPath else {
+        guard let response = try? client(IPCRequest(.status)), let running = response.status?.configPath else {
             return false
         }
         let expanded = CommandRunner.expandTilde(path, home: home)
@@ -315,7 +314,7 @@ public enum SourceCommands {
         var tried: [String: String] = [:]
         var round = 0
         while true {
-            guard let response = try? client(request, 15) else { return nil }
+            guard let response = try? client(request) else { return nil }
             let missing = response.missing ?? []
             let wanted = missing.filter { tried[$0] == nil }
             let left = RenderLoader.seconds(until: deadline)
@@ -333,7 +332,7 @@ public enum SourceCommands {
                     guard left > 0 else { return }
                     var error = "no data yet"
                     do {
-                        let response = try client(IPCRequest(.fetch, source: name, timeout: left), left + 5)
+                        let response = try client(IPCRequest(.fetch, source: name, timeout: left))
                         if let message = response.error {
                             error = RenderLoader.reason(message.hasPrefix("\(name): ") ? String(message.dropFirst(name.count + 2)) : message,
                                                         deadline: deadline, timeout: timeout)

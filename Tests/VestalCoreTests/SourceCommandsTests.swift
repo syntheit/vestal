@@ -91,7 +91,7 @@ final class ResidentSourceTests: XCTestCase {
 }
 
 final class SourceCommandsTests: XCTestCase {
-    private let notRunning: SourceCommands.Client = { _, _ in throw IPCError.notRunning(path: "/x") }
+    private let notRunning: SourceCommands.Client = { _ in throw IPCError.notRunning(path: "/x") }
 
     private func makeConfig(_ extra: String = "") throws -> (config: String, dir: URL) {
         let dir = try makeTemporaryDirectory()
@@ -182,7 +182,7 @@ final class SourceCommandsTests: XCTestCase {
 
         // An instance that loaded this very file answers the fetch itself.
         var sent: [IPCRequest] = []
-        let instance: SourceCommands.Client = { request, _ in
+        let instance: SourceCommands.Client = { request in
             sent.append(request)
             if request.command == .status {
                 return .status(IPCStatus(pid: 1, version: "", visible: false, configPath: config))

@@ -7,7 +7,7 @@ import XCTest
 
 final class CommandConfigTests: XCTestCase {
     private var dir: URL!
-    private let notRunning: SourceCommands.Client = { _, _ in throw IPCError.notRunning(path: "/nowhere") }
+    private let notRunning: SourceCommands.Client = { _ in throw IPCError.notRunning(path: "/nowhere") }
 
     override func setUpWithError() throws {
         dir = try makeTemporaryDirectory()
@@ -37,8 +37,7 @@ final class CommandConfigTests: XCTestCase {
         case "explain":
             return RenderCommands.explain(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
         case "press":
-            return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client,
-                                    send: { try client($0, 1) })
+            return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client)
         case "screenshot":
             return ScreenshotCommand.run(rest, environment: environment, home: home, platform: platform, client: client,
                                          renderer: { _ in 0 })
@@ -115,7 +114,7 @@ final class CommandConfigTests: XCTestCase {
             """.utf8)))
         let snapshot = RenderSession(model: model).render(data: RenderData(sources: [:]), now: Date())
         let rendered = AnyJSON.decode(try RenderJSON.encoder.encode(snapshot))
-        return { request, _ in
+        return { request in
             asked.append(request.command)
             switch request.command {
             case .status: return .status(IPCStatus(pid: 1, version: "", visible: false, configPath: path))

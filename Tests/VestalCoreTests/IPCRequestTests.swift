@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// Request lines: bare words and JSON (`{"cmd": "show", "view": "focus"}`).
@@ -8,6 +8,16 @@ final class IPCRequestTests: XCTestCase {
         XCTAssertEqual(IPCRequest(.show).wireLine, "show", "no arguments: the bare word every server knows")
         XCTAssertEqual(IPCRequest(.toggle, view: "focus").wireLine, #"{"cmd":"toggle","view":"focus"}"#)
         XCTAssertEqual(IPCRequest(.show, view: "a\"b").wireLine, #"{"cmd":"show","view":"a\"b"}"#)
+    }
+
+    /// What the instance gives itself is always less than what the client waits.
+    func testDeadlines() {
+        XCTAssertEqual(IPCRequest(.toggle).replyTimeout, 4)
+        XCTAssertEqual(IPCRequest(.render).replyTimeout, 14)
+        XCTAssertEqual(IPCRequest(.fetch).replyTimeout, 32)
+        XCTAssertEqual(IPCRequest(.fetch, timeout: 600).fetchTimeout, 300)
+        XCTAssertEqual(IPCRequest(.fetch, timeout: 600).replyTimeout, 302)
+        XCTAssertEqual(IPCRequest(.fetch, timeout: -1).replyTimeout, 2)
     }
 
     func testParsing() {

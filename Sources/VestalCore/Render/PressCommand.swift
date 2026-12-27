@@ -29,8 +29,7 @@ public enum PressCommand {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: String = CommandRunner.homeDirectory(),
         platform: SourcePlatform,
-        client: RenderCommands.Client,
-        send: (IPCRequest) throws -> IPCResponse
+        client: RenderCommands.Client
     ) -> Output {
         var rest: [String] = []
         var key: String?
@@ -63,7 +62,7 @@ public enum PressCommand {
             var request = IPCRequest(.press)
             request.key = key
             do {
-                let response = try send(request)
+                let response = try client(request)
                 return response.ok
                     ? Output(status: 0)
                     : Output(status: 1, stderr: "vestal: \(response.error ?? "press failed")\n")

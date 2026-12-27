@@ -54,7 +54,7 @@ final class DevWidgetsTests: XCTestCase {
         try Data(userConfig.utf8).write(to: config)
         let output = RenderCommands.render(
             ["--config", config.path, "--data", directory.path, "--at", at, "--format", "text"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stderr)
         return output.stdout

@@ -90,7 +90,7 @@ final class RecipeTests: XCTestCase {
             // The CLI agrees: exit 0, and no diagnostics.
             let output = RenderCommands.render(
                 ["--config", path.path, "--data", data.path, "--at", "1790528602", "--strict"],
-                platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+                platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
                 cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
             XCTAssertEqual(output.status, 0, "\(recipe.name): \(output.stderr)")
             XCTAssertTrue(output.stdout.hasSuffix("diagnostics: 0\n"), recipe.name)
@@ -106,7 +106,7 @@ final class RecipeTests: XCTestCase {
         XCTAssertEqual(focus.views.first { $0.name == "focus" }?.key, "2")
         let output = RenderCommands.render(
             ["--config", path.path, "--data", data.path, "--at", "1790528602", "--press", "2"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertTrue(output.stdout.hasPrefix("stack v gap=32"), output.stdout)
     }

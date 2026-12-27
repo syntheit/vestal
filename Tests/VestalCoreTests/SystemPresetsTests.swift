@@ -26,7 +26,7 @@ final class SystemPresetsTests: XCTestCase {
         try Data(config.utf8).write(to: path)
         let output = RenderCommands.render(
             ["--config", path.path, "--data", dir.path, "--at", "2026-09-27T17:03:22Z", "--format", "tree"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stdout)
         return output.stdout

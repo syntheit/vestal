@@ -240,7 +240,7 @@ final class EvalCommandTests: XCTestCase {
 
     private func eval(_ arguments: [String], stdin: String = "") -> ConfigCommands.Output {
         EvalCommand.run(arguments, environment: [:], home: home.path, platform: SourcePlatform(),
-                        client: { _, _ in throw IPCError.notRunning(path: "/nowhere") },
+                        client: { _ in throw IPCError.notRunning(path: "/nowhere") },
                         cache: SnapshotCache(directory: home.appendingPathComponent("cache").path),
                         stdin: { Data(stdin.utf8) })
     }

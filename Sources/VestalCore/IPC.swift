@@ -164,6 +164,20 @@ public struct IPCRequest: Codable, Equatable, Sendable {
     /// The commands that take a `view`.
     public static let viewCommands: Set<IPCCommand> = [.show, .toggle, .render, .screenshot, .subscribe]
 
+    /// How long the source of a `fetch` may take: at most 5 minutes.
+    var fetchTimeout: TimeInterval { min(max(timeout ?? IPC.defaultFetchTimeout, 0), 300) }
+
+    /// How long the instance gets to answer. A client waits a second more, so
+    /// that it hears why there is no answer.
+    var replyTimeout: TimeInterval {
+        switch command {
+        case .fetch: fetchTimeout + 2
+        case .render, .eval: 14
+        case .screenshot: 10  // the UI has to lay out and draw
+        default: 4
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case command = "cmd", expression = "expr", protocols = "protocol"
         case view, source, raw, cached, timeout, press, template, at, role, minor, client, capabilities, whileHidden
@@ -462,10 +476,6 @@ public enum IPCError: Error, Equatable, CustomStringConvertible {
 public enum IPC {
     /// How long a `fetch` request may take when it doesn't say.
     public static let defaultFetchTimeout: TimeInterval = 30
-    /// The most a `fetch` request may ask for.
-    public static let maxFetchTimeout: TimeInterval = 300
-    /// How long the instance's UI gets to take a screenshot.
-    public static let screenshotTimeout: TimeInterval = 10
 
     /// Whether `$XDG_RUNTIME_DIR` is honored: on Linux, not on macOS.
     #if os(macOS)
@@ -577,7 +587,7 @@ public final class IPCServer: @unchecked Sendable {
     private let handlerQueue: DispatchQueue
     private let handler: IPCRequestHandler
     private let ioTimeout: TimeInterval
-    private let replyTimeout: TimeInterval
+    private let replyTimeout: TimeInterval?
     private let maxRequestLength: Int
     private let maintenanceInterval: TimeInterval
 
@@ -623,10 +633,9 @@ public final class IPCServer: @unchecked Sendable {
     ///   - queue: where `handler` (and `onLostOwnership`) runs.
     ///   - ioTimeout: how long a client gets to send its request line, and
     ///     to take its reply.
-    ///   - replyTimeout: how long the handler gets to reply. Past it the
-    ///     client is told the app timed out and a late reply is dropped. The
-    ///     default is under the client's 5s, so the client hears why. Reply
-    ///     first and do slow work afterwards.
+    ///   - replyTimeout: how long the handler gets to reply, for tests; nil:
+    ///     the request's own `replyTimeout`. Past it the client is told the
+    ///     app timed out and a late reply is dropped.
     ///   - maxRequestLength: longer request lines are refused, in bytes.
     ///   - maintenanceInterval: how often the socket and lock files are
     ///     checked (and restored if they went missing) and their timestamps
@@ -635,7 +644,7 @@ public final class IPCServer: @unchecked Sendable {
         paths: [String] = IPC.candidateSocketPaths(),
         queue: DispatchQueue = .main,
         ioTimeout: TimeInterval = 2,
-        replyTimeout: TimeInterval = 4,
+        replyTimeout: TimeInterval? = nil,
         maxRequestLength: Int = 16_384,
         maintenanceInterval: TimeInterval = 60,
         handler: @escaping IPCRequestHandler
@@ -644,7 +653,7 @@ public final class IPCServer: @unchecked Sendable {
         self.path = self.paths[0]
         self.handlerQueue = queue
         self.ioTimeout = IPC.clampTimeout(ioTimeout, minimum: 0.01, fallback: 2)
-        self.replyTimeout = IPC.clampTimeout(replyTimeout, minimum: 0.01, fallback: 4)
+        self.replyTimeout = replyTimeout
         self.maxRequestLength = max(1, maxRequestLength)
         self.maintenanceInterval = IPC.clampTimeout(maintenanceInterval, minimum: 0.05, fallback: 60)
         self.handler = handler
@@ -1074,16 +1083,7 @@ public final class IPCServer: @unchecked Sendable {
         }
         stopReading(connection)
         connection.phase = .handling
-        // A fetch may take as long as it asks for (a slow source), and a
-        // little more to reply.
-        // A screenshot waits for the UI to lay out and draw.
-        let wait: TimeInterval
-        switch request.command {
-        case .fetch: wait = max(replyTimeout, min((request.timeout ?? IPC.defaultFetchTimeout) + 2, IPC.maxFetchTimeout))
-        case .screenshot: wait = max(replyTimeout, IPC.screenshotTimeout)
-        default: wait = replyTimeout
-        }
-        connection.timer?.schedule(deadline: .now() + wait)
+        connection.timer?.schedule(deadline: .now() + (replyTimeout ?? request.replyTimeout))
         let id = connection.id
         setAwaitingHandler(id, true)
         handlerQueue.async {
@@ -1403,12 +1403,12 @@ public enum IPCClient {
     /// Throws `.notRunning` if none listens (when no path gets through, the
     /// first path's error is thrown, which is `.notRunning` unless that path
     /// itself is unusable), `.timedOut` if the reply doesn't arrive within
-    /// `timeout` seconds (connecting included), `.closed` if the instance
+    /// `timeout` seconds (connecting included; nil: what the request may take), `.closed` if the instance
     /// hangs up without one, and `.badResponse` if it can't be decoded.
     public static func send(
         _ command: IPCCommand,
         paths: [String] = IPC.candidateSocketPaths(),
-        timeout: TimeInterval = 5
+        timeout: TimeInterval? = nil
     ) throws -> IPCResponse {
         try send(IPCRequest(command), paths: paths, timeout: timeout)
     }
@@ -1417,9 +1417,9 @@ public enum IPCClient {
     public static func send(
         _ request: IPCRequest,
         paths: [String] = IPC.candidateSocketPaths(),
-        timeout: TimeInterval = 5
+        timeout: TimeInterval? = nil
     ) throws -> IPCResponse {
-        let seconds = IPC.clampTimeout(timeout, minimum: 0, fallback: 5)
+        let seconds = IPC.clampTimeout(timeout ?? request.replyTimeout + 1, minimum: 0, fallback: 5)
         let deadline = DispatchTime.now() + seconds
         let stream = try openStream(request, paths: paths, until: deadline, timeout: seconds)
         let reply = try stream.nextLine(until: deadline, timeout: seconds, limit: maxReplyLength)

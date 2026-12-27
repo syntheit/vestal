@@ -309,7 +309,7 @@ final class HomelabTests: XCTestCase {
         let directory = SampleTests.directory + "/" + sample
         var arguments = ["--config", directory + "/config.json", "--at", "2026-09-27T17:03:22Z", "--format", "text"]
         if data { arguments += ["--data", directory + "/data"] } else { arguments += ["--data", try makeTemporaryDirectory().path] }
-        let output = RenderCommands.render(arguments, platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+        let output = RenderCommands.render(arguments, platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
                                            cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stderr)
         return output.stdout
@@ -323,7 +323,7 @@ final class HomelabTests: XCTestCase {
         for (name, content) in files { try Data(content.utf8).write(to: directory.appendingPathComponent(name)) }
         let output = RenderCommands.render(
             ["--config", config.path, "--data", directory.path, "--at", "2026-09-27T17:03:22Z", "--format", "tree", "--strict"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stdout + output.stderr)
         return output.stdout
@@ -529,7 +529,7 @@ final class HomelabTests: XCTestCase {
         try put("aria2-batch.json", as: "downloads.json")
         let output = RenderCommands.render(
             ["--config", path.path, "--data", data.path, "--at", "2026-09-27T17:03:22Z", "--format", "text", "--strict"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stdout + output.stderr)
         for expected in ["jellyfin", "atlas", "Website", "Home to B2", "ubuntu-26.04-desktop-amd64.iso"] {
@@ -567,7 +567,7 @@ final class HomelabTests: XCTestCase {
         let host = CapabilitiesCommand.Host(os: "linux", ui: nil, screenshot: .init(false, "no"), hotkey: .init(false, "no"),
                                             platform: SourcePlatform())
         let output = CapabilitiesCommand.run(["--json", "--config", path.path], host: host, environment: ["PATH": "/usr/bin:/bin"],
-                                             home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
+                                             home: "/nonexistent-home", client: { _ in throw IPCError.notRunning(path: "/x") })
         XCTAssertEqual(output.status, 0, output.stderr)
         let report = try XCTUnwrap(json(output.stdout).objectValue)
         XCTAssertEqual(report["missing"], .array([.string("vestal-no-such-docker")]))
@@ -576,7 +576,7 @@ final class HomelabTests: XCTestCase {
         // And with nothing fetched, nothing is drawn.
         let directory = try makeTemporaryDirectory()
         let picture = RenderCommands.render(["--config", path.path, "--data", directory.path, "--format", "text"],
-                                            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+                                            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
                                             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(picture.stdout.trimmingCharacters(in: .whitespacesAndNewlines), "")
     }

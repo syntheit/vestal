@@ -258,7 +258,7 @@ extension ScreenshotCommand {
     /// headless one): the caller draws it another way.
     /// Otherwise the exit status (a failure's message is on stderr).
     public static func drawWithInstance(_ arguments: [String],
-                                        client: (IPCRequest, TimeInterval) throws -> IPCResponse) -> Int32? {
+                                        client: (IPCRequest) throws -> IPCResponse) -> Int32? {
         guard let model = arguments.first else { return nil }
         var request = IPCRequest(.screenshot)
         request.model = model
@@ -274,7 +274,7 @@ extension ScreenshotCommand {
         }
         let response: IPCResponse
         do {
-            response = try client(request, IPC.screenshotTimeout + 5)
+            response = try client(request)
         } catch {
             return nil
         }

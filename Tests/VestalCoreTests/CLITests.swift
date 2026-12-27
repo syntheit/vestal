@@ -417,7 +417,7 @@ final class ScreenshotInstanceTests: XCTestCase {
     func testRequest() {
         var sent: IPCRequest?
         let status = ScreenshotCommand.drawWithInstance(["/s/model.json", "--frames", "/s/f.json", "--screenshot", "/tmp/a.png",
-                                                         "--at", "1790517802.5", "--background-time", "3"]) { request, _ in
+                                                         "--at", "1790517802.5", "--background-time", "3"]) { request in
             sent = request
             return .ok
         }
@@ -433,12 +433,12 @@ final class ScreenshotInstanceTests: XCTestCase {
 
     func testFallsBackWhenNoDashboardDraws() {
         func status(_ reply: @escaping () throws -> IPCResponse) -> Int32? {
-            ScreenshotCommand.drawWithInstance(["/s/model.json", "--screenshot", "/tmp/a.png"]) { _, _ in try reply() }
+            ScreenshotCommand.drawWithInstance(["/s/model.json", "--screenshot", "/tmp/a.png"]) { _ in try reply() }
         }
         XCTAssertNil(status { throw IPCError.notRunning(path: "/tmp/vestal.sock") }, "none runs")
         XCTAssertNil(status { IPCResponse(ok: false, error: "no renderer", code: IPCResponse.unsupported) }, "headless")
         XCTAssertEqual(status { .failure("could not write /tmp/a.png") }, 1)
-        XCTAssertNil(ScreenshotCommand.drawWithInstance(["/s/model.json", "--size", "1x1"]) { _, _ in .ok },
+        XCTAssertNil(ScreenshotCommand.drawWithInstance(["/s/model.json", "--size", "1x1"]) { _ in .ok },
                      "an option only render-file knows")
     }
 }
