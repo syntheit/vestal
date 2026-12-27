@@ -67,6 +67,12 @@ final class NestedPresetTests: XCTestCase {
             "templates": {
               "tag": { "params": { "color": { "type": "color" } },
                 "widget": { "type": "badge", "text": "x", "color": { "expr": "$color" } } },
+              "worse": { "params": { "color": { "type": "color" } },
+                "widget": { "type": "badge", "text": "x", "color": { "expr": "if $color == \"bad\" then \"warn\" else \"good\" end" } } },
+              "boxedWorse": { "params": { "color": { "type": "color" } }, "widget": { "type": "stack", "children": [
+                { "type": "badge", "text": "x", "color": { "expr": "if $color == \"bad\" then \"warn\" else \"good\" end" } }] } },
+              "stepped": { "params": { "color": { "type": "any" } },
+                "widget": { "type": "badge", "text": "x", "color": { "steps": [[0, "good"], [70, "warn"]], "of": "$color" } } },
               "figure": { "params": { "color": { "type": "color" } }, "widget": { "type": "stat", "value": "1", "color": { "expr": "$color" } } },
               "boxed": { "params": { "color": { "type": "color" } },
                 "widget": { "type": "stack", "children": [{ "type": "stat", "value": "1", "color": { "expr": "$color" } }] } },
@@ -84,9 +90,15 @@ final class NestedPresetTests: XCTestCase {
             return try XCTUnwrap(colors(snapshot.root).first)
         }
         let stat = try valueColor(render(#"{ "type": "stat", "value": "1", "color": "bad" }"#))
+        let warn = try badges(render(#"{ "type": "badge", "text": "x", "color": "warn" }"#))
+        XCTAssertEqual(try badges(render(#"{ "type": "stepped", "color": 80 }"#, templates)), warn)
         for color in [#""bad""#, #"{ "expr": "if . > 2 then \"bad\" else \"good\" end" }"#] {
             XCTAssertEqual(try badges(render(#"{ "type": "tag", "source": "s", "color": \#(color) }"#, templates, s: "5")),
                            try badges(render(#"{ "type": "badge", "text": "x", "color": "bad" }"#)), color)
+            // A badge both reads its color and puts it in place: both are the result.
+            for type in ["worse", "boxedWorse"] {
+                XCTAssertEqual(try badges(render(#"{ "type": "\#(type)", "source": "s", "color": \#(color) }"#, templates, s: "5")), warn, "\(type) \(color)")
+            }
             // A stat only puts its color in place; on the same root and in a stack.
             for type in ["figure", "boxed"] {
                 XCTAssertEqual(try valueColor(render(#"{ "type": "\#(type)", "source": "s", "color": \#(color) }"#, templates, s: "5")),

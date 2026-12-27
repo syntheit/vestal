@@ -553,7 +553,14 @@ struct Expander {
            let name = ComputedValue.raw(value).stringValue, let variant = template.variants[name] {
             chosen = variant
         }
-        guard case .object(var root)? = substitute(chosen, resolved) else {
+        // One that reads its own name is computed once: `$name` is the result by then.
+        var placed = resolved
+        for (name, value) in resolved {
+            if let computed = template.expression(for: name, value), TemplateDefinition.reads(name, in: .string(computed)) {
+                placed[name] = .object(["expr": .string("$\(name)")])
+            }
+        }
+        guard case .object(var root)? = substitute(chosen, placed) else {
             return errorNode("template \"\(template.name)\" expands to nothing")
         }
         var params = carried["$params"]?.objectValue ?? [:], vars = carried["$vars"]?.objectValue ?? [:]
