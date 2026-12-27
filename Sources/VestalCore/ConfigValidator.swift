@@ -699,7 +699,7 @@ private struct Walker {
             add(.invalidValue, path, "\"\(key)\" is not a single letter; a key is assigned instead", code: "invalid-key", found: key)
             return
         }
-        if ch == "p" || ch == "i" {
+        if RenderKeyMap.autoReserved.contains(ch) {
             add(.invalidValue, path, "\"\(letter)\" is reserved (p: privacy, i: info); a key is assigned instead",
                 code: "key-conflict", found: key)
         } else if let other = hostKeys[letter] {

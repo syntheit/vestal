@@ -206,11 +206,13 @@ final class ConfigValidatorTests: XCTestCase {
           {"name": "a", "url": "https://a.example", "key": "A"},
           {"name": "b", "url": "https://b.example", "key": "a"},
           {"name": "c", "url": "https://c.example", "key": "p"},
-          {"name": "d", "url": "https://d.example", "key": "dd"}
+          {"name": "d", "url": "https://d.example", "key": "dd"},
+          {"name": "e", "url": "https://e.example", "key": "i"}
         ]}}}
         """)
         XCTAssertEqual(found.map(\.path), [
             "widgets.systems.hosts[1].key", "widgets.systems.hosts[2].key", "widgets.systems.hosts[3].key",
+            "widgets.systems.hosts[4].key",
         ])
         XCTAssertEqual(found[0].message, "\"a\" is already the key of widgets.systems.hosts[0]")
     }
