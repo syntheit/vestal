@@ -202,3 +202,4 @@
 - The colors `dim` and `subtle` are brighter: white at 46% and 65% instead of 30% and 50%. Dividers and borders without a color of their own are `dim@0.65`, as faint as before (a little fainter with a `dim` of your own). To have the old colors back: `"theme": {"colors": {"dim": "#ffffff4d", "subtle": "#ffffff80"}}`.
 - `diskBreakdown`: the "Other" part follows the palette's `dim`.
 - macOS and website: a popup's card has the palette's `bg`, as on Linux and in the docs, instead of always being nearly black. Its thin border takes the `text` color everywhere.
+- Web renderer: the aurora is drawn from `common.glsl` and `aurora.glsl`, so a page that embeds the renderer must serve both files. Without them, or with a shader that does not compile, a background is a still gradient instead of the aurora. A shader file of your own must define `vec4 background()`, as the ones in `Resources/shaders` do; one with its own `main()` no longer works.
