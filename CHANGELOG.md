@@ -143,3 +143,14 @@
 - Less writing to disk: the past values of a source that refreshes faster than every 30 seconds are saved every 30 seconds, and when the dashboard hides, the config reloads or vestal quits, not at every fetch. When vestal starts, it removes the cached files of sources defined inside widgets that the config no longer has, once they are over 30 days old.
 - Linux and the website: a view taller than the screen first loses its outer padding, then shrinks to fit, to 70% of its size at most. Before, its last rows were cut off: the `agentops` and `homelab` starters lost theirs on 1280x720 and 1366x768 screens. Views that fit look the same.
 - `to_epoch`, the time functions and `--at` also read dates as RSS, mail and HTTP write them: `Sun, 27 Sep 2026 14:03:00 GMT`. ISO 8601 times may end in a common zone name or a line break.
+- Fields that vestal accepted but ignored now work:
+  - A gauge's `center` takes a preset or a widget's name.
+  - `$meta.age` and `$meta.stale` move with the clock. A text like `{{ if $meta.stale then "(old)" else "" end }}` used to appear only when something else changed.
+  - `$value` and `steps` work in the `style` of a table column, and `$value` is `null` in a column with `text`.
+  - Horizontal `bars` take `width` and `height`, and so does the `placeholder` of `bars` and `stackedBar`. The placeholder of vertical bars takes the room of the chart, so nothing moves when the data comes.
+  - Every widget takes `minHeight` and `maxHeight`.
+  - A line break in a text with `lines` counts as one. With `lines: 1` it is a space.
+  - In a list inside a list, `$parent` in `rowId` is the outer row.
+- `theme.scale` and `style.scale` also multiply corner radii, a gauge's `thickness`, a sparkline's `strokeWidth` and `tickOverhang`. A config with a scale other than 1 that made up for this with larger numbers draws them larger.
+- `check-config` reports `$item` in a table's `header`, which is drawn outside the rows.
+- A library background whose `value` calls `now` moves with the clock. It moved only when a widget did.

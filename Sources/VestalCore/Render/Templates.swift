@@ -18,11 +18,11 @@ public enum WidgetTypes {
     public static let all: Set<String> = Set(containers + primitives)
 
     /// Fields every widget takes. `span` places a grid child.
-    public static let commonFields: Set<String> = [
-        "type", "id", "source", "input", "vars", "when", "loading", "style", "width", "height", "minWidth",
-        "maxWidth", "padding", "background", "border", "radius", "opacity", "clip", "spaceBefore", "alignSelf",
-        "action", "key", "keyHint", "alt", "span",
-    ]
+    public static let commonFields = Set(SchemaRegistry.commonWidgetKeys.map(\.name) + ["type"])
+
+    /// Those that place and frame a widget: a `switch` lends its own to the
+    /// case it shows.
+    static let boxFields = commonFields.subtracting(["type", "id", "source", "input", "vars", "when", "loading", "style"])
 
     /// Style shorthands accepted on `text`, `icon` and template instances.
     public static let styleShorthands: Set<String> = ["size", "weight", "color"]

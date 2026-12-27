@@ -98,8 +98,8 @@ public final class RenderSession {
 
     private var children: [RenderedChild] = []
     private var popupChild: RenderedChild?
-    /// The sources the background read in the last render.
-    private var backgroundSources: Set<String> = []
+    /// What the library background read from its source, with what it depends on.
+    private var background: (params: RenderBackground, child: RenderedChild)?
     private var renderedView: String?
     /// Key → node id of the last render (widget keys, popup first).
     public private(set) var widgetKeys: [String: String] = [:]
@@ -249,14 +249,12 @@ public final class RenderSession {
             }
         }
         let root = pass.root(spec, children: children, notice: notices.last?.message)
-        // The library background's data, read again on every render.
         var theme = model.theme
-        var backgroundDiagnostics: [RenderDiagnostic] = []
-        if let background = model.backgroundSpec, background.isDynamic {
-            let result = pass.renderBackground(background)
-            theme.backgroundParams = result.params
-            backgroundDiagnostics = result.diagnostics
-            backgroundSources = pass.sources.union(data.reads)
+        if let spec = model.backgroundSpec, spec.isDynamic {
+            if full || background.map({ $0.child.dependsOn(changed ?? []) || tick && $0.child.usesNow }) ?? true {
+                background = pass.renderBackground(spec)
+            }
+            theme.backgroundParams = background?.params
         }
 
         // Keys and actions: popup first (popup keys first), then the view.
@@ -285,7 +283,7 @@ public final class RenderSession {
         for child in enabledStates.sorted(by: { $0.key < $1.key }) { diagnostics += child.value.child.diagnostics }
         for child in children { diagnostics += child.diagnostics }
         if let popupChild { diagnostics += popupChild.diagnostics }
-        diagnostics += backgroundDiagnostics + notices
+        diagnostics += (background?.child.diagnostics ?? []) + notices
 
         let renderedPopup = popup.flatMap { state in
             popupChild?.node.map { RenderPopup(width: state.width, node: $0) }
@@ -303,18 +301,17 @@ public final class RenderSession {
         return child
     }
 
-    /// Every source any root child or the popup read in the last render.
+    /// Every source read for the last render.
     public var sourcesRead: Set<String> {
-        var all = Set<String>()
-        for child in children { all.formUnion(child.sources) }
-        for state in enabledStates.values { all.formUnion(state.child.sources) }
-        all.formUnion(backgroundSources)
-        if let popupChild { all.formUnion(popupChild.sources) }
-        return all
+        rendered.reduce(into: []) { $0.formUnion($1.sources) }
     }
 
-    /// Whether anything rendered calls `now` (the 1 s tick is needed).
+    /// Whether anything rendered moves with the clock (the 1 s tick is needed).
     public var usesNow: Bool {
-        children.contains(where: \.usesNow) || popupChild?.usesNow == true || enabledStates.values.contains { $0.child.usesNow }
+        rendered.contains(where: \.usesNow)
+    }
+
+    private var rendered: [RenderedChild] {
+        children + enabledStates.values.map(\.child) + [popupChild, background?.child].compactMap { $0 }
     }
 }

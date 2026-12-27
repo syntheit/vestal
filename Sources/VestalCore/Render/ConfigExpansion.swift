@@ -460,7 +460,7 @@ struct Expander {
                 widget(child, path: "\(path).children[\(index)]", depth: depth, chain: chain)
             })
         }
-        for key in ["row", "default"] {
+        for key in ["row", "default", "center"] {
             if let child = members[key] { members[key] = widget(child, path: "\(path).\(key)", depth: depth, chain: chain) }
         }
         for key in ["empty", "loading"] {

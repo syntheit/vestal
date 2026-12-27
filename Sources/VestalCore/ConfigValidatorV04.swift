@@ -302,9 +302,8 @@ struct V04Checker {
             add(.invalidValue, "\(path).loading", "unknown value \"\(mode)\" (expected hide, show or a widget)", severity: .warning)
         }
         style(w["style"], path: "\(path).style", scope: scope, inTemplate: inTemplate)
-        for field in ["width", "height", "minWidth", "maxWidth", "padding", "radius", "opacity", "clip", "spaceBefore",
-                      "alignSelf", "span"] {
-            literal(w[field], path: "\(path).\(field)", scope: scope, inTemplate: inTemplate)
+        for key in SchemaRegistry.commonWidgetKeys where key.computed && !["background", "key"].contains(key.name) {
+            literal(w[key.name], path: "\(path).\(key.name)", scope: scope, inTemplate: inTemplate)
         }
         color(w["background"], path: "\(path).background", scope: scope, inTemplate: inTemplate)
         if case .object(let border)? = w["border"], !(inTemplate && Expander.parameterReference(.object(border)) != nil) {
@@ -368,7 +367,7 @@ struct V04Checker {
                     expr(value, path: fieldPath, scope: scope, inTemplate: inTemplate)
                 }
             case "columns" where type.name == "table":
-                tableColumns(value, path: fieldPath, scope: rowScope(scope), inTemplate: inTemplate)
+                tableColumns(value, path: fieldPath, scope: scope, inTemplate: inTemplate)
             case "rowId":
                 expr(value, path: fieldPath, scope: rowScope(scope), inTemplate: inTemplate)
             case "rowAction":
@@ -507,8 +506,9 @@ struct V04Checker {
         }
     }
 
-    private mutating func tableColumns(_ value: AnyJSON, path: String, scope: Scope, inTemplate: Bool) {
+    private mutating func tableColumns(_ value: AnyJSON, path: String, scope outer: Scope, inTemplate: Bool) {
         guard case .array(let columns) = value else { return }
+        let scope = rowScope(outer)
         let shape = SchemaRegistry.shape("tableColumn")
         for (i, entry) in columns.enumerated() {
             let columnPath = "\(path)[\(i)]"
@@ -517,7 +517,7 @@ struct V04Checker {
                 add(.unknownKey, "\(columnPath).\(key)", "unknown key for table columns (known: \(shape.keyNames.joined(separator: ", ")))",
                     severity: .warning, suggestions: DidYouMean.suggestions(for: key, among: shape.keyNames))
             }
-            text(column["header"], path: "\(columnPath).header", scope: scope, inTemplate: inTemplate)
+            text(column["header"], path: "\(columnPath).header", scope: outer, inTemplate: inTemplate)
             text(column["text"], path: "\(columnPath).text", scope: scope, inTemplate: inTemplate)
             expr(column["value"], path: "\(columnPath).value", scope: scope, inTemplate: inTemplate)
             style(column["style"], path: "\(columnPath).style", scope: scope, inTemplate: inTemplate)

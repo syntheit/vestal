@@ -237,7 +237,7 @@ public enum SchemaRegistry {
             SchemaKey("font", .string, since: "0.4", examples: [.string("Inter")],
                       "Shorthand for fonts.sans."),
             SchemaKey("scale", .number, default: .int(1), since: "0.4", examples: [.double(1.25)],
-                      "Multiplies every text, icon and fixed size (not gaps or padding)."),
+                      "Multiplies every text, icon and fixed size, corner radii and line widths included (not gaps, padding, borders or dividers)."),
             SchemaKey("density", .oneOf(ThemeConfig.densities), default: .string("comfortable"), since: "0.4",
                       examples: [.string("compact")],
                       "How much room the built-in presets take. comfortable: the default look. compact: a smaller clock with the "
