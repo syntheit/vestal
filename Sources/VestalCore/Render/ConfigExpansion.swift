@@ -559,10 +559,16 @@ struct Expander {
         var params = carried["$params"]?.objectValue ?? [:], vars = carried["$vars"]?.objectValue ?? [:]
         for (name, value) in resolved where template.params[name]?.isData == true {
             ComputedValue.collectCode(value, into: &code)
-            if let computed = template.expression(for: name, value) {
+            if var computed = template.expression(for: name, value) {
+                // On one root with the template around it, `$name` in it is that one's.
+                if TemplateDefinition.reads(name, in: .string(computed)),
+                   let outer = vars[name]?.objectValue?["expr"]?.stringValue
+                       ?? params[name].map({ ComputedValue.constant(ComputedValue.raw($0)) }) {
+                    computed = "(\(outer)) as $\(name) | \(computed)"
+                }
                 vars[name] = .object(["expr": .string(computed)])
                 params[name] = nil
-            } else {
+            } else if !template.onlyPlaces(name, value) {
                 params[name] = value  // with its marks, until `nameSources` has passed them by
                 vars[name] = nil
             }

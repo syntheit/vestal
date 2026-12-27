@@ -60,6 +60,48 @@ final class NestedPresetTests: XCTestCase {
         XCTAssertEqual(badges(inner), [["good"] + plain[0].dropFirst()])
     }
 
+    /// A template whose body is a preset shares its root, and may have a
+    /// parameter of the same name.
+    func testAComputedParameterReadsTheOuterOneOfItsName() throws {
+        let templates = #"""
+            "templates": {
+              "tag": { "params": { "color": { "type": "color" } },
+                "widget": { "type": "badge", "text": "x", "color": { "expr": "$color" } } },
+              "figure": { "params": { "color": { "type": "color" } }, "widget": { "type": "stat", "value": "1", "color": { "expr": "$color" } } },
+              "boxed": { "params": { "color": { "type": "color" } },
+                "widget": { "type": "stack", "children": [{ "type": "stat", "value": "1", "color": { "expr": "$color" } }] } },
+              "sized": { "params": { "size": { "type": "any" } },
+                "widget": { "type": "stat", "value": "1", "size": { "expr": "if $size > 5 then \"lg\" else \"sm\" end" } } },
+              "limit": { "params": { "lim": { "type": "any" } }, "widget": { "type": "text", "text": "{{ $lim }}" } },
+              "twice": { "params": { "lim": { "type": "any" } }, "widget": { "type": "limit", "lim": { "expr": "$lim * 2" } } },
+              "fourfold": { "params": { "lim": { "type": "any" } }, "widget": { "type": "twice", "lim": { "expr": "$lim * 2" } } } },
+            """#
+        func valueColor(_ snapshot: RenderSnapshot) throws -> String {
+            func colors(_ node: RenderNode) -> [String] {
+                if case .text(let text) = node.content, text.text == "1" { return [text.color] }
+                return node.children.flatMap(colors)
+            }
+            return try XCTUnwrap(colors(snapshot.root).first)
+        }
+        let stat = try valueColor(render(#"{ "type": "stat", "value": "1", "color": "bad" }"#))
+        for color in [#""bad""#, #"{ "expr": "if . > 2 then \"bad\" else \"good\" end" }"#] {
+            XCTAssertEqual(try badges(render(#"{ "type": "tag", "source": "s", "color": \#(color) }"#, templates, s: "5")),
+                           try badges(render(#"{ "type": "badge", "text": "x", "color": "bad" }"#)), color)
+            // A stat only puts its color in place; on the same root and in a stack.
+            for type in ["figure", "boxed"] {
+                XCTAssertEqual(try valueColor(render(#"{ "type": "\#(type)", "source": "s", "color": \#(color) }"#, templates, s: "5")),
+                               stat, "\(type) \(color)")
+            }
+        }
+        for size in ["7", #"{ "expr": ". + 2" }"#] {
+            XCTAssertEqual(try render(#"{ "type": "sized", "source": "s", "size": \#(size) }"#, templates, s: "5").root,
+                           try render(#"{ "type": "stat", "source": "s", "value": "1", "size": "lg" }"#, s: "5").root, size)
+        }
+        for lim in ["5", #"{ "expr": "." }"#] {
+            XCTAssertEqual(try render(#"{ "type": "fourfold", "source": "s", "lim": \#(lim) }"#, templates, s: "5").root.allTexts, ["20"], lim)
+        }
+    }
+
     func testAComputedSizeReachesAStat() throws {
         let computed = try render(#"{ "type": "stat", "source": "s", "label": "x", "value": ".", "size": { "expr": "if . > 2 then \"lg\" else \"sm\" end" } }"#, s: "5")
         XCTAssertEqual(computed.root, try render(#"{ "type": "stat", "source": "s", "label": "x", "value": ".", "size": "lg" }"#, s: "5").root)
@@ -115,6 +157,7 @@ final class NestedPresetTests: XCTestCase {
         let pointer = "warning /views/main/children/0/color"
         XCTAssertEqual(codes(#"{ "steps": [[0, "good"], [3, "bad"]] }"#), [pointer])
         XCTAssertEqual(codes(#"{ "expr": "if $value > 3 then \"bad\" else \"good\" end" }"#), [pointer])
+        XCTAssertEqual(codes(#"{ "steps": [[0, "good"], [3, { "expr": "\"bad\"" }]], "of": "3" }"#), [pointer])
         XCTAssertEqual(codes(#"{ "steps": [[0, "good"], [3, "bad"]], "of": "3" }"#), [])
         XCTAssertEqual(diagnose(#"{ "views": { "main": { "children": [{ "type": "stat", "value": "1", "size": { "expr": "rond" } }] } } }"#)
             .map(\.code), ["expr-unknown-function"])
@@ -140,6 +183,7 @@ final class NestedPresetTests: XCTestCase {
         ] {
             let loaded = load(#"{ "templates": { \#(templates) }, "views": { "main": { "children": [{ "type": "a" }] } } }"#)
             XCTAssertEqual(loaded.warnings.map(\.code), ["template-cycle"], templates)
+            XCTAssertTrue(loaded.warnings.first?.message.contains("uses itself") == true, "\(loaded.warnings)")
         }
     }
 

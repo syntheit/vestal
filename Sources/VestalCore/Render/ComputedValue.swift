@@ -125,7 +125,7 @@ enum ComputedValue {
     /// An expression that yields `json`. A list or an object goes through
     /// `fromjson`: the expression parser is many times slower on a long list,
     /// and has no limit on depth.
-    private static func constant(_ json: AnyJSON) -> String {
+    static func constant(_ json: AnyJSON) -> String {
         switch json {
         case .array, .object: return AnyJSON.string(json.canonicalText()).canonicalText() + " | fromjson"
         default: return json.canonicalText()

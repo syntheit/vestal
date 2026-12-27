@@ -151,14 +151,27 @@ public struct TemplateDefinition: Equatable, Sendable {
     /// the instance starts. Nil for one that is only put in place with
     /// `{"param"}`, which is evaluated there, and for one that comes too late.
     func expression(for name: String, _ value: AnyJSON) -> String? {
-        comesTooLate(name, value) ? nil : computed(name, value)
+        adviceIfTooLate(name, value) == nil ? computed(name, value) : nil
     }
 
-    /// Whether a body reads `$name` before it can be computed: it needs the
-    /// `$value` of a widget inside, or the data that the body's `input` makes with it.
-    func comesTooLate(_ name: String, _ value: AnyJSON) -> Bool {
-        guard let text = computed(name, value) else { return false }
-        return Self.reads("value", in: .string(text)) || bodies.contains { Self.reads(name, in: $0.objectValue?["input"] ?? .null) }
+    /// What to write instead when a body reads `$name` before it can be
+    /// computed: it needs the `$value` of a widget inside, or the data that the
+    /// body's `input` makes with it, or a step is a computed color itself.
+    func adviceIfTooLate(_ name: String, _ value: AnyJSON) -> String? {
+        guard let text = computed(name, value) else { return nil }
+        if let stops = value.objectValue?["steps"]?.arrayValue {
+            if stops.contains(where: { $0.arrayValue?.last?.objectValue != nil }) { return "give each step a plain color" }
+            if value.objectValue?["of"] == nil { return "give the steps an \"of\"" }
+        }
+        let tooLate = Self.reads("value", in: .string(text)) || bodies.contains { Self.reads(name, in: $0.objectValue?["input"] ?? .null) }
+        return tooLate ? "write the value, or an expression without $value" : nil
+    }
+
+    /// Whether a computed value is only put in place, where `$name` is still
+    /// what it is around the instance.
+    func onlyPlaces(_ name: String, _ value: AnyJSON) -> Bool {
+        (ComputedValue.isExpression(value) || params[name]?.type == "color" && value.objectValue?["steps"] != nil)
+            && !bodies.contains { Self.reads(name, in: $0, popups: true) }
     }
 
     private func computed(_ name: String, _ value: AnyJSON) -> String? {
@@ -166,21 +179,19 @@ public struct TemplateDefinition: Equatable, Sendable {
               bodies.contains(where: { Self.reads(name, in: $0) }) else { return nil }
         if members.count == 1, let expression = members["expr"]?.stringValue { return expression }
         guard type == "color", case .array(let stops)? = members["steps"] else { return nil }
-        // A step may be a computed color itself, which `step` can't evaluate.
-        guard stops.allSatisfy({ $0.arrayValue?.last?.stringValue != nil }) else { return nil }
         return "(\(members["of"]?.stringValue ?? "$value")) | step(\(AnyJSON.array(stops).canonicalText()))"
     }
 
     /// Whether a text in `json` has the variable `$name`. A popup's don't count:
     /// a color it is given there is computed on the popup's own data.
-    private static func reads(_ name: String, in json: AnyJSON) -> Bool {
+    static func reads(_ name: String, in json: AnyJSON, popups: Bool = false) -> Bool {
         switch json {
         case .string(let text):
             return text.components(separatedBy: "$" + name).dropFirst().contains { rest in
                 rest.first.map { !($0.isLetter || $0.isNumber || $0 == "_") } ?? true
             }
-        case .array(let items): return items.contains { reads(name, in: $0) }
-        case .object(let members): return members.contains { $0.key != "popup" && reads(name, in: $0.value) }
+        case .array(let items): return items.contains { reads(name, in: $0, popups: popups) }
+        case .object(let members): return members.contains { (popups || $0.key != "popup") && reads(name, in: $0.value, popups: popups) }
         default: return false
         }
     }

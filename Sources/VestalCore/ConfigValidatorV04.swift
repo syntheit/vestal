@@ -443,10 +443,8 @@ struct V04Checker {
                 default:
                     literal(value, path: fieldPath, scope: rowScope(inner), inTemplate: inTemplate)
                 }
-                if template.comesTooLate(key, value) {
-                    add(.invalidValue, fieldPath, "\(template.name) reads this before it can be computed; "
-                        + (value.objectValue?["steps"] == nil ? "write the value, or an expression without $value" : "give the steps an \"of\""),
-                        severity: .warning)
+                if let advice = template.adviceIfTooLate(key, value) {
+                    add(.invalidValue, fieldPath, "\(template.name) reads this before it can be computed; \(advice)", severity: .warning)
                 }
             } else if WidgetTypes.commonFields.contains(key) {
                 commons[key] = value
