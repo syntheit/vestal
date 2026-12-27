@@ -29,7 +29,7 @@ final class FetchDemandTests: XCTestCase {
         runtime.setView(view ?? RenderConfigModel(loaded: loaded).defaultView)
         func fetched() -> Set<String> {
             Set(runtime.keys.filter { runtime.snapshot($0)?.data != nil }.map { key in
-                guard let source = runtime.source(key), key.description.hasPrefix("inline:") else { return key.description }
+                guard let source = runtime.source(key), key.hasPrefix("inline:") else { return key }
                 return source.argv?.joined(separator: " ") ?? "inline " + source.type
             })
         }
@@ -315,7 +315,7 @@ final class FetchDemandTests: XCTestCase {
         await settle()
         XCTAssertEqual(fetcher.calls, [])
         runtime.apply(config(#""clock", { "type": "aiUsage", "show": ["codex"] }"#))
-        await waitUntil { runtime.snapshot(.source("codex"))?.data != nil }
+        await waitUntil { runtime.snapshot("codex")?.data != nil }
         XCTAssertEqual(fetcher.calls, ["codex"])
         runtime.apply(config(#""clock""#))
         clock.advance(86_400)

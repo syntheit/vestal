@@ -47,7 +47,7 @@ final class RenderQueueTests: XCTestCase {
 
         func set(_ n: Int) async {
             fetcher.reply("https://feed.test/n", .data(#"{"n": \#(n)}"#))
-            _ = await runtime.fetchNow(.source("feed"))
+            _ = await runtime.fetchNow("feed")
         }
 
         func shows(_ text: String) -> Bool {

@@ -5,20 +5,21 @@ import XCTest
 /// Weather fields picked out of a recorded payload, the way the dashboard does
 /// it.
 final class PickingTests: XCTestCase {
-    /// The example setup (examples/full.json), which these payloads feed.
-    private func fullConfig() throws -> Config {
-        let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
-        XCTAssertEqual(loaded.warnings, [])
-        return loaded.config
+    /// `key` of the weather widget in `config`.
+    private func weatherOption(_ key: String, _ config: AnyJSON = DefaultConfig.tree) -> AnyJSON? {
+        config.objectValue?["widgets"]?.objectValue?["weather"]?.objectValue?[key]
     }
 
     /// The built-in defaults and examples/full.json use the same fields.
     private var bundledWeatherFields: [String: String] {
-        DefaultConfig.config.widgets["weather"]?.fields ?? [:]
+        (weatherOption("fields")?.objectValue ?? [:]).compactMapValues(\.stringValue)
     }
 
-    func testExampleWeatherFieldsMatchTheDefaults() throws {
-        XCTAssertEqual(try fullConfig().widgets["weather"]?.fields, bundledWeatherFields)
+    func testExampleWeatherFieldsMatchTheDefaults() {
+        let full = ConfigLoader.load(path: Fixture.example("full.json").path)
+        XCTAssertEqual(full.warnings, [])
+        XCTAssertEqual(weatherOption("fields", full.merged), weatherOption("fields"))
+        XCTAssertEqual(weatherOption("units", full.merged), .string("metric"))
     }
 
     /// What `weather_legacy` picks, by field.
@@ -57,7 +58,6 @@ final class PickingTests: XCTestCase {
         XCTAssertEqual(try weather(recorded(), fields, units: "kelvin")["temp"], "18°C", "unknown units read as metric")
         fields["temp"] = ".current_condition[0].temp_F"
         XCTAssertEqual(try weather(recorded(), fields, units: "imperial")["temp"], "64°F")
-        XCTAssertEqual(try fullConfig().widgets["weather"]?.units, "metric")
     }
 
     func testSunTimes() throws {

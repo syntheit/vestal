@@ -125,10 +125,7 @@ public final class RenderEngine {
         currentView = initial
         worker = Worker(model: model, view: initial)
         runtime.setView(initial)
-        runtimeObservation = runtime.observe { [weak self] event in
-            guard let self, case .snapshot(let key) = event else { return }
-            self.sourceChanged(key)
-        }
+        runtimeObservation = runtime.observe { [weak self] name in self?.sourceChanged(name) }
         // A live dashboard fetches the pictures of `image` widgets.
         ImageCache.shared.fetchesRemote = true
         imageObserver = ImageCache.shared.observe { [weak self] key in
@@ -374,7 +371,7 @@ public final class RenderEngine {
             if let changed = change(json), changed != json { replace(source, .transformed(JQValue(changed))) }
             return
         }
-        var data = runtime.snapshot(SourceListing.key(source))?.data
+        var data = runtime.snapshot(source)?.data
         if case .raw(let replaced)? = optimistic[source]?.contents { data = replaced }
         guard let json = data.flatMap(AnyJSON.decode), let changed = change(json), changed != json,
               let encoded = try? JSONEncoder().encode(changed) else { return }
@@ -441,39 +438,32 @@ public final class RenderEngine {
     /// one `auto` resolved to), else the first one it names.
     public func mediaPlayer(source: String?) -> String? {
         guard let source else { return nil }
-        let key = SourceListing.key(source)
-        if let data = runtime.snapshot(key)?.data, let player = AnyJSON.decode(data)?.objectValue?["player"]?.stringValue,
+        if let data = runtime.snapshot(source)?.data, let player = AnyJSON.decode(data)?.objectValue?["player"]?.stringValue,
            !player.isEmpty {
             return player
         }
-        return (runtime.source(key) ?? model.sources[source])?.player?.first
+        return (runtime.source(source) ?? model.sources[source])?.player?.first
     }
 
     /// For action handlers: the settings of the `timer` source named `source`
     /// (the defaults for a name that isn't one).
     public func timerSettings(source: String?) -> TimerSettings {
         guard let source else { return TimerSettings() }
-        let config = runtime.source(SourceListing.key(source)) ?? model.sources[source]
+        let config = runtime.source(source) ?? model.sources[source]
         return config.map { TimerSettings($0) } ?? TimerSettings()
     }
 
     /// For action handlers: fetch these sources now (`*`: all).
     public func refresh(_ names: [String]) {
-        let keys = names.contains("*") ? runtime.keys : names.map(SourceListing.key)
-        for key in keys {
-            Task { [runtime] in _ = await runtime.fetchNow(key) }
+        for name in names.contains("*") ? runtime.keys : names {
+            Task { [runtime] in _ = await runtime.fetchNow(name) }
         }
     }
 
     // MARK: Updating
 
-    private func sourceChanged(_ key: RuntimeKey) {
-        let name: String
-        switch key {
-        case .source(let n): name = n
-        case .host(let n): name = "host:\(n)"
-        }
-        if let replaced = optimistic[name], replaced.runs == 0, runtime.dataNumber(key) > replaced.since {
+    private func sourceChanged(_ name: String) {
+        if let replaced = optimistic[name], replaced.runs == 0, runtime.dataNumber(name) > replaced.since {
             optimistic[name] = nil
         }
         changed.insert(name)
@@ -663,14 +653,13 @@ extension RenderSources {
     @MainActor
     public static func inputs(runtime: AppRuntime, names: Set<String>, definitions: [String: SourceConfig]) -> [RenderSourceInput] {
         names.sorted().map { name in
-            let key = SourceListing.key(name)
-            let snapshot = runtime.snapshot(key)
+            let snapshot = runtime.snapshot(name)
             var series: [String: [HistorySample]] = [:]
             for (history, values) in runtime.histories.histories(source: name) {
                 series[history] = zip(values.times, values.values).map { HistorySample(time: $0, value: $1) }
             }
-            return RenderSourceInput(name: name, definition: runtime.source(key) ?? definitions[name],
-                                     data: snapshot?.data, meta: runtime.meta(key)?.json,
+            return RenderSourceInput(name: name, definition: runtime.source(name) ?? definitions[name],
+                                     data: snapshot?.data, meta: runtime.meta(name)?.json,
                                      histories: series)
         }
     }

@@ -96,8 +96,8 @@ final class LiveFetcherTests: XCTestCase {
                                   timeout: "1s")
         let runtime = AppRuntime(config: runtimeConfig(sources: ["slow": source]), cache: nil)
         runtime.startDueJobs()
-        await waitUntil(timeout: 10) { runtime.snapshot(.source("slow"))?.lastError != nil }
-        XCTAssertEqual(runtime.snapshot(.source("slow")), SourceSnapshot(lastError: "sh: timed out after 1s"))
+        await waitUntil(timeout: 10) { runtime.snapshot("slow")?.lastError != nil }
+        XCTAssertEqual(runtime.snapshot("slow"), SourceSnapshot(lastError: "sh: timed out after 1s"))
 
         let pid = try XCTUnwrap(pid_t(String(contentsOfFile: pidFile, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)))
@@ -110,9 +110,9 @@ final class LiveFetcherTests: XCTestCase {
             config: runtimeConfig(sources: ["echo": SourceConfig(type: "command", argv: ["echo", "[1, 2]"])]),
             cache: nil)
         runtime.startDueJobs()
-        await waitUntil { runtime.snapshot(.source("echo"))?.data != nil }
-        XCTAssertEqual(runtime.snapshot(.source("echo"))?.data, Data("[1, 2]\n".utf8))
-        XCTAssertNil(runtime.snapshot(.source("echo"))?.lastError)
+        await waitUntil { runtime.snapshot("echo")?.data != nil }
+        XCTAssertEqual(runtime.snapshot("echo")?.data, Data("[1, 2]\n".utf8))
+        XCTAssertNil(runtime.snapshot("echo")?.lastError)
     }
 
     // MARK: Calendar
@@ -163,8 +163,8 @@ final class LiveFetcherTests: XCTestCase {
             config: runtimeConfig(sources: ["calendar": SourceConfig(type: "calendar", refresh: "10m")]),
             fetcher: LiveFetcher(calendar: FakeCalendar(entries: [entry])), cache: nil)
         runtime.startDueJobs()
-        await waitUntil { runtime.snapshot(.source("calendar"))?.data != nil }
-        let data = try XCTUnwrap(runtime.snapshot(.source("calendar"))?.data)
+        await waitUntil { runtime.snapshot("calendar")?.data != nil }
+        let data = try XCTUnwrap(runtime.snapshot("calendar")?.data)
         XCTAssertEqual(try CalendarEntry.decodeList(data), [entry])
     }
 

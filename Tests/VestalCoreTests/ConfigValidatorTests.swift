@@ -241,7 +241,6 @@ final class ConfigValidatorTests: XCTestCase {
         // Decoded as absent: the defaults apply, and nothing traps later.
         let config = ConfigLoader.load(data: Data(text.utf8)).config
         XCTAssertEqual(config.sources["calendar"]?.days, 1)
-        XCTAssertNil(config.widgets["agenda"]?.maxEvents)
     }
 
     /// The v0.3 token-estimate options still load, and say they do nothing.

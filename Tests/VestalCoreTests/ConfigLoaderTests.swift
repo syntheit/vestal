@@ -269,12 +269,6 @@ final class ConfigLoaderTests: XCTestCase {
         let config = DefaultConfig.config
         XCTAssertNil(config.hotkey)
         XCTAssertEqual(config.theme, ThemeConfig(palette: "tokyo-night", background: "aurora"))
-        XCTAssertEqual(config.views["main"]?.order, ["clock", "systemBar", "media", "agenda", "systems", "weather"])
-        XCTAssertEqual(config.widgets["clock"], WidgetConfig(type: "clock"))
-        XCTAssertEqual(config.widgets["systemBar"]?.show, ["uptime", "disk", "battery", "network"])
-        XCTAssertEqual(config.widgets["media"], WidgetConfig(type: "media", hideWhenOff: true))
-        XCTAssertEqual(config.widgets["agenda"], WidgetConfig(type: "agendaList", source: "calendar", maxEvents: 5))
-        XCTAssertEqual(config.widgets["systems"]?.hosts, [HostConfig(name: LocalHost.shortName, source: "local")])
         XCTAssertEqual(config.sources["calendar"]?.type, "calendar")
         XCTAssertEqual(config.sources["weather"]?.url, "https://wttr.in/?m&format=j1")
         // Plus the media preset's inline source (v0.4 expansion).
@@ -292,9 +286,6 @@ final class ConfigLoaderTests: XCTestCase {
     /// options. Titles and units spell out their defaults.
     func testFullExampleIsTheOldDashboard() throws {
         let config = ConfigLoader.load(path: Fixture.example("full.json").path, platform: .macos).config
-        func rate(_ code: String) -> PickItem {
-            PickItem(label: code, pick: "rates.\(code)", format: "decimal")
-        }
         let expected = Config(
             version: 1,
             hotkey: nil,
@@ -310,62 +301,17 @@ final class ConfigLoaderTests: XCTestCase {
                 "media": SourceConfig(type: "media", player: ["auto"]),
                 "claude": SourceConfig(type: "claude"),
                 "codex": SourceConfig(type: "codex"),
-            ],
-            widgets: [
-                "clock": WidgetConfig(type: "clock", worldClocks: [
-                    WorldClock(label: "LIS", tz: "Europe/Lisbon"),
-                    WorldClock(label: "NYC", tz: "America/New_York"),
-                    WorldClock(label: "TYO", tz: "Asia/Tokyo"),
-                ]),
-                "systemBar": WidgetConfig(
-                    type: "systemBar",
-                    show: ["uptime", "disk", "battery", "claudeUsage", "network", "privacy"],
-                    privacy: PrivacyConfig(command: ["bash", "~/bin/toggle-privacy"],
-                                           stateFile: "~/.cache/privacy-mode")),
-                "claude": WidgetConfig(type: "claudeUsage"),
-                "spotify": WidgetConfig(type: "media", player: "Spotify", hideWhenOff: true),
-                "agenda": WidgetConfig(type: "agendaList", title: "Today", source: "calendar", maxEvents: 5),
-                "systems": WidgetConfig(
-                    type: "systemHealth", title: "Systems",
-                    hosts: [
-                        HostConfig(name: "atlas", source: "local"),
-                        HostConfig(name: "nas", url: "https://nas.example.com"),
-                        HostConfig(name: "edge", url: "https://edge.example.com"),
-                        HostConfig(name: "backup", url: "https://backup.example.com"),
-                    ],
-                    provider: "foyer"),
-                "exchange": WidgetConfig(
-                    type: "keyValueList", title: "Currencies", source: "rates",
-                    items: [rate("EUR"), rate("GBP"), rate("JPY")]),
-                "weather": WidgetConfig(
-                    type: "weatherCard", title: "Weather", source: "weather",
-                    fields: [
-                        "location": ".nearest_area[0].areaName[0].value",
-                        "region": ".nearest_area[0].region[0].value",
-                        "condition": ".current_condition[0].weatherDesc[0].value",
-                        "temp": ".current_condition[0].temp_C",
-                        "sunrise": ".weather[0].astronomy[0].sunrise",
-                        "sunset": ".weather[0].astronomy[0].sunset",
-                    ],
-                    units: "metric"),
-            ],
-            views: [
-                "main": ViewConfig(order: ["clock", "systemBar", "spotify", "agenda", "systems", "exchange", "weather"],
-                                   layout: "stack"),
             ])
         // Key by key, so a failure names what differs.
         XCTAssertEqual(config.version, expected.version)
         XCTAssertEqual(config.hotkey, expected.hotkey)
         XCTAssertEqual(config.theme, expected.theme)
-        XCTAssertEqual(config.views, expected.views)
         // v0.4: the presets' inline sources and the adapter's `host:<name>`
         // sources come in with the expansion.
         let named = config.sources.filter { !$0.key.hasPrefix("inline:") && !$0.key.hasPrefix("host:") }
         XCTAssertEqual(Set(named.keys), Set(expected.sources.keys))
         XCTAssertEqual(Set(config.sources.keys.filter { $0.hasPrefix("host:") }), ["host:nas", "host:edge", "host:backup"])
         for (name, source) in expected.sources { XCTAssertEqual(config.sources[name], source, name) }
-        XCTAssertEqual(Set(config.widgets.keys), Set(expected.widgets.keys))
-        for (key, widget) in expected.widgets { XCTAssertEqual(config.widgets[key], widget, key) }
         var plain = config
         plain.sources = named
         plain.expanded = nil

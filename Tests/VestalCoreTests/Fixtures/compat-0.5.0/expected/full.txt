@@ -11,7 +11,7 @@ sources
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":["main/systemBar"],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
   {"definition":{"parse":"exists","path":"~/.cache/privacy-mode","refresh":"1s","type":"file","when":"visible"},"name":"inline:502c204d","origin":"inline","refresh":"1s","status":"idle","type":"file","usedBy":["main/systemBar"],"when":"visible"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":["main/spotify"],"when":"visible"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/spotify"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"parse":"json","refresh":"4h","type":"http","url":"https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,GBP,JPY"},"name":"rates","origin":"config","refresh":"4h","status":"idle","type":"http","usedBy":["main/exchange"],"when":"always"}
   {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/spotify","main/systems"],"when":"visible"}

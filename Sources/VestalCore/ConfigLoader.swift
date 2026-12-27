@@ -294,8 +294,7 @@ public enum ConfigLoader {
                      userViews: Set<String>? = nil) -> LoadedConfig {
         var expanded = ConfigExpansion.expand(merged)
         expanded.userViews = userViews
-        var config = decodeMerged(merged)
-        config.adopt(expanded)
+        let config = decode(expanded)
         // A top-level widget of a legacy type is checked by the validator, with
         // the original messages and severities; the expansion's findings about the
         // same instance would repeat them.
@@ -354,20 +353,20 @@ public enum ConfigLoader {
 
     // MARK: Decoding
 
-    /// Decode a merged tree. Never fails: decoding is permissive (see Config),
-    /// and a tree that isn't an object gives an empty config.
+    /// The config of a merged tree, expanded. Never fails: decoding is
+    /// permissive (see Config), and a tree that isn't an object gives an empty
+    /// config.
     public static func decode(_ merged: AnyJSON) -> Config {
-        var config = decodeMerged(merged)
-        config.adopt(ConfigExpansion.expand(merged))
-        return config
+        decode(ConfigExpansion.expand(merged))
     }
 
-    /// The legacy view of a merged tree, without the expansion's sources.
-    static func decodeMerged(_ merged: AnyJSON) -> Config {
-        // Inline source objects become named sources (InlineSources).
-        guard let data = try? JSONEncoder().encode(InlineSources.extract(merged)),
-              let config = try? JSONDecoder().decode(Config.self, from: data)
-        else { return Config() }
+    private static func decode(_ expanded: ExpandedConfig) -> Config {
+        let read = expanded.top.filter { Config.CodingKeys(rawValue: $0.key) != nil }
+        var config = (try? JSONEncoder().encode(read)).flatMap { try? JSONDecoder().decode(Config.self, from: $0) } ?? Config()
+        config.expanded = expanded
+        for (name, secret) in DefaultSecrets.needed(by: config.sources.values) where config.secrets[name] == nil {
+            config.secrets[name] = secret
+        }
         return config
     }
 }

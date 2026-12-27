@@ -63,27 +63,14 @@ final class SchemaTests: XCTestCase {
             latitude: 1, longitude: 2, behind: true, also: [],
             includePast: true, focus: "25m", shortBreak: "5m", longBreak: "15m", rounds: 4, task: "t", autoStart: true)
         // The v0.3 Claude options are declared (accepted, then ignored) but
-        // not decoded; a source's `path` is still the file source's.
-        let ignored: Set<String> = ["path", "fiveHourLimit", "weeklyLimit"]
+        // not decoded.
         let sourceKeys = Set(SchemaRegistry.sourceTypes.flatMap(\.keyNames)).union(["type"])
             .subtracting(["fiveHourLimit", "weeklyLimit"])
         XCTAssertEqual(try keys(source), sourceKeys)
-        let widget = WidgetConfig(
-            type: "clock", title: "t", source: "s", worldClocks: [], show: [], privacy: PrivacyConfig(), player: "p",
-            hideWhenOff: true, maxEvents: 1, hosts: [], provider: "foyer", items: [], fields: [:], units: "metric")
-        XCTAssertEqual(try keys(widget), Set(SchemaRegistry.widgetTypes.flatMap(\.keyNames)).union(["type"]).subtracting(ignored))
-        // Theme and view keys added in v0.4 are read by the render engine
-        // from the expanded tree, not by these decoders.
-        func v03(_ shape: String) -> Set<String> {
-            Set(SchemaRegistry.shape(shape).keys.filter { $0.since == "0.3" }.map(\.name))
-        }
-        XCTAssertEqual(try keys(ThemeConfig()), v03("theme"))
-        XCTAssertEqual(try keys(ViewConfig()), v03("view"))
-        XCTAssertEqual(try keys(WorldClock(label: "a", tz: "UTC")), Set(SchemaRegistry.shape("worldClock").keyNames))
-        XCTAssertEqual(try keys(PrivacyConfig(command: [], stateFile: "s")), Set(SchemaRegistry.shape("privacy").keyNames))
-        XCTAssertEqual(try keys(HostConfig(name: "n", url: "u", source: "s", key: "k")), Set(SchemaRegistry.shape("host").keyNames))
-        XCTAssertEqual(try keys(PickItem(label: "l", source: "s", match: [:], pick: "p", picks: [:], format: "int")),
-                       Set(SchemaRegistry.shape("item").keyNames))
+        // The render engine reads the theme keys added in v0.4 from the
+        // expanded tree.
+        let theme = Set(SchemaRegistry.shape("theme").keys.filter { $0.since == "0.3" }.map(\.name))
+        XCTAssertEqual(try keys(ThemeConfig()), theme)
     }
 
     /// A source of each type decodes with the registry's defaults.

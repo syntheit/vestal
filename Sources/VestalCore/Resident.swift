@@ -310,15 +310,13 @@ public final class Resident {
         guard let name = request.source, !name.isEmpty else {
             return reply(.failure("fetch needs a source name"))
         }
-        let key = SourceListing.key(name)
-        guard let source = runtime.source(key) else {
-            let names = runtime.keys.map(\.description)
-            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(name, among: names),
+        guard let source = runtime.source(name) else {
+            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(name, among: runtime.keys),
                                      code: IPCResponse.notFound))
         }
         let raw = request.raw ?? false
         if request.cached == true {
-            guard let snapshot = runtime.snapshot(key), snapshot.data != nil else {
+            guard let snapshot = runtime.snapshot(name), snapshot.data != nil else {
                 return reply(.failure("\(name): no data yet"))
             }
             return reply(SourceListing.reply(snapshot, source: source, raw: raw,
@@ -327,7 +325,7 @@ public final class Resident {
         let timeout = min(request.timeout ?? IPC.defaultFetchTimeout, IPC.maxFetchTimeout)
         let expressions = SourceExpressions(config: loaded.config)
         Task { [runtime] in
-            switch await runtime.fetchNow(key, timeout: timeout) {
+            switch await runtime.fetchNow(name, timeout: timeout) {
             case .success(let snapshot):
                 reply(SourceListing.reply(snapshot, source: source, raw: raw, expressions: expressions))
             case .failure(let error):
@@ -527,17 +525,10 @@ public final class Resident {
 
     /// What `vestal status` prints.
     public func status() -> IPCStatus {
-        var sources: [IPCSourceStatus] = []
-        for key in runtime.keys {
-            let snapshot = runtime.snapshot(key)
-            switch key {
-            case .source(let name):
-                sources.append(IPCSourceStatus(name: name, type: runtime.source(key)?.type ?? "",
-                                               fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError))
-            case .host:
-                sources.append(IPCSourceStatus(name: key.description, type: "health",
-                                               fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError))
-            }
+        let sources = runtime.keys.map { name in
+            let snapshot = runtime.snapshot(name)
+            return IPCSourceStatus(name: name, type: runtime.source(name)?.type ?? "",
+                                   fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError)
         }
         var warnings = loaded.runtimeWarnings
         if let reloadProblem { warnings.append(reloadProblem) }

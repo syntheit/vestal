@@ -185,6 +185,9 @@ public enum ConfigCommands {
             let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
             add(["sources", name, "argv"], "source \"\(name)\", every \(refresh), shown or hidden", argv, env: env)
         }
+        let expanded = ConfigExpansion.expand(merged)
+        let expandedSources = expanded.top["sources"]?.objectValue ?? [:]
+        var hosts: Set<String> = []
         for (name, value) in (top["widgets"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
             guard let widget = value.objectValue, let type = widget["type"]?.stringValue else { continue }
             switch OriginalWidgets.canonicalType(type) {
@@ -195,13 +198,16 @@ public enum ConfigCommands {
                 }
             case "systemHealth":
                 for (i, host) in (widget["hosts"]?.arrayValue ?? []).enumerated() {
-                    guard let host = host.objectValue, host["source"] == nil,
-                          let url = host["url"]?.stringValue else { continue }
-                    let interval = host["interval"]?.stringValue ?? OriginalWidgets.healthInterval
-                    let label = host["name"]?.stringValue.map { "host \"\($0)\"" } ?? "a host"
+                    // What its provider's template runs: the source
+                    // `host:<name>`, made by the first widget with the name.
+                    guard let host = host.objectValue, host["source"] == nil, host["url"]?.stringValue != nil,
+                          let hostName = host["name"]?.stringValue, top["sources"]?.objectValue?["host:\(hostName)"] == nil,
+                          let source = expandedSources["host:\(hostName)"]?.objectValue, source["type"] == .string("command"),
+                          let argv = strings(source["argv"]), hosts.insert(hostName).inserted else { continue }
+                    let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh
+                    let shown = source["when"]?.stringValue == "visible" ? " while the dashboard is shown" : ", shown or hidden"
                     add(["widgets", name, "hosts", String(i), "url"],
-                        "widget \"\(name)\", \(label): every \(interval) while the dashboard is shown",
-                        AsyncData.foyerHealthArgv(url: url))
+                        "widget \"\(name)\", host \"\(hostName)\": every \(refresh)\(shown)", argv)
                 }
             default:
                 break
@@ -209,10 +215,7 @@ public enum ConfigCommands {
         }
         // Named sources whose type is a source template (`foyer`, the
         // user's own) run what their expanded body says.
-        let expanded = ConfigExpansion.expand(merged)
-        let expandedSources = expanded.top["sources"]?.objectValue ?? [:]
-        for (name, value) in expandedSources.sorted(by: { $0.key < $1.key })
-        where !name.hasPrefix("inline:") && !name.hasPrefix("host:") {
+        for (name, value) in expandedSources.sorted(by: { $0.key < $1.key }) {
             guard let source = value.objectValue, source["type"]?.stringValue.map(SourceConfig.canonicalType) == "command",
                   let argv = strings(source["argv"]), !argv.isEmpty,
                   let raw = top["sources"]?.objectValue?[name]?.objectValue, let template = raw["type"]?.stringValue,

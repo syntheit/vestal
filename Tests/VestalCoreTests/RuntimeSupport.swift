@@ -163,13 +163,13 @@ struct RefusingFetcher: SourceFetcher {
 /// Collects runtime events.
 @MainActor
 final class EventLog {
-    private(set) var events: [RuntimeEvent] = []
+    private(set) var events: [String] = []
 
     init(_ runtime: AppRuntime) {
         runtime.observe { [weak self] event in self?.events.append(event) }
     }
 
-    func count(_ key: RuntimeKey) -> Int { events.filter { $0 == .snapshot(key) }.count }
+    func count(_ key: String) -> Int { events.filter { $0 == key }.count }
 }
 
 extension XCTestCase {

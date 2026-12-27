@@ -363,7 +363,7 @@ final class AIUsageTests: XCTestCase {
         await settle()
         XCTAssertEqual(fetcher.count("codex"), 0, "visible-only")
         runtime.setVisible(true)
-        await waitUntil { runtime.snapshot(.source("codex"))?.data != nil }
+        await waitUntil { runtime.snapshot("codex")?.data != nil }
         XCTAssertEqual(fetcher.count("codex"), 1)
 
         clock.advance(30)

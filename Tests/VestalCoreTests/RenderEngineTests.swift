@@ -557,6 +557,60 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(RenderKeyMap.normalize("esc"), "escape")
     }
 
+    func testAutoKeysTakeTheNextFreeLetter() {
+        let m = model("""
+            { "version": 1,
+              "widgets": {
+                "hosts": { "type": "list", "rowId": ".",  "items": [ "alpha", "atlas", "Anchor", "42nd", "tan" ],
+                  "row": { "type": "text", "text": "{{ . }}", "key": "auto", "action": { "copy": "{{ . }}" } } },
+                "explicit": { "type": "text", "text": "x", "key": "A", "action": { "copy": "x" } }
+              },
+              "views": { "main": { "children": ["hosts", "explicit"] } } }
+            """)
+        let session = self.session(m)
+        _ = session.render(data: data(m, [:]), now: Self.now)
+        XCTAssertEqual(session.widgetKeys, ["a": "main/explicit", "l": "main/hosts/@alpha", "t": "main/hosts/@atlas",
+                                            "n": "main/hosts/@Anchor", "d": "main/hosts/@42nd"], "tan finds no free letter")
+    }
+
+    /// `show` in its order, without repeats and unknown items; privacy last.
+    func testSystemBarItems() {
+        let s = render("""
+            { "sources": { "system": { "type": "system" } },
+              "widgets": { "bar": { "type": "systemBar", "show": ["privacy", "network", "cpu", "network", "uptime"],
+                                    "privacy": { "command": ["t"], "stateFile": "/s" } } },
+              "views": { "main": { "children": ["bar"] } } }
+            """, sources: ["system": #"{"uptime": 3600, "network": {"rx": 1, "tx": 2}}"#])
+        XCTAssertEqual(node(s, "main/bar/0")?.children.map(\.id), ["main/bar/0/@network/=network", "main/bar/0/@uptime/=uptime"])
+        XCTAssertNotNil(node(s, "main/bar/2"), "the privacy item")
+    }
+
+    func testThePrivacyKeyBelongsToTheFirstBarShowingIt() {
+        let privacy = #""privacy": { "command": ["t"], "stateFile": "/s" }"#
+        let m = model("""
+            { "sources": { "system": { "type": "system" } },
+              "widgets": { "plain": { "type": "systemBar", "show": ["uptime"], \(privacy) },
+                           "half": { "type": "systemBar", "privacy": { "command": ["t"] } },
+                           "second": { "type": "systemBar", \(privacy) }, "third": { "type": "systemBar", \(privacy) } },
+              "views": { "main": { "children": ["plain", "half", "second", "third"] } } }
+            """)
+        let session = self.session(m)
+        let s = session.render(data: data(m, ["system": #"{"uptime": 3600}"#]), now: Self.now)
+        XCTAssertEqual(session.widgetKeys, ["p": "main/second/2"])
+        for (bar, shown) in [("plain", false), ("half", false), ("second", true), ("third", true)] {
+            XCTAssertEqual(node(s, "main/\(bar)")?.children.contains { $0.id == "main/\(bar)/2" }, shown, bar)
+        }
+    }
+
+    func testAKeyValueListIsTitledAfterItsKey() {
+        let s = render("""
+            { "sources": { "s": { "type": "file", "path": "/s" } },
+              "widgets": { "fx": { "type": "keyValueList", "source": "s", "items": [{ "label": "A", "pick": "a" }] } },
+              "views": { "main": { "children": ["fx"] } } }
+            """, sources: ["s": #"{"a": 1}"#])
+        XCTAssertEqual(text(node(s, "main/fx/0/0"))?.text, "FX")
+    }
+
     func testPopupOpensFirstInKeysAndCloses() {
         let m = keyed()
         let session = self.session(m)

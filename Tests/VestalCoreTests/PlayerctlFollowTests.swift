@@ -551,7 +551,7 @@ final class PlayerctlFollowTests: XCTestCase {
 
     @MainActor
     func testHidingDuringAReadAfterAChangeKeepsThePlayer() async {
-        let inner = FakeFetcher(), key = RuntimeKey.source("music")
+        let inner = FakeFetcher(), key = "music"
         inner.reply("media", .data(#"{"player": "spotify"}"#))
         let fetcher = FollowRecordingFetcher(inner: inner)
         let config = loadConfig(#"{"sources": {"music": {"type": "media", "when": "always", "player": "spotify"}}}"#)

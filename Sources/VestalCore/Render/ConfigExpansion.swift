@@ -47,8 +47,8 @@ public enum ConfigExpansion {
     public static let maxDepth = 16
 
     public static func expand(_ merged: AnyJSON) -> ExpandedConfig {
-        // Inline sources the user wrote are named first, as the legacy decoder
-        // names them (a template parameter then holds the name).
+        // Inline sources the user wrote are named first, so that a template
+        // parameter holds the name.
         guard case .object(var top) = InlineSources.extract(merged) else {
             return ExpandedConfig(tree: merged, registry: .standard, warnings: [], notes: [])
         }

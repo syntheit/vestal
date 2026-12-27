@@ -294,8 +294,7 @@ public struct IPCSourceInfo: Codable, Equatable, Sendable {
     public var refresh: String
     /// "always" or "visible".
     public var when: String
-    /// "config", "builtin", "inline", "adapter" (an original widget's) or
-    /// "health" (a foyer host).
+    /// "config", "builtin", "inline" or "health" (a systemHealth host).
     public var origin: String
     /// The main view's widgets that read it, as `view/widget`.
     public var usedBy: [String]

@@ -8,7 +8,7 @@ sources
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
   {"definition":{"path":"~/.local/share/vestal/habits.json","type":"file"},"name":"habits","origin":"config","refresh":"30s","status":"idle","type":"file","usedBy":["focus/3"],"when":"always"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar"],"when":"visible"}
   {"definition":{"focus":"25m","task":"Writing: onboarding copy","type":"timer"},"name":"timer","origin":"config","refresh":"1s","status":"idle","type":"timer","usedBy":["focus/timer"],"when":"visible"}
