@@ -199,14 +199,15 @@ in
         node: (first(.root | .. | objects | select(.id == "main/clock/0")) | .text = "17:03:23") }] }' \
         "$HOME/model.json" > "$HOME/patch.json"
 
-      # A patch replaces the button between the press and the release.
+      # A patch replaces the button between the press and the release. The view is
+      # 1000 points tall, so it is drawn at 0.72 and the button from y 576.
       node='{ id: "button", type: "text", text: "A button", action: true, width: 400, height: 200 }'
       jq -n "{ type: \"snapshot\", protocol: 1, seq: 1, view: \"main\", views: [], visible: true, theme: { background: \"none\" }, diagnostics: [],
-        root: { id: \"main\", type: \"stack\", axis: \"v\", width: \"fill\", height: \"fill\", children: [$node] } }" > "$HOME/button.json"
+        root: { id: \"main\", type: \"stack\", axis: \"v\", width: \"fill\", height: \"fill\", children: [{ id: \"above\", type: \"spacer\", height: 800 }, $node] } }" > "$HOME/button.json"
       jq -n "{ type: \"patch\", protocol: 1, base: 1, seq: 2, ops: [{ op: \"replace\", id: \"button\", node: $node }] }" > "$HOME/button-patch.json"
       for seconds in 4 15 60; do
         vestal render-file "$HOME/button.json" --patch "$HOME/button-patch.json" --interval $seconds --exit-after $((seconds * 2)) > "$HOME/invoked" &
-        pointer 1280x720 wait $((seconds * 500)) move 200 100 wait 100 down wait $((seconds * 1000)) up wait 100
+        pointer 1280x720 wait $((seconds * 500)) move 300 700 wait 100 down wait $((seconds * 1000)) up wait 100
         wait $!
         if grep -qxF '{"cmd":"invoke","id":"button"}' "$HOME/invoked"; then break; fi
       done

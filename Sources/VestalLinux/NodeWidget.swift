@@ -95,8 +95,9 @@ struct Rect {
 /// Allocates `child` at `frame` in its parent's coordinates. Edges are
 /// rounded independently so rounding never accumulates along a stack; the
 /// size is at least the child's minimum, which only a label has, so GTK never
-/// sees it underallocated (content that doesn't fit overflows).
-func place(_ child: WidgetPtr, _ frame: Rect, baseline: Int32 = -1) {
+/// sees it underallocated (content that doesn't fit overflows). `scale`
+/// shrinks what is drawn and clicked towards the frame's top left corner.
+func place(_ child: WidgetPtr, _ frame: Rect, scale: Double = 1) {
     var minW: Int32 = 0, minH: Int32 = 0
     gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &minW, nil, nil, nil)
     let x0 = frame.x.rounded(), y0 = frame.y.rounded()
@@ -105,8 +106,10 @@ func place(_ child: WidgetPtr, _ frame: Rect, baseline: Int32 = -1) {
     gtk_widget_measure(child, GTK_ORIENTATION_VERTICAL, width, &minH, nil, nil, nil)
     var height = pixels((frame.y + frame.height).rounded() - y0)
     height = max(height, minH)
-    var allocation = GtkAllocation(x: pixels(x0), y: pixels(y0), width: width, height: height)
-    gtk_widget_size_allocate(child, &allocation, baseline)
+    var origin = graphene_point_t(x: Float(pixels(x0)), y: Float(pixels(y0)))
+    var transform = gsk_transform_translate(nil, &origin)
+    if scale != 1 { transform = gsk_transform_scale(transform, Float(scale), Float(scale)) }
+    gtk_widget_allocate(child, width, height, -1, transform)
 }
 
 /// A size or position in whole logical pixels for GTK: non-finite values

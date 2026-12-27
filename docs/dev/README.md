@@ -36,7 +36,7 @@ On Linux `nix flake check` also draws, in a headless sway with Mesa's software r
 
 - `backgrounds`: every `theme.background` draws, none is blank and no two are the same. The pictures are in the result.
 - `frames`: where every node of the starters and ten samples ends up at 1280x720 and 1920x1080, compared with `nix/tests/frames`. When a change moves something on purpose, copy the new frames over with the command at the top of the file.
-- `clicks`: a mouse click opens a link and a key opens another, on a running vestal; a held key acts once unless its action has `"repeat": true`; and a click counts when a patch replaces its node before the release. Then it prints how many times vestal calls `gtk_widget_measure` for the first layout and for one patch.
+- `clicks`: a mouse click opens a link and a key opens another, on a running vestal; a held key acts once unless its action has `"repeat": true`; and a click counts in a view that is shrunk to fit, and when a patch replaces its node before the release. Then it prints how many times vestal calls `gtk_widget_measure` for the first layout and for one patch.
 
 The two tools behind `clicks` are in `scripts/gtk-tools`; `nix build .#checks.x86_64-linux.clicks.tools` builds both. The keyboard is nixpkgs' `wtype`: `wtype -s 500 -P o -s 2000 -p o` holds `o` for 2 s (the first wait lets vestal see the new keyboard). For example, with `vestal daemon` shown in `scripts/sandbox.sh --display software --size 1280x720`:
 
