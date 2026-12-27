@@ -126,8 +126,8 @@ A whole number above zero followed by `s`, `m`, `h` or `d`: `"30s"`, `"5m"`, `"4
 | Name | Kind | Value |
 |---|---|---|
 | `text` | semantic | `#ffffff` |
-| `subtle` | semantic | `#ffffff80` (white 50%) |
-| `dim` | semantic | `#ffffff4d` (white 30%) |
+| `subtle` | semantic | `#ffffffa6` (white 65%) |
+| `dim` | semantic | `#ffffff76` (white 46%) |
 | `accent` | semantic | `#7aa1f7` |
 | `good`, `warn`, `bad` | semantic | `green`, `yellow`, `red` |
 | `bg` | semantic | `#1a1c26` |
@@ -480,7 +480,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 | `gauge` | `value`, `max`, `min`, `text` (`{{ $value \| round }}`), `label`, `size` (64), `thickness` (6), `sweep` (270; 360 closes it, starting at the top), `color`, `trackColor`, `dot` (false), `dotColor`, `ticks` (0), `labels`, `center` (a widget), `textStyle`, `labelStyle` | A ring with center text and a label under it; `dot` marks the fill's end, `ticks` and `labels` the outside and inside. |
 | `sparkline` | `values` (expr: an array of numbers), or `value` + `history` (`{size, every}`); `min`, `max` (the data's own), `width` (`fill`), `height` (24), `color` (`accent`; may use `$value`, the last point), `fill`, `strokeWidth` (1.5), `dot` (false), `dotAt` (a dot at this fraction of the width, 0 to 1), `dotColor` | A line. Fewer than two points draws nothing. |
 | `keyValue` | `items` (a list of `{label, value` + `format` or `text, color, source, vars, when, action, key}`), `gap` (24), `align` (`center`), `labelStyle`, `valueStyle` | Labeled values side by side. An item whose source has no data, whose `when` is false, or whose value is `null` is skipped; with none left the widget is hidden. |
-| `divider` | `axis` (`h`; `v`), `thickness` (0.5), `color` (`dim`) | A rule that fills the width (or height). |
+| `divider` | `axis` (`h`; `v`), `thickness` (0.5), `color` (`dim@0.65`) | A rule that fills the width (or height). |
 | `spacer` | `min` (0); with `width` or `height` a fixed gap | Flexible space along the parent's axis. |
 | `bars` | `values` (expr: numbers, or `{value, label, color}`), `orientation` (`vertical`; `horizontal`), `max` (the largest), `labels` (false vertical, true horizontal), `color` (`accent`; may use `steps`), `barWidth`, `gap` (3 vertical, 6 horizontal), `format`, `labelWidth`, `width` (160 vertical), `height` (48 vertical), `placeholder` | A bar chart: columns, or a row per bar with label and value. |
 | `stackedBar` | `segments` (expr: `{value, label, color}`), `total` (the sum), `legend` (false), `color`, `trackColor` (`track`), `radius` (half the height), `height` (8), `placeholder` | One bar split into colored segments; what they leave is the track. |

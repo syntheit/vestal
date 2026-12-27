@@ -927,7 +927,7 @@ final class RenderPass {
         var node = RenderNode(id: id, .divider(.init(
             axis: axis,
             thickness: number(w["thickness"], id: id, field: "thickness", scope: scope) ?? 0.5,
-            color: w["color"].flatMap { color($0, id: id, field: "color", scope: scope, value: nil) } ?? "dim")))
+            color: w["color"].flatMap { color($0, id: id, field: "color", scope: scope, value: nil) } ?? "dim@0.65")))
         if axis == .h { node.width = .fill }
         return node
     }
@@ -969,7 +969,7 @@ final class RenderPass {
         if case .object(let border)? = w["border"] {
             let width = number(border["width"], id: id, field: "border.width", scope: scope) ?? 1
             if width > 0 {
-                let tint = color(border["color"] ?? .string("dim"), id: id, field: "border.color", scope: scope, value: nil) ?? "dim"
+                let tint = color(border["color"] ?? .string("dim@0.65"), id: id, field: "border.color", scope: scope, value: nil) ?? "dim@0.65"
                 node.border = RenderBorder(color: tint, width: width)
             }
         }

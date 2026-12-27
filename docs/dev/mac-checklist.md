@@ -24,3 +24,4 @@ CI compiles the macOS app, runs its tests and compares pictures with the base of
 - [ ] Traffic: with more than 4 GB received since the start, `vestal fetch system` during a large download gives `network.rx` its real rate, and `network.today` grows with it.
 - [ ] Any player: with `{ "version": 1 }` and Spotify closed, play something in Music. macOS asks once whether Vestal may control Music; then the media row shows the track. With Spotify playing too, the row shows Spotify. With neither running, no question comes and there is no row.
 - [ ] Popup card: with the default palette, open a host's popup from `systemHealth`: the card is `#1a1c26` with a faint light edge and a shadow. With `"theme": {"colors": {"bg": "#f5f5f5", "text": "#111111", "subtle": "#111111a6", "dim": "#11111176"}}` it is a light card with dark text.
+- [ ] Text: `dim` and `subtle` texts read well over the blur and the aurora, and dividers are as faint as in 0.5.0.

@@ -290,7 +290,7 @@ export function timelineSVG(n, w, h, env) {
   const itemWidth = (s) => env.textWidth({ size: 10, weight: 500, font: "sans" }, s);
   const tickWidth = (s) => env.textWidth({ size: 9, weight: 400, font: "sans" }, s);
   let out = "";
-  const grid = pal.css("dim@0.3");
+  const grid = pal.css("dim@0.2");
   for (const t of ticks) {
     const x = Math.round(t.at * w) + 0.25;
     out += rect(x - 0.25, 0, 0.5, area, 0, grid);

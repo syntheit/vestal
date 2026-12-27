@@ -3198,7 +3198,7 @@ vestal turns config and data into a resolved tree of nodes, and a UI only draws 
   "visible": true,
   "theme": {
     "background": "aurora",
-    "colors": { "text": "#ffffffff", "subtle": "#ffffff80", "dim": "#ffffff4d", "accent": "#7aa1f7ff", "…": "…" },
+    "colors": { "text": "#ffffffff", "subtle": "#ffffffa6", "dim": "#ffffff76", "accent": "#7aa1f7ff", "…": "…" },
     "fonts": { "sans": null, "mono": null, "rounded": null },
     "icons": { "set": "phosphor", "fonts": { "regular": "Phosphor", "fill": "Phosphor-Fill" } }
   },
@@ -4224,8 +4224,8 @@ Prefer the semantic names; they follow the palette. `tokyo-night`, the only buil
 | Name | Kind | Value |
 |---|---|---|
 | `text` | semantic | `#ffffff` |
-| `subtle` | semantic | `#ffffff80` (white 50%) |
-| `dim` | semantic | `#ffffff4d` (white 30%) |
+| `subtle` | semantic | `#ffffffa6` (white 65%) |
+| `dim` | semantic | `#ffffff76` (white 46%) |
 | `accent` | semantic | `#7aa1f7` |
 | `good` | semantic | `#73cf8f` (as `green`) |
 | `warn` | semantic | `#e3c975` (as `yellow`) |
@@ -4514,7 +4514,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `minWidth`, `maxWidth`, `minHeight`, `maxHeight` | number | none | |
 | `padding` | number or `[top, right, bottom, left]` | `0` | |
 | `background` | color | none | Painted behind the padded frame. |
-| `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
+| `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim@0.65`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
 | `radius` | number | `0` | Corner radius of the background and the border. |
 | `opacity` | 0 to 1 | `1` | |
 | `clip` | boolean | `false` | Clip the children to the frame. |

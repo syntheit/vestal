@@ -105,7 +105,7 @@ extension NodeView {
         let laneGap = 2.0
         let laneHeight = max(1, (area - laneGap * (lanes - 1)) / lanes)
 
-        let grid = theme.color("dim@0.3")
+        let grid = theme.color("dim@0.2")
         for tick in timeline.ticks {
             let x = (tick.at * width).rounded() + 0.25
             fillRounded(snapshot, Rect(x: box.x + x - 0.25, y: box.y, width: 0.5, height: area), radius: 0, color: grid)

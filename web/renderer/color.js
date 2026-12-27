@@ -3,7 +3,7 @@
 // multiplies the alpha, an unknown name draws as `text`.
 
 const TOKYO_NIGHT = {
-  text: "#ffffffff", subtle: "#ffffff80", dim: "#ffffff4d", accent: "#7aa1f7ff", bg: "#1a1c26ff",
+  text: "#ffffffff", subtle: "#ffffffa6", dim: "#ffffff76", accent: "#7aa1f7ff", bg: "#1a1c26ff",
   track: "#ffffff0f", scrim: "#000000a6", good: "#73cf8fff", warn: "#e3c975ff", bad: "#f06b6bff",
 };
 

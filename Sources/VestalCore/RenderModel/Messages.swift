@@ -151,8 +151,8 @@ public struct RenderTheme: Equatable, Sendable, Codable {
     /// The `tokyo-night` palette, resolved to `#rrggbbaa`.
     public static let tokyoNight: [String: String] = [
         "text": "#ffffffff",
-        "subtle": "#ffffff80",
-        "dim": "#ffffff4d",
+        "subtle": "#ffffffa6",
+        "dim": "#ffffff76",
         "accent": "#7aa1f7ff",
         "good": "#73cf8fff",
         "warn": "#e3c975ff",

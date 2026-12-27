@@ -127,8 +127,8 @@ Prefer the semantic names; they follow the palette. `tokyo-night`, the only buil
 | Name | Kind | Value |
 |---|---|---|
 | `text` | semantic | `#ffffff` |
-| `subtle` | semantic | `#ffffff80` (white 50%) |
-| `dim` | semantic | `#ffffff4d` (white 30%) |
+| `subtle` | semantic | `#ffffffa6` (white 65%) |
+| `dim` | semantic | `#ffffff76` (white 46%) |
 | `accent` | semantic | `#7aa1f7` |
 | `good` | semantic | `#73cf8f` (as `green`) |
 | `warn` | semantic | `#e3c975` (as `yellow`) |

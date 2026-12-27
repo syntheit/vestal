@@ -66,7 +66,7 @@ extension DefaultPresets {
     /// The disk categories as a stacked bar: each configured path, then
     /// what the volume holds beyond them as "Other".
     private static let diskSegments = #"""
-    . as $u | ($u | map(.bytes) | add // 0) as $sum | [range(0; $u | length) | . as $i | $u[$i] as $x | {value: $x.bytes, label: "\($x.label) \($x.bytes | fmt_bytes)", color: (["orange", "accent", "teal", "cyan", "purple", "good"] | .[$i % 6])}] + [{value: ($disk.used - $sum), label: "Other \($disk.used - $sum | fmt_bytes)", color: "#ffffff4d"}]
+    . as $u | ($u | map(.bytes) | add // 0) as $sum | [range(0; $u | length) | . as $i | $u[$i] as $x | {value: $x.bytes, label: "\($x.label) \($x.bytes | fmt_bytes)", color: (["orange", "accent", "teal", "cyan", "purple", "good"] | .[$i % 6])}] + [{value: ($disk.used - $sum), label: "Other \($disk.used - $sum | fmt_bytes)", color: "dim"}]
     """#
 
     /// The system presets, name → definition.

@@ -24,7 +24,7 @@ vestal turns config and data into a resolved tree of nodes, and a UI only draws 
   "visible": true,
   "theme": {
     "background": "aurora",
-    "colors": { "text": "#ffffffff", "subtle": "#ffffff80", "dim": "#ffffff4d", "accent": "#7aa1f7ff", "…": "…" },
+    "colors": { "text": "#ffffffff", "subtle": "#ffffffa6", "dim": "#ffffff76", "accent": "#7aa1f7ff", "…": "…" },
     "fonts": { "sans": null, "mono": null, "rounded": null },
     "icons": { "set": "phosphor", "fonts": { "regular": "Phosphor", "fill": "Phosphor-Fill" } }
   },
