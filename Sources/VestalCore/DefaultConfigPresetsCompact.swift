@@ -197,7 +197,7 @@ extension DefaultPresets {
             "children": [
               { "type": "icon", "size": 10, "weight": "fill", "color": "subtle",
                 "name": { "expr": "if .muted then \"speaker-x\" else ((.volume // 0) | step([[0, \"speaker-none\"], [1, \"speaker-low\"], [66, \"speaker-high\"]])) end" } },
-              { "type": "text", "text": "{{ .volume // 0 }}%", "when": "(.muted | not) and (. == null or .volume != null)", "style": { "size": 11, "font": "mono", "color": "subtle" } }
+              { "type": "text", "text": "{{ .volume }}%", "when": "(.muted | not) and .volume != null", "style": { "size": 11, "font": "mono", "color": "subtle" } }
             ] }
         ]
       },

@@ -12,13 +12,14 @@ final class SystemPresetsTests: XCTestCase {
     }
 
     /// Renders `widgets` (a JSON object of widgets) as a view with `system.json` set to `system`.
-    private func render(_ widgets: String, system: [String: Any], extra: [String: String] = [:], sources: String = "{}") throws -> String {
+    private func render(_ widgets: String, system: [String: Any], extra: [String: String] = [:], sources: String = "{}",
+                        density: String = "comfortable") throws -> String {
         let dir = try makeTemporaryDirectory()
         try JSONSerialization.data(withJSONObject: system).write(to: dir.appendingPathComponent("system.json"))
         for (name, text) in extra { try Data(text.utf8).write(to: dir.appendingPathComponent(name)) }
         let names = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(widgets.utf8)) as? [String: Any]).keys.sorted()
         let config = """
-        { "version": 1, "sources": \(sources), "widgets": \(widgets),
+        { "version": 1, "theme": { "density": "\(density)" }, "sources": \(sources), "widgets": \(widgets),
           "views": { "main": { "children": \(String(decoding: try JSONSerialization.data(withJSONObject: names), as: UTF8.self)) } } }
         """
         let path = dir.appendingPathComponent("config.json")
@@ -76,9 +77,11 @@ final class SystemPresetsTests: XCTestCase {
         ] as [(String, String?, String)] {
             var system = try systemData()
             system["audio"] = try JSONSerialization.jsonObject(with: Data(audio.utf8))
-            let text = try render(#"{ "m": { "type": "media", "hideWhenOff": false } }"#, system: system)
-            XCTAssertTrue(text.contains(icon), text)
-            if let percent { XCTAssertTrue(text.contains("\"\(percent)\""), text) } else { XCTAssertFalse(text.contains("%\""), text) }
+            for density in ["comfortable", "compact"] {
+                let text = try render(#"{ "m": { "type": "media", "hideWhenOff": false } }"#, system: system, density: density)
+                XCTAssertTrue(text.contains(icon), text)
+                if let percent { XCTAssertTrue(text.contains("\"\(percent)\""), text) } else { XCTAssertFalse(text.contains("%\""), text) }
+            }
         }
     }
 
