@@ -920,9 +920,13 @@ programs.vestal.settings.widgets.habits = { type = "habits"; weeks = 8; };
 
 An icon (`icon`, default `hourglass`) and `session% / weekly%` of a `claude` or `codex` source; the system bar and `claudeUsage` use it.
 
+### `aiService`
+
+One service of `aiUsage`: `name` and `color`, reading the `claude` or `codex` shape of the widget's `source`.
+
 ### `aiWindow`
 
-One of `aiUsage`'s cells: `label`, `window` (an expression such as `.session`) and `color`.
+One window of `aiService`: `label`, `window` (an expression such as `.session`) and `color`.
 
 ### `aiPlanService`
 

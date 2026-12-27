@@ -3020,9 +3020,13 @@ programs.vestal.settings.widgets.habits = { type = "habits"; weeks = 8; };
 
 An icon (`icon`, default `hourglass`) and `session% / weekly%` of a `claude` or `codex` source; the system bar and `claudeUsage` use it.
 
+### `aiService`
+
+One service of `aiUsage`: `name` and `color`, reading the `claude` or `codex` shape of the widget's `source`.
+
 ### `aiWindow`
 
-One of `aiUsage`'s cells: `label`, `window` (an expression such as `.session`) and `color`.
+One window of `aiService`: `label`, `window` (an expression such as `.session`) and `color`.
 
 ### `aiPlanService`
 
@@ -3437,7 +3441,7 @@ Keep the data realistic and generic: no personal names, hosts or places beyond a
 2. `vestal gallery --only <name> --out /tmp/gallery` and look at the PNG: nothing empty, clipped or showing placeholders.
 3. `swift test` (SampleTests): every user-facing preset has a sample, every config checks with no errors, and every render has no diagnostics and equals its text tree in `Tests/VestalCoreTests/Fixtures/samples`. `VESTAL_UPDATE_GOLDENS=1 swift test --filter SampleTests` writes that file: read its diff before committing it.
 
-Presets that are only parts of another preset (`claudeItem`, `aiWindow`, `aiPlanService`, `hostDetail`) or a source (`foyer`, `openMeteo`, `github`, the homelab data packs and `hackerNews`, `lobsters`, `rssFeed`, `coingecko`, `yahooQuotes`, `haStates`) have no sample of their own; the samples of the presets that use them cover them (`SampleLibrary.helpers`).
+Presets that are only parts of another preset (`claudeItem`, `aiService`, `aiWindow`, `aiPlanService`, `hostDetail`) or a source (`foyer`, `openMeteo`, `github`, the homelab data packs and `hackerNews`, `lobsters`, `rssFeed`, `coingecko`, `yahooQuotes`, `haStates`) have no sample of their own; the samples of the presets that use them cover them (`SampleLibrary.helpers`).
 
 """#,
         "sources": #"""

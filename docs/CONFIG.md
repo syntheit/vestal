@@ -973,7 +973,7 @@ A strip of `weeks` (5) days per habit from a JSON file `{"habits": [{"name", "co
 
 ### Helpers
 
-`claudeItem` (an icon and `session% / weekly%` of a `claude` or `codex` source), `aiWindow` (one of `aiUsage`'s cells), `aiPlanService` (one block of `aiPlan`) and `hostDetail` (a host's popup: CPU, RAM, GPU, pools or mounts, network and services) are the presets' building blocks; `foyer` is the source template described under [sources](#source-templates).
+`claudeItem` (an icon and `session% / weekly%` of a `claude` or `codex` source), `aiService` (one service of `aiUsage`), `aiWindow` (one of its windows), `aiPlanService` (one block of `aiPlan`) and `hostDetail` (a host's popup: CPU, RAM, GPU, pools or mounts, network and services) are the presets' building blocks; `foyer` is the source template described under [sources](#source-templates).
 
 ### System presets
 

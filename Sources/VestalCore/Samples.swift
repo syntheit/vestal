@@ -48,10 +48,10 @@ public struct Sample: Equatable, Sendable {
 
 public enum SampleLibrary {
     /// Built-in templates a user doesn't place by themselves: parts of other
-    /// presets (`claudeItem`, `aiWindow`), the host popup's body (`hostDetail`)
+    /// presets (`claudeItem`, `aiService`, `aiWindow`), the host popup's body (`hostDetail`)
     /// and sources (`foyer`, `diskUsage`). They are covered by the samples of the presets
     /// that use them. Every other built-in template needs a sample.
-    public static let helpers: Set<String> = Set(["claudeItem", "aiWindow", "hostDetail", "foyer", "diskUsage", "aiPlanService", "clockAnalog", "clockFlip", "clockMatrix", "clockRing", "openMeteo", "github", "hackerNews", "lobsters", "rssFeed", "coingecko", "yahooQuotes", "haStates"]).union(DefaultPresets.labSources)
+    public static let helpers: Set<String> = Set(["claudeItem", "aiService", "aiWindow", "hostDetail", "foyer", "diskUsage", "aiPlanService", "clockAnalog", "clockFlip", "clockMatrix", "clockRing", "openMeteo", "github", "hackerNews", "lobsters", "rssFeed", "coingecko", "yahooQuotes", "haStates"]).union(DefaultPresets.labSources)
 
     /// The built-in templates a user places: each needs a sample.
     public static var userFacingPresets: [String] {

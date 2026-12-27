@@ -14,9 +14,9 @@ final class NewerNamesTests: XCTestCase {
 
     private func load() -> LoadedConfig { ConfigLoader.load(data: Data(config.utf8), platform: .linux) }
 
-    private func texts(_ loaded: LoadedConfig) -> [String] {
+    private func texts(_ loaded: LoadedConfig, _ sources: [String: JQValue] = [:]) -> [String] {
         let model = RenderConfigModel(loaded: loaded)
-        let snapshot = RenderSession(model: model).render(data: RenderData(sources: [:], names: model.sourceNames), now: Date())
+        let snapshot = RenderSession(model: model).render(data: RenderData(sources: sources, names: model.sourceNames), now: Date())
         XCTAssertEqual(snapshot.diagnostics, [])
         var texts: [String] = []
         snapshot.root.walk { if case .text(let text) = $0.content { texts.append(text.text) } }
@@ -39,6 +39,17 @@ final class NewerNamesTests: XCTestCase {
         XCTAssertEqual(palette.problems, [])
         XCTAssertEqual(palette.colors["accent"], "#010203ff")
         XCTAssertEqual(palette.colors["good"], RenderPalette(theme: nil).colors["good"], "it extends the built-in one of its name")
+    }
+
+    /// `aiUsage` is made of vestal's `aiService`, whatever the config calls so.
+    func testAPresetKeepsItsParts() {
+        let loaded = ConfigLoader.load(data: Data("""
+            { "templates": { "aiService": { "widget": { "type": "text", "text": "mine" } } },
+              "widgets": { "a": { "type": "aiUsage", "show": ["claude"] }, "b": { "type": "aiService" } },
+              "views": { "main": { "children": ["a", "b"] } } }
+            """.utf8))
+        XCTAssertEqual(loaded.warnings, [])
+        XCTAssertEqual(texts(loaded, ["claude": ["weekly": ["percent": 14]]]), ["Claude", "wk", "14%", "mine"])
     }
 
     func testThoseOfShippedNamesAreStillErrors() {

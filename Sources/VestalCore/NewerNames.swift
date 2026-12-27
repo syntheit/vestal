@@ -12,7 +12,7 @@ struct NewerNames {
     var palettes: Set<String> = []
 
     /// Tests set their own.
-    static var current = NewerNames(templates: ["problems"], functions: ["problems"])
+    static var current = NewerNames(templates: ["problems", "aiService"], functions: ["problems"])
 
     static func note(_ kind: String, _ name: String, path: String) -> ConfigWarning {
         ConfigWarning(kind: .invalidValue, path: path, message: "vestal has a \(kind) \"\(name)\" now too; yours is used",

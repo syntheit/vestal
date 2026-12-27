@@ -6,9 +6,9 @@ import Foundation
 // `stat` and `badge`, the 8 legacy widget types (`clock`, `systemBar`,
 // `media`, `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`,
 // `claudeUsage`), their helpers `claudeItem` and `hostDetail` (the host
-// popup), `aiUsage` with its cell `aiWindow` (Claude and Codex plan usage),
-// and the `foyer` source template. They live in their own registry
-// (TemplateRegistry), not in the merged config layers.
+// popup), `aiUsage` with its parts `aiService` and `aiWindow` (Claude and
+// Codex plan usage), and the `foyer` source template. They live in their own
+// registry (TemplateRegistry), not in the merged config layers.
 //
 // `{"density": [a, b]}` in a widget, here only, is `a` when `theme.density` is
 // `comfortable` and `b` when it is `compact`. Compact: about half the space
@@ -177,6 +177,22 @@ public enum DefaultPresets {
         }
       },
 
+      "aiService": {
+        "description": "One service's plan usage: its name and the 5-hour and weekly windows of a claude or codex source",
+        "params": {
+          "name": { "type": "text", "required": true },
+          "color": { "type": "color", "default": "accent", "description": "The bars' color below 90%" }
+        },
+        "widget": {
+          "type": "row", "gap": 8, "height": 18,
+          "children": [
+            { "type": "text", "text": { "param": "name" }, "style": { "size": 11, "weight": "semibold", "color": "subtle" } },
+            { "type": "aiWindow", "label": "5h", "window": ".session", "color": { "param": "color" }, "when": ".session != null" },
+            { "type": "aiWindow", "label": "wk", "window": ".weekly", "color": { "param": "color" } }
+          ]
+        }
+      },
+
       "aiUsage": {
         "description": "Claude and Codex plan usage in one row: the 5-hour and weekly windows as small bars, with when each resets",
         "params": {
@@ -190,16 +206,8 @@ public enum DefaultPresets {
             { "type": "list", "direction": "row", "gap": { "density": [18, 16] }, "rowId": ".",
               "items": "$show | map(select(. == \"claude\" or . == \"codex\")) | uniq_by(.)",
               "row": { "type": "switch", "on": ".", "cases": {
-                "claude": { "type": "row", "gap": 8, "height": 18, "source": { "param": "claudeSource" }, "children": [
-                  { "type": "text", "text": "Claude", "style": { "size": 11, "weight": "semibold", "color": "subtle" } },
-                  { "type": "aiWindow", "label": "5h", "window": ".session", "color": "orange", "when": ".session != null" },
-                  { "type": "aiWindow", "label": "wk", "window": ".weekly", "color": "orange" }
-                ] },
-                "codex": { "type": "row", "gap": 8, "height": 18, "source": { "param": "codexSource" }, "children": [
-                  { "type": "text", "text": "Codex", "style": { "size": 11, "weight": "semibold", "color": "subtle" } },
-                  { "type": "aiWindow", "label": "5h", "window": ".session", "color": "teal", "when": ".session != null" },
-                  { "type": "aiWindow", "label": "wk", "window": ".weekly", "color": "teal" }
-                ] }
+                "claude": { "type": "_aiService", "name": "Claude", "color": "orange", "source": { "param": "claudeSource" } },
+                "codex": { "type": "_aiService", "name": "Codex", "color": "teal", "source": { "param": "codexSource" } }
               } }
             },
             { "type": "spacer" }
