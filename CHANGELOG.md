@@ -131,3 +131,5 @@
 - Linux: `artmesh` takes its colors from the whole cover, as on macOS, also when the cover is wider or taller than 4096 pixels.
 - `systemHealth` with a `provider` other than `foyer`: `vestal fetch host:<name>` without a running vestal, `vestal sources` and `vestal check-config --commands` report the source that is really fetched, not a `foyer-api` command. An unknown provider still shows its host as offline; the error now reads `unknown source type "…"`.
 - `vestal sources --json`: the player source of a `media` widget has the origin `inline`, like every other source defined in a widget. It was `adapter`, which is gone.
+- A config file that can't be read or parsed says so in a line at the top of the dashboard, with the reason. Before, a start with one showed the default dashboard and a reload changed nothing, and only `vestal status` told. The line goes once the file is fixed.
+- A `run`, a link or a `toggleTodo` that failed also shows its reason there, until the dashboard hides or a later one works. A link that failed to open after the dashboard hid shows it the next time.

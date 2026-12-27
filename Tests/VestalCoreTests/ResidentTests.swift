@@ -281,6 +281,53 @@ final class ResidentTests: XCTestCase {
     }
 
     @MainActor
+    func testABrokenFileShowsOnTopOfTheViewUntilItIsFixed() async {
+        func load(_ text: String) -> LoadedConfig { ConfigLoader.load(data: Data(text.utf8), path: "/c.json") }
+        let broken = load("{\n  \"hotkey\": x\n}")
+        for layout in ["stack", "row", "grid"] {
+            let good = load("""
+                { "version": 1, "widgets": { "a": { "type": "text", "text": "a" }, "b": { "type": "text", "text": "b" } },
+                  "views": { "main": { "layout": "\(layout)", "children": ["a", "b"] } } }
+                """)
+            let loader = Loader(broken)
+            let (resident, surface, _) = make(broken, load: loader)
+            defer { withExtendedLifetime(surface) {} }
+            func root() -> RenderNode? { resident.engine.snapshot?.root }
+            func line() -> String { root()?.node(withId: "main/^notice")?.allTexts.first ?? "" }
+            // At the start: over the default dashboard.
+            resident.start(hidden: false)
+            await waitUntil("the line at the start") { line().hasSuffix("; using the built-in defaults") }
+            XCTAssertTrue(line().hasPrefix("/c.json: line 2, column"), line())
+
+            loader.next = good
+            XCTAssertEqual(resident.reload(), .ok)
+            await waitUntil("fixed") { root()?.children.map(\.id) == ["main/a", "main/b"] }
+            XCTAssertEqual(resident.engine.snapshot?.diagnostics, [])
+            let before = root()
+
+            // While shown: a patch, on the running config.
+            var updates: [RenderUpdate] = []
+            resident.engine.observe { updates.append($0) }
+            loader.next = broken
+            XCTAssertFalse(resident.reload().ok)
+            await waitUntil("the line") { line().hasSuffix("; the previous config stays in effect") }
+            XCTAssertEqual(root()?.id, "main")
+            XCTAssertEqual(root()?.children.map(\.id), layout == "stack" ? ["main/^notice", "main/a", "main/b"] : ["main/^notice", "main/^view"])
+            XCTAssertEqual(root()?.node(withId: "main/^view")?.children.map(\.id), layout == "stack" ? nil : ["main/a", "main/b"])
+            XCTAssertEqual(root()?.duplicateIds, [])
+            XCTAssertEqual(resident.engine.snapshot?.diagnostics.map(\.code), ["config-not-loaded"])
+            if case .patch? = updates.first {} else { XCTFail("not a patch: \(updates)") }
+            let other = await resident.renderSnapshot(view: nil)
+            XCTAssertEqual(other?.root, root(), "what a screenshot of a hidden dashboard draws")
+
+            loader.next = good
+            XCTAssertEqual(resident.reload(), .ok)
+            await waitUntil("fixed again") { root() == before }
+            XCTAssertEqual(resident.engine.snapshot?.diagnostics, [])
+        }
+    }
+
+    @MainActor
     func testChangesAreDebounced() async {
         let watcher = FakeWatcher()
         let loader = Loader(loaded())

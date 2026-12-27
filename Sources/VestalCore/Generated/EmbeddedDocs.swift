@@ -11,7 +11,7 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 
 | Action | Fields | What happens | Hides the dashboard |
 |---|---|---|---|
-| `run` | The value **is** the argv, a list of text: `{"run": ["gh", "pr", "view", "--web", "{{ .url }}"]}`. Siblings: `timeout` (`"30s"`), `env` (object of text), `optimistic` (expr), `refreshAfter` | Runs the program without a shell, in the background, and kills it if it is still running after `timeout` (30 seconds by default). To start a program that stays open, let a shell put it in the background: `["sh", "-c", "kitty &"]`. A leading `~/` expands. When the program exits, the widget's source is fetched again (`refreshAfter`: `false`, a name, or a list of names instead). `optimistic` computes data that replaces the source's at once, until its next fetch: `. + {exists: (.exists \| not)}`. A failure is logged. | no |
+| `run` | The value **is** the argv, a list of text: `{"run": ["gh", "pr", "view", "--web", "{{ .url }}"]}`. Siblings: `timeout` (`"30s"`), `env` (object of text), `optimistic` (expr), `refreshAfter` | Runs the program without a shell, in the background, and kills it if it is still running after `timeout` (30 seconds by default). To start a program that stays open, let a shell put it in the background: `["sh", "-c", "kitty &"]`. A leading `~/` expands. When the program exits, the widget's source is fetched again (`refreshAfter`: `false`, a name, or a list of names instead). `optimistic` computes data that replaces the source's at once, until its next fetch: `. + {exists: (.exists \| not)}`. | no |
 | `open` | text: a URL or a path | `open` on macOS, `xdg-open` on Linux, with no time limit. When vestal runs as a systemd service, the program gets a scope of its own, so it stays open when vestal stops. A target written with a `{{ }}` hole may carry fetched data, so it opens only `http:`, `https:` and `mailto:` links (lowercase, no spaces); anything else is refused with an error. A literal target is not restricted. | yes |
 | `copy` | text | Puts the text on the clipboard (the UI does it). | no |
 | `refresh` | a source name, a list of names, `"*"` (all), or `true` (the widget's source) | Fetches now. | no |
@@ -21,7 +21,7 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 | `media` | `playPause`, `next` or `previous`; `source` (default: the widget's source) | Controls the player of a `media` source: AppleScript on macOS, `playerctl` on Linux. | no |
 | `audio` | `toggleMute`, `volumeUp` or `volumeDown` | The default output, in steps of 5: CoreAudio on macOS, `wpctl` on Linux. | no |
 | `timer` | `start`, `pause`, `toggle`, `reset` or `skip`; `source` (default: the widget's) | Controls the process's pomodoro timer (the `timer` source), then fetches that source. `reset` puts the phase back to its full length, and when it already is, starts the whole cycle over; `skip` moves to the next phase, running if this one was. | no |
-| `toggleTodo` | text: the markdown file. Siblings `line` (from 1), `match` (the task's text) and `hash` (the file's hash as it was read: `{{ $data.hash }}` of a `parse: "checklist"` file source) | Ticks the open task on that line off, `[ ]` to `[x]`, and fetches the source. It writes the file, narrowly (below). A refusal or failure is shown and logged. | no |
+| `toggleTodo` | text: the markdown file. Siblings `line` (from 1), `match` (the task's text) and `hash` (the file's hash as it was read: `{{ $data.hash }}` of a `parse: "checklist"` file source) | Ticks the open task on that line off, `[ ]` to `[x]`, and fetches the source. It writes the file, narrowly (below). | no |
 | `hide` | `true` | Hides the dashboard. | |
 
 `toggleTodo` writes a file of yours, the only action that does, and only in this one way: the byte between `[` and `]` of one line changes from a space to `x`. Every other byte stays as it was. Nothing is written unless the file still has the size and SHA-256 `hash` said it had when it was read, and the line is still the open task named by `match`; otherwise the action stops, writes nothing and says why (`todo.md changed since it was read`). The new content is written to a temporary file in the same directory with the original's permissions, the original is compared once more, and the temporary file is renamed over it: a reader sees the old file or the new one, never half of one. A symbolic link is followed, the file it points to is replaced. The `todoFile` preset uses it (`vestal docs preset/todoFile`):
@@ -71,6 +71,8 @@ A `run` that toggles something and shows it at once (the privacy toggle of the `
   "views": { "main": { "children": ["clock", "dnd"] } }
 }
 ```
+
+An action that fails says why in a line at the top of the view, in `diagnostics` and in the log. The line goes when the dashboard hides, or when an action of a later click or key succeeds. One that fails after the dashboard has hidden, such as a link that would not open, is there the next time it shows. Only `run`, `open` and `toggleTodo` say whether they worked.
 
 A key that is held down runs its action once. Only moving through the pages, `view` and the volume steps of `audio` go on. `"repeat": true` makes any action go on, and `"repeat": false` stops one that would:
 
@@ -1206,7 +1208,7 @@ The other topics go deeper: `sources`, `widgets`, `expressions`, `functions`, `t
 2. `$XDG_CONFIG_HOME/vestal/config.json` if `XDG_CONFIG_HOME` is an absolute path, otherwise `~/.config/vestal/config.json`, if the file exists.
 3. Otherwise the built-in defaults alone.
 
-A running vestal reads the file again when it is saved, replaced or first written; for that it creates the default `vestal` folder at the start when it is missing. A file that can't be read or parsed changes nothing, and `vestal status` says why. That includes a link whose target is missing, while a dotfiles repository switches branches for example: the running config stays, and the target's return is noticed. Without a running config to keep, the built-in defaults run. After you point a link to the whole folder somewhere else, run `vestal reload`.
+A running vestal reads the file again when it is saved, replaced or first written; for that it creates the default `vestal` folder at the start when it is missing. A file that can't be read or parsed changes nothing; a line at the top of the dashboard and `vestal status` say why. That includes a link whose target is missing, while a dotfiles repository switches branches for example: the running config stays, and the target's return is noticed. Without a running config to keep, the built-in defaults run. After you point a link to the whole folder somewhere else, run `vestal reload`.
 
 `vestal status` shows the file a running instance loaded (`config:`). If `~/.config/vestal/config.json` is a symlink into `/nix/store`, Home Manager writes it from `programs.vestal.settings`: edit that Nix source instead.
 
@@ -1272,7 +1274,7 @@ Everything vestal draws comes from one JSON file, `~/.config/vestal/config.json`
 
 ## The file
 
-The file is one JSON object. JSON is strict: keys and strings in double quotes, no comments, no trailing comma after the last item. If the file does not parse, vestal ignores all of it and draws its built-in defaults, so run `vestal check-config` after an edit.
+The file is one JSON object. JSON is strict: keys and strings in double quotes, no comments, no trailing comma after the last item. If the file does not parse, vestal ignores all of it and draws its built-in defaults, or keeps the config it runs with, and says why at the top of the dashboard. Run `vestal check-config` after an edit.
 
 ```json
 {
@@ -3316,7 +3318,7 @@ The diff runs top-down: a node whose own fields or ordered child ids changed is 
 { "id": "main/exchange/1/@EUR/1", "field": "text", "severity": "error", "code": "expr-runtime", "message": "tonumber: cannot parse \"n/a\" as a number" }
 ```
 
-Expression runtime errors, unknown icons and colors used at render time, duplicate row ids, failed sources. UIs needn't show them; `vestal render` prints them, and `vestal render --strict` exits 3 when there are any.
+Expression runtime errors, unknown icons and colors used at render time, duplicate row ids, failed sources, an action that failed (`action-failed`) and a config file that is not in effect (`config-not-loaded`). UIs needn't show them: of the last two, one is also a text at the top of `root`, `<view>/^notice` (the latest failed action when there is one); `vestal render` prints them, and `vestal render --strict` exits 3 when there are any.
 
 """#,
         "samples": #"""

@@ -210,6 +210,10 @@ public final class RenderSession {
         infoOpen = false
     }
 
+    /// Problems from outside the view, all in `diagnostics` and the last one
+    /// also at the top of the view.
+    var notices: [RenderDiagnostic] = []
+
     /// The model now. `changed` names the sources whose data changed since
     /// the last render (nil: everything, as on show); `tick` re-evaluates
     /// what calls `now`.
@@ -244,7 +248,7 @@ public final class RenderSession {
                 popupChild = Self.ticked(old, pass.renderPopup(popup.widget, code: popupCode, replay: old.memo))
             }
         }
-        let root = pass.root(spec, children: children)
+        let root = pass.root(spec, children: children, notice: notices.last?.message)
         // The library background's data, read again on every render.
         var theme = model.theme
         var backgroundDiagnostics: [RenderDiagnostic] = []
@@ -281,7 +285,7 @@ public final class RenderSession {
         for child in enabledStates.sorted(by: { $0.key < $1.key }) { diagnostics += child.value.child.diagnostics }
         for child in children { diagnostics += child.diagnostics }
         if let popupChild { diagnostics += popupChild.diagnostics }
-        diagnostics += backgroundDiagnostics
+        diagnostics += backgroundDiagnostics + notices
 
         let renderedPopup = popup.flatMap { state in
             popupChild?.node.map { RenderPopup(width: state.width, node: $0) }

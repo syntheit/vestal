@@ -4,7 +4,7 @@ Everything vestal draws comes from one JSON file, `~/.config/vestal/config.json`
 
 ## The file
 
-The file is one JSON object. JSON is strict: keys and strings in double quotes, no comments, no trailing comma after the last item. If the file does not parse, vestal ignores all of it and draws its built-in defaults, so run `vestal check-config` after an edit.
+The file is one JSON object. JSON is strict: keys and strings in double quotes, no comments, no trailing comma after the last item. If the file does not parse, vestal ignores all of it and draws its built-in defaults, or keeps the config it runs with, and says why at the top of the dashboard. Run `vestal check-config` after an edit.
 
 ```json
 {

@@ -588,6 +588,55 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("diagnostic") { h.engine.snapshot?.diagnostics.contains { $0.code == "action-failed" } == true }
     }
 
+    @MainActor
+    func testAFailedActionStaysOnTopUntilALaterOneWorks() async {
+        let h = Harness(config: """
+            { "version": 1,
+              "keys": { "x": { "run": ["bad"] }, "y": [ { "run": ["bad"] }, { "open": "https://a.example", "hide": false } ],
+                        "z": { "open": "https://a.example", "hide": false } },
+              "widgets": { "w": { "type": "text", "text": "w" } }, "views": { "main": { "children": ["w"] } } }
+            """)
+        h.commandResult = CommandResult(status: 1, stdout: Data(), stderr: Data("no disk\n".utf8))
+        h.resident.start(hidden: false)
+        await waitUntil("shown") { h.text("main/w") == "w" }
+        for key in ["x", "y"] {
+            h.engine.key(key)
+            await waitUntil("the reason") { h.text("main/^notice") == "bad exited with status 1: no disk" }
+            await settle()
+            XCTAssertEqual(h.engine.snapshot?.root.children.map(\.id), ["main/^notice", "main/w"], "the link that opened came with the same key")
+            XCTAssertEqual(h.engine.snapshot?.diagnostics.map(\.code), ["action-failed"])
+            h.engine.key("z")
+            await waitUntil("a success") { h.text("main/^notice") == nil }
+            XCTAssertEqual(h.engine.snapshot?.diagnostics, [])
+        }
+        h.engine.key("x")
+        await waitUntil("the reason again") { h.text("main/^notice") != nil }
+        h.resident.hide()
+        h.resident.show()
+        await waitUntil("gone after a hide") { h.engine.isVisible && h.text("main/^notice") == nil }
+    }
+
+    @MainActor
+    func testALinkThatFailsAfterTheHideIsReportedAtTheNextShow() async {
+        // A refused one fails in the same turn as the hide.
+        for action in [#"{ "open": "https://a.example" }"#, #"{ "open": "{{ \"file:///x\" }}", "hide": true }"#] {
+            let h = Harness(config: """
+                { "version": 1, "keys": { "o": \(action) },
+                  "widgets": { "w": { "type": "text", "text": "w" } }, "views": { "main": { "children": ["w"] } } }
+                """)
+            h.log.launchResult = CommandResult(status: 3, stdout: Data(), stderr: Data())
+            h.resident.start(hidden: false)
+            await waitUntil("shown") { h.text("main/w") == "w" }
+            h.engine.key("o")
+            await waitUntil("hidden, then failed") { !h.engine.isVisible && !h.effects.isEmpty }
+            h.resident.show()
+            await waitUntil("the reason") { h.text("main/^notice") != nil }
+            h.resident.hide()
+            h.resident.show()
+            await waitUntil("seen once") { h.text("main/^notice") == nil }
+        }
+    }
+
     /// The effects of the `run` actions so far, held by the caller.
     @MainActor
     private func runs(_ recorder: Recorder) -> [RenderActionEffect] {

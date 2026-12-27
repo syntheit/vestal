@@ -112,8 +112,23 @@ public final class RenderEngine {
     private var announce = false
     /// Sources whose data an optimistic action replaced.
     private var optimistic: [String: Replacement] = [:]
-    /// Actions that failed lately (`run`), shown in `diagnostics`.
+    /// Why the config file is not in effect; nil when it is.
+    public var configProblem: String? {
+        didSet { if configProblem != oldValue { schedule() } }
+    }
+    /// Actions that failed: until the dashboard hides after showing them, or
+    /// an action of a later click succeeds.
     private var failures: [RenderDiagnostic] = []
+    /// Clicks and keys so far, and how many when the last action failed: of
+    /// one click's actions, one that works doesn't hide that another failed.
+    private var clicks = 0
+    private var failedClick = 0
+    /// What the line at the top of the view (the last one) and
+    /// `diagnostics` report.
+    var notices: [RenderDiagnostic] {
+        let config = configProblem.map { RenderDiagnostic(field: "config", severity: "error", code: "config-not-loaded", message: $0) }
+        return (config.map { [$0] } ?? []) + failures
+    }
     public var now: () -> Date = Date.init
 
     public init(runtime: AppRuntime, loaded: LoadedConfig, view: String? = nil) {
@@ -189,7 +204,7 @@ public final class RenderEngine {
                 tick?.cancel()
                 tick = nil
             }
-            failures = []
+            failures.removeAll { snapshot?.diagnostics.contains($0) == true }
             queue.async { [worker] in worker.session.closePopup() }
             send(.visibility(visible: false, view: currentView))
         }
@@ -311,6 +326,7 @@ public final class RenderEngine {
     }
 
     private func perform(_ effects: [RenderActionEffect]) {
+        clicks += 1
         for effect in effects {
             switch effect {
             case .changed:
@@ -412,26 +428,30 @@ public final class RenderEngine {
         return .object(object)
     }
 
-    /// From the actions handler: a command started by a `run` action
-    /// ended (`error` says why it failed). When it was the source's last one,
-    /// its optimistic data stays only until the next fetch. A failure is
-    /// logged, goes to `diagnostics` and to the UI as a `notify` effect.
+    /// From the actions handler: an action ended (`error` says why it
+    /// failed). When it was the source's last `run`, its optimistic data stays
+    /// only until the next fetch. A failure is logged, shown (`notices`) and
+    /// sent to the UI as a `notify` effect.
     public func actionFinished(_ effect: RenderActionEffect, error: String?) {
         if case .run(_, _, _, _, let optimistic, let source) = effect, optimistic != nil, let source {
             self.optimistic[source]?.runs -= 1
             self.optimistic[source]?.since = runtime.lastStart
         }
-        guard let raw = error else { return }
+        guard let raw = error else {
+            if clicks != failedClick, !failures.isEmpty {
+                failures = []
+                schedule()
+            }
+            return
+        }
         let scrubbed = runtime.scrub(raw)
         let error = scrubbed.count > 300 ? scrubbed.prefix(300) + "..." : scrubbed
         vestalLog("action: \(error)")
         failures.append(RenderDiagnostic(id: nil, field: "action", severity: "error", code: "action-failed", message: error))
         if failures.count > 5 { failures.removeFirst(failures.count - 5) }
+        failedClick = clicks
         send(.effect(.notify(level: "error", text: error)))
-        if isVisible {
-            fullPending = true
-            schedule()
-        }
+        schedule()
     }
 
     /// For action handlers: the player a `media` source reads now (the
@@ -489,11 +509,12 @@ public final class RenderEngine {
         fullPending = false
         tickPending = false
         evaluating = true
-        let inputs = collectInputs()
+        let inputs = collectInputs(), notices = self.notices
         let now = self.now()
         let generation = self.generation, revision = showRevision
         queue.async { [worker, weak self] in
             if full { worker.followSystem() }
+            worker.session.notices = notices
             let data = worker.data(inputs)
             let next = worker.session.render(data: data, now: now, changed: full ? nil : changed, tick: isTick)
             let usesNow = worker.session.usesNow
@@ -517,7 +538,6 @@ public final class RenderEngine {
         guard isEvaluating else { return }
         var next = fresh
         next.visible = isVisible
-        next.diagnostics += failures
         if full || snapshot?.view != next.view {
             // A show, a resync or a view change: the whole model.
             seq += 1
@@ -740,9 +760,8 @@ public final class RenderActionRunner: RenderActionHandler {
             let launch = self.launch
             Task { @MainActor [weak engine] in
                 do {
-                    if let failure = try await launch(argv)?.failure(of: "\(argv[0]) \(target)") {
-                        engine?.actionFinished(effect, error: failure)
-                    }
+                    let failure = try await launch(argv)?.failure(of: "\(argv[0]) \(target)")
+                    engine?.actionFinished(effect, error: failure)
                 } catch {
                     engine?.actionFinished(effect, error: "\(argv[0]): \(error)")
                 }
@@ -799,7 +818,7 @@ public final class RenderActionRunner: RenderActionHandler {
                         return "\(error)"
                     }
                 }.value
-                if let failure { engine?.actionFinished(effect, error: failure) }
+                engine?.actionFinished(effect, error: failure)
                 // The list reads the file again, ticked or not.
                 if let source { engine?.refresh([source]) }
             }

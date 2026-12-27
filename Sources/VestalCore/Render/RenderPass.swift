@@ -162,13 +162,21 @@ final class RenderPass {
         return finish(node)
     }
 
-    /// The view's root node around its rendered children.
-    func root(_ spec: ViewSpec, children: [RenderedChild]) -> RenderNode {
+    /// The view's root node around its rendered children, `notice` above them.
+    func root(_ spec: ViewSpec, children: [RenderedChild], notice: String?) -> RenderNode {
         var nodes = children.compactMap(\.node)
-        // legacy views (`order`): only the first *listed* entry gets no space
-        // before it; when it is hidden, the next one keeps its space.
-        // A zero-size first node holds that place.
-        if spec.usesOrder, let first = children.first, first.node == nil, !nodes.isEmpty {
+        let align = RenderAlign(rawValue: spec.align) ?? .center
+        let line = notice.map {
+            RenderNode(id: "\(view)/^notice", .text(.init(
+                text: $0, size: 12 * model.scale, weight: 500, color: "warn", lines: 2,
+                textAlign: align == .center ? .center : .start)))
+        }
+        if let line, spec.layout == "stack" {
+            nodes.insert(line, at: 0)
+        } else if spec.usesOrder, let first = children.first, first.node == nil, !nodes.isEmpty {
+            // legacy views (`order`): only the first *listed* entry gets no
+            // space before it; when it is hidden, the next one keeps its space.
+            // A zero-size first node holds that place.
             var holder = RenderNode(id: "\(view)/^", .spacer(.init()))
             holder.height = .points(0)
             holder.width = .points(0)
@@ -182,8 +190,13 @@ final class RenderPass {
                 gap: spec.gap, rowGap: spec.gap, children: nodes)))
         default:
             node = RenderNode(id: view, .stack(.init(
-                axis: spec.layout == "row" ? .h : .v, gap: spec.gap,
-                align: RenderAlign(rawValue: spec.align) ?? .center, children: nodes)))
+                axis: spec.layout == "row" ? .h : .v, gap: spec.gap, align: align, children: nodes)))
+        }
+        // Above a row or a grid, not one of its columns or cells.
+        if let line, spec.layout != "stack" {
+            node.id = "\(view)/^view"
+            node.width = .fill
+            node = RenderNode(id: view, .stack(.init(axis: .v, gap: spec.gap, align: .center, children: [line, node])))
         }
         // A fixed size: `theme.scale` multiplies it.
         node.maxWidth = spec.maxWidth * model.scale
