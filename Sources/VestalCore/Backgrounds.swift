@@ -48,11 +48,7 @@ public enum Backgrounds {
 
     /// `theme.backgroundResolution` clamped.
     public static func resolution(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let n)?: return min(max(Double(n), resolutionRange.lowerBound), resolutionRange.upperBound)
-        case .double(let d)?: return d.isFinite ? min(max(d, resolutionRange.lowerBound), resolutionRange.upperBound) : nil
-        default: return nil
-        }
+        value?.numberValue.map { min(max($0, resolutionRange.lowerBound), resolutionRange.upperBound) }
     }
 
     // MARK: Defaults of the data-driven backgrounds

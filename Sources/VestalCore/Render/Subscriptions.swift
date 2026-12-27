@@ -189,8 +189,7 @@ public final class SubscriptionHub {
         // 8c (screenshot delegation) is not implemented; its answers are
         // ignored rather than refused.
         if cmd == "screenshot-done" { return }
-        guard let data = try? JSONEncoder().encode(json),
-              let input = try? JSONDecoder().decode(RenderInput.self, from: data) else {
+        guard let input = json.decoded(as: RenderInput.self) else {
             return fail(subscriber, "request", "unknown or incomplete command '\(cmd)' (invoke, key, hide, view or snapshot)")
         }
         handle(input, from: subscriber)

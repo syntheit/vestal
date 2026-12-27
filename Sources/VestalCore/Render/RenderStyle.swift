@@ -112,12 +112,8 @@ struct TextStyle: Equatable {
     }
 
     static func size(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let n)?: return Double(n)
-        case .double(let d)?: return d.isFinite ? d : nil
-        case .string(let s)?: return sizeTokens[s] ?? Double(s).flatMap { $0.isFinite ? $0 : nil }
-        default: return nil
-        }
+        if case .string(let s)? = value { return sizeTokens[s] ?? Double(s).flatMap { $0.isFinite ? $0 : nil } }
+        return value?.numberValue
     }
 
     static func weight(_ value: AnyJSON?) -> Int? {

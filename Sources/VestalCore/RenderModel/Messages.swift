@@ -202,11 +202,7 @@ extension RenderTheme {
     /// `theme.dim` from the config: a number clamped to 0...1 (check-config
     /// warns outside it); nil when absent or not a finite number.
     public static func dim(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let n)?: return clampDim(Double(n))
-        case .double(let d)?: return d.isFinite ? clampDim(d) : nil
-        default: return nil
-        }
+        value?.numberValue.map(clampDim)
     }
 
     static func clampDim(_ value: Double) -> Double {
@@ -249,11 +245,7 @@ extension RenderTheme {
     /// (check-config warns outside it); nil when absent or not a finite
     /// number.
     public static func blur(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let n)?: return clampBlur(Double(n))
-        case .double(let d)?: return d.isFinite ? clampBlur(d) : nil
-        default: return nil
-        }
+        value?.numberValue.map(clampBlur)
     }
 
     static func clampBlur(_ value: Double) -> Double {

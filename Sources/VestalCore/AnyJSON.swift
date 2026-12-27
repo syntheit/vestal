@@ -90,6 +90,25 @@ extension AnyJSON {
         return (.object(members), value)
     }
 
+    /// A finite number.
+    var numberValue: Double? {
+        switch self {
+        case .int(let v): return Double(v)
+        case .double(let v): return v.isFinite ? v : nil
+        default: return nil
+        }
+    }
+
+    /// A whole number that an Int can hold.
+    var intValue: Int? {
+        numberValue.flatMap { if case .int(let v) = self { v } else { Int(exactly: $0) } }
+    }
+
+    /// This value read as a `T`; nil if it isn't one.
+    func decoded<T: Decodable>(as type: T.Type) -> T? {
+        try? JSONDecoder().decode(type, from: canonicalData())
+    }
+
     /// This value with `change` applied to every string in it, keys aside.
     func mapStrings(_ change: (String) throws -> String) rethrows -> AnyJSON {
         switch self {

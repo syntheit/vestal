@@ -464,7 +464,7 @@ public enum ConfigLoader {
 
     static func decode(_ expanded: ExpandedConfig) -> Config {
         let read = expanded.top.filter { Config.CodingKeys(rawValue: $0.key) != nil }
-        var config = (try? JSONEncoder().encode(read)).flatMap { try? JSONDecoder().decode(Config.self, from: $0) } ?? Config()
+        var config = AnyJSON.object(read).decoded(as: Config.self) ?? Config()
         config.expanded = expanded
         for (name, secret) in DefaultSecrets.needed(by: config.sources.values) where config.secrets[name] == nil {
             config.secrets[name] = secret

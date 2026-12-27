@@ -40,12 +40,8 @@ extension RenderPass {
     }
 
     static func number(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let n)?: return Double(n)
-        case .double(let d)?: return d.isFinite ? d : nil
-        case .string(let s)?: return Double(s.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? $0 : nil }
-        default: return nil
-        }
+        if case .string(let s)? = value { return Double(s.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? $0 : nil } }
+        return value?.numberValue
     }
 
     /// A label from a string or a number.
@@ -416,10 +412,8 @@ extension RenderPass {
         switch value {
         case nil, .null?:
             return nil
-        case .int(let n)?:
-            return Double(n)
-        case .double(let d)?:
-            return d.isFinite ? d : nil
+        case .int?, .double?:
+            return value?.numberValue
         case .string(let text)?:
             if let literal = CivilDate.time(text) { return literal }
             return timeValue(eval(text, id: id, field: field, scope: scope).map(\.anyJSON), id: id, field: field)
