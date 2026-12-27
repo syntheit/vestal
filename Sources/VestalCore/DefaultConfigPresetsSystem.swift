@@ -3,11 +3,11 @@ import Foundation
 // MARK: - System presets
 //
 // `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`,
-// `topProcesses` and `batteryPower`, the widgets that read the detail fields
+// `topProcesses` and `batteryPower`: the widgets that read the detail fields
 // of the `system` source (per-core load, memory parts, network history and
-// today's totals, processes, battery power and health), and the `diskUsage`
-// source template behind `diskBreakdown`'s categories. Merged into
-// DefaultPresets.tree.
+// today's totals, processes, battery power and health), the `diskUsage`
+// source template behind `diskBreakdown`'s categories, and `problems`, the
+// sources that fail. Merged into DefaultPresets.tree.
 
 extension DefaultPresets {
     /// Text of a rate in bytes per second as "4.8" / "412" ... with its unit
@@ -233,6 +233,28 @@ extension DefaultPresets {
               { "type": "text", "lines": 1, "style": { "size": 11, "font": "mono", "color": "dim" },
                 "text": "{{ [(if .battery.health != null then \"health \\(.battery.health)%\" else null end), (if .battery.cycles != null then \"\\(.battery.cycles) cycles\" else null end), (if .battery.temperature != null then \"\\(.battery.temperature | round)°\" else null end)] | map(select(. != null)) | join(\" · \") }}" }
             ] }
+          ]
+        }
+      },
+
+      "problems": {
+        "description": "The sources your dashboard reads that fail, each with the reason and the age of the data still shown; hidden when all is well",
+        "params": {
+          "limit": { "type": "integer", "default": 5, "description": "At most this many sources; the rest are counted" }
+        },
+        "widget": {
+          "type": "stack", "gap": 4, "width": "fill", "align": "start",
+          "vars": { "failing": "_PROBLEMS" },
+          "when": "$failing != []",
+          "children": [
+            { "type": "list", "gap": 4, "width": "fill", "items": "$failing", "limit": { "param": "limit" }, "rowId": ".name",
+              "row": { "type": "row", "gap": 8, "width": "fill", "align": "start", "children": [
+                { "type": "text", "text": "{{ .label }}", "lines": 1, "style": { "size": "md", "weight": "medium", "color": "warn" } },
+                { "type": "text", "text": "{{ .error }}", "lines": 2, "width": "fill", "style": { "size": "md", "color": "subtle" } },
+                { "type": "text", "when": ".age != null and .age >= 60", "text": "{{ .age | fmt_duration(1) }} old", "lines": 1, "style": { "size": "md", "color": "dim" } }
+              ] } },
+            { "type": "text", "when": "($failing | length) > $limit", "text": "and {{ ($failing | length) - $limit }} more: vestal sources",
+              "style": { "size": "md", "color": "dim" } }
           ]
         }
       },

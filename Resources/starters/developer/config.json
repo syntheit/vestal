@@ -128,7 +128,8 @@
           "children": [
             "commits"
           ]
-        }
+        },
+        "sourceProblems"
       ],
       "gap": 22
     },

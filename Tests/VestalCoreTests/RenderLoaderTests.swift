@@ -103,6 +103,20 @@ final class RenderLoaderTests: XCTestCase {
         XCTAssertEqual(out.stderr, "")
     }
 
+    /// The list of failing sources reads none, so what a hidden widget would
+    /// read stays unread.
+    func testTheListOfFailingSourcesLoadsNothing() throws {
+        let config = try write("c.json", """
+            { "sources": { \(command("gate", #"{\"on\": false}"#)), \(command("slow", "1")) },
+              "widgets": { "w": { "type": "stack", "source": "gate", "when": ".on", "children": [{ "type": "text", "source": "slow", "text": "x" }] } },
+              "views": { "main": { "children": ["w", "sourceProblems"] } } }
+            """)
+        XCTAssertEqual(run(["render"], config).stderr, "")
+        XCTAssertEqual(ran, ["gate"])
+        XCTAssertEqual(run(["eval", "problems"], config), .init(status: 0, stdout: "[]\n"))
+        XCTAssertEqual(ran, ["gate"])
+    }
+
     func testANameTheScanCantSeeLoads() throws {
         for expression in [#"[\"a\"] | map(meta(.).ok)"#, #"\"a\" as $n | [meta($n).ok]"#] {
             let config = try write("c.json", """

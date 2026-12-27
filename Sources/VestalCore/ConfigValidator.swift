@@ -8,11 +8,11 @@ import Foundation
 // its JSON path. Warnings never stop the app.
 
 enum ConfigValidator {
-    static func validate(_ merged: AnyJSON, platform: ConfigPlatform = .current) -> [ConfigWarning] {
+    static func validate(_ merged: AnyJSON, platform: ConfigPlatform = .current, removedWidgets: Set<String> = []) -> [ConfigWarning] {
         guard case .object(let top) = merged else {
             return [ConfigWarning(kind: .invalidJSON, message: "the top level must be an object")]
         }
-        var walker = Walker(top: top, platform: platform)
+        var walker = Walker(top: top, platform: platform, removedWidgets: removedWidgets)
         walker.run()
         return walker.warnings
     }
@@ -82,9 +82,10 @@ private struct Walker {
     /// The top-level keys besides `platform`, which never reaches the merged tree.
     static let topLevelKeys = SchemaRegistry.topLevel.keyNames.filter { $0 != "platform" }
 
-    init(top: [String: AnyJSON], platform: ConfigPlatform) {
+    init(top: [String: AnyJSON], platform: ConfigPlatform, removedWidgets: Set<String>) {
         self.top = top
         v04 = V04Checker(top: top, platform: platform)
+        v04.removedWidgets = removedWidgets
         for (name, value) in top["sources"]?.objectValue ?? [:] {
             if let type = value.objectValue?["type"]?.stringValue {
                 sourceTypes[name] = SourceConfig.canonicalType(type)
@@ -167,6 +168,9 @@ private struct Walker {
         checkKeys(theme, keys("theme"), "theme", for: "theme")
         let palettes = ThemeConfig.palettes + (theme["palettes"]?.objectValue?.keys.sorted() ?? [])
         oneOf(theme["palette"], "theme.palette", palettes)
+        for name in (theme["palettes"]?.objectValue ?? [:]).keys.sorted() where NewerNames.current.palettes.contains(name) {
+            warnings.append(NewerNames.note("palette", name, path: "theme.palettes.\(name)"))
+        }
         oneOf(theme["icons"], "theme.icons", ["native", "phosphor"])
         for problem in RenderPalette(theme: value).problems where problem.hasPrefix("color") {
             add(.invalidValue, "theme.colors", problem, code: "unknown-color")

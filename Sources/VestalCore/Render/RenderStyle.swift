@@ -22,8 +22,8 @@ public struct RenderPalette: Equatable, Sendable {
         let custom = theme["palettes"]?.objectValue ?? [:]
         var problems: [String] = []
         var raw: [String: String] = [:]
-        func load(_ name: String, depth: Int) {
-            if let builtin = Self.builtin[name] {
+        func load(_ name: String, depth: Int, for child: String? = nil) {
+            if let builtin = Self.builtin[name], custom[name] == nil || name == child || !NewerNames.current.palettes.contains(name) {
                 raw.merge(builtin) { _, new in new }
                 return
             }
@@ -32,7 +32,7 @@ public struct RenderPalette: Equatable, Sendable {
                 raw.merge(RenderTheme.tokyoNight) { _, new in new }
                 return
             }
-            load(palette["extends"]?.stringValue ?? "tokyo-night", depth: depth + 1)
+            load(palette["extends"]?.stringValue ?? "tokyo-night", depth: depth + 1, for: name)
             for (key, value) in palette["colors"]?.objectValue ?? [:] {
                 if let text = value.stringValue { raw[key] = text }
             }

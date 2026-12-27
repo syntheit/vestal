@@ -151,7 +151,7 @@ secrets:
 
 `--json` gives the same as data: `sources.<type>.{backend, ok, detail}` (plus `players` for media and `null`, the `system` fields this machine can't read), `icons`, `screenshot.supported`, `hotkey.supported`, `programs[].{program, found, path, usedBy}`, `missing` and `secrets.<name>.{kind, ok, detail, usedBy}` (never a value). `vestal capabilities` tells you, before you write anything, whether `media` has a player (and which names work), whether the calendar has a backend, whether `wpctl` or `playerctl` is missing, whether each declared secret and `ics` file can be read, and whether `vestal screenshot` can draw here. Read it first: a widget over a source that can't work here only wastes the user's screen.
 
-Without any config, the dashboard shows the defaults: `clock`, `systemBar`, `media`, `agenda`, `systems`, `weather` in view `main`, from the sources `system`, `media`, `calendar` and `weather` (`claude` and `codex` are defined too, for plan usage: `vestal docs ai-usage`).
+Without any config, the dashboard shows the defaults: `clock`, `systemBar`, `media`, `agenda`, `systems`, `weather` and `sourceProblems` (the sources that fail, hidden when all is well) in view `main`, from the sources `system`, `media`, `calendar` and `weather` (`claude` and `codex` are defined too, for plan usage: `vestal docs ai-usage`).
 
 ### Step 2: inspect the data
 
@@ -373,7 +373,7 @@ Widgets (`vestal docs widgets`, `vestal docs widget/<type>`):
 |---|---|
 | Containers | `stack`, `row`, `grid`, `list`, `table`, `switch` |
 | Primitives | `text`, `icon`, `progress`, `gauge`, `sparkline`, `keyValue`, `divider`, `spacer`, the charts `bars`, `stackedBar`, `heatmap`, `timeline`, `image`, the clocks `analog`, `flip`, `matrix` and the moon's phase `moon` |
-| Presets | `section`, `stat`, `badge`, `clock`, `systemBar`, `media`, `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage`, `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, and for developers `reviewQueue`, `ciStatus`, `commitActivity`, `flakeInputs`, and for a home server `containers`, `tailnet`, `uptimeMonitors`, `backups`, `transfers`, and for feeds and markets `headlines`, `cryptoTicker`, `watchlist`, `homeAssistant`, `nowPlaying`, and for the day `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits` (GitHub ones read the `github` secret: `gh auth token` unless defined; `vestal docs presets`) |
+| Presets | `section`, `stat`, `badge`, `clock`, `systemBar`, `media`, `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage`, `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, `problems`, and for developers `reviewQueue`, `ciStatus`, `commitActivity`, `flakeInputs`, and for a home server `containers`, `tailnet`, `uptimeMonitors`, `backups`, `transfers`, and for feeds and markets `headlines`, `cryptoTicker`, `watchlist`, `homeAssistant`, `nowPlaying`, and for the day `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits` (GitHub ones read the `github` secret: `gh auth token` unless defined; `vestal docs presets`) |
 
 Every widget takes `source`, `input`, `vars`, `when`, `style`, `width`/`height` (`"fill"`), `spaceBefore`, `action`, `key`.
 
@@ -1663,7 +1663,7 @@ For every widget, vestal records the sources it reads (its `source`, `$sources.<
 }
 ```
 
-Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function. A function may call the others; a cycle is an error.
+Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function, except one that came after 0.5.0: then yours wins, with an info note. A function may call the others; a cycle is an error.
 
 ## Trying an expression
 
@@ -1939,6 +1939,7 @@ Arguments see the piped input, not the row: inside `now | fmt_time("HH:mm"; …)
 | `meeting_link` | a calendar entry (`url`, `location`, `notes`) or text → the link that joins the meeting, or `null`. Links to Zoom, Google Meet, Microsoft Teams, Webex and a few other call services win, wherever they are, else the first `http(s)` link; fields are scanned in the order url, location, notes. | `{url: null, notes: "Join: https://us02web.zoom.us/j/123."} \| meeting_link` → `"https://us02web.zoom.us/j/123"` |
 | `pct(part; whole)` | `100 * part / whole`, `null` when `whole` is 0 | `pct(.used; .total)` |
 | `meta(name)` | a source's metadata, as `$meta`: `{name, fetchedAt, age, ok, error, stale, loaded}` | `meta("weather").age` |
+| `problems` | the sources that fail among those that a view, popup, key or the background can read: `[{name, label, error, fetchedAt, age}]`, sorted by `label` (the `name`, or for an inline source its host, file or program). It doesn't count as reading them. The [`problems`](presets.md#problems) preset draws it | `problems \| length` |
 | `history(source; name)` | the same as `$history[source][name]` | `history("stats"; "cpu") \| last` |
 | `history_times(source; name)` | the epoch times of those samples | |
 | `path_get(path)` | resolves a dot path (`rates.EUR`, `list[0].x`) against the input | `path_get("rates.EUR")` |
@@ -2081,7 +2082,7 @@ Where bindings come from, highest precedence first:
 4. the top-level `keys`, and the views' `key` shorthands;
 5. `left` and `right`, which go to the previous and next page, and `tab` and `shift+tab`, which cycle the pages (`vestal docs views`).
 
-`escape` (close the popup, else hide the dashboard) and `alt+i` (the info popup) are reserved: binding them is an error.
+`escape` (close the popup, else hide the dashboard) and `alt+i` (the info popup: version, config file and the sources that fail) are reserved: binding them is an error.
 
 Holding a key runs its action once, except for moving through the pages, `view` actions and volume steps, which go on. For another action to go on, such as a brightness command, give it `"repeat": true` (`vestal docs actions`).
 
@@ -2103,7 +2104,7 @@ The presets are templates that ship with vestal, written in the same config lang
 
 Every preset ships a sample (its config and data, drawn by `vestal gallery`): `vestal docs samples`, and `docs/reference/samples.md` for the format. A new preset must ship one.
 
-A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole.
+A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole (a preset that came after 0.5.0 gives way without it).
 
 ## General-purpose
 
@@ -2135,7 +2136,7 @@ A small pill: `text` (size 10, semibold) in `color`, on `color` at 15%, with an 
 
 ## System
 
-Widgets over the detail fields of the `system` source (`vestal docs source/system`). All but `topProcesses` take `source` (default `system`: any source in the `system` shape, such as a named copy or a remote host mapped to it) and hide themselves when the machine can't give their data.
+Widgets over the detail fields of the `system` source (`vestal docs source/system`), and `problems`. All but `topProcesses` and `problems` take `source` (default `system`: any source in the `system` shape, such as a named copy or a remote host mapped to it) and hide themselves when the machine can't give their data.
 
 ### `cpuCores`
 
@@ -2245,6 +2246,24 @@ A ring with the charge and "On battery", "Charging" or "Plugged in" under it; th
 
 ```nix
 programs.vestal.settings.views.main.children = [ { type = "batteryPower"; } ];
+```
+
+### `problems`
+
+The sources that fail, one per row: its name, the reason, and the age of the data still shown when that is a minute or more. A widget without data is hidden, so this is where you see that it is broken and not empty. It lists only sources that something on your dashboard can read, on any view, and never makes vestal fetch one. Hidden when all is well.
+
+The default dashboard and the first or main page of every starter end with it, as the widget `sourceProblems`; `"widgets": {"sourceProblems": null}` removes it. In a view with its own `children`, add `"sourceProblems"` at the end. `alt+i` shows the same rows.
+
+| Parameter | Default | |
+|---|---|---|
+| `limit` | `5` | At most this many sources; the rest are counted. |
+
+```json
+{ "type": "problems" }
+```
+
+```nix
+programs.vestal.settings.views.main.children = [ "clock" "agenda" "sourceProblems" ];
 ```
 
 ## Developer widgets
@@ -4348,7 +4367,7 @@ Templates are expanded once, when the config loads, before anything is checked o
 5. Common widget fields on the instance (`source`, `when`, `width`, `spaceBefore`, `action`, …; `vestal docs widgets`) apply to the expanded root and win over the body's, except that `vars` merge, and a parameter named like a common field takes it instead.
 6. An instance key that is neither a parameter nor a common field is a warning with a did-you-mean. A missing `required` parameter or a value of the wrong type is an error, and that widget isn't shown.
 7. Templates may use templates, 16 deep at most. One that leads back to itself is an error; putting a `section` inside a `section` is not.
-8. A template may not take a primitive's name (`text`, `list`, …). A template named like a built-in is an error unless it sets `"override": true`, which replaces the built-in whole. To build on a preset, give yours a new name and use the preset inside it.
+8. A template may not take a primitive's name (`text`, `list`, …). A template named like a built-in is an error unless it sets `"override": true`, which replaces the built-in whole. Yours also wins over a built-in that came after 0.5.0; `check-config` then has an info note. To build on a preset, give yours a new name and use the preset inside it.
 
 Reserved variable names (`value`, `data`, `item`, …; `vestal docs expressions`) can't be data parameter names.
 
@@ -4496,7 +4515,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | Charts | `bars`, `stackedBar`, `heatmap`, `timeline`, `image` |
 | Clocks | `analog`, `flip`, `matrix` (the faces of the `clock` preset) |
 | Sky | `moon` (the moon's phase) |
-| Built-in templates | `section`, `stat`, `badge`, and the original widgets `clock`, `systemBar`, `media` (alias `spotify`), `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage` (Claude and Codex plan usage), and the system presets `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, and the developer widgets `reviewQueue`, `ciStatus`, `commitActivity` and `flakeInputs`, and the homelab widgets `containers`, `tailnet`, `uptimeMonitors`, `backups` and `transfers`, and `headlines`, `cryptoTicker`, `watchlist`, `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits`, `homeAssistant` and `nowPlaying` (`vestal docs presets`) |
+| Built-in templates | `section`, `stat`, `badge`, and the original widgets `clock`, `systemBar`, `media` (alias `spotify`), `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage` (Claude and Codex plan usage), and the system presets `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, `problems` (the sources that fail), and the developer widgets `reviewQueue`, `ciStatus`, `commitActivity` and `flakeInputs`, and the homelab widgets `containers`, `tailnet`, `uptimeMonitors`, `backups` and `transfers`, and `headlines`, `cryptoTicker`, `watchlist`, `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits`, `homeAssistant` and `nowPlaying` (`vestal docs presets`) |
 | Your templates | any name under `templates` (`vestal docs templates`) |
 
 ## Fields every widget takes

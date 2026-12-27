@@ -24,7 +24,7 @@ Merging works on the JSON:
 
 - Objects merge key by key, recursively. `{"theme": {"background": "blur"}}` changes the background and keeps the default palette. `sources`, `widgets`, `views`, `templates`, `functions`, `secrets` and `keys` are objects, so they merge by name.
 - Lists and plain values replace what the lower layer had. Lists are never concatenated: to add a widget to a view, write the view's whole `children` list.
-- An explicit `null` deletes the key. `{"widgets": {"media": null}}` removes the default media widget. The default `views.main.children` still names it (a key that names no widget shows nothing), so also list the view's widgets yourself.
+- An explicit `null` deletes the key. `{"widgets": {"media": null}}` removes the default media widget, also from the views that list it.
 - Inside an object a layer adds, `null` members are dropped. Inside lists, `null` stays (a `match` value can be `null`).
 - A value of a different kind replaces the old one, for example an object over a string.
 - Redefining a default source or widget under its own name merges too, even with another `type`: the default's other keys stay. `{"sources": {"weather": {"type": "command", "argv": ["~/bin/weather"]}}}` keeps the default `url` (and `check-config` warns about it). Use a new name, or delete the leftover with `"url": null`.
@@ -218,7 +218,7 @@ Your own jq functions, with no arguments, callable from every expression:
 }
 ```
 
-`.used | gib`. Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function. A function may call the others; a cycle is an error.
+`.used | gib`. Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function, except one that came after 0.5.0: then yours wins, with an info note. A function may call the others; a cycle is an error.
 
 ## Sources
 
@@ -554,7 +554,7 @@ Templates are expanded once, when the config loads:
 5. Fields of every widget (`source`, `when`, `width`, `spaceBefore`, …) set on the instance apply to the expanded root and win over the body's, except that `vars` merge; a parameter named like one of those fields takes it instead.
 6. An unknown instance key is a warning; a missing `required` parameter or a value of the wrong type is an error, and the widget is not shown.
 7. Templates may use templates, 16 deep at most; a cycle is an error.
-8. A template may not take a primitive's name. A built-in template's name needs `"override": true`. To build on a preset, give yours a new name and use the preset inside it.
+8. A template may not take a primitive's name. A built-in template's name needs `"override": true`, unless the built-in came after 0.5.0: then yours wins, with an info note, as for `functions` and `palettes`. To build on a preset, give yours a new name and use the preset inside it.
 
 `vestal print-config --expanded` shows what every template became, and `vestal schema --config <file>` adds your templates to the JSON Schema.
 
@@ -629,7 +629,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 4. the top-level `keys`, and the views' `key` shorthands;
 5. `left` and `right` paging, and `tab` and `shift+tab` view cycling.
 
-`escape` (close the popup, else hide) and `alt+i` (the info popup) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys); `$boundKey` is the letter it got. `vestal render --press <key>` shows what a key does to the model, without running commands.
+`escape` (close the popup, else hide) and `alt+i` (the info popup: version, config file and the sources that fail) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys); `$boundKey` is the letter it got. `vestal render --press <key>` shows what a key does to the model, without running commands.
 
 ```json
 {
@@ -979,6 +979,8 @@ A strip of `weeks` (5) days per habit from a JSON file `{"habits": [{"name", "co
 
 Six presets draw the detail fields of the [`system` source](#system) (`vestal docs presets` has their parameters; `vestal docs samples` lists their samples): `cpuCores` (load per core, performance and efficiency apart), `memoryBreakdown` (app, wired, compressed, cached, free, and the pressure state), `diskBreakdown` (the mounted volumes, and what fills the first by category when given a `diskUsage` source as `usage`), `networkRates` (down and up with three minutes of history and today's totals), `topProcesses` (the busiest processes by CPU; it reads its own `system` source with `processes` set) and `batteryPower` (charge, time left, watts over time, health, cycles, temperature). A widget whose data the machine can't give is hidden. `diskUsage` is a source template, described under [sources](#source-templates).
 
+`problems` lists the sources on your dashboard that fail, with the reason and the age of the data still shown, and is hidden when all is well. The default view and each starter end with it, as the widget `sourceProblems`.
+
 ### Homelab presets
 
 Five widgets for a home server or a few machines, each reading a data pack (a built-in source template). A widget whose program is missing, or whose server doesn't answer, stays hidden; `vestal check-config --commands` and `vestal capabilities` list the programs they run. `vestal docs presets` has the details, the formats and wrappers for backup tools; each has a sample (`vestal gallery --only containers tailnet uptimeMonitors backups transfers`).
@@ -1069,11 +1071,12 @@ The bottom layer (`Sources/VestalCore/DefaultConfig.swift`): a generic dashboard
         "sunrise": ".weather[0].astronomy[0].sunrise",
         "sunset": ".weather[0].astronomy[0].sunset"
       }
-    }
+    },
+    "sourceProblems": { "type": "problems" }
   },
   "views": {
     "main": {
-      "children": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
+      "children": ["clock", "systemBar", "media", "agenda", "systems", "weather", "sourceProblems"],
       "layout": "stack"
     }
   }

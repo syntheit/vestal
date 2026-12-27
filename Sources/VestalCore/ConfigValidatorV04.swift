@@ -28,6 +28,8 @@ struct V04Checker {
     let palette: RenderPalette
     let sourceNames: Set<String>
     let widgetNames: Set<String>
+    /// See `ExpandedConfig`.
+    var removedWidgets: Set<String> = []
 
     /// Variables every widget expression may use.
     static let widgetVariables: Set<String> = ["value", "data", "sources", "meta", "history", "params", "widget",
@@ -162,6 +164,8 @@ struct V04Checker {
             if let error = environment.functionErrors[name] {
                 add(.invalidValue, "functions.\(name)", error.message, code: error.code, severity: .error,
                     suggestions: error.suggestion.map { [$0] } ?? [])
+            } else if NewerNames.current.functions.contains(name) {
+                warnings.append(NewerNames.note("function", name, path: "functions.\(name)"))
             }
         }
     }
@@ -207,6 +211,7 @@ struct V04Checker {
                 let childPath = "\(path).children[\(i)]"
                 if case .string(let key) = child {
                     if !widgetNames.contains(key) {
+                        if removedWidgets.contains(key) { continue }
                         add(.missingReference, childPath, "no widget named \"\(key)\"", code: "unknown-widget", severity: .error,
                             suggestions: DidYouMean.suggestions(for: key, among: Array(widgetNames)))
                     } else if !seen.insert(key).inserted {

@@ -73,7 +73,8 @@
       "title": "Main",
       "children": [
         "clock",
-        "next"
+        "next",
+        "sourceProblems"
       ]
     }
   }

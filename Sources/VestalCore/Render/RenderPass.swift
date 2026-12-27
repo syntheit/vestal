@@ -47,6 +47,8 @@ struct RenderedChild {
     var keys: [KeyCandidate] = []
     /// Sources it read; "*" means any.
     var sources: Set<String> = []
+    /// Whether it lists the failing sources: every change of a source counts.
+    var asksFailures = false
     var usesNow = false
     /// Whether it read `$boundKey`.
     var readsBoundKey = false
@@ -54,7 +56,7 @@ struct RenderedChild {
     var memo: [RenderPass.MemoEntry] = []
 
     func dependsOn(_ changed: Set<String>) -> Bool {
-        sources.contains("*") || !sources.isDisjoint(with: changed)
+        asksFailures || sources.contains("*") || !sources.isDisjoint(with: changed)
     }
 }
 
@@ -157,7 +159,7 @@ final class RenderPass {
                 var scope = baseScope()
                 scope.vars["widget"] = .string(key)
                 node = build(widget, id: "\(view)/\(Self.encode(key))", scope: scope, axis: axis)
-            } else {
+            } else if !model.expanded.removedWidgets.contains(key) {
                 report(id: "\(view)/\(key)", field: nil, severity: "error", code: "unknown-widget",
                        message: "no widget named \"\(key)\"")
             }
@@ -242,7 +244,8 @@ final class RenderPass {
 
     private func finish(_ node: RenderNode?) -> RenderedChild {
         RenderedChild(node: node, diagnostics: diagnostics, actions: actions, keys: keys,
-                      sources: sources.union(data.reads), usesNow: usesNow, readsBoundKey: readsBoundKey, memo: recorded)
+                      sources: sources.union(data.reads), asksFailures: data.asksFailures, usesNow: usesNow,
+                      readsBoundKey: readsBoundKey, memo: recorded)
     }
 
     // MARK: Widgets
@@ -1291,6 +1294,7 @@ final class RenderPass {
             VestalFunctions.dataKey: data,
             VestalFunctions.localeKey: locale,
             VestalFunctions.paletteKey: model.palette.colors,
+            VestalFunctions.modelKey: model,
         ])
         let result: Result<[JQValue], ExprError>
         if all {

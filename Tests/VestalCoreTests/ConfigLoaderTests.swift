@@ -256,7 +256,7 @@ final class ConfigLoaderTests: XCTestCase {
 
     /// `order`, the older name of a view's `children`, over the layers.
     func testAViewsListInEveryLayer() {
-        let defaults: [AnyJSON] = ["clock", "systemBar", "media", "agenda", "systems", "weather"].map(AnyJSON.string)
+        let defaults: [AnyJSON] = ["clock", "systemBar", "media", "agenda", "systems", "weather", "sourceProblems"].map(AnyJSON.string)
         func check(_ main: String, linux: String? = nil, _ expected: [AnyJSON]?, warning: String? = nil, line: UInt = #line) {
             let block = linux.map { #", "platform": { "linux": { "views": { "main": \#($0) } } }"# } ?? ""
             let loaded = ConfigLoader.load(data: Data(#"{ "views": { "main": \#(main) }\#(block) }"#.utf8), platform: .linux)

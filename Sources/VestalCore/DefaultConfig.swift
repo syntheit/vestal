@@ -53,11 +53,12 @@ public enum DefaultConfig {
           "type": "weatherCard",
           "source": "weather",
           "fields": \(weatherFields)
-        }
+        },
+        "sourceProblems": { "type": "problems" }
       },
       "views": {
         "main": {
-          "children": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
+          "children": ["clock", "systemBar", "media", "agenda", "systems", "weather", "sourceProblems"],
           "layout": "stack"
         }
       }
