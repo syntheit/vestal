@@ -10,7 +10,8 @@ import Glibc
 //
 // The resident app and the `vestal` CLI talk over a unix domain socket, one
 // request per connection. The client writes a command and a newline
-// (`toggle`, `status`, ...: `IPCCommand`), or, when the request has arguments, one line of JSON: `{"cmd":"show","view":"focus"}`
+// (`toggle`, `status`, ...: `IPCCommand`), or, when the request has arguments,
+// one line of JSON: `{"cmd":"show","view":"focus"}`
 // (a line that starts with `{`). The server answers with one line of JSON and
 // closes the connection:
 //
@@ -20,8 +21,9 @@ import Glibc
 //     {"message":"no window (running headless); ...","ok":true}
 //
 // Keys are sorted and dates are seconds since 1970. Decoding ignores unknown
-// keys and fills in missing ones, so a CLI and a resident app from different
-// builds still understand each other.
+// keys and fills in missing ones (but a source in a status needs its `name`
+// and `type`), so a CLI and a resident app from different builds still
+// understand each other.
 //
 // The socket is vestal-<uid>.sock in the temporary directory. On Linux
 // $XDG_RUNTIME_DIR/vestal.sock comes first when that is set, and
@@ -70,7 +72,7 @@ import Glibc
 // MARK: Protocol
 
 /// A request. The raw value is the line sent over the socket.
-public enum IPCCommand: String, CaseIterable, Sendable {
+public enum IPCCommand: String, CaseIterable, Codable, Sendable {
     case toggle, show, hide, reload, status, quit
     /// Every source with its state (`vestal sources`).
     case sources
@@ -104,7 +106,7 @@ public enum IPCCommand: String, CaseIterable, Sendable {
 /// otherwise: `{"cmd":"show","view":"focus"}`,
 /// `{"cmd":"fetch","raw":true,"source":"system","timeout":10}`. A server
 /// ignores JSON keys it doesn't know, so later arguments stay compatible.
-public struct IPCRequest: Equatable, Sendable {
+public struct IPCRequest: Codable, Equatable, Sendable {
     public var command: IPCCommand
     /// The view `show` and `toggle` open.
     public var view: String?
@@ -164,121 +166,61 @@ public struct IPCRequest: Equatable, Sendable {
     /// The commands that take a `view`.
     public static let viewCommands: Set<IPCCommand> = [.show, .toggle, .render, .screenshot, .subscribe]
 
+    /// How long the source of a `fetch` may take: at most 5 minutes.
+    var fetchTimeout: TimeInterval { min(max(timeout ?? IPC.defaultFetchTimeout, 0), 300) }
+
+    /// How long the instance gets to answer. A client waits a second more, so
+    /// that it hears why there is no answer.
+    var replyTimeout: TimeInterval {
+        switch command {
+        case .fetch: fetchTimeout + 2
+        case .render, .eval: 14
+        case .screenshot: 10  // the UI has to lay out and draw
+        default: 4
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case command = "cmd", expression = "expr", protocols = "protocol"
+        case view, source, raw, cached, timeout, press, template, at, role, minor, client, capabilities, whileHidden
+        case control, key, model, path, frames, backgroundTime
+    }
+
     /// The request line, without its newline.
     public var wireLine: String {
-        var object: [String: AnyJSON] = ["cmd": .string(command.rawValue)]
-        if let view { object["view"] = .string(view) }
-        if let source { object["source"] = .string(source) }
-        if let raw { object["raw"] = .bool(raw) }
-        if let cached { object["cached"] = .bool(cached) }
-        if let timeout { object["timeout"] = .double(timeout) }
-        if let press { object["press"] = .array(press.map(AnyJSON.string)) }
-        if let expression { object["expr"] = .string(expression) }
-        if let template { object["template"] = .bool(template) }
-        if let at { object["at"] = .double(at) }
-        if let role { object["role"] = .string(role) }
-        if let protocols { object["protocol"] = .array(protocols.map(AnyJSON.int)) }
-        if let minor { object["minor"] = .int(minor) }
-        if let client { object["client"] = .string(client) }
-        if let capabilities { object["capabilities"] = .array(capabilities.map(AnyJSON.string)) }
-        if let whileHidden { object["whileHidden"] = .bool(whileHidden) }
-        if let control { object["control"] = .bool(control) }
-        if let key { object["key"] = .string(key) }
-        if let path { object["path"] = .string(path) }
-        if let frames { object["frames"] = .string(frames) }
-        if let backgroundTime { object["backgroundTime"] = .double(backgroundTime) }
-        if let model { object["model"] = .string(model) }
-        guard object.count > 1 else { return command.rawValue }
-        return AnyJSON.object(object).canonicalText()
+        guard self != IPCRequest(command) else { return command.rawValue }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        // JSON has no such numbers (`--at inf`). As a string the server refuses it.
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? command.rawValue
     }
 
     /// Parses a request line (surrounding whitespace ignored). The error is
     /// the message to send back.
     public static func parse(_ line: String) -> Result<IPCRequest, IPCRequestError> {
-        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        let known = IPCCommand.allCases.map(\.rawValue).joined(separator: ", ")
-        guard text.hasPrefix("{") else {
-            guard let command = IPCCommand(rawValue: text) else {
-                return .failure(IPCRequestError(text.isEmpty
-                    ? "empty request (expected one of \(known))"
-                    : "unknown command '\(text)' (expected one of \(known))"))
+        struct Name: Decodable { var cmd: String }
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines), data = Data(text.utf8)
+        let isJSON = text.hasPrefix("{")
+        let expected = "one of \(IPCCommand.allCases.map(\.rawValue).joined(separator: ", "))"
+        func failure(_ message: String) -> Result<IPCRequest, IPCRequestError> { .failure(IPCRequestError(message)) }
+        do {
+            let name = isJSON ? try JSONDecoder().decode(Name.self, from: data).cmd : text
+            guard let command = IPCCommand(rawValue: name) else {
+                return failure(text.isEmpty ? "empty request (expected \(expected))" : "unknown command '\(name)' (expected \(expected))")
             }
-            return .success(IPCRequest(command))
+            guard isJSON else { return .success(IPCRequest(command)) }
+            let request = try JSONDecoder().decode(IPCRequest.self, from: data)
+            guard request.view == nil || viewCommands.contains(command) else { return failure("'\(name)' takes no view") }
+            return .success(request)
+        } catch DecodingError.keyNotFound {
+            return failure("invalid request: \"cmd\" must be a string (\(expected))")
+        } catch DecodingError.typeMismatch(_, let context), DecodingError.valueNotFound(_, let context),
+                DecodingError.dataCorrupted(let context) {
+            return failure("invalid request: " + (context.codingPath.first.map { "\"\($0.stringValue)\" has the wrong type" } ?? "not a JSON object, or a number in it doesn't fit"))
+        } catch {
+            return failure("invalid request: \(error)")
         }
-        guard case .success(let json) = AnyJSON.parse(Data(text.utf8)), let object = json.objectValue else {
-            return .failure(IPCRequestError("invalid request: not a JSON object"))
-        }
-        guard let name = object["cmd"]?.stringValue else {
-            return .failure(IPCRequestError("invalid request: \"cmd\" must be a string (one of \(known))"))
-        }
-        guard let command = IPCCommand(rawValue: name) else {
-            return .failure(IPCRequestError("unknown command '\(name)' (expected one of \(known))"))
-        }
-        var request = IPCRequest(command)
-        switch object["view"] {
-        case nil, .null?:
-            break
-        case .string(let view)?:
-            guard viewCommands.contains(command) else {
-                return .failure(IPCRequestError("'\(name)' takes no view"))
-            }
-            request.view = view
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"view\" must be a string, not \(other.kindDescription)"))
-        }
-        // `fetch`'s arguments; other commands ignore them.
-        switch object["source"] {
-        case nil, .null?: break
-        case .string(let source)?: request.source = source
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"source\" must be a string, not \(other.kindDescription)"))
-        }
-        for key in ["raw", "cached"] {
-            switch object[key] {
-            case nil, .null?: break
-            case .bool(let flag)?: if key == "raw" { request.raw = flag } else { request.cached = flag }
-            case let other?:
-                return .failure(IPCRequestError("invalid request: \"\(key)\" must be true or false, not \(other.kindDescription)"))
-            }
-        }
-        switch object["timeout"] {
-        case nil, .null?: break
-        case .int?, .double?: request.timeout = object["timeout"]?.numberValue
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"timeout\" must be a number, not \(other.kindDescription)"))
-        }
-        // `render`'s and `eval`'s arguments.
-        if case .array(let keys)? = object["press"] { request.press = keys.compactMap(\.stringValue) }
-        if case .string(let expression)? = object["expr"] { request.expression = expression }
-        if case .bool(let flag)? = object["template"] { request.template = flag }
-        if case .string(let key)? = object["key"] { request.key = key }
-        request.at = object["at"]?.numberValue
-        // `screenshot`'s arguments.
-        if case .string(let path)? = object["path"] { request.path = path }
-        if case .string(let frames)? = object["frames"] { request.frames = frames }
-        request.backgroundTime = object["backgroundTime"]?.numberValue
-        if case .string(let model)? = object["model"] { request.model = model }
-        // `subscribe`'s arguments.
-        guard command == .subscribe else { return .success(request) }
-        switch object["role"] {
-        case nil, .null?: break
-        case .string(let role)?: request.role = role
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"role\" must be a string, not \(other.kindDescription)"))
-        }
-        switch object["protocol"] {
-        case nil, .null?: break
-        case .int(let version)?: request.protocols = [version]
-        case .array(let versions)?: request.protocols = versions.compactMap { if case .int(let v) = $0 { return v } else { return nil } }
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"protocol\" must be a list of integers, not \(other.kindDescription)"))
-        }
-        if case .int(let minor)? = object["minor"] { request.minor = minor }
-        if case .string(let client)? = object["client"] { request.client = client }
-        if case .array(let names)? = object["capabilities"] { request.capabilities = names.compactMap(\.stringValue) }
-        if case .bool(let flag)? = object["whileHidden"] { request.whileHidden = flag }
-        if case .bool(let flag)? = object["control"] { request.control = flag }
-        return .success(request)
     }
 }
 
@@ -337,16 +279,6 @@ public struct IPCSourceStatus: Codable, Equatable, Sendable {
     /// Seconds since `fetchedAt`; nil if nothing was fetched yet.
     public func age(at now: Date = Date()) -> TimeInterval? {
         fetchedAt.map { now.timeIntervalSince($0) }
-    }
-
-    enum CodingKeys: String, CodingKey { case name, type, fetchedAt, lastError }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        name      = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
-        type      = try c.decodeIfPresent(String.self, forKey: .type) ?? ""
-        fetchedAt = try c.decodeIfPresent(Date.self, forKey: .fetchedAt)
-        lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
     }
 }
 
@@ -537,10 +469,6 @@ public enum IPCError: Error, Equatable, CustomStringConvertible {
 public enum IPC {
     /// How long a `fetch` request may take when it doesn't say.
     public static let defaultFetchTimeout: TimeInterval = 30
-    /// The most a `fetch` request may ask for.
-    public static let maxFetchTimeout: TimeInterval = 300
-    /// How long the instance's UI gets to take a screenshot.
-    public static let screenshotTimeout: TimeInterval = 10
 
     /// Whether `$XDG_RUNTIME_DIR` is honored: on Linux, not on macOS.
     #if os(macOS)
@@ -626,11 +554,9 @@ public enum IPC {
 
 // MARK: - Server
 
-/// Called with each command and a `reply` to answer it. `reply` may be called
+/// Called with each request and a `reply` to answer it. `reply` may be called
 /// from any thread, later than the handler returns; only the first call counts.
 public typealias IPCReply = @Sendable (IPCResponse) -> Void
-public typealias IPCHandler = (IPCCommand, @escaping IPCReply) -> Void
-/// Like `IPCHandler`, with the request's arguments.
 public typealias IPCRequestHandler = (IPCRequest, @escaping IPCReply) -> Void
 
 /// Listens on the socket and hands each command to `handler` on `queue`.
@@ -654,7 +580,7 @@ public final class IPCServer: @unchecked Sendable {
     private let handlerQueue: DispatchQueue
     private let handler: IPCRequestHandler
     private let ioTimeout: TimeInterval
-    private let replyTimeout: TimeInterval
+    private let replyTimeout: TimeInterval?
     private let maxRequestLength: Int
     private let maintenanceInterval: TimeInterval
 
@@ -683,7 +609,8 @@ public final class IPCServer: @unchecked Sendable {
     /// The user whose processes and files count as ours; a test sets another.
     var ownUID = geteuid()
 
-    /// More than this many clients at once are told the server is busy.
+    /// More than this many requests at once, or this many subscribers, are
+    /// told the server is busy. Subscribers, which stay, never keep commands out.
     private static let maxConnections = 32
     private static let busyLine = [UInt8](IPCResponse.failure("busy: too many connections").jsonLine())
     /// Generous: on Darwin a full accept queue refuses connections, so
@@ -699,95 +626,38 @@ public final class IPCServer: @unchecked Sendable {
     ///   - queue: where `handler` (and `onLostOwnership`) runs.
     ///   - ioTimeout: how long a client gets to send its request line, and
     ///     to take its reply.
-    ///   - replyTimeout: how long the handler gets to reply. Past it the
-    ///     client is told the app timed out and a late reply is dropped. The
-    ///     default is under the client's 5s, so the client hears why. Reply
-    ///     first and do slow work afterwards.
+    ///   - replyTimeout: how long the handler gets to reply, for tests; nil:
+    ///     the request's own `replyTimeout`. Past it the client is told the
+    ///     app timed out and a late reply is dropped.
     ///   - maxRequestLength: longer request lines are refused, in bytes.
     ///   - maintenanceInterval: how often the socket and lock files are
     ///     checked (and restored if they went missing) and their timestamps
     ///     refreshed.
-    public convenience init(
+    public init(
         paths: [String] = IPC.candidateSocketPaths(),
         queue: DispatchQueue = .main,
         ioTimeout: TimeInterval = 2,
-        replyTimeout: TimeInterval = 4,
+        replyTimeout: TimeInterval? = nil,
         maxRequestLength: Int = 16_384,
         maintenanceInterval: TimeInterval = 60,
-        handler: @escaping IPCHandler
-    ) {
-        self.init(paths: paths, queue: queue, ioTimeout: ioTimeout, replyTimeout: replyTimeout,
-                  maxRequestLength: maxRequestLength, maintenanceInterval: maintenanceInterval,
-                  requestHandler: { request, reply in handler(request.command, reply) })
-    }
-
-    /// The same, with a handler that sees the request's arguments. Every
-    /// parameter is spelled out, so a trailing closure never makes a call
-    /// to the initializer above ambiguous.
-    public init(
-        paths: [String],
-        queue: DispatchQueue,
-        ioTimeout: TimeInterval,
-        replyTimeout: TimeInterval,
-        maxRequestLength: Int,
-        maintenanceInterval: TimeInterval,
-        requestHandler handler: @escaping IPCRequestHandler
+        handler: @escaping IPCRequestHandler
     ) {
         self.paths = paths.isEmpty ? [IPC.defaultSocketPath()] : paths
         self.path = self.paths[0]
         self.handlerQueue = queue
         self.ioTimeout = IPC.clampTimeout(ioTimeout, minimum: 0.01, fallback: 2)
-        self.replyTimeout = IPC.clampTimeout(replyTimeout, minimum: 0.01, fallback: 4)
+        self.replyTimeout = replyTimeout
         self.maxRequestLength = max(1, maxRequestLength)
         self.maintenanceInterval = IPC.clampTimeout(maintenanceInterval, minimum: 0.05, fallback: 60)
         self.handler = handler
-    }
-
-    /// `init(paths:...requestHandler:)` with the defaults of the command
-    /// initializer: a server whose handler sees the request's arguments.
-    public static func forRequests(
-        paths: [String] = IPC.candidateSocketPaths(),
-        queue: DispatchQueue = .main,
-        ioTimeout: TimeInterval = 2,
-        replyTimeout: TimeInterval = 4,
-        maxRequestLength: Int = 16_384,
-        maintenanceInterval: TimeInterval = 60,
-        handler: @escaping IPCRequestHandler
-    ) -> IPCServer {
-        IPCServer(paths: paths, queue: queue, ioTimeout: ioTimeout, replyTimeout: replyTimeout,
-                  maxRequestLength: maxRequestLength, maintenanceInterval: maintenanceInterval,
-                  requestHandler: handler)
-    }
-
-    /// Listens on `path` only.
-    public convenience init(
-        path: String,
-        queue: DispatchQueue = .main,
-        ioTimeout: TimeInterval = 2,
-        replyTimeout: TimeInterval = 4,
-        maxRequestLength: Int = 16_384,
-        maintenanceInterval: TimeInterval = 60,
-        handler: @escaping IPCHandler
-    ) {
-        self.init(paths: [path], queue: queue, ioTimeout: ioTimeout, replyTimeout: replyTimeout,
-                  maxRequestLength: maxRequestLength, maintenanceInterval: maintenanceInterval,
-                  handler: handler)
     }
 
     /// Called on the handler queue if another instance of ours has taken the
     /// socket path over (someone deleted both files and started a second
     /// instance). The server has stopped by then; the app should quit.
     public var onLostOwnership: (() -> Void)? {
-        get {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            return lostOwnershipHandler
-        }
-        set {
-            stateLock.lock()
-            lostOwnershipHandler = newValue
-            stateLock.unlock()
-        }
+        get { stateLock.withLock { lostOwnershipHandler } }
+        set { stateLock.withLock { lostOwnershipHandler = newValue } }
     }
 
     /// Called on the handler queue with each `subscribe` request and its
@@ -795,16 +665,8 @@ public final class IPCServer: @unchecked Sendable {
     /// handler queue must be serial (main is): the stream's client lines are
     /// delivered on it after this call.
     public var subscriptionHandler: ((IPCRequest, IPCSubscription) -> Void)? {
-        get {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            return subscribeHandler
-        }
-        set {
-            stateLock.lock()
-            subscribeHandler = newValue
-            stateLock.unlock()
-        }
+        get { stateLock.withLock { subscribeHandler } }
+        set { stateLock.withLock { subscribeHandler = newValue } }
     }
 
     /// Binds and starts accepting. Throws `IPCError.alreadyRunning` if
@@ -907,8 +769,7 @@ public final class IPCServer: @unchecked Sendable {
 
     private func claimSocket(_ address: SocketAddress) throws -> Int32 {
         // Normally one round. bind() fails with EADDRINUSE only if something
-        // appeared at the path after the stale check (a server that doesn't
-        // take the lock, i.e. an older build); then look again.
+        // appeared at the path after the stale check; then look again.
         for _ in 0..<3 {
             try removeStaleSocket(address)
             let fd = Posix.makeStreamSocket()
@@ -1029,7 +890,7 @@ public final class IPCServer: @unchecked Sendable {
         do {
             installListener(try claimSocket(SocketAddress(path)))
         } catch IPCError.alreadyRunning {
-            abandon()  // a server of ours that doesn't take the lock (an older build)
+            abandon()
         } catch {
             return
         }
@@ -1055,10 +916,7 @@ public final class IPCServer: @unchecked Sendable {
     private func abandon() {
         removeOwnSocketFile()
         shutDown()
-        stateLock.lock()
-        let callback = lostOwnershipHandler
-        stateLock.unlock()
-        if let callback { handlerQueue.async { callback() } }
+        if let callback = onLostOwnership { handlerQueue.async { callback() } }
     }
 
     // MARK: Connections (on `queue`)
@@ -1086,9 +944,10 @@ public final class IPCServer: @unchecked Sendable {
                 _ = close(fd)
                 continue
             }
-            guard connections.count < Self.maxConnections else {
+            guard connections.values.lazy.filter({ $0.phase != .streaming }).count < Self.maxConnections else {
                 // Best effort: one short line always fits a fresh socket's buffer.
-                _ = Self.busyLine.withUnsafeBytes { Posix.sendBytes(fd, $0.baseAddress!, $0.count) }
+                var sent = 0
+                _ = Posix.sendAll(fd, Self.busyLine, from: &sent)
                 _ = close(fd)
                 continue
             }
@@ -1117,7 +976,7 @@ public final class IPCServer: @unchecked Sendable {
 
         let reader = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         track(reader, of: connection)
-        reader.setEventHandler { self.readRequest(connection) }
+        reader.setEventHandler { self.readInput(connection) }
         connection.reader = reader
 
         let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -1129,55 +988,57 @@ public final class IPCServer: @unchecked Sendable {
         timer.resume()
     }
 
-    private func readRequest(_ connection: IPCConnection) {
-        if connection.phase == .streaming { return readStream(connection) }
-        guard connection.phase == .reading else { return }
-        var chunk = [UInt8](repeating: 0, count: 1024)
-        while true {
-            let count = chunk.withUnsafeMutableBytes { read(connection.fd, $0.baseAddress, $0.count) }
-            if count > 0 {
-                connection.input.append(contentsOf: chunk[0..<count])
-                if let newline = connection.input.firstIndex(of: UInt8(ascii: "\n")) {
-                    if newline > maxRequestLength {
-                        respond(connection, .failure("request too long (limit \(maxRequestLength) bytes)"))
-                    } else {
-                        received(connection, line: connection.input[..<newline],
-                                 rest: Array(connection.input[(newline + 1)...]))
-                    }
-                    return
-                }
-                if connection.input.count > maxRequestLength {
-                    respond(connection, .failure("request too long (limit \(maxRequestLength) bytes)"))
-                    return
-                }
-                continue
-            }
-            if count == 0 {
+    private func readInput(_ connection: IPCConnection) {
+        while connection.isReading {
+            let count = Posix.receive(connection.fd, into: &connection.input)
+            switch count {
+            case -EAGAIN:
+                return
+            case 0:
                 // EOF. A connect-and-hang-up (an instance probing for a live
-                // server) sends nothing; a request without its newline still
-                // counts.
-                if connection.input.isEmpty {
-                    finish(connection)
-                } else {
-                    received(connection, line: connection.input[...], rest: [])
+                // server) sends nothing; a last line without its newline
+                // still counts.
+                if !connection.input.isEmpty {
+                    connection.input.append(UInt8(ascii: "\n"))
+                    takeLines(connection)
                 }
-                return
-            }
-            switch errno {
-            case EINTR:
-                continue
-            case EAGAIN, EWOULDBLOCK:
-                return
-            default:
+                if connection.isReading { finish(connection) }
+            case ..<0:
                 finish(connection)
-                return
+            default:
+                takeLines(connection)
             }
         }
     }
 
-    private func received(_ connection: IPCConnection, line: ArraySlice<UInt8>, rest: [UInt8]) {
+    /// Takes the complete lines out of the input: the request, then what a
+    /// subscriber sends.
+    private func takeLines(_ connection: IPCConnection) {
+        while connection.isReading, let newline = connection.input.firstIndex(of: UInt8(ascii: "\n")) {
+            guard newline <= maxRequestLength else { return lineTooLong(connection) }
+            let line = String(decoding: connection.input[..<newline], as: UTF8.self)
+            connection.input.removeSubrange(...newline)
+            if let subscription = connection.subscription {
+                deliver(line, to: subscription, of: connection)
+            } else {
+                received(connection, line: line)
+            }
+        }
+        if connection.isReading, connection.input.count > maxRequestLength { lineTooLong(connection) }
+    }
+
+    private func lineTooLong(_ connection: IPCConnection) {
+        guard connection.phase == .streaming else {
+            return respond(connection, .failure("request too long (limit \(maxRequestLength) bytes)"))
+        }
+        // Nothing sensible can follow a runaway line.
+        vestalLog("subscriber \(connection.id) sent a line over \(maxRequestLength) bytes: dropped")
+        finish(connection)
+    }
+
+    private func received(_ connection: IPCConnection, line: String) {
         let request: IPCRequest
-        switch IPCRequest.parse(String(decoding: line, as: UTF8.self)) {
+        switch IPCRequest.parse(line) {
         case .success(let parsed):
             request = parsed
         case .failure(let error):
@@ -1189,20 +1050,14 @@ public final class IPCServer: @unchecked Sendable {
                 respond(connection, .failure("this instance can't stream the render model (subscribe)"))
                 return
             }
-            return startStreaming(connection, request: request, rest: rest, handler: handler)
+            guard connections.values.lazy.filter({ $0.phase == .streaming }).count < Self.maxConnections else {
+                return respond(connection, .failure("busy: too many subscribers"))
+            }
+            return startStreaming(connection, request: request, handler: handler)
         }
         stopReading(connection)
         connection.phase = .handling
-        // A fetch may take as long as it asks for (a slow source), and a
-        // little more to reply.
-        // A screenshot waits for the UI to lay out and draw.
-        let wait: TimeInterval
-        switch request.command {
-        case .fetch: wait = max(replyTimeout, min((request.timeout ?? IPC.defaultFetchTimeout) + 2, IPC.maxFetchTimeout))
-        case .screenshot: wait = max(replyTimeout, IPC.screenshotTimeout)
-        default: wait = replyTimeout
-        }
-        connection.timer?.schedule(deadline: .now() + wait)
+        connection.timer?.schedule(deadline: .now() + (replyTimeout ?? request.replyTimeout))
         let id = connection.id
         setAwaitingHandler(id, true)
         handlerQueue.async {
@@ -1239,34 +1094,26 @@ public final class IPCServer: @unchecked Sendable {
         flush(connection)
     }
 
+    /// Writes what is queued. What the socket doesn't take (its buffer is
+    /// small for unix sockets on macOS) goes when the client has read some.
     private func flush(_ connection: IPCConnection) {
-        guard connection.phase == .writing else { return }
-        while connection.written < connection.output.count {
-            let count = connection.output.withUnsafeBytes { bytes in
-                Posix.sendBytes(connection.fd, bytes.baseAddress! + connection.written,
-                                bytes.count - connection.written)
-            }
-            if count > 0 {
-                connection.written += count
-                continue
-            }
-            let code = errno
-            if count < 0 && code == EINTR { continue }
-            if count < 0 && (code == EAGAIN || code == EWOULDBLOCK) {
-                // The socket buffer is full (it is small for unix sockets on
-                // macOS): finish when the client has read some.
-                if connection.writer == nil {
-                    let writer = DispatchSource.makeWriteSource(fileDescriptor: connection.fd, queue: queue)
-                    track(writer, of: connection)
-                    writer.setEventHandler { self.flush(connection) }
-                    connection.writer = writer
-                    writer.resume()
-                }
-                return
-            }
-            break  // EPIPE, ECONNRESET: the client left
+        guard connection.phase == .writing || connection.phase == .streaming else { return }
+        let code = Posix.sendAll(connection.fd, connection.output, from: &connection.written)
+        if code == EAGAIN {
+            guard connection.writer == nil else { return }
+            let writer = DispatchSource.makeWriteSource(fileDescriptor: connection.fd, queue: queue)
+            track(writer, of: connection)
+            writer.setEventHandler { self.flush(connection) }
+            connection.writer = writer
+            writer.resume()
+            return
         }
-        finish(connection)
+        // Another code: the client left.
+        guard code == 0, connection.phase == .streaming, !connection.closeWhenFlushed else { return finish(connection) }
+        connection.output = []
+        connection.written = 0
+        connection.writer?.cancel()  // it would fire constantly
+        connection.writer = nil
     }
 
     private func deadlinePassed(_ connection: IPCConnection) {
@@ -1315,73 +1162,25 @@ public final class IPCServer: @unchecked Sendable {
     /// `subscribe`: the connection stays open with no deadline. Lines the
     /// client sends (after the request) go to the subscription's `onMessage`
     /// on the handler queue; `send` queues output.
-    private func startStreaming(_ connection: IPCConnection, request: IPCRequest, rest: [UInt8],
+    private func startStreaming(_ connection: IPCConnection, request: IPCRequest,
                                 handler: @escaping (IPCRequest, IPCSubscription) -> Void) {
         connection.phase = .streaming
         connection.timer?.cancel()
         connection.timer = nil
-        connection.input = rest
         let id = connection.id
         let subscription = IPCSubscription(
             send: { [weak self] bytes in self?.queue.async { self?.enqueue(bytes, to: id) } },
             close: { [weak self] in self?.queue.async { self?.closeStream(id) } })
         connection.subscription = subscription
         handlerQueue.async { handler(request, subscription) }
-        deliverLines(connection)
-    }
-
-    private func readStream(_ connection: IPCConnection) {
-        var chunk = [UInt8](repeating: 0, count: 4096)
-        while connection.phase == .streaming {
-            let count = chunk.withUnsafeMutableBytes { read(connection.fd, $0.baseAddress, $0.count) }
-            if count > 0 {
-                connection.input.append(contentsOf: chunk[0..<count])
-                deliverLines(connection)
-                continue
-            }
-            if count == 0 {
-                // The client hung up; a last line without its newline counts.
-                if !connection.input.isEmpty {
-                    deliver(connection.input[...], of: connection)
-                    connection.input = []
-                }
-                finish(connection)
-                return
-            }
-            switch errno {
-            case EINTR: continue
-            case EAGAIN, EWOULDBLOCK: return
-            default:
-                finish(connection)
-                return
-            }
-        }
-    }
-
-    /// Hands every complete line in the input to the subscription.
-    private func deliverLines(_ connection: IPCConnection) {
-        while connection.phase == .streaming,
-              let newline = connection.input.firstIndex(of: UInt8(ascii: "\n")) {
-            deliver(connection.input[..<newline], of: connection)
-            connection.input.removeSubrange(...newline)
-        }
-        if connection.phase == .streaming, connection.input.count > maxRequestLength {
-            deliver(connection.input[...], of: connection)
-        }
     }
 
     /// A subscriber with this many lines not yet handled is dropped: input
     /// is bounded like output, so a client can't queue unlimited work.
     static let maxPendingLines = 256
 
-    private func deliver(_ line: ArraySlice<UInt8>, of connection: IPCConnection) {
-        guard let subscription = connection.subscription else { return }
-        guard line.count <= maxRequestLength else {
-            // A runaway line: nothing sensible can follow it.
-            vestalLog("subscriber \(connection.id) sent a line over \(maxRequestLength) bytes: dropped")
-            return finish(connection)
-        }
-        let text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    private func deliver(_ line: String, to subscription: IPCSubscription, of connection: IPCConnection) {
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         guard connection.pendingLines < Self.maxPendingLines else {
             vestalLog("subscriber \(connection.id) sent more than \(Self.maxPendingLines) lines ahead of vestal: dropped")
@@ -1408,49 +1207,14 @@ public final class IPCServer: @unchecked Sendable {
             return
         }
         connection.output += bytes
-        flushStream(connection)
+        flush(connection)
     }
 
     /// The subscription asked to close: after what is queued is written.
     private func closeStream(_ id: Int) {
         guard let connection = connections[id], connection.phase == .streaming else { return }
         connection.closeWhenFlushed = true
-        flushStream(connection)
-    }
-
-    private func flushStream(_ connection: IPCConnection) {
-        guard connection.phase == .streaming else { return }
-        while connection.written < connection.output.count {
-            let count = connection.output.withUnsafeBytes { bytes in
-                Posix.sendBytes(connection.fd, bytes.baseAddress! + connection.written,
-                                bytes.count - connection.written)
-            }
-            if count > 0 {
-                connection.written += count
-                continue
-            }
-            let code = errno
-            if count < 0 && code == EINTR { continue }
-            if count < 0 && (code == EAGAIN || code == EWOULDBLOCK) {
-                // Wait until the client reads; the reader keeps running.
-                if connection.writer == nil {
-                    let writer = DispatchSource.makeWriteSource(fileDescriptor: connection.fd, queue: queue)
-                    track(writer, of: connection)
-                    writer.setEventHandler { self.flushStream(connection) }
-                    connection.writer = writer
-                    writer.resume()
-                }
-                return
-            }
-            finish(connection)  // EPIPE, ECONNRESET: the client left
-            return
-        }
-        // Drained: stop watching for writability (it would fire constantly).
-        connection.output = []
-        connection.written = 0
-        connection.writer?.cancel()
-        connection.writer = nil
-        if connection.closeWhenFlushed { finish(connection) }
+        flush(connection)
     }
 
     /// Counts the sources watching a connection's descriptor. A descriptor
@@ -1471,19 +1235,13 @@ public final class IPCServer: @unchecked Sendable {
     }
 
     private func setAwaitingHandler(_ id: Int, _ awaiting: Bool) {
-        stateLock.lock()
-        if awaiting {
-            awaitingHandler.insert(id)
-        } else {
-            awaitingHandler.remove(id)
+        stateLock.withLock {
+            if awaiting { _ = awaitingHandler.insert(id) } else { _ = awaitingHandler.remove(id) }
         }
-        stateLock.unlock()
     }
 
     private func isAwaitingHandler(_ id: Int) -> Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return awaitingHandler.contains(id)
+        stateLock.withLock { awaitingHandler.contains(id) }
     }
 }
 
@@ -1507,6 +1265,8 @@ private final class IPCConnection: @unchecked Sendable {
     var closeWhenFlushed = false
     /// Client lines handed to the handler queue and not yet handled.
     var pendingLines = 0
+
+    var isReading: Bool { phase == .reading || phase == .streaming }
 
     init(id: Int, fd: Int32) {
         self.id = id
@@ -1543,20 +1303,17 @@ public final class IPCSubscription: @unchecked Sendable {
     }
 
     public var onMessage: ((String) -> Void)? {
-        get { lock.lock(); defer { lock.unlock() }; return messageHandler }
-        set { lock.lock(); messageHandler = newValue; lock.unlock() }
+        get { lock.withLock { messageHandler } }
+        set { lock.withLock { messageHandler = newValue } }
     }
 
     public var onClosed: (() -> Void)? {
-        get { lock.lock(); defer { lock.unlock() }; return closeHandler }
-        set { lock.lock(); closeHandler = newValue; lock.unlock() }
+        get { lock.withLock { closeHandler } }
+        set { lock.withLock { closeHandler = newValue } }
     }
 
     /// Whether the connection has ended.
-    public var isClosed: Bool {
-        lock.lock(); defer { lock.unlock() }
-        return isClosedValue
-    }
+    public var isClosed: Bool { lock.withLock { isClosedValue } }
 
     /// Queues one line; the newline is added.
     public func send(line: String) {
@@ -1578,7 +1335,7 @@ public final class IPCSubscription: @unchecked Sendable {
     }
 
     func markClosed() {
-        lock.lock(); isClosedValue = true; lock.unlock()
+        lock.withLock { isClosedValue = true }
     }
 
     /// For the server (and tests): a line from the client.
@@ -1611,12 +1368,12 @@ public enum IPCClient {
     /// Throws `.notRunning` if none listens (when no path gets through, the
     /// first path's error is thrown, which is `.notRunning` unless that path
     /// itself is unusable), `.timedOut` if the reply doesn't arrive within
-    /// `timeout` seconds (connecting included), `.closed` if the instance
+    /// `timeout` seconds (connecting included; nil: what the request may take), `.closed` if the instance
     /// hangs up without one, and `.badResponse` if it can't be decoded.
     public static func send(
         _ command: IPCCommand,
         paths: [String] = IPC.candidateSocketPaths(),
-        timeout: TimeInterval = 5
+        timeout: TimeInterval? = nil
     ) throws -> IPCResponse {
         try send(IPCRequest(command), paths: paths, timeout: timeout)
     }
@@ -1625,41 +1382,17 @@ public enum IPCClient {
     public static func send(
         _ request: IPCRequest,
         paths: [String] = IPC.candidateSocketPaths(),
-        timeout: TimeInterval = 5
+        timeout: TimeInterval? = nil
     ) throws -> IPCResponse {
-        try send(request, through: { try exchange($0, paths: paths, timeout: timeout) })
-    }
-
-    /// Sends `request` with `exchange`, which writes one request line and
-    /// returns the reply line. An instance from before JSON requests
-    /// answers a JSON line with "unknown command '{...'"; then the bare
-    /// command goes again, and the reply's message says the arguments were
-    /// ignored.
-    public static func send(_ request: IPCRequest, through exchange: (Data) throws -> Data) throws -> IPCResponse {
-        func ask(_ line: String) throws -> IPCResponse {
-            let reply = try exchange(Data((line + "\n").utf8))
-            do {
-                return try IPCResponse(jsonLine: reply)
-            } catch {
-                throw IPCError.badResponse(String(decoding: reply.prefix(200), as: UTF8.self))
-            }
+        let seconds = IPC.clampTimeout(timeout ?? request.replyTimeout + 1, minimum: 0, fallback: 5)
+        let deadline = DispatchTime.now() + seconds
+        let stream = try openStream(request, paths: paths, until: deadline, timeout: seconds)
+        let reply = try stream.nextLine(until: deadline, timeout: seconds, limit: maxReplyLength)
+        do {
+            return try IPCResponse(jsonLine: Data(reply))
+        } catch {
+            throw IPCError.badResponse(String(decoding: reply.prefix(200), as: UTF8.self))
         }
-        let line = request.wireLine
-        let response = try ask(line)
-        guard line.hasPrefix("{"), !response.ok, response.error?.hasPrefix("unknown command '{") == true else {
-            return response
-        }
-        var retried = try ask(request.command.rawValue)
-        if retried.ok {
-            let note = "the running instance is an older build; it ignored the view"
-            retried.message = retried.message.map { "\($0); \(note)" } ?? note
-        }
-        return retried
-    }
-
-    /// Sends `command` to the instance on `path` only.
-    public static func send(_ command: IPCCommand, path: String, timeout: TimeInterval = 5) throws -> IPCResponse {
-        try send(command, paths: [path], timeout: timeout)
     }
 
     /// Whether a server of ours accepts connections on one of `paths`. It
@@ -1671,73 +1404,6 @@ public enum IPCClient {
     public static func isRunning(path: String) -> Bool {
         guard let address = try? SocketAddress(path) else { return false }
         return Posix.probe(address) == .alive
-    }
-
-    /// Writes `request` to the first of `paths` that connects and returns
-    /// the first reply line, without its newline.
-    static func exchange(_ request: Data, paths: [String], timeout: TimeInterval) throws -> Data {
-        let seconds = IPC.clampTimeout(timeout, minimum: 0, fallback: 5)
-        let deadline = DispatchTime.now() + seconds
-
-        var fd: Int32 = -1
-        var firstError: Error?
-        for path in paths {
-            do {
-                fd = try openConnection(to: path, until: deadline, timeout: seconds)
-                break
-            } catch {
-                if case .timedOut? = error as? IPCError { throw error }  // no time left for the rest
-                if firstError == nil { firstError = error }
-            }
-        }
-        guard fd >= 0 else { throw firstError ?? IPCError.notRunning(path: IPC.defaultSocketPath()) }
-        defer { _ = close(fd) }
-
-        // Send. If the server hangs up first (busy, or the request is too
-        // long), its reply may still be waiting to be read: go and look.
-        let bytes = [UInt8](request)
-        var sent = 0
-        while sent < bytes.count {
-            let count = bytes.withUnsafeBytes { Posix.sendBytes(fd, $0.baseAddress! + sent, $0.count - sent) }
-            if count > 0 {
-                sent += count
-                continue
-            }
-            let code = errno
-            if count < 0 && code == EINTR { continue }
-            if count < 0 && (code == EAGAIN || code == EWOULDBLOCK) {
-                try Posix.waitUntilReady(fd, for: POLLOUT, until: deadline, timeout: seconds)
-                continue
-            }
-            break
-        }
-
-        // Receive one line.
-        var reply: [UInt8] = []
-        var chunk = [UInt8](repeating: 0, count: 16 * 1024)
-        while true {
-            let count = chunk.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
-            if count > 0 {
-                let start = reply.count
-                reply.append(contentsOf: chunk[0..<count])
-                if let newline = reply[start...].firstIndex(of: UInt8(ascii: "\n")) {
-                    return Data(reply[..<newline])
-                }
-                guard reply.count <= maxReplyLength else { throw IPCError.badResponse("reply too long") }
-                continue
-            }
-            let code = errno
-            if count == 0 || code == ECONNRESET {
-                guard !reply.isEmpty else { throw IPCError.closed }
-                return Data(reply)  // no newline; let the decoder judge it
-            }
-            if code == EINTR { continue }
-            if code == EAGAIN || code == EWOULDBLOCK {
-                try Posix.waitUntilReady(fd, for: POLLIN, until: deadline, timeout: seconds)
-                continue
-            }
-            throw IPCError.system(call: "read", errno: code)
-        }
     }
 
     /// A connected socket to a server of ours on `path`.
@@ -1888,13 +1554,38 @@ enum Posix {
         #endif
     }
 
-    /// send() that never raises SIGPIPE when the peer is gone.
-    static func sendBytes(_ fd: Int32, _ bytes: UnsafeRawPointer, _ count: Int) -> Int {
+    /// Sends `bytes` from `sent` on, until all are sent (0) or the socket
+    /// takes no more. Returns that error code: EAGAIN when its buffer is full.
+    /// Never raises SIGPIPE when the peer is gone.
+    static func sendAll(_ fd: Int32, _ bytes: [UInt8], from sent: inout Int) -> Int32 {
         #if canImport(Darwin)
-        return send(fd, bytes, count, 0)  // SO_NOSIGPIPE is set on the socket
+        let flags: Int32 = 0  // SO_NOSIGPIPE is set on the socket
         #else
-        return send(fd, bytes, count, Int32(MSG_NOSIGNAL))
+        let flags = Int32(MSG_NOSIGNAL)
         #endif
+        while sent < bytes.count {
+            let count = bytes.withUnsafeBytes { send(fd, $0.baseAddress! + sent, $0.count - sent, flags) }
+            let code = errno
+            if count > 0 {
+                sent += count
+            } else if count == 0 || code != EINTR {
+                return count == 0 ? EPIPE : code
+            }
+        }
+        return 0
+    }
+
+    /// Appends what has arrived to `buffer`. Returns how much, 0 when the
+    /// other end hung up, or a negative error code: -EAGAIN when nothing has.
+    static func receive(_ fd: Int32, into buffer: inout [UInt8]) -> Int32 {
+        var chunk = [UInt8](repeating: 0, count: 16 * 1024)
+        while true {
+            let count = chunk.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+            let code = errno
+            if count < 0, code == EINTR { continue }
+            buffer += chunk.prefix(max(count, 0))
+            return count < 0 ? -code : Int32(count)
+        }
     }
 
     /// The effective uid of the process at the other end of a connected

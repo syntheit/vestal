@@ -18,12 +18,12 @@ final class HeadlessTests: XCTestCase {
         defer { resident.shutdown() }
 
         let log = Locked<[IPCResponse]>([])
-        resident.handle(.show) { log.append($0) }
+        resident.handle(IPCRequest(.show)) { log.append($0) }
         XCTAssertTrue(resident.isVisible)
         XCTAssertTrue(runtime.isVisible, "host health polls while shown, UI or not")
-        resident.handle(.toggle) { log.append($0) }
+        resident.handle(IPCRequest(.toggle)) { log.append($0) }
         XCTAssertFalse(resident.isVisible)
-        resident.handle(.hide) { log.append($0) }
+        resident.handle(IPCRequest(.hide)) { log.append($0) }
         XCTAssertEqual(log.value.map(\.ok), [true, true, true])
         XCTAssertEqual(log.value.map(\.message), [
             "no window (running headless); the dashboard is now shown",
@@ -34,7 +34,7 @@ final class HeadlessTests: XCTestCase {
 
         var quit = false
         surface.onQuit = { quit = true }
-        resident.handle(.quit) { log.append($0) }
+        resident.handle(IPCRequest(.quit)) { log.append($0) }
         XCTAssertTrue(quit)
         XCTAssertEqual(log.value.last, .ok)
     }
@@ -73,7 +73,7 @@ final class HeadlessTests: XCTestCase {
     // MARK: CLI
 
     func testParseStatusJSON() {
-        XCTAssertEqual(CLI.parse(["status", "--json"]), .command(.statusJSON))
+        XCTAssertEqual(CLI.parse(["status", "--json"]), .command(.send(IPCRequest(.status), json: true)))
         XCTAssertEqual(CLI.parse(["status"]), .command(.send(IPCRequest(.status))))
         XCTAssertEqual(CLI.parse(["status", "--yaml"]), .usageError("'status' takes no arguments"))
         XCTAssertTrue(CLI.usage.contains("status [--json]"))

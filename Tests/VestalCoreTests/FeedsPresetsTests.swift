@@ -31,7 +31,7 @@ final class FeedsPresetsTests: XCTestCase {
                       data: URL = Fixture.url("feeds")) throws -> String {
         let output = RenderCommands.render(
             ["--config", try configURL(config).path, "--data", data.path, "--at", "\(Int(at))", "--format", "tree"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stderr)
         XCTAssertTrue(output.stdout.contains("diagnostics: 0"), output.stdout)

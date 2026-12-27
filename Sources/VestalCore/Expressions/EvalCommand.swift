@@ -152,7 +152,7 @@ public enum EvalCommand {
     }
 
     /// Asks the running instance (its data, its permissions); nil when none
-    /// answers or it predates `eval`.
+    /// answers.
     static func remote(_ options: Options, client: SourceCommands.Client) -> AnyJSON? {
         var request = IPCRequest(.eval, source: options.source)
         request.expression = options.expression

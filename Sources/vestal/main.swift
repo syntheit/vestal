@@ -105,7 +105,7 @@ var linuxScreenshotRenderer: (renderer: ScreenshotCommand.Renderer?, unsupported
     #if os(Linux)
     let wayland = ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"].map { !$0.isEmpty } ?? false
     return ({ arguments in
-        if let status = ScreenshotCommand.drawWithInstance(arguments, client: { try IPCClient.send($0, timeout: $1) }) {
+        if let status = ScreenshotCommand.drawWithInstance(arguments, client: { try IPCClient.send($0) }) {
             return status
         }
         guard wayland else {
@@ -172,26 +172,25 @@ case .command(.printConfig(let arguments)):
     emit(ConfigCommands.printConfig(arguments))
 
 case .command(.sources(let arguments)):
-    emit(SourceCommands.sources(arguments, client: { try IPCClient.send($0, timeout: $1) }))
+    emit(SourceCommands.sources(arguments, client: { try IPCClient.send($0) }))
 
 case .command(.fetch(let arguments)):
-    emit(SourceCommands.fetch(arguments, platform: sourcePlatform, client: { try IPCClient.send($0, timeout: $1) }))
+    emit(SourceCommands.fetch(arguments, platform: sourcePlatform, client: { try IPCClient.send($0) }))
 
 case .command(.claudeStatusLine(let arguments)):
     emit(ClaudeStatusLine.run(arguments))
 
 case .command(.eval(let arguments)):
-    emit(EvalCommand.run(arguments, platform: sourcePlatform, client: { try IPCClient.send($0, timeout: $1) }))
+    emit(EvalCommand.run(arguments, platform: sourcePlatform, client: { try IPCClient.send($0) }))
 
 case .command(.render(let arguments)):
-    emit(RenderCommands.render(arguments, platform: sourcePlatform, client: { try IPCClient.send($0, timeout: $1) }))
+    emit(RenderCommands.render(arguments, platform: sourcePlatform, client: { try IPCClient.send($0) }))
 
 case .command(.explain(let arguments)):
-    emit(RenderCommands.explain(arguments, platform: sourcePlatform, client: { try IPCClient.send($0, timeout: $1) }))
+    emit(RenderCommands.explain(arguments, platform: sourcePlatform, client: { try IPCClient.send($0) }))
 
 case .command(.press(let arguments)):
-    emit(PressCommand.run(arguments, platform: sourcePlatform, client: { try IPCClient.send($0, timeout: $1) },
-                          send: { try IPCClient.send($0) }))
+    emit(PressCommand.run(arguments, platform: sourcePlatform, client: { try IPCClient.send($0) }))
 
 case .command(.screenshot(let arguments)):
     #if os(macOS)
@@ -199,7 +198,7 @@ case .command(.screenshot(let arguments)):
     #else
     // The GTK renderer offscreen (needs Wayland; exit 5 without it).
     let (renderer, unsupported) = linuxScreenshotRenderer
-    emit(ScreenshotCommand.run(arguments, platform: sourcePlatform, client: { try IPCClient.send($0, timeout: $1) },
+    emit(ScreenshotCommand.run(arguments, platform: sourcePlatform, client: { try IPCClient.send($0) },
                                renderer: renderer, unsupported: unsupported, fixedSize: false))
     #endif
 
@@ -238,13 +237,10 @@ case .command(.subscribe(let arguments)):
     emit(SubscribeCommand.run(arguments, write: { FileHandle.standardOutput.write(Data($0.utf8)) }))
 
 case .command(.capabilities(let arguments)):
-    emit(CapabilitiesCommand.run(arguments, host: capabilitiesHost, client: { try IPCClient.send($0, timeout: $1) }))
+    emit(CapabilitiesCommand.run(arguments, host: capabilitiesHost, client: { try IPCClient.send($0) }))
 
-case .command(.send(let request)):
-    emit(CLI.send(request, client: { try IPCClient.send($0) }, startService: startService, launch: launchInstance))
-
-case .command(.statusJSON):
-    emit(CLI.send(IPCRequest(.status), json: true, client: { try IPCClient.send($0) }, launch: launchInstance))
+case .command(.send(let request, let json)):
+    emit(CLI.send(request, json: json, client: { try IPCClient.send($0) }, startService: startService, launch: launchInstance))
 
 case .command(.start(let hidden, let headlessFlag)):
     let headless = headlessFlag || ["1", "true", "yes"].contains(ProcessInfo.processInfo.environment["VESTAL_HEADLESS"]?.lowercased() ?? "")

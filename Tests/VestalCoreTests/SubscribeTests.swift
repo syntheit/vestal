@@ -24,9 +24,6 @@ final class SubscribeTests: XCTestCase {
         request.control = false
         guard case .success(let parsed) = IPCRequest.parse(request.wireLine) else { return XCTFail(request.wireLine) }
         XCTAssertEqual(parsed, request)
-        guard case .success(let bare) = IPCRequest.parse(#"{"cmd":"subscribe","protocol":1}"#) else { return XCTFail() }
-        XCTAssertEqual(bare.protocols, [1])
-        XCTAssertNil(bare.role)
     }
 
     func testSubscribeWithoutAHandlerIsRefused() throws {
@@ -123,7 +120,7 @@ final class SubscribeTests: XCTestCase {
     func testAClientFloodingInputIsDropped() throws {
         let path = try makeSocketPath()
         let busy = DispatchQueue(label: "vestal.tests.busy-handler")
-        let server = IPCServer(path: path, queue: busy) { _, reply in reply(.ok) }
+        let server = IPCServer(paths: [path], queue: busy) { _, reply in reply(.ok) }
         addTeardownBlock { server.stop() }
         let opened = expectation(description: "subscribed")
         server.subscriptionHandler = { _, stream in
@@ -169,6 +166,31 @@ final class SubscribeTests: XCTestCase {
         XCTAssertNil(clients[0].readLine(timeout: 5))
         streams.value[1].send(line: "still")
         XCTAssertEqual(clients[1].readLine(timeout: 5), "still")
+    }
+
+    func testSubscribersDoNotKeepCommandsOut() throws {
+        continueAfterFailure = false  // without the limit, SubscribeCommand.run below streams forever
+        let path = try makeSocketPath()
+        let server = makeServer(path) { _, reply in reply(.ok) }
+        server.subscriptionHandler = { _, stream in stream.send(line: "hello") }
+        try server.start()
+        var clients: [IPCStream] = [], first: [String?] = []
+        for _ in 0..<40 {
+            clients.append(try IPCClient.openStream(IPCRequest(.subscribe), paths: [path]))
+            first.append(clients.last?.readLine(timeout: 5))
+        }
+        XCTAssertEqual(first, Array(repeating: "hello", count: 32)
+            + Array(repeating: #"{"error":"busy: too many subscribers","ok":false}"#, count: 8))
+        XCTAssertEqual(try IPCClient.send(.toggle, paths: [path]), .ok)
+        let refused = SubscribeCommand.run([], paths: [path], write: { _ in })
+        XCTAssertEqual(refused.stderr, "vestal: busy: too many subscribers\n")
+        clients[0].close()
+        let deadline = Date().addingTimeInterval(5)
+        var again: String?
+        while again != "hello", Date() < deadline {
+            again = try IPCClient.openStream(IPCRequest(.subscribe), paths: [path]).readLine(timeout: 5)
+        }
+        XCTAssertEqual(again, "hello", "a free place is taken again")
     }
 
     // MARK: Coalescing and downgrade
@@ -226,7 +248,7 @@ final class SubscribeTests: XCTestCase {
         hub.attach(engine)
         defer { hub.detach() }
         let path = try makeSocketPath()
-        let server = IPCServer(path: path, queue: .main) { _, reply in reply(.ok) }
+        let server = IPCServer(paths: [path], queue: .main) { _, reply in reply(.ok) }
         server.subscriptionHandler = { request, stream in MainActor.assumeIsolated { hub.add(request, stream) } }
         try server.start()
         defer { server.stop() }
@@ -536,7 +558,7 @@ final class SubscribeTests: XCTestCase {
     func testAnUnknownCommandKeepsTheStreamOpen() async throws {
         let live = await start(n: "1", shown: true)
         let path = try makeSocketPath()
-        let server = IPCServer(path: path, queue: .main) { _, reply in reply(.ok) }
+        let server = IPCServer(paths: [path], queue: .main) { _, reply in reply(.ok) }
         server.subscriptionHandler = { [hub = live.hub] request, stream in MainActor.assumeIsolated { hub.add(request, stream) } }
         try server.start()
         defer { server.stop() }
@@ -714,8 +736,8 @@ final class SubscribeTests: XCTestCase {
     }
 
     private func makeServer(_ path: String, ioTimeout: TimeInterval = 2,
-                            handler: @escaping IPCHandler = { _, reply in reply(.failure("no")) }) -> IPCServer {
-        let server = IPCServer(path: path, queue: handlerQueue, ioTimeout: ioTimeout, handler: handler)
+                            handler: @escaping IPCRequestHandler = { _, reply in reply(.failure("no")) }) -> IPCServer {
+        let server = IPCServer(paths: [path], queue: handlerQueue, ioTimeout: ioTimeout, handler: handler)
         addTeardownBlock { server.stop() }
         return server
     }

@@ -53,7 +53,7 @@ public final class RenderLoader {
                 continue
             }
             if mode != .fetch, let entry = cache.load(name), entry.snapshot.data != nil,
-               mode == .cached || entry.source == nil || entry.source == SnapshotCache.fingerprint(definition, secrets: secrets) {
+               mode == .cached || entry.source == SnapshotCache.fingerprint(definition, secrets: secrets) {
                 snapshots[name] = entry.snapshot
             }
             if let specs = definition.history, !specs.isEmpty {

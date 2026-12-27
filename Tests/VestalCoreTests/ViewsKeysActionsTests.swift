@@ -912,10 +912,10 @@ final class ViewsKeysActionsTests: XCTestCase {
         let path = dir.appendingPathComponent("config.json").path
         try Data(Self.config.utf8).write(to: URL(fileURLWithPath: path))
         try Data(#"{"on": true}"#.utf8).write(to: dir.appendingPathComponent("t.json"))
-        let noInstance: RenderCommands.Client = { _, _ in throw IPCError.notRunning(path: "/none") }
+        let noInstance: RenderCommands.Client = { _ in throw IPCError.notRunning(path: "/none") }
         func press(_ args: [String]) -> CLI.Output {
             PressCommand.run(args + ["--dry-run", "--config", path, "--data", dir.path], platform: SourcePlatform(),
-                             client: noInstance, send: { _ in throw IPCError.notRunning(path: "/none") })
+                             client: noInstance)
         }
         var out = press(["f"])
         XCTAssertEqual(out.status, 0)
@@ -943,21 +943,20 @@ final class ViewsKeysActionsTests: XCTestCase {
         let own = dir.appendingPathComponent("own.json").path
         try Data(commandConfig.utf8).write(to: URL(fileURLWithPath: own))
         let ownOut = PressCommand.run(["k", "--dry-run", "--fetch"], environment: ["VESTAL_CONFIG": own, "HOME": dir.path],
-                                      home: dir.path, platform: SourcePlatform(), client: noInstance,
-                                      send: { _ in throw IPCError.notRunning(path: "/none") })
+                                      home: dir.path, platform: SourcePlatform(), client: noInstance)
         XCTAssertTrue(ownOut.stdout.contains("does: refresh c"), ownOut.stdout + ownOut.stderr)
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker), "--dry-run ran a command source")
 
         // Without --dry-run: the instance, or exit 1.
-        let sent = PressCommand.run(["h"], platform: SourcePlatform(), client: noInstance, send: { request in
+        let sent = PressCommand.run(["h"], platform: SourcePlatform(), client: { request in
             XCTAssertEqual(request.command, .press)
             XCTAssertEqual(request.key, "h")
             return .ok
         })
         XCTAssertEqual(sent.status, 0)
-        let down = PressCommand.run(["h"], platform: SourcePlatform(), client: noInstance, send: { _ in throw IPCError.notRunning(path: "/none") })
+        let down = PressCommand.run(["h"], platform: SourcePlatform(), client: noInstance)
         XCTAssertEqual(down.status, 1)
-        XCTAssertEqual(PressCommand.run([], platform: SourcePlatform(), client: noInstance, send: { _ in .ok }).status, 2)
+        XCTAssertEqual(PressCommand.run([], platform: SourcePlatform(), client: noInstance).status, 2)
     }
 
     func testCLIAndWire() {

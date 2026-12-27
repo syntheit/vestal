@@ -210,7 +210,7 @@ final class PagesTests: XCTestCase {
         try Data(config().utf8).write(to: path)
         let output = RenderCommands.render(
             ["--config", path.path, "--data", dir.path, "--at", "1790528602", "--view", "a", "--press", "right", "--format", "json"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: dir.path))
         XCTAssertEqual(output.status, 0, output.stderr)
         let snapshot = try RenderJSON.decoder.decode(RenderSnapshot.self, from: Data(output.stdout.utf8))

@@ -301,6 +301,19 @@ final class CLITests: XCTestCase {
         XCTAssertGreaterThan(waited, 0)
     }
 
+    func testDaemonReplacesAnInstanceWhoseStatusItCannotRead() {
+        for status in [ScriptedClient.Reply.ok, .error(IPCError.badResponse("{\"ok\":1}"))] {
+            let client = ScriptedClient([status, .ok])
+            var attempts = 0
+            let startup = CLI.claim(hidden: true, start: {
+                attempts += 1
+                if attempts < 2 { throw IPCError.alreadyRunning(path: "/s") }
+            }, client: client.send, pause: { _ in })
+            XCTAssertEqual(startup, .run)
+            XCTAssertEqual(client.sent, [.status, .quit])
+        }
+    }
+
     func testDaemonGivesUpWhenTheOldOneStays() {
         let client = ScriptedClient([.reply(.status(IPCStatus(pid: 9, version: "old", visible: true))), .ok])
         var waited: TimeInterval = 0
@@ -308,7 +321,7 @@ final class CLITests: XCTestCase {
                                 client: client.send, takeOverTimeout: 1, pause: { waited += $0 })
         guard case .exit(let output) = startup else { return XCTFail("\(startup)") }
         XCTAssertEqual(output.status, 1)
-        XCTAssertTrue(output.stderr.hasSuffix("vestal: the running instance (pid 9) did not quit\n"), output.stderr)
+        XCTAssertTrue(output.stderr.hasSuffix("vestal: the running instance (pid 9, old) did not quit\n"), output.stderr)
         XCTAssertEqual(waited, 1, accuracy: 0.06)
     }
 
@@ -404,7 +417,7 @@ final class ScreenshotInstanceTests: XCTestCase {
     func testRequest() {
         var sent: IPCRequest?
         let status = ScreenshotCommand.drawWithInstance(["/s/model.json", "--frames", "/s/f.json", "--screenshot", "/tmp/a.png",
-                                                         "--at", "1790517802.5", "--background-time", "3"]) { request, _ in
+                                                         "--at", "1790517802.5", "--background-time", "3"]) { request in
             sent = request
             return .ok
         }
@@ -420,13 +433,12 @@ final class ScreenshotInstanceTests: XCTestCase {
 
     func testFallsBackWhenNoDashboardDraws() {
         func status(_ reply: @escaping () throws -> IPCResponse) -> Int32? {
-            ScreenshotCommand.drawWithInstance(["/s/model.json", "--screenshot", "/tmp/a.png"]) { _, _ in try reply() }
+            ScreenshotCommand.drawWithInstance(["/s/model.json", "--screenshot", "/tmp/a.png"]) { _ in try reply() }
         }
         XCTAssertNil(status { throw IPCError.notRunning(path: "/tmp/vestal.sock") }, "none runs")
         XCTAssertNil(status { IPCResponse(ok: false, error: "no renderer", code: IPCResponse.unsupported) }, "headless")
-        XCTAssertNil(status { .failure("unknown command 'screenshot' (expected one of toggle, show)") }, "an older build")
         XCTAssertEqual(status { .failure("could not write /tmp/a.png") }, 1)
-        XCTAssertNil(ScreenshotCommand.drawWithInstance(["/s/model.json", "--size", "1x1"]) { _, _ in .ok },
+        XCTAssertNil(ScreenshotCommand.drawWithInstance(["/s/model.json", "--size", "1x1"]) { _ in .ok },
                      "an option only render-file knows")
     }
 }

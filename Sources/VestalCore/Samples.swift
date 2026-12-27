@@ -209,7 +209,7 @@ public enum SampleLibrary {
         options.configPath = sample.configPath
         options.mode = .fixtures(sample.dataPath)
         options.at = at
-        switch RenderCommands.prepare(options, platform: platform, client: { _, _ in throw IPCError.notRunning(path: "") }) {
+        switch RenderCommands.prepare(options, platform: platform, client: { _ in throw IPCError.notRunning(path: "") }) {
         case .failure(let failure):
             report.failure = failure.output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
         case .success(let prepared):

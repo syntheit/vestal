@@ -102,7 +102,7 @@ public enum CapabilitiesCommand {
             }
         }
         func fetchFromInstance(_ name: String) -> AnyJSON? {
-            guard let response = try? client(IPCRequest(.fetch, source: name, timeout: 5), 8), response.ok else { return nil }
+            guard let response = try? client(IPCRequest(.fetch, source: name, timeout: 5)), response.ok else { return nil }
             return response.data
         }
 
@@ -245,7 +245,7 @@ public enum CapabilitiesCommand {
             "missing": .array(missing.map(AnyJSON.string)),
             "secrets": .object(secrets(of: loaded.config, reach, environment: environment, home: home)),
         ]
-        report["instance"] = .bool((try? client(IPCRequest(.status), 3))?.ok == true)
+        report["instance"] = .bool((try? client(IPCRequest(.status)))?.ok == true)
         return .object(report)
     }
 

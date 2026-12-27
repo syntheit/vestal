@@ -7,7 +7,7 @@ import XCTest
 
 final class RenderLoaderTests: XCTestCase {
     private var dir: URL!
-    private let notRunning: SourceCommands.Client = { _, _ in throw IPCError.notRunning(path: "/nowhere") }
+    private let notRunning: SourceCommands.Client = { _ in throw IPCError.notRunning(path: "/nowhere") }
 
     override func setUpWithError() throws {
         dir = try makeTemporaryDirectory()
@@ -30,8 +30,7 @@ final class RenderLoaderTests: XCTestCase {
         case "render": return RenderCommands.render(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
         case "explain": return RenderCommands.explain(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
         case "eval": return EvalCommand.run(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
-        case "press": return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client,
-                                              send: { try client($0, 1) })
+        case "press": return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client)
         default: return ScreenshotCommand.run(rest, environment: environment, home: home, platform: platform, client: client,
                                               renderer: { _ in 0 })
         }
@@ -222,13 +221,13 @@ final class RenderLoaderTests: XCTestCase {
         let resident = Resident(loaded: loaded, runtime: AppRuntime(config: loaded.config, fetcher: fetcher, cache: nil), surface: HeadlessSurface())
         resident.start(hidden: false)
         let asked = Locked<[String]>([])
-        let client: SourceCommands.Client = { request, timeout in
+        let client: SourceCommands.Client = { request in
             if request.command != .status { asked.append(([request.command.rawValue] + [request.source].compactMap { $0 }).joined(separator: " ")) }
             let done = DispatchSemaphore(value: 0), reply = Locked<[IPCResponse]>([])
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { resident.handle(request) { reply.append($0); done.signal() } }
             }
-            guard done.wait(timeout: .now() + timeout) == .success else { throw IPCError.timedOut(seconds: timeout) }
+            guard done.wait(timeout: .now() + 15) == .success else { throw IPCError.timedOut(seconds: 15) }
             return reply.value[0]
         }
         return (client, asked, resident)
@@ -288,7 +287,7 @@ final class RenderLoaderTests: XCTestCase {
     func testEvalSaysWhyTheInstanceHasNoData() throws {
         let config = try write("c.json", #"{ "sources": { "hn": { "type": "command", "argv": ["hn"] } } }"#)
         let answer = json(#"{ "ok": true, "outputs": [null], "warnings": ["hn: no data yet", "no source named \"x\""] }"#)
-        let out = run(["eval", ".", "--source", "hn"], config) { request, _ in
+        let out = run(["eval", ".", "--source", "hn"], config) { request in
             switch request.command {
             case .eval: return IPCResponse(ok: true, data: answer, missing: ["hn"])
             case .fetch: return IPCResponse(ok: false, error: "hn: exited with 1")

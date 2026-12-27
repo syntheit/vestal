@@ -337,10 +337,10 @@ final class SourceDataTests: XCTestCase {
                     SourceCommands.fetch(["s"] + options, environment: ["VESTAL_CONFIG": config.path], home: home.path,
                                          platform: SourcePlatform(), client: client, cache: SnapshotCache(directory: home.path + "/cache"))
                 }
-                let local = fetch { _, _ in throw IPCError.notRunning(path: "/nowhere") }
+                let local = fetch { _ in throw IPCError.notRunning(path: "/nowhere") }
                 XCTAssertEqual(local.stderr, "")
                 XCTAssertEqual(AnyJSON.decode(Data(local.stdout.utf8))?.canonicalText(), expected)
-                let remote = fetch { request, _ in
+                let remote = fetch { request in
                     if request.command == .status {
                         return .status(IPCStatus(pid: 1, version: "", visible: false, configPath: config.path))
                     }
