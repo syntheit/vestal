@@ -222,11 +222,6 @@ final class StageView: NodeView {
         self.card = card
     }
 
-    override func measure(horizontal: Bool, forSize: Double) -> Measure {
-        // The compositor sizes the window; content never grows it.
-        Measure(minimum: 0, natural: 0)
-    }
-
     override func allocate(width: Double, height: Double) {
         place(aurora.widget, Rect(x: 0, y: 0, width: width, height: height))
         if let outgoing { placeRoot(outgoing, width: width, height: height) }
@@ -293,7 +288,6 @@ final class ScrimView: NodeView {
         super.init(chrome: "scrim", context: context)
     }
 
-    override func measure(horizontal: Bool, forSize: Double) -> Measure { Measure(minimum: 0, natural: 0) }
     override func allocate(width: Double, height: Double) {}
 
     override func snapshot(_ snapshot: OpaquePointer) {
@@ -321,11 +315,6 @@ final class CardView: NodeView {
 
     override func forget() {
         content.forget()
-    }
-
-    override func measure(horizontal: Bool, forSize: Double) -> Measure {
-        if horizontal { return Measure(minimum: 0, natural: popupWidth) }
-        return Measure(minimum: 0, natural: content.fitHeight(forWidth: forSize >= 0 ? forSize : popupWidth).0)
     }
 
     override func fitHeight(forWidth width: Double) -> (Double, Double?) {

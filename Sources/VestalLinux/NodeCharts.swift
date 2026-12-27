@@ -11,20 +11,6 @@ import VestalCore
 // legend of a stacked bar are text nodes of their own.
 
 extension NodeView {
-    /// The natural size of a chart node: what the core gave it, else these.
-    static func chartSize(_ content: RenderNode.Content) -> (width: Double, height: Double)? {
-        switch content {
-        case .bars: return (160, 48)
-        case .stackedBar: return (60, 8)
-        case .heatmap(let h):
-            let columns = Double(h.columns), rows = Double(h.rows)
-            return (columns * h.cell + max(0, columns - 1) * h.gap, rows * h.cell + max(0, rows - 1) * h.gap)
-        case .timeline: return (120, 36)
-        case .image: return (48, 48)
-        default: return nil
-        }
-    }
-
     // MARK: Bars
 
     func drawBars(_ snapshot: OpaquePointer, _ bars: RenderNode.Bars, _ box: Rect) {

@@ -6,10 +6,11 @@ import VestalCore
 // MARK: - VestalNode widget
 //
 // Every render-model node is one `VestalNode`, a minimal GtkWidget subclass
-// registered here. Its measure, size_allocate and snapshot vfuncs call the
-// Swift `NodeView` attached to it, which implements the layout rules and
-// draws backgrounds, borders, bars, rings, sparklines, dividers and icon
-// glyphs. Text is a GtkLabel child of its node.
+// registered here. Its size_allocate and snapshot vfuncs call the Swift
+// `NodeView` attached to it, which implements the layout rules and draws
+// backgrounds, borders, bars, rings, sparklines, dividers and icon glyphs.
+// It measures 0 by 0, GtkWidget's default: a NodeView asks its children for
+// their sizes itself. Text is a GtkLabel child of its node.
 //
 // Ownership: the widget holds a strong reference to its NodeView (object
 // qdata, released when the widget is finalized); a NodeView points back at
@@ -65,18 +66,6 @@ enum NodeWidget {
             }
             NodeWidget.parentObjectClass?.pointee.dispose?(object)
         }
-        widgetClass.pointee.get_request_mode = { _ in GTK_SIZE_REQUEST_HEIGHT_FOR_WIDTH }
-        widgetClass.pointee.measure = { widget, orientation, forSize, minimum, natural, minimumBaseline, naturalBaseline in
-            let m = NodeWidget.view(of: widget)?.measure(horizontal: orientation == GTK_ORIENTATION_HORIZONTAL,
-                                                         forSize: Double(forSize))
-                ?? Measure(minimum: 0, natural: 0)
-            minimum?.pointee = pixels(m.minimum.rounded(.up))
-            natural?.pointee = pixels(max(m.minimum, m.natural).rounded(.up))
-            // Baselines stay inside NodeView's own layout (arrangeRow); GTK
-            // would reject one below a minimum height of 0.
-            minimumBaseline?.pointee = -1
-            naturalBaseline?.pointee = -1
-        }
         widgetClass.pointee.size_allocate = { widget, width, height, _ in
             NodeWidget.view(of: widget)?.allocate(width: Double(width), height: Double(height))
         }
@@ -86,14 +75,6 @@ enum NodeWidget {
         }
         gtk_widget_class_set_css_name(widgetClass, "vestal-node")
     }
-}
-
-/// A measurement for GTK: minimum and natural size on one axis, and on the
-/// vertical axis the first baseline, if any.
-struct Measure {
-    var minimum: Double
-    var natural: Double
-    var baseline: Double? = nil
 }
 
 struct Rect {
@@ -113,8 +94,8 @@ struct Rect {
 
 /// Allocates `child` at `frame` in its parent's coordinates. Edges are
 /// rounded independently so rounding never accumulates along a stack; the
-/// size is at least the child's minimum, so GTK never sees it underallocated
-/// (content that doesn't fit overflows).
+/// size is at least the child's minimum, which only a label has, so GTK never
+/// sees it underallocated (content that doesn't fit overflows).
 func place(_ child: WidgetPtr, _ frame: Rect, baseline: Int32 = -1) {
     var minW: Int32 = 0, minH: Int32 = 0
     gtk_widget_measure(child, GTK_ORIENTATION_HORIZONTAL, -1, &minW, nil, nil, nil)
@@ -135,7 +116,7 @@ func pixels(_ value: Double) -> Int32 {
     return Int32(max(-1_000_000, min(1_000_000, value)))
 }
 
-/// Natural width of a widget (any: a VestalNode or a label).
+/// Natural width of a label.
 func naturalWidth(_ widget: WidgetPtr) -> Double {
     var minimum: Int32 = 0, natural: Int32 = 0
     gtk_widget_measure(widget, GTK_ORIENTATION_HORIZONTAL, -1, &minimum, &natural, nil, nil)
@@ -148,7 +129,7 @@ func minimumWidth(_ widget: WidgetPtr) -> Double {
     return Double(minimum)
 }
 
-/// Natural height of a widget for a width, and its baseline.
+/// Natural height of a label for a width, and its baseline.
 func naturalHeight(_ widget: WidgetPtr, forWidth width: Double) -> (height: Double, baseline: Double?) {
     var minimum: Int32 = 0, natural: Int32 = 0, minBase: Int32 = -1, natBase: Int32 = -1
     gtk_widget_measure(widget, GTK_ORIENTATION_VERTICAL, pixels(width.rounded()), &minimum, &natural, &minBase, &natBase)
