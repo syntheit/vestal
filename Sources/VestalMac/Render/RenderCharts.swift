@@ -199,14 +199,22 @@ enum ImageFiles {
 
     /// The size in the file's header, as the picture is shown (a phone's photo
     /// may be stored on its side). Nil when ImageIO can't read it, and for an
-    /// icon or a TIFF that holds several sizes, where NSImage picks one.
-    private nonisolated static func size(_ path: String) -> PictureSize? {
-        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+    /// icon or a TIFF that holds several sizes, where NSImage picks one,
+    /// unless one of them is too large.
+    nonisolated static func size(_ path: String) -> PictureSize? {
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
+        let type = CGImageSourceGetType(source) as String? ?? ""
+        let count = CGImageSourceGetCount(source)
+        if count > 1, ["com.apple.icns", "com.microsoft.ico", "public.tiff"].contains(type) {
+            return (0..<count).lazy.compactMap { size(source, $0) }.first { $0.isTooLarge }
+        }
+        return size(source, 0)
+    }
+
+    private nonisolated static func size(_ source: CGImageSource, _ index: Int) -> PictureSize? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
               let width = properties[kCGImagePropertyPixelWidth] as? Int,
               let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
-        let type = CGImageSourceGetType(source) as String? ?? ""
-        if CGImageSourceGetCount(source) > 1, ["com.apple.icns", "com.microsoft.ico", "public.tiff"].contains(type) { return nil }
         let onItsSide = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
         return onItsSide ? PictureSize(width: height, height: width) : PictureSize(width: width, height: height)
     }
