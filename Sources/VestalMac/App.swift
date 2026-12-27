@@ -285,7 +285,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     /// for `theme.background: "none"`) and the dashboard over it.
     private func buildDashboard(_ loaded: LoadedConfig) {
         guard let window else { return }
-        Palette.current = Palette.named(loaded.config.theme.paletteName)
         let style = loaded.config.theme.backgroundStyle
         guard let store else { return }
         let content = RenderDashboardView(store: store, aurora: style == .aurora)
@@ -295,7 +294,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         if style == .solid {
             background = NSView(frame: frame)
             background.appearance = NSAppearance(named: .darkAqua)
-            window.backgroundColor = NSColor(Palette.current.background)
+            let palette = RenderPalette(theme: loaded.expanded.top["theme"])
+            window.backgroundColor = NSColor(RenderStyle(RenderTheme(colors: palette.colors)).color("bg"))
         } else {
             let visual = NSVisualEffectView(frame: frame)
             visual.material = .hudWindow

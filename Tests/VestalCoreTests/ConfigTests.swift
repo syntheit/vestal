@@ -76,12 +76,6 @@ final class ConfigTests: XCTestCase {
 
     // MARK: Theme
 
-    func testPaletteNames() {
-        XCTAssertEqual(ThemeConfig().paletteName, "tokyo-night")
-        XCTAssertEqual(ThemeConfig(palette: "solarized").paletteName, "tokyo-night")
-        XCTAssertEqual(ThemeConfig(palette: "").paletteName, ThemeConfig.defaultPalette)
-    }
-
     func testBackgrounds() {
         XCTAssertEqual(ThemeConfig(background: "aurora").backgroundStyle, .aurora)
         XCTAssertEqual(ThemeConfig(background: "blur").backgroundStyle, .blur)
