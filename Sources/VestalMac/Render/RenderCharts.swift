@@ -172,42 +172,66 @@ struct TimelineDrawing: View {
 struct ImageDrawing: View {
     let image: RenderNode.Image
     let style: RenderStyle
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: CGFloat(image.radius))
-        if let picture = ImageFiles.load(image.path) {
-            Image(nsImage: picture)
-                .resizable()
-                .aspectRatio(contentMode: image.fit == "contain" ? .fit : .fill)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipShape(shape)
-        } else {
-            shape.fill(style.color("track"))
+        let scale = max(displayScale, 1)
+        GeometryReader { box in
+            if let picture = ImageFiles.cache.picture(image.path, width: box.size.width * scale, height: box.size.height * scale,
+                                                      fit: image.fit) {
+                Image(nsImage: picture)
+                    .resizable()
+                    .aspectRatio(contentMode: image.fit == "contain" ? .fit : .fill)
+                    .frame(width: box.size.width, height: box.size.height)
+                    .clipShape(shape)
+            } else {
+                shape.fill(style.color("track"))
+            }
         }
     }
 }
 
-/// Decoded pictures by path, replaced when the file's date changes.
+/// Pictures decoded from files.
+@MainActor
 enum ImageFiles {
-    private final class Entry {
-        let image: NSImage
-        let modified: Date?
-        init(image: NSImage, modified: Date?) { self.image = image; self.modified = modified }
+    static let cache = PictureCache<NSImage>(fileSize: size, decode: image)
+
+    /// The size in the file's header, as the picture is shown (a phone's photo
+    /// may be stored on its side). Nil when ImageIO can't read it, and for an
+    /// icon or a TIFF that holds several sizes, where NSImage picks one,
+    /// unless one of them is too large.
+    nonisolated static func size(_ path: String) -> PictureSize? {
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil) else { return nil }
+        let type = CGImageSourceGetType(source) as String? ?? ""
+        let count = CGImageSourceGetCount(source)
+        if count > 1, ["com.apple.icns", "com.microsoft.ico", "public.tiff"].contains(type) {
+            return (0..<count).lazy.compactMap { size(source, $0) }.first { $0.isTooLarge }
+        }
+        return size(source, 0)
     }
 
-    private static let cache: NSCache<NSString, Entry> = {
-        let cache = NSCache<NSString, Entry>()
-        cache.countLimit = 64
-        return cache
-    }()
+    private nonisolated static func size(_ source: CGImageSource, _ index: Int) -> PictureSize? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int else { return nil }
+        let onItsSide = (properties[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        return onItsSide ? PictureSize(width: height, height: width) : PictureSize(width: width, height: height)
+    }
 
-    static func load(_ path: String?) -> NSImage? {
-        guard let path else { return nil }
-        let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
-        if let entry = cache.object(forKey: path as NSString), entry.modified == modified { return entry.image }
-        guard let image = NSImage(contentsOfFile: path), image.isValid else { return nil }
-        cache.setObject(Entry(image: image, modified: modified), forKey: path as NSString)
-        return image
+    private nonisolated static func image(_ path: String, scaledTo size: PictureSize?) -> (NSImage, PictureSize)? {
+        guard let size else {
+            guard let image = NSImage(contentsOfFile: path), image.isValid else { return nil }
+            return (image, PictureSize(width: Int(image.size.width), height: Int(image.size.height)))
+        }
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: max(size.width, size.height),
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+              ] as CFDictionary)
+        else { return nil }
+        return (NSImage(cgImage: image, size: .zero), size)
     }
 }
 #endif

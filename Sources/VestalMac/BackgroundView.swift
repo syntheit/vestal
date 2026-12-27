@@ -322,9 +322,10 @@ final class BackgroundRenderer: NSObject, MTKViewDelegate {
 enum ArtworkColors {
     /// The four colors of a picture, a quadrant each (top left, top right,
     /// bottom right, bottom left), tuned for text on top. Nil when the file
-    /// is not a picture.
+    /// is not a picture or it is too large.
     static func extract(_ path: String) -> [[Float]]? {
-        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+        guard ImageFiles.size(path)?.isTooLarge != true,
+              let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                   kCGImageSourceCreateThumbnailFromImageAlways: true,
                   kCGImageSourceThumbnailMaxPixelSize: 8,
