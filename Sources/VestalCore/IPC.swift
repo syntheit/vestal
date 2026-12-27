@@ -21,8 +21,9 @@ import Glibc
 //     {"message":"no window (running headless); ...","ok":true}
 //
 // Keys are sorted and dates are seconds since 1970. Decoding ignores unknown
-// keys and fills in missing ones, so a CLI and a resident app from different
-// builds still understand each other.
+// keys and fills in missing ones (but a source in a status needs its `name`
+// and `type`), so a CLI and a resident app from different builds still
+// understand each other.
 //
 // The socket is vestal-<uid>.sock in the temporary directory. On Linux
 // $XDG_RUNTIME_DIR/vestal.sock comes first when that is set, and
@@ -189,9 +190,10 @@ public struct IPCRequest: Codable, Equatable, Sendable {
     public var wireLine: String {
         guard self != IPCRequest(command) else { return command.rawValue }
         let encoder = JSONEncoder()
-        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan") // refused
-        guard let json = (try? encoder.encode(self)).flatMap(AnyJSON.decode) else { return command.rawValue }
-        return json.canonicalText()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        // JSON has no such numbers (`--at inf`). As a string the server refuses it.
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan")
+        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? command.rawValue
     }
 
     /// Parses a request line (surrounding whitespace ignored). The error is
@@ -215,7 +217,7 @@ public struct IPCRequest: Codable, Equatable, Sendable {
             return failure("invalid request: \"cmd\" must be a string (\(expected))")
         } catch DecodingError.typeMismatch(_, let context), DecodingError.valueNotFound(_, let context),
                 DecodingError.dataCorrupted(let context) {
-            return failure("invalid request: " + (context.codingPath.first.map { "\"\($0.stringValue)\" has the wrong type" } ?? context.debugDescription))
+            return failure("invalid request: " + (context.codingPath.first.map { "\"\($0.stringValue)\" has the wrong type" } ?? "not a JSON object, or a number in it doesn't fit"))
         } catch {
             return failure("invalid request: \(error)")
         }

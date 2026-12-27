@@ -703,8 +703,7 @@ public final class AppRuntime {
         if hydrate, let entry = cache.load(key), servable(entry, for: source) {
             job.snapshot = entry.snapshot
             // Data from another definition of the source shows until the new
-            // fetch lands, which runs at once. A file from before definitions
-            // were recorded (nil) counts as this one.
+            // fetch lands, which runs at once.
             if entry.source == SnapshotCache.fingerprint(source, secrets: job.secrets) {
                 job.lastStart = entry.snapshot.fetchedAt
                 job.lastEnd = entry.snapshot.fetchedAt
