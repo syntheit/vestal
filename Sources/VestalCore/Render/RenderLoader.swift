@@ -219,6 +219,9 @@ public final class RenderLoader {
     /// only the user can open it. The config's secrets are taken out. Returns
     /// lines for stderr.
     func record(to directory: String) throws -> String {
+        // With a slash at the end, mkdir on macOS follows a dangling link.
+        var directory = directory
+        while directory.count > 1, directory.hasSuffix("/") { directory.removeLast() }
         guard mkdir(directory, 0o700) == 0 else {
             throw SourceError(errno == EEXIST ? "\(directory) exists; give a new folder"
                 : "can't make \(directory): \(String(cString: strerror(errno)))")
