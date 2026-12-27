@@ -879,6 +879,7 @@ final class RenderPass {
                 }
             }
             if case .object(let vars)? = item["vars"] { bindVars(vars, id: itemId, scope: &s) }
+            if item["when"] == .bool(false) { continue }
             if case .string(let when)? = item["when"] {
                 guard let result = eval(when, id: itemId, field: "when", scope: s), result.isTruthy else { continue }
             }
