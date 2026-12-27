@@ -123,7 +123,55 @@ final class PresetOptionsTests: XCTestCase {
         for name in ["containers", "agendaList", "section"] { XCTAssertEqual(TemplateRegistry.standard.lookup(name)?.takesTitle, false, name) }
     }
 
+    func testATitleGoesToThePresetInsideATemplate() throws {
+        let story = #"{ "title": "A", "url": "https://a" }"#, event = #"{ "title": "E", "start": 1790530001, "end": 1790540000 }"#
+        for (type, data) in [("headlines", story), ("agendaList", event)] {
+            let config: [String: AnyJSON] = [
+                "sources": json(#"{ "mine": { "type": "file", "path": "/s" } }"#),
+                "templates": json(#"{ "my": { "widget": { "type": "\#(type)", "source": "mine", "when": "length > 0" } } }"#),
+            ]
+            let drawn = try draw(config, ["type": .string("my"), "title": .string("{{ length }} new")], data: .value("[\(data)]"), at: FixtureRender.at)
+            XCTAssertEqual(drawn, try draw(config, XCTUnwrap(json(#"{ "type": "\#(type)", "source": "mine", "title": "1 new" }"#).objectValue),
+                                           data: .value("[\(data)]"), at: FixtureRender.at), type)
+            XCTAssertNotNil(drawn, type)
+        }
+    }
+
+    func testATitleThatIsNotTextIsLeftOut() {
+        for title in ["false", #"{ "expr": "1" }"#] {
+            let loaded = load(#"{ "type": "headlines", "title": \#(title) }"#)
+            XCTAssertEqual(loaded.warnings.map(\.path), ["widgets.w.title", "views.main.children[1].title"])
+            XCTAssertEqual(loaded.expanded.top["widgets"]?.objectValue?["w"], load(#"{ "type": "headlines" }"#).expanded.top["widgets"]?.objectValue?["w"])
+        }
+    }
+
+    func testASectionStaysAroundWhatCanBeSeenOrPressed() throws {
+        let empty = #""type": "stack", "children": []"#
+        for (child, stays) in [("", false), (#", "background": "track""#, true), (#", "border": { "color": "accent" }"#, true), (#", "height": 40"#, true),
+                               (#", "minHeight": 40"#, true), (#", "key": "x", "action": { "open": "https://a" }"#, true)] {
+            let section = try XCTUnwrap(json(#"{ "type": "section", "title": "T", "children": [{ \#(empty)\#(child) }] }"#).objectValue)
+            XCTAssertEqual(try draw([:], section, data: .value("{}"), at: FixtureRender.at) != nil, stays, child)
+        }
+        // `loading: show`: a titled list says so before its first data.
+        let model = RenderConfigModel(loaded: load(#"{ "type": "todoFile", "title": "T" }"#))
+        let waiting = RenderSession(model: model).render(data: RenderData(sources: [:], names: model.sourceNames), now: FixtureRender.at)
+        XCTAssertEqual(waiting.root.children.count, 2)
+    }
+
     // MARK: limit and tz
+
+    func testTzStaysTheLocalZoneOnAClockWithItsOwn() throws {
+        for key in ["tz", "zone"] {
+            let clock = try XCTUnwrap(json(#"{ "type": "clockAnalog", "\#(key)": "Pacific/Kiritimati", "when": "$tz != \"Pacific/Kiritimati\"" }"#).objectValue)
+            XCTAssertNotNil(try draw([:], clock, data: .value("{}"), at: FixtureRender.at), key)
+        }
+    }
+
+    func testALimitBelowOneIsReportedAsMaxEventsIs() {
+        for key in ["limit", "maxEvents"] {
+            XCTAssertTrue(load(#"{ "type": "agendaList", "\#(key)": 0 }"#).warnings.contains { $0.path == "widgets.w.\(key)" }, key)
+        }
+    }
 
     func testLimitAndTzWorkBesideTheOlderNames() throws {
         let events = "[" + (1...8).map { #"{ "title": "E\#($0)", "start": \#(1_790_530_000 + $0), "end": \#(1_790_540_000 + $0) }"# }.joined(separator: ",") + "]"

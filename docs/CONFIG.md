@@ -463,7 +463,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 
 | Type | Main fields (defaults) | |
 |---|---|---|
-| `stack` | `children`, `gap` (8), `align` (`start`; `center`, `end`, `stretch`), `justify` (`start`; `center`, `end`, `between`), `hideEmpty` (`false`) | Children top to bottom. `hideEmpty`: the first child is a heading, and the stack is hidden when no other child is drawn. |
+| `stack` | `children`, `gap` (8), `align` (`start`; `center`, `end`, `stretch`), `justify` (`start`; `center`, `end`, `between`), `hideEmpty` (`false`) | Children top to bottom. `hideEmpty`: the first child is a heading, and the stack is hidden when no other child is drawn, or they draw nothing to see. |
 | `row` | as `stack`; `align` defaults to `center` and also takes `baseline` | Children left to right. |
 | `grid` | `children`, `columns` (2: a count, or a list of `{width: number \| "fill" \| "fit", align}`), `gap` (12), `rowGap` (`gap`) | Children row by row in aligned columns. |
 | `list` | `items` (expr, or a JSON array), `filter`, `sortBy` (expr), `reverse`, `limit`, `row` (a widget; `.` is the item), `rowId` (expr, default the index), `direction` (`column`; `row`, `grid`), `columns` (2), `gap` (8), `empty` (text or widget; default hide) | An array as rows. Give `rowId` a real id (`.url`, `.id`) so a refresh redraws only the rows that changed. |

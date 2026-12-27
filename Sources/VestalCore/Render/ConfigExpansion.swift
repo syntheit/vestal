@@ -539,10 +539,15 @@ struct Expander {
             if WidgetTypes.internalKeys.contains(key) {
                 carried[key] = value
             } else if let param = template.params[key] {
-                // `null`, and on a legacy type a wrong value, counts as absent.
-                let wrong = legacy && (!param.accepts(value) || !ComputedValue.isExpression(value)
+                // `null` counts as absent, and on a legacy type or as a header a wrong value too.
+                let wrong = (legacy || template.takesTitle && key == "title") && (!param.accepts(value) || !ComputedValue.isExpression(value)
                     && param.enumValues.map { !$0.contains(ComputedValue.raw(value)) } ?? false)
-                if value != .null, !wrong { values[key] = value }
+                if value != .null, !wrong {
+                    values[key] = value
+                } else if value != .null, !legacy {
+                    warnings.append(ConfigWarning(kind: .wrongType, path: "\(path).title",
+                                                  message: "\"title\" must be text, found \(value.kindDescription); no header is drawn"))
+                }
             } else if WidgetTypes.commonFields.contains(key) {
                 common[key] = value
             } else if WidgetTypes.styleShorthands.contains(key) {
@@ -599,10 +604,11 @@ struct Expander {
         guard case .object(var root)? = Self.substitute(chosen, placed) else {
             return errorNode("template \"\(template.name)\" expands to nothing")
         }
-        if template.takesTitle, let title = resolved["title"], title != .string("") { root = titled(root, title) }
+        if template.takesTitle, let title = resolved["title"] { root = titled(root, title) }
         var params = carried["$params"]?.objectValue ?? [:], vars = carried["$vars"]?.objectValue ?? [:]
         for (name, value) in resolved where template.params[name]?.isData == true {
             ComputedValue.collectCode(value, into: &code)
+            if ExprEnvironment.reservedVariables.contains(name) { continue }  // clockAnalog's `tz`
             if var computed = template.expression(for: name, value) {
                 // On one root with the template around it, `$name` in it is that one's.
                 if TemplateDefinition.reads(name, in: .string(computed)),
@@ -636,7 +642,12 @@ struct Expander {
 
     /// `root` in a `section`, which takes its place in the view and its data, so
     /// that the title can read them. A section hides when nothing in it is drawn.
+    /// A root that is a preset with a `title` draws it itself.
     private func titled(_ root: [String: AnyJSON], _ title: AnyJSON) -> [String: AnyJSON] {
+        if let type = root["type"]?.stringValue, registry.lookup(OriginalWidgets.canonicalType(type))?.params["title"] != nil {
+            return root.merging(["title": title]) { $1 }
+        }
+        if title == .string("") { return root }
         let moved: Set<String> = ["source", "input", "vars", "when", "loading", "spaceBefore"]
         return root.filter { moved.contains($0.key) }.merging([
             "type": .string("section"), "title": title, "children": .array([.object(root.filter { !moved.contains($0.key) })]),

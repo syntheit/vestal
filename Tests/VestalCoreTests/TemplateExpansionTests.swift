@@ -130,6 +130,16 @@ final class TemplateExpansionTests: XCTestCase {
         }
     }
 
+    func testADefaultListMayNameAnotherParameter() {
+        let e = expand("""
+            { "templates": { "t": { "params": { "label": { "type": "text", "default": "L" },
+                                                "rows": { "type": "widgets", "default": [{ "type": "text", "text": { "param": "label" } }] } },
+                                    "widget": { "type": "stack", "children": { "param": "rows" } } } },
+              "widgets": { "a": { "type": "t" } } }
+            """)
+        XCTAssertEqual(widget(e, "a")["children"], .array([.object(["type": .string("text"), "text": .string("L")])]))
+    }
+
     // MARK: Rule 6
 
     func testATitleNoParameterTakesIsAHeader() {
@@ -143,6 +153,16 @@ final class TemplateExpansionTests: XCTestCase {
         XCTAssertEqual(["type", "width", "id", "spaceBefore"].map { titled[$0] }, [.string("stack"), .int(90), .string("x"), .int(9)])
         XCTAssertEqual(titled["children"]?.arrayValue?.last, .object(["type": .string("text"), "text": .string("x")]))
         XCTAssertEqual(widget(e, "o")["text"], .string("T"))
+    }
+
+    func testASectionOfYourOwnWithoutATitleDrawsNone() {
+        let e = expand("""
+            { "templates": { "section": { "override": true, "params": { "children": { "type": "widgets" } },
+                                          "widget": { "type": "stack", "children": [{ "param": "children" }] } } },
+              "widgets": { "s": { "type": "section", "title": "T", "children": [{ "type": "text", "text": "x" }] } } }
+            """)
+        XCTAssertEqual(e.warnings.map(\.path), ["widgets.s.title"])
+        XCTAssertEqual(widget(e, "s")["children"], .array([.object(["type": .string("text"), "text": .string("x")])]))
     }
 
     func testUnknownKeysWarnWithSuggestions() {

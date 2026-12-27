@@ -106,7 +106,7 @@ extension SchemaRegistry {
     public static let v04WidgetTypes: [SchemaEntityType] = [
         SchemaEntityType("stack", since: "0.4", "Children top to bottom.", keys: containerKeys(gap: 8, align: "start", row: false) + [
             key("hideEmpty", .boolean, default: .bool(false), .bool(true), computed: true,
-                "For a stack whose first child is a heading: hide it when no other child is drawn. A heading written alone stays."),
+                "For a stack whose first child is a heading: hide it when no other child is drawn, or they draw nothing to see. A heading written alone stays."),
         ]),
         SchemaEntityType("row", since: "0.4", "Children left to right.", keys: containerKeys(gap: 8, align: "center", row: true)),
         SchemaEntityType("grid", since: "0.4", "Children row by row in aligned columns.", keys: [

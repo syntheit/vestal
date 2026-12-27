@@ -35823,7 +35823,7 @@
               "type": "null"
             }
           ],
-          "description": "For a stack whose first child is a heading: hide it when no other child is drawn. A heading written alone stays.",
+          "description": "For a stack whose first child is a heading: hide it when no other child is drawn, or they draw nothing to see. A heading written alone stays.",
           "examples": [
             true
           ],
@@ -42092,7 +42092,7 @@
             }
           ],
           "default": false,
-          "description": "For a stack whose first child is a heading: hide it when no other child is drawn. A heading written alone stays.",
+          "description": "For a stack whose first child is a heading: hide it when no other child is drawn, or they draw nothing to see. A heading written alone stays.",
           "examples": [
             true
           ],

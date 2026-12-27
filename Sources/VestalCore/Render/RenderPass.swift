@@ -377,10 +377,11 @@ final class RenderPass {
             children: children)))
     }
 
-    /// Whether a node is a stack without anything to see in it, as a preset
-    /// whose list has no rows.
+    /// Whether a node is a stack without anything to see or click in it and no
+    /// height of its own, as a preset whose list has no rows.
     private static func isBlank(_ node: RenderNode) -> Bool {
-        guard case .stack(let stack) = node.content, node.background == nil, node.border == nil else { return false }
+        guard case .stack(let stack) = node.content, node.background == nil, node.border == nil, !node.action, node.minHeight == nil else { return false }
+        if case .points? = node.height { return false }
         return stack.children.allSatisfy { child in
             if case .spacer = child.content { return child.background == nil && child.border == nil }
             return isBlank(child)

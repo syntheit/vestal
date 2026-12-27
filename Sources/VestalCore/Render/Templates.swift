@@ -143,7 +143,7 @@ public struct TemplateDefinition: Equatable, Sendable {
         self.params = params
         widget = object["widget"]
         source = object["source"]
-        if widget != nil, params["title"] == nil {
+        if widget != nil, params["title"] == nil, name != "section" {
             takesTitle = true
             self.params["title"] = TemplateParam(name: "title", json: .object([
                 "type": .string("text"), "description": .string("A header with a rule over the widget, as in a section; hidden with it"),
@@ -157,7 +157,7 @@ public struct TemplateDefinition: Equatable, Sendable {
     /// `{"param": "<name>"}` in it is what that other parameter is there
     /// (one whose own default is plain).
     func defaultValue(_ name: String, _ values: [String: AnyJSON] = [:]) -> AnyJSON? {
-        guard let value = params[name]?.defaultValue, value.objectValue != nil else { return params[name]?.defaultValue }
+        guard let value = params[name]?.defaultValue, value.objectValue != nil || value.arrayValue != nil else { return params[name]?.defaultValue }
         return Expander.substitute(value, params.compactMapValues(\.defaultValue).merging(values) { $1 })
     }
 
