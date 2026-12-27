@@ -136,9 +136,11 @@ public enum PressCommand {
         case .timer(let command, _): return "timer \(command)"
         case .toggleTodo(let path, let line, _, _, _): return "tick off line \(line) of \(path)"
         case .hide: return "hide the dashboard"
+        case .selected(let id): return "select \(id)"
         case .changed:
             if let popup = session.popup {
-                return session.infoOpen ? "open the info popup" : "open a popup (width \(VestalFunctions.fmtWhole(popup.width)))" + (popupBefore ? ", replacing the open one" : "")
+                let own = ["vestal.info": "open the info popup", "vestal.keys": "open the list of keys"]
+                return session.builtInPopup.flatMap { own[$0] } ?? "open a popup (width \(VestalFunctions.fmtWhole(popup.width)))" + (popupBefore ? ", replacing the open one" : "")
             }
             return popupBefore ? "close the popup" + ", view \(session.view)" : "show view \(session.view)"
         }

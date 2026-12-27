@@ -49,17 +49,20 @@ public enum RenderActionEffect: Equatable, Sendable {
     case hide
     /// The popup opened, closed, or the view changed: re-render.
     case changed
+    /// This node is the selected one now: draw it so.
+    case selected(String)
 }
 
 /// What a key is bound to, for `vestal press --dry-run`.
 public struct RenderKeyBinding: Equatable, Sendable {
     /// `reserved` (escape, alt+i), `popup` or `widget` (a widget's key),
     /// `view` (the view's `keys`), `global` (top-level `keys`), `view-key`
-    /// (a view's `key` shorthand), `tab` or `page` (the arrow keys).
+    /// (a view's `key` shorthand), `tab`, `page` (left and right), `select`
+    /// (up, down and enter) or `help` (`?`).
     public var level: String
-    /// The widget's node id, for widget keys.
+    /// The widget's node id, for widget keys and for enter.
     public var id: String?
-    /// The action as written (for `tab`/`escape`/`alt+i`, a description).
+    /// The action as written (for vestal's own keys, a description).
     public var action: AnyJSON
 }
 
@@ -77,7 +80,7 @@ extension RenderSession {
             return RenderKeyBinding(level: "reserved", action: popupShows ? .object(["close": .bool(true)]) : .object(["hide": .bool(true)]))
         }
         if key == "alt+i" {
-            return RenderKeyBinding(level: "reserved", action: infoOpen ? .object(["close": .bool(true)]) : .object(["popup": .string("vestal.info")]))
+            return RenderKeyBinding(level: "reserved", action: toggle("vestal.info"))
         }
         if let id = widgetKeys[key], let binding = actions[id] {
             return RenderKeyBinding(level: id.hasPrefix("popup/") ? "popup" : "widget", id: id, action: binding.action)
@@ -97,7 +100,19 @@ extension RenderSession {
         if key == "left" || key == "right", let target = pageTarget(step: key == "right" ? 1 : -1) {
             return RenderKeyBinding(level: "page", action: .object(["view": .string(target)]))
         }
-        return nil
+        if ["up", "down", "enter"].contains(key) {
+            let ids = selectable
+            if key == "enter", let selected, ids.contains(selected), let binding = actions[selected] {
+                return RenderKeyBinding(level: "select", id: selected, action: binding.action)
+            }
+            return ids.isEmpty ? nil : RenderKeyBinding(level: "select", action: .object(["select": .string(key)]))
+        }
+        return key == "?" ? RenderKeyBinding(level: "help", action: toggle("vestal.keys")) : nil
+    }
+
+    /// What the key of a built-in popup does: open it, or close it again.
+    private func toggle(_ popup: String) -> AnyJSON {
+        builtInPopup == popup ? .object(["close": .bool(true)]) : .object(["popup": .string(popup)])
     }
 
     /// The page `step` away from the current view (wrapping with `pages.wrap`,
@@ -118,23 +133,25 @@ extension RenderSession {
 
     /// What key `key` does: widget keys (the popup's
     /// first), the view's `keys`, global `keys` and view shorthands, then
-    /// `tab` cycling. `escape` closes the popup, else hides; `alt+i` opens
-    /// or closes the info popup. A repeat of a held key only moves through
-    /// the pages or does what `repeats` allows.
+    /// vestal's own. `escape` closes the popup, else hides; `alt+i` and `?`
+    /// open or close theirs. A repeat of a held key only moves through the
+    /// pages or the selection, or does what `repeats` allows.
     public func key(_ key: String, isRepeat: Bool = false, data: RenderData, now: Date) -> [RenderActionEffect] {
         let key = RenderKeyMap.normalize(key)
         actionReads = []
-        if isRepeat, key == "escape" || key == "alt+i" { return [] }
+        guard let resolved = binding(for: key) else { return [] }
+        let isEnter = resolved.level == "select" && key == "enter"
+        if isRepeat, isEnter || ["reserved", "help"].contains(resolved.level) { return [] }
         if key == "escape" {
             let shown = popupShows
             closePopup()
             return [shown ? .changed : .hide]
         }
-        if key == "alt+i", !infoOpen {
-            openInfoPopup()
+        if ["reserved", "help"].contains(resolved.level), let name = resolved.action.objectValue?["popup"]?.stringValue {
+            openBuiltIn(name)
             return [.changed]
         }
-        guard let resolved = binding(for: key) else { return [] }
+        if resolved.level == "select", !isEnter { return select(key == "down" ? 1 : -1) }
         if let id = resolved.id, let binding = actions[id] {
             return perform(binding, isRepeat: isRepeat, data: data, now: now)
         }
@@ -149,24 +166,26 @@ extension RenderSession {
                        isRepeat: isRepeat, data: data, now: now)
     }
 
-    /// The built-in info popup (`vestal.info`): version, build, the
-    /// config file and its version, as the original InfoView showed them,
-    /// and the sources that fail.
-    func openInfoPopup() {
+    /// Opens `vestal.info` or `vestal.keys`.
+    private func openBuiltIn(_ name: String) {
         closePopup()
-        guard case .success(let widget) = AnyJSON.parse(Data(Self.infoPopup(model).utf8)) else { return }
+        let (json, width) = name == "vestal.info" ? (Self.infoPopup(model), 360) : keysPopup()
+        guard case .success(let widget) = AnyJSON.parse(Data(json.utf8)) else { return }
         var expander = Expander(registry: .standard, raw: [:])
         let expanded = expander.widget(widget, path: "popup", depth: 0, chain: [])
-        openPopup(expanded.objectValue ?? [:], width: 360)
-        infoOpen = true
+        openPopup(expanded.objectValue ?? [:], width: width)
+        builtInPopup = name
     }
 
-    /// The info popup's widget, as JSON text.
+    /// `text` for a text field, as it is: `{{` escaped, then JSON-encoded.
+    static func literal(_ text: String) -> String {
+        AnyJSON.string(text.replacingOccurrences(of: "{{", with: "{{{{")).canonicalText()
+    }
+
+    /// The info popup's widget, as JSON text: version, build, the config file
+    /// and its version, as the original InfoView showed them, and the sources
+    /// that fail.
     static func infoPopup(_ model: RenderConfigModel) -> String {
-        // Values are literal text: `{{` is escaped, then JSON-encoded.
-        func literal(_ text: String) -> String {
-            AnyJSON.string(text.replacingOccurrences(of: "{{", with: "{{{{")).canonicalText()
-        }
         func row(_ label: String, _ value: String) -> String {
             """
             { "type": "row", "gap": 12, "width": "fill", "children": [
@@ -178,15 +197,22 @@ extension RenderSession {
         }
         var rows = [row("version", BuildInfo.version), row("build", BuildInfo.commit), row("config", "v\(model.configVersion)")]
         if let path = model.configPath { rows.append(row("file", path)) }
-        return """
+        return builtInPopup("VESTAL", """
+            { "type": "stack", "gap": 8, "width": "fill", "children": [\(rows.joined(separator: ", "))] },
+            { "type": "problems" }
+            """)
+    }
+
+    /// A built-in popup's widget: its title, `esc`, and `children`.
+    static func builtInPopup(_ title: String, _ children: String) -> String {
+        """
             { "type": "stack", "gap": 16, "padding": 20, "width": "fill", "children": [
               { "type": "row", "align": "baseline", "width": "fill", "children": [
-                { "type": "text", "text": "VESTAL", "style": { "size": 18, "weight": "semibold", "font": "mono", "tracking": 2 } },
+                { "type": "text", "text": "\(title)", "style": { "size": 18, "weight": "semibold", "font": "mono", "tracking": 2 } },
                 { "type": "spacer" },
                 { "type": "text", "text": "esc", "background": "track", "radius": 4, "padding": [2, 6, 2, 6],
                   "style": { "size": 10, "weight": "medium", "color": "dim" } } ] },
-              { "type": "stack", "gap": 8, "width": "fill", "children": [\(rows.joined(separator: ", "))] },
-              { "type": "problems" } ] }
+              \(children) ] }
             """
     }
 

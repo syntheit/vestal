@@ -236,3 +236,4 @@
 - `vestal check-config` no longer warns about a default widget whose source you deleted when nothing shows that widget. A misspelled key in `pages` and an unknown parameter type in a template are warnings, not errors, as elsewhere.
 - A config may have a `$schema` key, for editors. `vestal schema --out <file>` writes the schema it can point to.
 - An item of `keyValue` with `"when": false` is hidden, as a widget is. It was drawn.
+- `?` lists the keys that work now, with what each does. `up` and `down` select anything clickable, such as a headline or a build, and `enter` opens it. Keys that the config binds keep their meaning, and `"keys": {"up": []}` turns one off.
