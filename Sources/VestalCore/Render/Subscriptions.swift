@@ -181,9 +181,6 @@ public final class SubscriptionHub {
             return subscriber.stream.close()
         }
         let cmd = object["cmd"]?.stringValue ?? ""
-        // 8c (screenshot delegation) is not implemented; its answers are
-        // ignored rather than refused.
-        if cmd == "screenshot-done" { return }
         guard let input = json.decoded(as: RenderInput.self) else {
             // A newer client may know commands this server lacks: go on.
             return send(Self.error("command", "unknown or incomplete command '\(cmd.prefix(80))' (invoke, key, hide, view, page or snapshot)"),
