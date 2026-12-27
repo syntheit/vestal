@@ -7,8 +7,7 @@ import CoreAudio
 import VestalCore
 
 // The macOS system reads behind VestalCore's platform protocols (the adapters
-// are in MacPlatform.swift): Mach, SMC/IOKit, getifaddrs, CoreAudio and
-// AppleScript.
+// are in MacPlatform.swift): Mach, SMC/IOKit, CoreAudio and AppleScript.
 
 // MARK: - CPU ticks (via host_processor_info; MacSystemStats turns them into a rate)
 
@@ -211,44 +210,6 @@ enum SystemBridge {
               let free = attrs[.systemFreeSize] as? Int64
         else { return nil }
         return DiskUsage(totalBytes: total, freeBytes: free)
-    }
-
-    // MARK: - Network bytes (via getifaddrs; MacSystemStats turns them into rates)
-
-    /// Bytes in and out since boot over every interface but loopback; nil if
-    /// the interfaces can't be read.
-    static func getNetworkTotals() -> (bytesIn: Int64, bytesOut: Int64)? {
-        var totalIn: Int64 = 0
-        var totalOut: Int64 = 0
-        guard let interfaces = getInterfaceTotals() else { return nil }
-        for (name, counters) in interfaces where name != "lo0" {
-            totalIn += counters.bytesIn
-            totalOut += counters.bytesOut
-        }
-        return (totalIn, totalOut)
-    }
-
-    /// Bytes in and out since boot per interface (loopback included), from
-    /// each interface's link-level address; nil if they can't be read.
-    static func getInterfaceTotals() -> [String: (bytesIn: Int64, bytesOut: Int64)]? {
-        var ifaddr: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&ifaddr) == 0, let firstAddr = ifaddr else { return nil }
-        defer { freeifaddrs(ifaddr) }
-
-        var totals: [String: (bytesIn: Int64, bytesOut: Int64)] = [:]
-        var ptr: UnsafeMutablePointer<ifaddrs>? = firstAddr
-        while let p = ptr {
-            let name = String(cString: p.pointee.ifa_name)
-            if let addr = p.pointee.ifa_addr,
-               addr.pointee.sa_family == UInt8(AF_LINK),
-               let data = p.pointee.ifa_data?.assumingMemoryBound(to: if_data.self) {
-                let previous = totals[name] ?? (0, 0)
-                totals[name] = (previous.bytesIn + Int64(data.pointee.ifi_ibytes),
-                                previous.bytesOut + Int64(data.pointee.ifi_obytes))
-            }
-            ptr = p.pointee.ifa_next
-        }
-        return totals
     }
 
     // MARK: - Media player (via AppleScript, in-process)

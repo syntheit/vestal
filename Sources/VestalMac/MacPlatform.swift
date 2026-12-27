@@ -24,14 +24,13 @@ enum MacPlatform {
         media: AppleScriptBackend())
 }
 
-// MARK: - System stats (Mach, SMC/IOKit, getifaddrs)
+// MARK: - System stats (Mach, SMC/IOKit, sysctl)
 
 /// CPU and network are rates: each call reports the change since the
 /// previous call, kept in this instance (the process stays up; nothing goes
 /// to disk). Call it from one thread, the main actor.
 final class MacSystemStats: SystemStatsProvider {
     private var lastTicks: CPUTicks?
-    private var lastNetwork: (time: TimeInterval, bytesIn: Int64, bytesOut: Int64)?
 
     func cpuPercent() -> Int {
         guard let now = SystemBridge.getCPUTicks() else { return 0 }
@@ -51,17 +50,8 @@ final class MacSystemStats: SystemStatsProvider {
     func battery() -> BatteryInfo? { SystemBridge.getBattery() }
 
     func networkRate() -> NetworkRate {
-        guard let totals = SystemBridge.getNetworkTotals() else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let now = Date().timeIntervalSince1970
-        defer { lastNetwork = (now, totals.bytesIn, totals.bytesOut) }
-        // First call: no rate yet.
-        guard let prev = lastNetwork else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let dt = now - prev.time
-        guard dt > 0.1 else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        return NetworkRate(
-            bytesIn: max(0, Int64(Double(totals.bytesIn - prev.bytesIn) / dt)),
-            bytesOut: max(0, Int64(Double(totals.bytesOut - prev.bytesOut) / dt))
-        )
+        let rates = interfaceRates(nil) ?? []
+        return NetworkRate(bytesIn: rates.reduce(0) { $0 + $1.bytesIn }, bytesOut: rates.reduce(0) { $0 + $1.bytesOut })
     }
 
     func disk() -> DiskUsage? { SystemBridge.getDisk() }
@@ -69,7 +59,7 @@ final class MacSystemStats: SystemStatsProvider {
 
     // What the `system` source adds
 
-    private var lastInterfaces: (time: TimeInterval, totals: [String: (bytesIn: Int64, bytesOut: Int64)])?
+    private var lastInterfaces: (time: TimeInterval, totals: [String: NetworkCounters])?
 
     func loadAverage() -> [Double]? { SystemBridge.getLoadAverage() }
     func memoryBytes() -> MemoryBytes? { SystemBridge.getMemoryDetail()?.bytes }
@@ -116,12 +106,10 @@ final class MacSystemStats: SystemStatsProvider {
     func batteryDetail() -> BatteryDetail? { SystemBridge.getBatteryDetail() }
 
     /// Same interfaces as `interfaceRates`: a list as given, else all but
-    /// loopback that have carried traffic. Never `getInterfaceTotals`, whose
-    /// 32-bit counters would read as a reboot.
+    /// loopback that have carried traffic.
     func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? {
-        SystemBridge.getInterfaceTotals64()?
+        SystemBridge.getInterfaceTotals()?
             .filter { name, bytes in names?.contains(name) ?? (name != "lo0" && (bytes.bytesIn > 0 || bytes.bytesOut > 0)) }
-            .mapValues { NetworkCounters(bytesIn: $0.bytesIn, bytesOut: $0.bytesOut) }
     }
 
     func topProcesses(_ count: Int) -> [ProcessUsage]? {
@@ -161,9 +149,8 @@ final class MacSystemStats: SystemStatsProvider {
                 .keys.sorted()
         }
         return selected.map { name in
-            let current = totals[name] ?? (0, 0)
             // First call, or too close to the last one: no rate yet.
-            guard let previous, let before = previous.totals[name], now - previous.time > 0.1 else {
+            guard let current = totals[name], let previous, let before = previous.totals[name], now - previous.time > 0.1 else {
                 return InterfaceRate(name: name, bytesIn: 0, bytesOut: 0)
             }
             let dt = now - previous.time

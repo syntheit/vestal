@@ -165,3 +165,4 @@
 - macOS: an output without a volume control, as many HDMI and DisplayPort ones are, has no volume in the media bar, `vestal status` and `audio.volume` (`null`). They showed 0%, as the media bar did on Linux without an output.
 - macOS: `uptime` counts the time the Mac was asleep, as `uptime` in a terminal does.
 - macOS: `temperature.cpu` also has a value on Macs with an M3 or M5 chip.
+- macOS: the network rates and `network.today` stay right on an interface that has carried more than 4 GB. The counters started over at every 4 GB, so a fast download showed 0 now and then.

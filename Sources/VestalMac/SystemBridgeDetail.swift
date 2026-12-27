@@ -4,8 +4,8 @@ import IOKit
 import VestalCore
 
 // The macOS reads behind the `system` source's detail fields: per-core load,
-// memory parts, swap, memory pressure, battery detail, 64-bit interface
-// counters and processes (libproc). Called from MacSystemStats.
+// memory parts, swap, memory pressure, battery detail, interface counters
+// and processes (libproc). Called from MacSystemStats.
 
 extension SystemBridge {
 
@@ -129,36 +129,26 @@ extension SystemBridge {
         return detail == BatteryDetail() ? nil : detail
     }
 
-    // MARK: - 64-bit interface counters
+    // MARK: - Interface counters
 
-    /// Bytes in and out since boot per interface from the routing socket's
-    /// `if_msghdr2` records, which count in 64 bits (getifaddrs' counters are
-    /// 32-bit and wrap at 4 GB); nil if the records can't be read.
-    static func getInterfaceTotals64() -> [String: (bytesIn: Int64, bytesOut: Int64)]? {
-        var mib: [Int32] = [CTL_NET, PF_ROUTE, 0, 0, NET_RT_IFLIST2, 0]
-        var length = 0
-        guard sysctl(&mib, UInt32(mib.count), nil, &length, nil, 0) == 0, length > 0 else { return nil }
-        var buffer = [UInt8](repeating: 0, count: length)
-        guard sysctl(&mib, UInt32(mib.count), &buffer, &length, nil, 0) == 0 else { return nil }
-        var totals: [String: (bytesIn: Int64, bytesOut: Int64)] = [:]
-        buffer.withUnsafeBytes { raw in
-            var offset = 0
-            while offset + MemoryLayout<if_msghdr>.size <= length {
-                let header = raw.baseAddress!.advanced(by: offset).assumingMemoryBound(to: if_msghdr.self)
-                let messageLength = Int(header.pointee.ifm_msglen)
-                guard messageLength > 0 else { break }
-                if Int32(header.pointee.ifm_type) == RTM_IFINFO2, offset + MemoryLayout<if_msghdr2>.size <= length {
-                    let info = raw.baseAddress!.advanced(by: offset).assumingMemoryBound(to: if_msghdr2.self)
-                    var name = [CChar](repeating: 0, count: Int(IF_NAMESIZE))
-                    if if_indextoname(UInt32(info.pointee.ifm_index), &name) != nil {
-                        let key = String(cString: name)
-                        let previous = totals[key] ?? (0, 0)
-                        totals[key] = (previous.bytesIn + Int64(clamping: info.pointee.ifm_data.ifi_ibytes),
-                                       previous.bytesOut + Int64(clamping: info.pointee.ifm_data.ifi_obytes))
-                    }
-                }
-                offset += messageLength
+    /// Bytes in and out since boot per interface (loopback included), one
+    /// sysctl each: getifaddrs and, for programs other than Apple's, the
+    /// routing socket cut the counters to 32 bits, which wrap at 4 GB. nil if
+    /// none can be read.
+    static func getInterfaceTotals() -> [String: NetworkCounters]? {
+        guard let interfaces = if_nameindex() else { return nil }
+        defer { if_freenameindex(interfaces) }
+        var totals: [String: NetworkCounters] = [:]
+        var next = interfaces
+        while next.pointee.if_index != 0, let name = next.pointee.if_name {
+            var mib = [CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, Int32(next.pointee.if_index), IFDATA_GENERAL]
+            var info = ifmibdata()
+            var size = MemoryLayout<ifmibdata>.size
+            if sysctl(&mib, UInt32(mib.count), &info, &size, nil, 0) == 0 {
+                totals[String(cString: name)] = NetworkCounters(bytesIn: Int64(clamping: info.ifmd_data.ifi_ibytes),
+                                                                bytesOut: Int64(clamping: info.ifmd_data.ifi_obytes))
             }
+            next += 1
         }
         return totals.isEmpty ? nil : totals
     }
