@@ -48,8 +48,8 @@ public struct RenderStageView: View {
                 RenderNodeView(handle: popup.handle, parentAxis: nil)
                     // Content stays inside the rounded card, as on Linux.
                     .clipShape(RoundedRectangle(cornerRadius: PopupCard.radius))
-                    .background(PopupCard(style: store.style))
-                    .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
+                    // The shadow of the card alone: on the whole, text and bars cast theirs on it.
+                    .background(PopupCard(style: store.style).shadow(color: .black.opacity(0.5), radius: 24, y: 12))
                     // A click inside the card that hits nothing is not Esc.
                     .contentShape(Rectangle())
                     .onTapGesture {}
