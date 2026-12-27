@@ -24,26 +24,19 @@ enum MacPlatform {
         media: AppleScriptBackend())
 }
 
-// MARK: - System stats (Mach, SMC/IOKit, getifaddrs)
+// MARK: - System stats (Mach, SMC/IOKit, sysctl)
 
 /// CPU and network are rates: each call reports the change since the
 /// previous call, kept in this instance (the process stays up; nothing goes
 /// to disk). Call it from one thread, the main actor.
 final class MacSystemStats: SystemStatsProvider {
     private var lastTicks: CPUTicks?
-    private var lastNetwork: (time: TimeInterval, bytesIn: Int64, bytesOut: Int64)?
 
     func cpuPercent() -> Int {
-        guard let now = SystemBridge.getCPUTicks() else { return 0 }
+        guard let cores = SystemBridge.getPerCoreTicks() else { return 0 }
+        let now = CPUTicks(busy: cores.reduce(0) { $0 + $1.busy }, total: cores.reduce(0) { $0 + $1.total })
         defer { lastTicks = now }
-        guard let prev = lastTicks else {
-            // First call: the average since boot.
-            return now.total > 0 ? Int(now.busy * 100 / now.total) : 0
-        }
-        let dt = now.total - prev.total
-        let db = now.busy - prev.busy
-        guard dt > 0 else { return 0 }
-        return min(100, max(0, Int(db * 100 / dt)))
+        return now.percent(since: lastTicks)
     }
 
     func memory() -> MemoryInfo { SystemBridge.getMemory() }
@@ -51,17 +44,8 @@ final class MacSystemStats: SystemStatsProvider {
     func battery() -> BatteryInfo? { SystemBridge.getBattery() }
 
     func networkRate() -> NetworkRate {
-        guard let totals = SystemBridge.getNetworkTotals() else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let now = Date().timeIntervalSince1970
-        defer { lastNetwork = (now, totals.bytesIn, totals.bytesOut) }
-        // First call: no rate yet.
-        guard let prev = lastNetwork else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let dt = now - prev.time
-        guard dt > 0.1 else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        return NetworkRate(
-            bytesIn: max(0, Int64(Double(totals.bytesIn - prev.bytesIn) / dt)),
-            bytesOut: max(0, Int64(Double(totals.bytesOut - prev.bytesOut) / dt))
-        )
+        let rates = interfaceRates(nil) ?? []
+        return NetworkRate(bytesIn: rates.reduce(0) { $0 + $1.bytesIn }, bytesOut: rates.reduce(0) { $0 + $1.bytesOut })
     }
 
     func disk() -> DiskUsage? { SystemBridge.getDisk() }
@@ -69,7 +53,7 @@ final class MacSystemStats: SystemStatsProvider {
 
     // What the `system` source adds
 
-    private var lastInterfaces: (time: TimeInterval, totals: [String: (bytesIn: Int64, bytesOut: Int64)])?
+    private var lastInterfaces: (time: TimeInterval, totals: [String: NetworkCounters])?
 
     func loadAverage() -> [Double]? { SystemBridge.getLoadAverage() }
     func memoryBytes() -> MemoryBytes? { SystemBridge.getMemoryDetail()?.bytes }
@@ -93,18 +77,14 @@ final class MacSystemStats: SystemStatsProvider {
     func cpuCoreLoads() -> [CoreLoad]? {
         guard let now = SystemBridge.getPerCoreTicks(), !now.isEmpty else { return nil }
         defer { lastCores = now }
+        let previous = lastCores.flatMap { $0.count == now.count ? $0 : nil }
         let levels = SystemBridge.getCoreLevels()
         let loads: [(index: Int, load: CoreLoad)] = now.enumerated().map { index, ticks in
-            var percent = ticks.total > 0 ? Int(ticks.busy * 100 / ticks.total) : 0
-            if let prev = lastCores, prev.count == now.count {
-                let dt = ticks.total - prev[index].total
-                percent = dt > 0 ? min(100, max(0, Int((ticks.busy - prev[index].busy) * 100 / dt))) : 0
-            }
             var kind: String?
             if let levels, levels.efficiency + levels.performance == now.count {
                 kind = index < levels.efficiency ? "efficiency" : "performance"
             }
-            return (index, CoreLoad(percent: percent, kind: kind))
+            return (index, CoreLoad(percent: ticks.percent(since: previous?[index]), kind: kind))
         }
         func rank(_ load: CoreLoad) -> Int { load.kind == "efficiency" ? 1 : 0 }
         return loads.sorted { (rank($0.load), $0.index) < (rank($1.load), $1.index) }.map { $0.load }
@@ -116,12 +96,10 @@ final class MacSystemStats: SystemStatsProvider {
     func batteryDetail() -> BatteryDetail? { SystemBridge.getBatteryDetail() }
 
     /// Same interfaces as `interfaceRates`: a list as given, else all but
-    /// loopback that have carried traffic. Never `getInterfaceTotals`, whose
-    /// 32-bit counters would read as a reboot.
+    /// loopback that have carried traffic.
     func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? {
-        SystemBridge.getInterfaceTotals64()?
+        SystemBridge.getInterfaceTotals()?
             .filter { name, bytes in names?.contains(name) ?? (name != "lo0" && (bytes.bytesIn > 0 || bytes.bytesOut > 0)) }
-            .mapValues { NetworkCounters(bytesIn: $0.bytesIn, bytesOut: $0.bytesOut) }
     }
 
     func topProcesses(_ count: Int) -> [ProcessUsage]? {
@@ -161,9 +139,8 @@ final class MacSystemStats: SystemStatsProvider {
                 .keys.sorted()
         }
         return selected.map { name in
-            let current = totals[name] ?? (0, 0)
             // First call, or too close to the last one: no rate yet.
-            guard let previous, let before = previous.totals[name], now - previous.time > 0.1 else {
+            guard let current = totals[name], let previous, let before = previous.totals[name], now - previous.time > 0.1 else {
                 return InterfaceRate(name: name, bytesIn: 0, bytesOut: 0)
             }
             let dt = now - previous.time
@@ -309,11 +286,10 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
 // MARK: - Audio (CoreAudio default output device)
 
 final class CoreAudioOutput: AudioProvider {
-    func volume() -> VolumeInfo { SystemBridge.getVolume() }
-    func setMuted(_ muted: Bool) { SystemBridge.setMuted(muted) }
     func readVolume() async -> VolumeInfo? { SystemBridge.readVolume() }
     func volumeUp() { SystemBridge.changeVolume(by: 0.05) }
     func volumeDown() { SystemBridge.changeVolume(by: -0.05) }
+    func toggleMute() { SystemBridge.toggleMute() }
 }
 
 // MARK: - Calendar (EventKit; handles recurring events)

@@ -164,7 +164,7 @@ public final class SystemSampler: @unchecked Sendable {
             "disks": .array(disks.map(Self.disk)),
             "network": network,
             "audio": .object([
-                "volume": volume.map { .int($0.level) } ?? .null,
+                "volume": volume?.level.map { .int($0) } ?? .null,
                 "muted": volume.map { .bool($0.muted) } ?? .null,
             ]),
             "processes": processList,

@@ -169,15 +169,16 @@ public enum CapabilitiesCommand {
         }
         sources["calendar"] = entry(backend: !withICS.isEmpty ? "ics" : linux ? "none" : "EventKit", calendarCheck)
 
-        // audio: the default output.
+        // audio: the default output. One without a volume control still has its mute state.
+        let noOutput = system?.objectValue?["audio"]?.objectValue?["muted"] == .null
         let audioCheck: Check
         if linux {
             audioCheck = found("wpctl") == nil
                 ? Check(false, "wpctl not found on PATH: system.audio is null and audio actions do nothing")
-                : unreadable.contains("audio.volume") ? Check(false, "wpctl found, but no default output device")
+                : noOutput ? Check(false, "wpctl found, but no default output device")
                 : Check(true, "wpctl (PipeWire)")
         } else {
-            audioCheck = unreadable.contains("audio.volume") ? Check(false, "no default output device") : Check(true, "CoreAudio")
+            audioCheck = noOutput ? Check(false, "no default output device with a volume or mute control") : Check(true, "CoreAudio")
         }
         sources["audio"] = entry(backend: linux ? "wpctl" : "CoreAudio", audioCheck)
 

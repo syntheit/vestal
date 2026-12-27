@@ -80,6 +80,17 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertEqual(CapabilitiesCommand.run(["--nope"], host: host, client: { _, _ in throw IPCError.notRunning(path: "/x") }).status, 2)
     }
 
+    func testCapabilitiesTellAnOutputWithoutAVolumeFromNoOutput() throws {
+        for (reading, ok) in [(VolumeInfo(level: 42, muted: false), true), (VolumeInfo(level: nil, muted: false), true), (nil, false)] {
+            let platform = SourcePlatform(system: SystemSampler(stats: FixedStats(), audio: FixedAudio(reading), os: "macos"))
+            let host = CapabilitiesCommand.Host(os: "macos", ui: "SwiftUI", screenshot: .init(true, ""), hotkey: .init(true, ""), platform: platform)
+            let output = CapabilitiesCommand.run(["--json"], host: host, environment: ["PATH": "/usr/bin:/bin"],
+                                                 home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
+            let audio = try JSONDecoder().decode(AnyJSON.self, from: Data(output.stdout.utf8)).objectValue?["sources"]?.objectValue?["audio"]
+            XCTAssertEqual(audio?.objectValue?["ok"], .bool(ok), output.stdout)
+        }
+    }
+
     func testScreenshotOptions() throws {
         let options = try ScreenshotCommand.parse(["out.png", "--view", "main", "--size", "800x600", "--scale", "1",
                                                    "--background", "transparent", "--background-time", "3.5", "--frames", "f.json", "--data", "/d",

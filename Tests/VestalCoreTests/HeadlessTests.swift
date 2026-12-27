@@ -112,6 +112,8 @@ final class HeadlessTests: XCTestCase {
         let lines = CLI.format(try XCTUnwrap(status.stats))
         XCTAssertTrue(lines.contains("  battery: 80%, on battery, 2h 5m left"))
         XCTAssertTrue(lines.contains("  volume: unknown"))
+        status.stats?.volume = VolumeInfo(level: nil, muted: true)
+        XCTAssertTrue(CLI.format(try XCTUnwrap(status.stats)).contains("  volume: unknown (muted)"))
         XCTAssertTrue(lines.contains("  temperature: unknown"))
         XCTAssertTrue(lines.contains("  disks: / 75% used of 1.8T"))
 

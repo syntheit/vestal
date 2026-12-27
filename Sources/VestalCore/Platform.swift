@@ -508,19 +508,17 @@ extension CalendarProvider {
 // MARK: Audio
 
 public struct VolumeInfo: Codable, Equatable, Sendable {
-    public var level: Int   // 0–100
+    /// 0–100; nil when the output has no volume control.
+    public var level: Int?
     public var muted: Bool
 
-    public init(level: Int, muted: Bool) {
+    public init(level: Int?, muted: Bool) {
         self.level = level
         self.muted = muted
     }
 }
 
 public protocol AudioProvider {
-    /// The default output device.
-    func volume() -> VolumeInfo
-    func setMuted(_ muted: Bool)
     /// A fresh reading of the default output; nil when there is no output
     /// device or it can't be read (the `system` source's `audio`). Runs off
     /// the main actor.
@@ -533,10 +531,6 @@ public protocol AudioProvider {
 }
 
 extension AudioProvider {
-    public func readVolume() async -> VolumeInfo? { volume() }
     public func volumeUp() {}
     public func volumeDown() {}
-    /// From the current reading. wpctl flips the sink itself instead, since
-    /// its reading may be a poll old.
-    public func toggleMute() { setMuted(!volume().muted) }
 }

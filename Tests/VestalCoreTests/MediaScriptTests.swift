@@ -29,6 +29,12 @@ final class MediaScriptTests: XCTestCase {
         XCTAssertFalse(escaped, "a trailing backslash would escape the closing quote")
     }
 
+    func testAScriptRunsAgainUnlessThePlayerMayHaveHeardIt() {
+        XCTAssertTrue(MediaScript.runsAgain(after: -600), "the application isn't running")
+        XCTAssertTrue(MediaScript.runsAgain(after: -609), "the connection is invalid")
+        XCTAssertFalse(MediaScript.runsAgain(after: -1712), "a timeout: play/pause would toggle twice")
+    }
+
     func testScriptsNameThePlayer() {
         XCTAssertEqual(MediaScript.playPause(player: "Spotify"), "tell application \"Spotify\" to playpause")
         XCTAssertEqual(MediaScript.playPause(player: #"My "Player""#),

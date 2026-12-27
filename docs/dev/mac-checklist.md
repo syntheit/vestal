@@ -13,3 +13,8 @@ CI compiles the macOS app, runs its tests and compares pictures with the base of
 - [ ] Calendar changes: with `agenda` on the dashboard, no `ics`, `caldav` or `thunderbird`, and vestal just restarted, add an event for today in Calendar.app. It shows within about 5 seconds, also when it was added while the dashboard was hidden. Do it once more with calendar access reset (`tccutil reset Calendar`, restart vestal, allow it when asked, only one prompt).
 - [ ] No loop: with nobody touching the calendars, the age of `calendar` in `vestal sources` grows past a minute.
 - [ ] Player changes: with a Spotify or Music widget shown, pause and skip in the player: the widget changes at once. Hide the dashboard, skip a track, show it: the new track is there. `vestal sources` gives a `media` source that nothing reads no new age.
+- [ ] Play and pause: with Spotify or Music playing and the `media` widget shown, press play/pause three times: it pauses, plays, pauses. Next skips one track, also the second time. Then quit the player, start it again and press play/pause: it still works.
+- [ ] Volume: with a display's HDMI or DisplayPort sound as the output, the media bar shows no percentage, not 0%. Back on the speakers it does, and a click on it mutes and unmutes.
+- [ ] Temperature: `vestal fetch system --local` on an M3 or M5 gives `temperature.cpu` a plausible value.
+- [ ] Uptime: on a Mac that has slept since it started, `vestal status` and `uptime` agree.
+- [ ] Traffic: with more than 4 GB received since the start, `vestal fetch system` during a large download gives `network.rx` its real rate, and `network.today` grows with it.
