@@ -1346,11 +1346,10 @@ public final class IPCSubscription: @unchecked Sendable {
     /// For the server (and tests): the connection ended.
     public func closed() {
         markClosed()
-        lock.lock()
-        let handler = closeHandler
-        closeHandler = nil
-        messageHandler = nil
-        lock.unlock()
+        let handler = lock.withLock {
+            defer { (closeHandler, messageHandler) = (nil, nil) }
+            return closeHandler
+        }
         handler?()
     }
 }

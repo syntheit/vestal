@@ -206,12 +206,12 @@ public final class SecretStore: @unchecked Sendable {
     /// A secret's value, read now if it hasn't been. `refused` is a value the
     /// server turned down: if the secret still has it, it is read again.
     public func value(_ name: String, refused: String? = nil) async throws -> String {
-        if let value = withLock({ values[name] }), value != refused { return value }
+        if let value = lock.withLock({ values[name] }), value != refused { return value }
         guard let definition = definitions[name] else {
             throw SourceError("no secret named \"\(name)\" (define it under \"secrets\")")
         }
         if let value = try stored(name, definition) {
-            withLock { keep(value, as: name) }
+            lock.withLock { keep(value, as: name) }
             return value
         }
         guard let argv = definition.command, !argv.isEmpty else {
@@ -220,7 +220,7 @@ public final class SecretStore: @unchecked Sendable {
         guard allowCommands else {
             throw SourceError("secret \"\(name)\" not read (draft: pass --allow-commands)")
         }
-        let run = withLock { self.run(argv, for: name, refused: refused) }
+        let run = lock.withLock { self.run(argv, for: name, refused: refused) }
         // Not `run.value`, which would keep a cancelled fetch waiting.
         let (results, result) = AsyncThrowingStream<String, Error>.makeStream()
         Task {
@@ -243,11 +243,11 @@ public final class SecretStore: @unchecked Sendable {
         }
         lastRun[name] = now
         let run = Task {
-            defer { withLock { runs[name] = nil } }
+            defer { lock.withLock { runs[name] = nil } }
             let result = try await CommandRunner.run(argv, timeout: Self.commandTimeout, maxStderr: LiveFetcher.maxStderr)
             if let failure = result.failure(of: argv[0]) { throw SourceError("secret \"\(name)\": \(failure)") }
             let value = Self.trimmed(result.stdout)
-            withLock { keep(value, as: name) }
+            lock.withLock { keep(value, as: name) }
             return value
         }
         runs[name] = run
@@ -285,15 +285,15 @@ public final class SecretStore: @unchecked Sendable {
     /// Keeps scrubbing the values that `old`, the store of the config before a
     /// reload, has read.
     func follow(_ old: SecretStore) {
-        let known = old.withLock { old.replaced + old.values.values }
-        withLock { scrubToo(known) }
+        let known = old.lock.withLock { old.replaced + old.values.values }
+        lock.withLock { scrubToo(known) }
     }
 
     /// `text` with every secret value read so far replaced by `<secret>`, in
     /// the forms it takes in a URL or a header too: percent-encoded (query
     /// or strict), base64 and base64url, and any `Basic` credentials.
     public func scrub(_ text: String) -> String {
-        let known = withLock { values.values + replaced }.filter { !$0.isEmpty }
+        let known = lock.withLock { values.values + replaced }.filter { !$0.isEmpty }
         // A secret under 4 characters is matched exactly only, and an encoded
         // form under 8 characters is skipped: both would hit ordinary text.
         let minSecret = 4, minEncoded = 8
@@ -389,13 +389,6 @@ public final class SecretStore: @unchecked Sendable {
 
     private func fill(_ source: SourceConfig, with secrets: [String: String]) throws -> SourceConfig {
         try source.mapLoadTimeText { try LoadTimeText.evaluate($0, secrets: secrets, environment: environment) }
-    }
-
-    /// Synchronous, so the async functions above can use it (NSLock is
-    /// noasync on macOS).
-    private func withLock<T>(_ body: () -> T) -> T {
-        lock.lock(); defer { lock.unlock() }
-        return body()
     }
 }
 

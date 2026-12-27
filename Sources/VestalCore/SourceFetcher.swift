@@ -780,9 +780,7 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
     }
 
     func start(_ continuation: CheckedContinuation<(Data, URLResponse), Error>) {
-        lock.lock()
-        self.continuation = continuation
-        lock.unlock()
+        lock.withLock { self.continuation = continuation }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
@@ -816,9 +814,7 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
         let method = challenge.protectionSpace.authenticationMethod
         if !challenge.protectionSpace.isProxy(),
            method == NSURLAuthenticationMethodHTTPBasic || method == NSURLAuthenticationMethodHTTPDigest {
-            lock.lock()
-            challenged = true
-            lock.unlock()
+            lock.withLock { challenged = true }
             completionHandler(.cancelAuthenticationChallenge, nil)
         } else {
             completionHandler(.performDefaultHandling, nil)
@@ -854,9 +850,7 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
 
     /// The whole request's time is up; the caller cancels the task next.
     func expire() {
-        lock.lock()
-        expired = true
-        lock.unlock()
+        lock.withLock { expired = true }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -893,19 +887,19 @@ private final class PendingDataTask: @unchecked Sendable {
     private var cancelled = false
 
     func start(_ task: URLSessionDataTask) {
-        lock.lock()
-        self.task = task
-        let cancelled = self.cancelled
-        lock.unlock()
+        let cancelled = lock.withLock {
+            self.task = task
+            return self.cancelled
+        }
         task.resume()
         if cancelled { task.cancel() }
     }
 
     func cancel() {
-        lock.lock()
-        cancelled = true
-        let task = self.task
-        lock.unlock()
+        let task = lock.withLock {
+            cancelled = true
+            return self.task
+        }
         task?.cancel()
     }
 }
