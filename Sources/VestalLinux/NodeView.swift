@@ -19,9 +19,8 @@ import VestalCore
 //   tall as their tallest cell, cells centered vertically.
 // - Padding is inside the frame; min/max clamp after sizing, border-box.
 //
-// GTK sees natural sizes and a minimum of 0 for containers, so a container
-// can always be given less than its content wants; content then overflows
-// instead of GTK growing the window.
+// To GTK every node measures 0 by 0, so a node can always be given less than
+// its content wants; content then overflows instead of GTK growing the window.
 
 /// What every NodeView of one dashboard shares.
 final class RenderContext {
@@ -194,17 +193,6 @@ class NodeView {
     func clampWidth(_ w: Double) -> Double { node.clampWidth(w) }
 
     func clampHeight(_ h: Double) -> Double { node.clampHeight(h) }
-
-    /// GTK's measure. Overridden by the stage, scrim and card.
-    func measure(horizontal: Bool, forSize: Double) -> Measure {
-        // A minimum of 0: numeric sizes are exact, and a
-        // label that doesn't fit its node overflows it (`place` never gives
-        // the label itself less than its minimum).
-        if horizontal { return Measure(minimum: 0, natural: fitWidth()) }
-        let width = forSize >= 0 ? forSize : fitWidth()
-        let (height, baseline) = fitHeight(forWidth: width)
-        return Measure(minimum: 0, natural: height, baseline: baseline)
-    }
 
     /// Natural width, border-box: the fixed width, or the content's plus
     /// padding; clamped.
