@@ -366,7 +366,7 @@ final class RenderPass {
         if case .array(let written)? = w["children"], written.count > 1,
            bool(w["hideEmpty"], id: id, field: "hideEmpty", scope: scope) == true {
             let heading = childId(written[0], 0, parent: id)
-            if children.allSatisfy({ $0.id == heading }) { return nil }
+            if children.allSatisfy({ $0.id == heading || Self.isBlank($0) }) { return nil }
         }
         let defaultAlign: RenderAlign = axis == .h ? .center : .start
         return RenderNode(id: id, .stack(.init(
@@ -375,6 +375,16 @@ final class RenderPass {
             align: align(w["align"], id: id, scope: scope) ?? defaultAlign,
             justify: RenderJustify(rawValue: string(w["justify"], id: id, field: "justify", scope: scope) ?? "") ?? .start,
             children: children)))
+    }
+
+    /// Whether a node is a stack without anything to see in it, as a preset
+    /// whose list has no rows.
+    private static func isBlank(_ node: RenderNode) -> Bool {
+        guard case .stack(let stack) = node.content, node.background == nil, node.border == nil else { return false }
+        return stack.children.allSatisfy { child in
+            if case .spacer = child.content { return child.background == nil && child.border == nil }
+            return isBlank(child)
+        }
     }
 
     private func childId(_ child: AnyJSON, _ index: Int, parent: String) -> String {
