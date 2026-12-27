@@ -244,7 +244,7 @@ extension DefaultPresets {
         },
         "widget": {
           "type": "stack", "gap": 4, "width": "fill", "align": "start",
-          "vars": { "failing": "_problems" },
+          "vars": { "failing": "_PROBLEMS" },
           "when": "$failing != []",
           "children": [
             { "type": "list", "gap": 4, "width": "fill", "items": "$failing", "limit": { "param": "limit" }, "rowId": ".name",

@@ -323,10 +323,10 @@ public struct TemplateRegistry: Equatable, Sendable {
         }
     }
 
-    /// The template called `name`, the user's first; `_name` is a built-in one
-    /// (`NewerNames`).
+    /// The template called `name`, the user's first; `_name` is the built-in
+    /// one of a newer name (`NewerNames`).
     public func lookup(_ name: String) -> TemplateDefinition? {
-        user[name] ?? builtins[name.hasPrefix("_") ? String(name.dropFirst()) : name]
+        user[name] ?? builtins[NewerNames.current.templates.first { "_" + $0 == name } ?? name]
     }
 
     /// Whether expanding `name` leads back to it.

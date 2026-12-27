@@ -124,6 +124,26 @@ final class ProblemsTests: XCTestCase {
         XCTAssertEqual(render(own, errors: ["weather": "HTTP 503"]).rows, ["weather | HTTP 503"], "the default list is vestal's")
     }
 
+    func testAFunctionOfAConfigCalledLikeTheSecondName() {
+        let own = #"{ "functions": { "_problems": "\"mine\"" }, "widgets": { "clock": { "type": "text", "text": "{{ _problems }}" } } }"#
+        XCTAssertEqual(load(own).warnings + load(own).notes, [])
+        let drawn = render(own, errors: ["weather": "HTTP 503"])
+        XCTAssertEqual(drawn.rows, ["weather | HTTP 503"])
+        XCTAssertTrue(RenderText.tree(drawn.snapshot).contains("\"mine\""))
+    }
+
+    func testATemplateWithOverrideReplacesTheDefaultList() {
+        let own = #"{ "templates": { "problems": { "override": true, "widget": { "type": "text", "text": "mine" } } } }"#
+        let drawn = render(own, errors: ["weather": "HTTP 503"]).snapshot.root.node(withId: "main/sourceProblems")
+        guard case .text(let text)? = drawn?.content else { return XCTFail("no text") }
+        XCTAssertEqual(text.text, "mine")
+    }
+
+    func testAHostGoesByItsName() {
+        let config = #"{ "widgets": { "systems": { "hosts": [{ "name": "harbor", "url": "https://harbor.example" }] } } }"#
+        XCTAssertEqual(render(config, errors: ["host:harbor": "HTTP 503"]).rows, ["harbor | HTTP 503"])
+    }
+
     // MARK: Without the widget
 
     func testRemovingADefaultWidgetLeavesNothingBehind() throws {
@@ -133,6 +153,9 @@ final class ProblemsTests: XCTestCase {
         for (name, starter) in [("the defaults", json(#"{ "version": 1 }"#))] + starters {
             let data = Fixture.repository("Resources/samples/" + (name == "the defaults" ? "dashboard-default" : "starter-" + name) + "/data")
             let before = ConfigLoader.load(data: starter.canonicalData())
+            let main = name == "homelab" ? "overview" : "main"
+            let children = before.expanded.top["views"]?.objectValue?[main]?.objectValue?["children"]?.arrayValue
+            XCTAssertEqual(children?.last, .string("sourceProblems"), name)
             for widget in ["sourceProblems", "media"] {
                 var top = starter.objectValue ?? [:]
                 top["widgets"] = .object((top["widgets"]?.objectValue ?? [:]).merging([widget: .null]) { _, null in null })

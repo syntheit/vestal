@@ -49,5 +49,13 @@ final class NewerNamesTests: XCTestCase {
         XCTAssertEqual(loaded.warnings.map(\.severity), [.error, .error])
         XCTAssertEqual(loaded.warnings.last?.code, "template-name")
         XCTAssertEqual(loaded.expanded.registry.lookup("headlines")?.builtin, true)
+        XCTAssertEqual(RenderPalette(theme: load().expanded.top["theme"]).colors["accent"], RenderPalette(theme: nil).colors["accent"])
+    }
+
+    func testOnlyTheNewerTemplatesHaveASecondName() {
+        let loaded = ConfigLoader.load(data: Data(#"{ "widgets": { "a": { "type": "_badge", "text": "hi" } } }"#.utf8))
+        XCTAssertEqual(loaded.warnings.map(\.path), ["widgets.a.type"])
+        XCTAssertNil(loaded.expanded.registry.lookup("_badge"))
+        XCTAssertEqual(loaded.expanded.registry.lookup("_problems")?.builtin, true)
     }
 }

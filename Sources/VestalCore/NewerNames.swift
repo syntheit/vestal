@@ -2,8 +2,9 @@
 /// template, function or palette of its own so before vestal did: its own wins,
 /// with an info note. Every other built-in name stays an error there.
 ///
-/// `_name` is always vestal's: the presets call such a function so, and the
-/// default widgets use such a template so when the config has its own
+/// Such a built-in one also has a name that stays vestal's: `_NAME` for a
+/// function, which no config can define and the presets call, and `_name` for
+/// a template, which the default widgets use when the config has its own
 /// (`ConfigLoader.layer`).
 struct NewerNames {
     var templates: Set<String> = []

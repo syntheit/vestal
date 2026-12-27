@@ -74,7 +74,7 @@ public enum VestalFunctions {
     public static func register(into functions: inout JQFunctions) {
         for entry in table {
             let body = entry.body
-            for name in NewerNames.current.functions.contains(entry.name) ? [entry.name, "_" + entry.name] : [entry.name] {
+            for name in NewerNames.current.functions.contains(entry.name) ? [entry.name, "_" + entry.name.uppercased()] : [entry.name] {
                 functions.register(name, arity: entry.arity) { input, args, context in
                     [try body(input, args, context)]
                 }
