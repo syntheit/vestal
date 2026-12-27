@@ -210,6 +210,10 @@ public final class RenderSession {
         infoOpen = false
     }
 
+    /// Whether a popup is open that shows something, or may: one not drawn yet.
+    /// One without data, or hidden by its `when`, is as good as closed.
+    var popupShows: Bool { popup != nil && (popupChild == nil || popupChild?.node != nil) }
+
     /// Problems from outside the view, all in `diagnostics` and the last one
     /// also at the top of the view.
     var notices: [RenderDiagnostic] = []

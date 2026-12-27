@@ -154,3 +154,5 @@
 - `theme.scale` and `style.scale` also multiply corner radii, a gauge's `thickness`, a sparkline's `strokeWidth` and `tickOverhang`. A config with a scale other than 1 that made up for this with larger numbers draws them larger.
 - `check-config` reports `$item` in a table's `header`, which is drawn outside the rows.
 - A library background whose `value` calls `now` moves with the clock. It moved only when a widget did.
+- Escape hides the dashboard when the open popup shows nothing (its `when` is false or its source has no data). It took a second Escape.
+- `check-config` warns about a view named `popup`: the ids of its widgets are also those of an open popup's.

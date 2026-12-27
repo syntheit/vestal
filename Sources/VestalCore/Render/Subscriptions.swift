@@ -391,7 +391,7 @@ public enum RenderCoalescing {
         case .root:
             ops.removeAll {
                 switch $0 {
-                case .replace(let other, _): return !other.hasPrefix("popup")
+                case .replace(let other, _): return !other.hasPrefix("popup/")
                 case .root: return true
                 default: return false
                 }
@@ -399,7 +399,7 @@ public enum RenderCoalescing {
         case .popup:
             ops.removeAll {
                 switch $0 {
-                case .replace(let other, _): return other.hasPrefix("popup")
+                case .replace(let other, _): return other.hasPrefix("popup/")
                 case .popup: return true
                 default: return false
                 }

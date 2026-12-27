@@ -194,6 +194,10 @@ struct V04Checker {
 
     mutating func view(_ name: String, _ view: [String: AnyJSON]) {
         let path = "views.\(name)"
+        if name == "popup" || name.hasPrefix("popup/") {
+            add(.invalidValue, path, "the ids of popups start with \"popup/\", and this view's would too; rename it", code: "reserved-name",
+                severity: .warning)
+        }
         if view["order"] != nil {
             add(.invalidValue, "\(path).order", "both children and order are set; children wins", severity: .warning)
         }

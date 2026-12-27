@@ -169,4 +169,41 @@ final class WidgetFieldTests: XCTestCase {
         XCTAssertEqual(try drawn("one\ntwo", lines: 5), "one\ntwo")
         XCTAssertEqual(try drawn("one\ntwo\n", lines: nil), "one\ntwo\n")
     }
+
+    func testAPopupThatShowsNothingTakesNoEscape() throws {
+        func open(_ popup: String) throws -> (RenderSession, RenderData) {
+            let session = self.session(config(#"{ "type": "text", "text": "x" }"#, #""keys": { "o": { "popup": \#(popup) } },"#))
+            let data = try self.data(nil)
+            _ = session.render(data: data, now: Self.now)
+            XCTAssertEqual(session.key("o", data: data, now: Self.now), [.changed])
+            return (session, data)
+        }
+        for popup in [#"{ "type": "text", "text": "p", "when": "false" }"#, #"{ "type": "text", "text": "p", "source": "s" }"#] {
+            let (session, data) = try open(popup)
+            XCTAssertEqual(session.binding(for: "escape")?.action, .object(["close": .bool(true)]), "not drawn yet")
+            XCTAssertNil(session.render(data: data, now: Self.now, changed: []).popup)
+            XCTAssertEqual(session.binding(for: "escape")?.action, .object(["hide": .bool(true)]))
+            XCTAssertEqual(session.key("escape", data: data, now: Self.now), [.hide])
+            XCTAssertNil(session.popup)
+        }
+        let (session, data) = try open(#"{ "type": "text", "text": "p" }"#)
+        XCTAssertNotNil(session.render(data: data, now: Self.now, changed: []).popup)
+        XCTAssertEqual(session.key("escape", data: data, now: Self.now), [.changed])
+        XCTAssertEqual(session.key("escape", data: data, now: Self.now), [.hide])
+    }
+
+    func testAViewNamedPopup() {
+        func views(_ name: String) -> [ConfigDiagnostic] {
+            diagnose(#"{ "views": { "\#(name)": { "children": ["clock"] } } }"#)
+        }
+        XCTAssertEqual(views("popup").map(\.code), ["reserved-name"])
+        XCTAssertEqual(views("popup").map(\.severity), [.warning], "it still works, with no popup open")
+        XCTAssertEqual(views("popup/a").map(\.code), ["reserved-name"])
+        XCTAssertEqual(views("popups"), [])
+        // A popup's patches leave the nodes of a view named "popups" alone.
+        let node = RenderNode(id: "popups/w", .spacer(.init()))
+        var ops: [RenderPatchOp] = [.replace(id: "popups/w", node: node), .replace(id: "popup/0", node: node)]
+        RenderCoalescing.add(.popup(nil), to: &ops)
+        XCTAssertEqual(ops, [.replace(id: "popups/w", node: node), .popup(nil)])
+    }
 }
