@@ -366,7 +366,9 @@ final class CheckConfigTests: XCTestCase {
         let all = try check(["--commands", "--json", "--platform", "all", "PATH"], text).0.stdout
         let tagged = try XCTUnwrap(try json(all)["commands"]?.arrayValue).compactMap(\.objectValue).filter { $0["platform"] != nil }
         if ConfigPlatform.current == .macos {
-            XCTAssertEqual(tagged.map { $0["pointer"] }, [.string("/platform/linux/sources/lin/argv")])
+            // `wpctl` and `playerctl` too, which the built-in sources start on Linux.
+            XCTAssertEqual(tagged.map { $0["pointer"] },
+                           [.string("/platform/linux/sources/lin/argv"), .string("/sources/system/type"), .string("/widgets/media/type")])
             XCTAssertEqual(tagged.first?["layer"], .string("platform.linux"))
         } else {
             XCTAssertEqual(tagged, [])
