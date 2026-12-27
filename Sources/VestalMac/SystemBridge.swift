@@ -113,13 +113,15 @@ enum SystemBridge {
         var r: UInt32 = 0; for c in s.utf8 { r = r << 8 | UInt32(c) }; return r
     }
 
+    /// One core's sensor: M1, M2 and M4 have Tp09 or Tp05, M3 the Tf ones or
+    /// Te05, M5 Tp00 or Tp04.
     static func getTemp() -> Int {
-        smcValue(["Tp09", "Tp02"]).map { Int($0.rounded()) } ?? 0
+        smcTemperature(["Tp09", "Tp05", "Tf04", "Tf09", "Te05", "Tp00", "Tp04"]).map { Int($0.rounded()) } ?? 0
     }
 
-    /// The first of these SMC keys that reads (floats and fixed-point
-    /// only), or nil.
-    static func smcValue(_ keys: [String]) -> Double? {
+    /// The first of these SMC sensors that reads (floats and fixed-point
+    /// only) with a plausible °C, or nil.
+    static func smcTemperature(_ keys: [String]) -> Double? {
         let svc = IOServiceGetMatchingService(
             kIOMainPortDefault, IOServiceMatching("AppleSMCKeysEndpoint"))
         guard svc != 0 else { return nil }
@@ -156,7 +158,7 @@ enum SystemBridge {
         }
 
         for key in keys {
-            if let v = readKey(key) { return v }
+            if let v = readKey(key), v > 0, v < 150 { return v }
         }
         return nil
     }
@@ -181,8 +183,9 @@ enum SystemBridge {
 
     // MARK: - Uptime
 
+    /// Unlike `ProcessInfo.systemUptime`, counts the time asleep.
     static func getUptime() -> TimeInterval {
-        ProcessInfo.processInfo.systemUptime
+        TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC)) / 1e9
     }
 
     // MARK: - Disk Space
@@ -255,10 +258,10 @@ enum SystemBridge {
     static func runAppleScript(_ source: String) -> String? {
         var error: NSDictionary?
         if let script = compiledScripts[source] {
-            if let result = script.executeAndReturnError(&error).stringValue { return result }
-            // The player may have quit and started again since it was
-            // compiled: compile it once more.
+            let result = script.executeAndReturnError(&error)
+            guard let failure = error else { return result.stringValue }
             compiledScripts[source] = nil
+            guard MediaScript.runsAgain(after: failure[NSAppleScript.errorNumber] as? Int) else { return nil }
         }
         guard let script = NSAppleScript(source: source) else { return nil }
         if script.compileAndReturnError(&error), compiledScripts.count < 32 { compiledScripts[source] = script }
@@ -279,77 +282,62 @@ enum SystemBridge {
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(
             AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &deviceID
-        ) == noErr else { return nil }
+        ) == noErr, deviceID != kAudioObjectUnknown else { return nil }
         return deviceID
     }
 
-    static func getVolume() -> VolumeInfo {
-        readVolume() ?? VolumeInfo(level: 0, muted: false)
+    /// Calls `body` for a property of the default output: its main element,
+    /// then channel 1 if that fails. False if neither works.
+    private static func onOutput(
+        _ selector: AudioObjectPropertySelector,
+        _ body: (AudioObjectID, UnsafePointer<AudioObjectPropertyAddress>) -> OSStatus
+    ) -> Bool {
+        guard let device = getDefaultOutputDevice() else { return false }
+        return [kAudioObjectPropertyElementMain, 1].contains { element in
+            var address = AudioObjectPropertyAddress(
+                mSelector: selector, mScope: kAudioDevicePropertyScopeOutput, mElement: element)
+            return body(device, &address) == noErr
+        }
     }
 
-    /// The default output's volume and mute; nil without an output device.
+    /// nil if the default output has no such property.
+    private static func getOutput<T>(_ selector: AudioObjectPropertySelector, _ initial: T) -> T? {
+        var value = initial
+        let found = withUnsafeMutablePointer(to: &value) { pointer in
+            onOutput(selector) { device, address in
+                var size = UInt32(MemoryLayout<T>.size)
+                return AudioObjectGetPropertyData(device, address, 0, nil, &size, pointer)
+            }
+        }
+        return found ? value : nil
+    }
+
+    private static func setOutput<T>(_ selector: AudioObjectPropertySelector, _ value: T) {
+        withUnsafePointer(to: value) { pointer in
+            _ = onOutput(selector) { device, address in
+                AudioObjectSetPropertyData(device, address, 0, nil, UInt32(MemoryLayout<T>.size), pointer)
+            }
+        }
+    }
+
+    /// The default output's volume and mute; nil without an output device or
+    /// when it has neither.
     static func readVolume() -> VolumeInfo? {
-        guard let device = getDefaultOutputDevice() else { return nil }
-
-        // Read volume (0.0–1.0)
-        var volAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyVolumeScalar,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain)
-        var volume: Float32 = 0
-        var size = UInt32(MemoryLayout<Float32>.size)
-
-        // Try master channel first, fall back to channel 1
-        if AudioObjectGetPropertyData(device, &volAddress, 0, nil, &size, &volume) != noErr {
-            volAddress.mElement = 1
-            _ = AudioObjectGetPropertyData(device, &volAddress, 0, nil, &size, &volume)
-        }
-
-        // Read mute
-        var muteAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyMute,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain)
-        var muted: UInt32 = 0
-        size = UInt32(MemoryLayout<UInt32>.size)
-        if AudioObjectGetPropertyData(device, &muteAddress, 0, nil, &size, &muted) != noErr {
-            muteAddress.mElement = 1
-            _ = AudioObjectGetPropertyData(device, &muteAddress, 0, nil, &size, &muted)
-        }
-
-        return VolumeInfo(level: Int((volume * 100).rounded()), muted: muted != 0)
+        let volume = getOutput(kAudioDevicePropertyVolumeScalar, Float32(0))
+        let muted = getOutput(kAudioDevicePropertyMute, UInt32(0))
+        guard volume != nil || muted != nil else { return nil }
+        return VolumeInfo(level: volume.map { Int(($0 * 100).rounded()) }, muted: muted.map { $0 != 0 } ?? false)
     }
 
-    /// Moves the default output's volume by `delta` (0-1 scale), clamped;
-    /// channel 1 when the device has no main volume.
+    /// Moves the default output's volume by `delta` (0-1 scale), clamped.
     static func changeVolume(by delta: Float32) {
-        guard let device = getDefaultOutputDevice() else { return }
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyVolumeScalar,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain)
-        var volume: Float32 = 0
-        var size = UInt32(MemoryLayout<Float32>.size)
-        if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &volume) != noErr {
-            address.mElement = 1
-            guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &volume) == noErr else { return }
-        }
-        var value = min(1, max(0, volume + delta))
-        _ = AudioObjectSetPropertyData(device, &address, 0, nil, size, &value)
+        guard let volume = getOutput(kAudioDevicePropertyVolumeScalar, Float32(0)) else { return }
+        setOutput(kAudioDevicePropertyVolumeScalar, min(1, max(0, volume + delta)))
     }
 
-    static func setMuted(_ muted: Bool) {
-        guard let device = getDefaultOutputDevice() else { return }
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyMute,
-            mScope: kAudioDevicePropertyScopeOutput,
-            mElement: kAudioObjectPropertyElementMain)
-        var value: UInt32 = muted ? 1 : 0
-        let size = UInt32(MemoryLayout<UInt32>.size)
-        if AudioObjectSetPropertyData(device, &address, 0, nil, size, &value) != noErr {
-            address.mElement = 1
-            _ = AudioObjectSetPropertyData(device, &address, 0, nil, size, &value)
-        }
+    static func toggleMute() {
+        guard let muted = getOutput(kAudioDevicePropertyMute, UInt32(0)) else { return }
+        setOutput(kAudioDevicePropertyMute, UInt32(muted == 0 ? 1 : 0))
     }
 
     /// AppleScript runs on this serial queue, never on the main thread: an

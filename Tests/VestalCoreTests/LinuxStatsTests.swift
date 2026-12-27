@@ -638,7 +638,7 @@ final class LinuxCommandProviderTests: XCTestCase {
         await waitForCalls(sink.log, 2)
         let deadline = Date().addingTimeInterval(5)
         while audio.lastKnown?.muted != true && Date() < deadline { try? await Task.sleep(nanoseconds: 5_000_000) }
-        XCTAssertEqual(audio.volume(), VolumeInfo(level: 62, muted: true))
+        XCTAssertEqual(audio.lastKnown, VolumeInfo(level: 62, muted: true))
         XCTAssertEqual(sink.calls.count, 2)
     }
 
@@ -729,7 +729,6 @@ final class LinuxCommandProviderTests: XCTestCase {
             XCTAssertNil(volume)
         }
         XCTAssertEqual(log.calls.count, 1, "a failure is not asked again at once")
-        XCTAssertEqual(failing.volume(), VolumeInfo(level: 0, muted: false))
     }
 
     func testWirePlumberVolumeStepsRunInOrder() async {

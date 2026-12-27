@@ -532,7 +532,7 @@ public enum CLI {
         } else {
             lines.append("  battery: none")
         }
-        lines.append("  volume: " + (stats.volume.map { "\($0.level)%" + ($0.muted ? " (muted)" : "") } ?? "unknown"))
+        lines.append("  volume: " + (stats.volume?.level.map { "\($0)%" } ?? "unknown") + (stats.volume?.muted == true ? " (muted)" : ""))
         lines.append("  uptime: \(Format.uptimeLong(Int(stats.uptime)))")
         lines.append("  network: in \(Format.rate(stats.network.bytesIn))/s, out \(Format.rate(stats.network.bytesOut))/s")
         return lines

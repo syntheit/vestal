@@ -66,6 +66,22 @@ final class SystemPresetsTests: XCTestCase {
         XCTAssertFalse(text.contains("PROCESS"), text)
     }
 
+    func testMediaHasNoVolumeForAnOutputWithoutOne() throws {
+        for (audio, percent, icon) in [
+            (#"{ "volume": 42, "muted": false }"#, "42%", "speaker-low"),
+            (#"{ "volume": 0, "muted": false }"#, "0%", "speaker-none"),
+            (#"{ "volume": null, "muted": false }"#, nil, "speaker-none"),
+            (#"{ "volume": null, "muted": null }"#, nil, "speaker-none"),
+            (#"{ "volume": null, "muted": true }"#, nil, "speaker-x"),
+        ] as [(String, String?, String)] {
+            var system = try systemData()
+            system["audio"] = try JSONSerialization.jsonObject(with: Data(audio.utf8))
+            let text = try render(#"{ "m": { "type": "media", "hideWhenOff": false } }"#, system: system)
+            XCTAssertTrue(text.contains(icon), text)
+            if let percent { XCTAssertTrue(text.contains("\"\(percent)\""), text) } else { XCTAssertFalse(text.contains("%\""), text) }
+        }
+    }
+
     func testMemoryBreakdownText() throws {
         let text = try render(#"{ "m": { "type": "memoryBreakdown" } }"#, system: try systemData())
         XCTAssertTrue(text.contains("19.5 / 24 GB"), text)

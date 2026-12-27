@@ -161,3 +161,7 @@
 - `systemHealth` hosts with a `url` are fetched wherever the widget is: in a stack, a view, a popup or a template. Only a widget written directly under `widgets` had data. `check-config --commands` lists what they run.
 - `check-config` reports a preset whose default source the config doesn't define, such as `sunMoon` without an `astro` source, instead of leaving it to the render.
 - `check-config` knows the parameters of a widget template in an inline source of its body: `"path": "{{ $dir }}/x"` was an error.
+- macOS: play and pause toggle once, and next and previous skip one track. From the second press on they ran twice.
+- macOS: an output without a volume control, as many HDMI and DisplayPort ones are, has no volume in the media bar, `vestal status` and `audio.volume` (`null`). They showed 0%, as the media bar did on Linux without an output.
+- macOS: `uptime` counts the time the Mac was asleep, as `uptime` in a terminal does.
+- macOS: `temperature.cpu` also has a value on Macs with an M3 or M5 chip.

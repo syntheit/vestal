@@ -309,11 +309,10 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
 // MARK: - Audio (CoreAudio default output device)
 
 final class CoreAudioOutput: AudioProvider {
-    func volume() -> VolumeInfo { SystemBridge.getVolume() }
-    func setMuted(_ muted: Bool) { SystemBridge.setMuted(muted) }
     func readVolume() async -> VolumeInfo? { SystemBridge.readVolume() }
     func volumeUp() { SystemBridge.changeVolume(by: 0.05) }
     func volumeDown() { SystemBridge.changeVolume(by: -0.05) }
+    func toggleMute() { SystemBridge.toggleMute() }
 }
 
 // MARK: - Calendar (EventKit; handles recurring events)

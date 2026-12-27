@@ -157,8 +157,8 @@ final class ViewsKeysActionsTests: XCTestCase {
     final class FakeAudio: AudioProvider {
         var muted = false
         var calls: [String] = []
-        func volume() -> VolumeInfo { VolumeInfo(level: 40, muted: muted) }
-        func setMuted(_ muted: Bool) { self.muted = muted; calls.append("setMuted \(muted)") }
+        func readVolume() async -> VolumeInfo? { VolumeInfo(level: 40, muted: muted) }
+        func toggleMute() { muted.toggle(); calls.append("toggleMute") }
         func volumeUp() { calls.append("up") }
         func volumeDown() { calls.append("down") }
     }
@@ -519,7 +519,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("unmuted") { h.text("main/mute") == "false" }
         h.engine.key("u")
         await waitUntil("muted") { h.text("main/mute") == "true" }
-        XCTAssertEqual(h.audio.calls, ["setMuted true"])
+        XCTAssertEqual(h.audio.calls, ["toggleMute"])
         func step(_ json: String, _ command: String) -> String? {
             guard case .success(let value) = AnyJSON.parse(Data(json.utf8)) else { return nil }
             return RenderEngine.optimisticAudio(value, command)?.canonicalText()

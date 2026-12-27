@@ -462,8 +462,7 @@ struct FixedStats: SystemStatsProvider {
 final class FixedAudio: AudioProvider {
     var reading: VolumeInfo?
     init(_ reading: VolumeInfo?) { self.reading = reading }
-    func volume() -> VolumeInfo { reading ?? VolumeInfo(level: 0, muted: false) }
-    func setMuted(_ muted: Bool) {}
+    func toggleMute() {}
     func readVolume() async -> VolumeInfo? { reading }
 }
 
@@ -526,6 +525,9 @@ final class BuiltinShapeTests: XCTestCase {
         XCTAssertEqual(o["temperature"], .object(["cpu": .null]))
         XCTAssertEqual(o["memory"]?.objectValue?["used"], .null)
         XCTAssertEqual(o["memory"]?.objectValue?["pressure"], .null)
+        let muteOnly = try await SystemSampler(stats: stats, audio: FixedAudio(VolumeInfo(level: nil, muted: true)), os: "macos")
+            .read(SourceConfig(type: "system"))
+        XCTAssertEqual(muteOnly.objectValue?["audio"], .object(["volume": .null, "muted": .bool(true)]))
     }
 
     func testMediaShape() {

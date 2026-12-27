@@ -123,7 +123,7 @@ extension SystemBridge {
         // Hundredths of a degree on the Macs that report it; the SMC's
         // battery sensor otherwise.
         let temperature = (number("Temperature", in: properties) ?? number("VirtualTemperature", in: properties))
-            .map { $0 / 100 } ?? smcValue(["TB0T", "TB1T"])
+            .map { $0 / 100 } ?? smcTemperature(["TB0T", "TB1T"])
         let detail = BatteryDetail(power: power, health: health, cycles: cycles,
                                    temperature: temperature.flatMap { $0 > 0 && $0 < 120 ? $0 : nil })
         return detail == BatteryDetail() ? nil : detail
