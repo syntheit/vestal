@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 // `worldClocks`, `sunMoon`, `countdowns`, `forecast` and `aiPlan`, and the

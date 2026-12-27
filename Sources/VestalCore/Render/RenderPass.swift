@@ -937,12 +937,7 @@ final class RenderPass {
                 node.border = RenderBorder(color: tint, width: width)
             }
         }
-        if let v = number(w["radius"], id: id, field: "radius", scope: scope) {
-            switch node.content {
-            case .bar, .stackedBar, .heatmap, .image: break
-            default: node.radius = v * scale
-            }
-        }
+        if let v = number(w["radius"], id: id, field: "radius", scope: scope), !node.drawsRadius { node.radius = v * scale }
         if let v = number(w["opacity"], id: id, field: "opacity", scope: scope) { node.opacity = Swift.min(Swift.max(v, 0), 1) }
         if let v = bool(w["clip"], id: id, field: "clip", scope: scope) { node.clip = v }
         if let v = number(w["spaceBefore"], id: id, field: "spaceBefore", scope: scope) { node.spaceBefore = v }

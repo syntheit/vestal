@@ -1,5 +1,5 @@
 import XCTest
-import VestalCore
+@testable import VestalCore
 
 /// What the JavaScript renderer (web/renderer) has a copy of, as the core has
 /// it: the defaults of every node type and the arithmetic the UIs draw with.
