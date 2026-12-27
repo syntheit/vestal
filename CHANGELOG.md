@@ -114,3 +114,6 @@
 - `meeting_link` (and so `nextMeeting`) no longer takes a link to a Slack channel for the call when there is a real one: only a huddle is a call. A link in HTML notes loses its `&amp;`.
 - `parse: "checklist"`: a heading such as `# C#` keeps its `#`. A widget that names that section as `C` now needs `C#`.
 - The `astro` source gives the right sun times when the system uses another calendar than the Gregorian one, such as the Buddhist one on macOS in Thailand.
+- The agenda has the new day's events at midnight, and `astro` its sun and moon, instead of at the source's next `refresh`.
+- After a change of the system's time zone, the next show has the new time in the clocks and the agenda, and `network.today` starts at the new midnight. Linux needed a restart, macOS a reload.
+- macOS: sources that became due while the Mac slept are fetched when it wakes.
