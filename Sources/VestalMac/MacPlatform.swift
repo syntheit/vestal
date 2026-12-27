@@ -34,7 +34,7 @@ final class MacSystemStats: SystemStatsProvider {
 
     func cpuPercent() -> Int {
         guard let cores = SystemBridge.getPerCoreTicks() else { return 0 }
-        let now = CPUTicks(busy: cores.reduce(0) { $0 + $1.busy }, total: cores.reduce(0) { $0 + $1.total })
+        let now = CPUTicks(busy: cores.values.reduce(0) { $0 + $1.busy }, total: cores.values.reduce(0) { $0 + $1.total })
         defer { lastTicks = now }
         return now.percent(since: lastTicks)
     }
@@ -69,25 +69,18 @@ final class MacSystemStats: SystemStatsProvider {
 
     // The detail fields
 
-    private var lastCores: [CPUTicks]?
-    private var lastProcesses: (time: TimeInterval, cpu: [Int32: UInt64])?
+    private var lastCores: [Int: CPUTicks] = [:]
+    private var lastProcesses: (time: TimeInterval, samples: [Int: ProcessSample])?
 
-    /// Efficiency cores come first in the kernel's order; the output lists
-    /// performance cores first.
+    /// The kernel numbers the efficiency cores first.
     func cpuCoreLoads() -> [CoreLoad]? {
         guard let now = SystemBridge.getPerCoreTicks(), !now.isEmpty else { return nil }
         defer { lastCores = now }
-        let previous = lastCores.flatMap { $0.count == now.count ? $0 : nil }
-        let levels = SystemBridge.getCoreLevels()
-        let loads: [(index: Int, load: CoreLoad)] = now.enumerated().map { index, ticks in
-            var kind: String?
-            if let levels, levels.efficiency + levels.performance == now.count {
-                kind = index < levels.efficiency ? "efficiency" : "performance"
-            }
-            return (index, CoreLoad(percent: ticks.percent(since: previous?[index]), kind: kind))
+        var kinds: [Int: String] = [:]
+        if let levels = SystemBridge.getCoreLevels(), levels.efficiency + levels.performance == now.count {
+            for index in now.keys { kinds[index] = index < levels.efficiency ? "efficiency" : "performance" }
         }
-        func rank(_ load: CoreLoad) -> Int { load.kind == "efficiency" ? 1 : 0 }
-        return loads.sorted { (rank($0.load), $0.index) < (rank($1.load), $1.index) }.map { $0.load }
+        return SystemRates.coreLoads(now, since: lastCores.count == now.count ? lastCores : [:], kinds: kinds)
     }
 
     func memoryParts() -> MemoryParts? { SystemBridge.getMemoryParts() }
@@ -95,60 +88,35 @@ final class MacSystemStats: SystemStatsProvider {
     func memoryState() -> String? { SystemBridge.getMemoryState() }
     func batteryDetail() -> BatteryDetail? { SystemBridge.getBatteryDetail() }
 
-    /// Same interfaces as `interfaceRates`: a list as given, else all but
-    /// loopback that have carried traffic.
     func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? {
-        SystemBridge.getInterfaceTotals()?
-            .filter { name, bytes in names?.contains(name) ?? (name != "lo0" && (bytes.bytesIn > 0 || bytes.bytesOut > 0)) }
+        SystemBridge.getInterfaceTotals().map { totals in
+            let selected = selectedInterfaces(names, of: totals)
+            return totals.filter { selected.contains($0.key) }
+        }
     }
 
     func topProcesses(_ count: Int) -> [ProcessUsage]? {
         let samples = SystemBridge.getProcessSamples()
         guard !samples.isEmpty else { return nil }
         let now = Date().timeIntervalSince1970
-        let previous = lastProcesses
-        lastProcesses = (now, Dictionary(samples.map { ($0.pid, $0.cpuNanoseconds) }, uniquingKeysWith: { first, _ in first }))
-        let elapsed = previous.map { now - $0.time } ?? 0
-        let ranked = samples.map { sample -> (sample: SystemBridge.ProcessSample, cpu: Double?) in
-            guard let before = previous?.cpu[sample.pid], elapsed > 0.1, sample.cpuNanoseconds >= before else { return (sample, nil) }
-            return (sample, Double(sample.cpuNanoseconds - before) / 1e9 / elapsed * 100)
-        }.sorted { a, b in
-            if (a.cpu ?? 0) != (b.cpu ?? 0) { return (a.cpu ?? 0) > (b.cpu ?? 0) }
-            if a.sample.resident != b.sample.resident { return a.sample.resident > b.sample.resident }
-            return a.sample.pid < b.sample.pid
-        }
-        return ranked.prefix(count).map { item in
-            ProcessUsage(pid: Int(item.sample.pid), name: SystemBridge.getProcessName(item.sample.pid),
-                         cpu: item.cpu, memory: item.sample.resident)
-        }
+        defer { lastProcesses = (now, samples) }
+        return SystemRates.topProcesses(count, samples, since: lastProcesses?.samples ?? [:],
+                                        elapsed: lastProcesses.map { now - $0.time } ?? 0,
+                                        name: { SystemBridge.getProcessName(Int32($0)) })
     }
 
-    /// `names` nil: every interface but loopback that has carried traffic
-    /// since boot (the rest add nothing to the total), by name.
     func interfaceRates(_ names: [String]?) -> [InterfaceRate]? {
         guard let totals = SystemBridge.getInterfaceTotals() else { return nil }
         let now = Date().timeIntervalSince1970
-        let previous = lastInterfaces
-        lastInterfaces = (now, totals)
-        let selected: [String]
-        if let names {
-            var seen = Set<String>()
-            selected = names.filter { totals[$0] != nil && seen.insert($0).inserted }
-        } else {
-            selected = totals.filter { $0.key != "lo0" && ($0.value.bytesIn > 0 || $0.value.bytesOut > 0) }
-                .keys.sorted()
-        }
-        return selected.map { name in
-            // First call, or too close to the last one: no rate yet.
-            guard let current = totals[name], let previous, let before = previous.totals[name], now - previous.time > 0.1 else {
-                return InterfaceRate(name: name, bytesIn: 0, bytesOut: 0)
-            }
-            let dt = now - previous.time
-            return InterfaceRate(
-                name: name,
-                bytesIn: max(0, Int64(Double(current.bytesIn - before.bytesIn) / dt)),
-                bytesOut: max(0, Int64(Double(current.bytesOut - before.bytesOut) / dt)))
-        }
+        defer { lastInterfaces = (now, totals) }
+        return SystemRates.interfaceRates(selectedInterfaces(names, of: totals), totals, since: lastInterfaces?.totals ?? [:],
+                                          elapsed: lastInterfaces.map { now - $0.time } ?? 0)
+    }
+
+    /// `names`, or without them every interface but loopback that has carried
+    /// traffic since boot (the rest add nothing to the total), by name.
+    private func selectedInterfaces(_ names: [String]?, of totals: [String: NetworkCounters]) -> [String] {
+        names ?? totals.filter { $0.key != "lo0" && ($0.value.bytesIn > 0 || $0.value.bytesOut > 0) }.keys.sorted()
     }
 }
 

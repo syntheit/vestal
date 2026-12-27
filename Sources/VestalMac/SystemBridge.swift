@@ -9,20 +9,6 @@ import VestalCore
 // The macOS system reads behind VestalCore's platform protocols (the adapters
 // are in MacPlatform.swift): Mach, SMC/IOKit, CoreAudio and AppleScript.
 
-// MARK: - CPU ticks (via host_processor_info; MacSystemStats turns them into a rate)
-
-struct CPUTicks {
-    var busy: Int64
-    var total: Int64
-
-    /// Busy 0-100 since `previous`; since boot without one.
-    func percent(since previous: CPUTicks?) -> Int {
-        let elapsed = total - (previous?.total ?? 0)
-        guard elapsed > 0 else { return 0 }
-        return min(100, max(0, Int((busy - (previous?.busy ?? 0)) * 100 / elapsed)))
-    }
-}
-
 enum SystemBridge {
 
     // MARK: - RAM Usage + Memory Pressure

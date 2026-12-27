@@ -52,6 +52,14 @@ final class SystemDetailTests: XCTestCase {
         XCTAssertEqual(stats.cpuCoreLoads(), [CoreLoad(percent: 40, kind: "performance"), CoreLoad(percent: 0, kind: "efficiency")])
     }
 
+    func testProviderCoreLoadsBetweenCaptures() throws {
+        let files = SwitchableFiles(try dump("mantle-1.txt"))
+        let stats = LinuxSystemStats(files: files)
+        XCTAssertEqual(stats.cpuCoreLoads()?.map(\.percent), [8, 5, 12, 12, 3, 4, 3, 5, 6, 5, 10, 10, 2, 3, 5, 5])
+        files.files = try dump("mantle-2.txt").merged(over: files.files)
+        XCTAssertEqual(stats.cpuCoreLoads()?.map(\.percent), [14, 8, 16, 20, 4, 8, 3, 7, 12, 7, 23, 23, 3, 3, 6, 9])
+    }
+
     // MARK: Memory
 
     func testMemoryPartsAddUpToTotal() throws {
