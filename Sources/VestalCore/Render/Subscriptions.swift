@@ -87,9 +87,6 @@ public final class SubscriptionHub {
     /// How many subscribers are connected.
     public var count: Int { subscribers.count }
 
-    /// The primary UI's client name, if a UI is connected.
-    public var primaryClient: String? { uis.last.flatMap { subscribers[$0]?.client } }
-
     // MARK: Subscribing
 
     /// A `subscribe` request and its stream (IPCServer's subscription
@@ -184,9 +181,6 @@ public final class SubscriptionHub {
             return subscriber.stream.close()
         }
         let cmd = object["cmd"]?.stringValue ?? ""
-        // 8c (screenshot delegation) is not implemented; its answers are
-        // ignored rather than refused.
-        if cmd == "screenshot-done" { return }
         guard let input = json.decoded(as: RenderInput.self) else {
             // A newer client may know commands this server lacks: go on.
             return send(Self.error("command", "unknown or incomplete command '\(cmd.prefix(80))' (invoke, key, hide, view, page or snapshot)"),

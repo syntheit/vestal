@@ -31,7 +31,7 @@ public enum WidgetTypes {
     /// (`$params`; computed ones are in `$vars` until they join `vars`), the
     /// template chain (`$template`) and the `widgets` key it came from
     /// (`$widget`). Never written by users.
-    public static let internalKeys: Set<String> = ["$params", "$vars", "$template", "$widget", "$error"]
+    public static let internalKeys: Set<String> = ["$params", "$vars", "$template", "$widget"]
 }
 
 /// One parameter of a template.

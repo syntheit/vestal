@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import VestalCore
+@testable import VestalCore
 
 /// The render-model value types: decoding, the
 /// deterministic encoding (sorted keys, defaults omitted), patches and input

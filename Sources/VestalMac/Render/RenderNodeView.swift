@@ -50,7 +50,7 @@ struct RenderNodeView: View {
             RenderText(text: t, style: style)
         case .unknown:
             // A newer node type: its plain-text rendition.
-            RenderText(text: RenderNode.Text(text: node.alt ?? "", color: "subtle"), style: style)
+            RenderText(text: node.altText, style: style)
         case .icon(let icon):
             RenderIcon(icon: icon, style: style)
         case .bar(let bar):

@@ -55,7 +55,7 @@ public enum RenderActionEffect: Equatable, Sendable {
 public struct RenderKeyBinding: Equatable, Sendable {
     /// `reserved` (escape, alt+i), `popup` or `widget` (a widget's key),
     /// `view` (the view's `keys`), `global` (top-level `keys`), `view-key`
-    /// (a view's `key` shorthand) or `tab` (view cycling).
+    /// (a view's `key` shorthand), `tab` or `page` (the arrow keys).
     public var level: String
     /// The widget's node id, for widget keys.
     public var id: String?
@@ -91,10 +91,8 @@ extension RenderSession {
         if let target = viewInfos.first(where: { $0.key.map(RenderKeyMap.normalize) == key })?.name {
             return RenderKeyBinding(level: "view-key", action: .object(["view": .string(target)]))
         }
-        let order = pageOrder
-        if key == "tab" || key == "shift+tab", order.count > 1, let index = order.firstIndex(of: view) {
-            let step = key == "tab" ? 1 : order.count - 1
-            return RenderKeyBinding(level: "tab", action: .object(["view": .string(order[(index + step) % order.count])]))
+        if key == "tab" || key == "shift+tab", let target = pageTarget(step: key == "tab" ? 1 : -1, wrap: true) {
+            return RenderKeyBinding(level: "tab", action: .object(["view": .string(target)]))
         }
         if key == "left" || key == "right", let target = pageTarget(step: key == "right" ? 1 : -1) {
             return RenderKeyBinding(level: "page", action: .object(["view": .string(target)]))
@@ -102,15 +100,12 @@ extension RenderSession {
         return nil
     }
 
-    /// The page `step` away from the current view (wrapping with `pages.wrap`),
-    /// or nil at an end or when the view is not a page.
-    public func pageTarget(step: Int) -> String? {
+    /// The page `step` away from the current view (wrapping with `pages.wrap`,
+    /// unless `wrap` says), or nil at an end or when the view is not a page.
+    public func pageTarget(step: Int, wrap: Bool? = nil) -> String? {
         let order = pageOrder
-        guard order.count > 1, let index = order.firstIndex(of: view) else { return nil }
-        let target = index + step
-        if order.indices.contains(target) { return order[target] }
-        guard model.pages.wrap else { return nil }
-        return order[((target % order.count) + order.count) % order.count]
+        return RenderPages.page(step, from: order.firstIndex(of: view), count: order.count, wrap: wrap ?? model.pages.wrap)
+            .map { order[$0] }
     }
 
     /// Goes `step` pages on (a swipe). Nothing at an end without `wrap`.
@@ -135,12 +130,8 @@ extension RenderSession {
             closePopup()
             return [shown ? .changed : .hide]
         }
-        if key == "alt+i" {
-            if infoOpen {
-                closePopup()
-            } else {
-                openInfoPopup()
-            }
+        if key == "alt+i", !infoOpen {
+            openInfoPopup()
             return [.changed]
         }
         guard let resolved = binding(for: key) else { return [] }

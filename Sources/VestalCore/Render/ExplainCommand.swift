@@ -191,12 +191,9 @@ extension RenderPass {
         let id = "\(view)/\(RenderPass.encode(widgetKey))"
         if case .string(let name)? = w["source"] {
             out["source"] = .string(name)
-            out["meta"] = data.meta(name)?.anyJSON ?? .null
-            let value = data.data(name)
-            scope.dot = value ?? .null
-            scope.vars["data"] = value ?? .null
-            scope.vars["meta"] = data.meta(name) ?? .null
-            if value == nil && w["loading"]?.stringValue != "show" && w["loading"]?.objectValue == nil {
+            let loaded = bindSource(name, in: &scope)
+            out["meta"] = scope.vars["meta"]?.anyJSON ?? .null
+            if !loaded && w["loading"]?.stringValue != "show" && w["loading"]?.objectValue == nil {
                 out["stoppedAt"] = .string("source \"\(name)\" has no data yet (loading: hide)")
                 return out
             }

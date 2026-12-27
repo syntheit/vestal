@@ -450,7 +450,6 @@ final class SubscribeTests: XCTestCase {
         }
         let (first, firstLines) = ui("first")
         let (second, secondLines) = ui("second")
-        XCTAssertEqual(hub.primaryClient, "second")
         XCTAssertTrue(firstLines.value[0].contains(#""primary":true"#))
         XCTAssertTrue(secondLines.value[0].contains(#""primary":true"#))
 
@@ -464,7 +463,6 @@ final class SubscribeTests: XCTestCase {
 
         // The second leaves: the first is primary again.
         second.closed()
-        XCTAssertEqual(hub.primaryClient, "first")
         first.received(#"{"cmd":"invoke","id":"main/n"}"#)
         await waitUntil { firstLines.value.contains { $0.contains(#""text":"copied 5""#) } }
 
