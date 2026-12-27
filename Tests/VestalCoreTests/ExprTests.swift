@@ -59,12 +59,7 @@ final class ExprTests: XCTestCase {
         let e = try JQExpression(".temp | round")
         XCTAssertEqual(try e.first(["temp": 21.6]), .number(22))
         XCTAssertEqual(try e.first(["temp": -3.2]), .number(-3))
-        XCTAssertEqual(try e.evaluate(["temp": 1.5]), [.number(2)])
-    }
-
-    func testContractCompileAndRun() throws {
-        let p = try JQExpression.compile("$x + .", variables: ["x"])
-        XCTAssertEqual(try p.run(input: 1, variables: ["x": 2], context: JQEvalContext()), [.number(3)])
+        XCTAssertEqual(try e.run(input: ["temp": 1.5]), [.number(2)])
     }
 
     func testDeclaredVariables() throws {
@@ -118,8 +113,9 @@ final class ExprTests: XCTestCase {
         functions.register("meta", arity: 1) { _, args, _ in ["name": args[0]] }
         let e = try JQExpression(#"meta("weather").name, (now | todate), def f: length; f"#, functions: functions)
         XCTAssertTrue(e.references.callsNow)
-        XCTAssertTrue(e.references.functionNames.isSuperset(of: ["meta/1", "now/0", "todate/0", "length/0"]))
-        XCTAssertFalse(e.references.functionNames.contains("f/0"))
+        let names = Set(e.references.calls.map(\.name))
+        XCTAssertTrue(names.isSuperset(of: ["meta", "now", "todate", "length"]))
+        XCTAssertFalse(names.contains("f"))
         let meta = e.references.calls.first { $0.name == "meta" }
         XCTAssertEqual(meta?.arguments, [.string("weather")])
         XCTAssertFalse(try JQExpression(".a").references.callsNow)
@@ -210,7 +206,7 @@ final class ExprTests: XCTestCase {
             var seen: [JQValue] = []
             var out: [JQValue] = []
             for item in input.arrayValue ?? [] {
-                let key = try args[0].first(item) ?? .null
+                let key = JQValue.array(try args[0].evaluate(item))
                 if !seen.contains(key) {
                     seen.append(key)
                     out.append(item)

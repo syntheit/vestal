@@ -80,13 +80,8 @@ public struct JQError: Error, Equatable, Sendable, CustomStringConvertible {
 
 // MARK: - Source positions
 
-/// Offsets into the expression, in Unicode scalars.
-struct SourceLocation: Sendable, Equatable {
-    var offset: Int
-}
-
 extension JQError {
-    /// A syntax or compile error at `offset` in `source`.
+    /// A syntax or compile error at `offset` (in Unicode scalars) in `source`.
     static func at(_ kind: Kind, _ message: String, source: [Unicode.Scalar], offset: Int) -> JQError {
         var line = 1
         var lineStart = 0

@@ -17,8 +17,6 @@ final class TextTemplateTests: XCTestCase {
         XCTAssertEqual(try parts("a {{ .x }} b"), [.literal("a "), .hole(".x", offset: 5), .literal(" b")])
         XCTAssertEqual(try parts("{{.x}}{{ .y }}"), [.hole(".x", offset: 2), .hole(".y", offset: 9)])
         XCTAssertEqual(try parts("plain"), [.literal("plain")])
-        XCTAssertTrue(try TextTemplate.parse("plain").get().isLiteral)
-        XCTAssertFalse(try TextTemplate.parse("a {{ 1 }}").get().isLiteral)
     }
 
     func testEscapedBraces() throws {

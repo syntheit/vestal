@@ -48,7 +48,7 @@ public struct JQExpression: Sendable {
         let ast = try JQParser.parse(source)
         let compiler = JQCompiler(source: Array(source.unicodeScalars), globals: JQBuiltins.prelude,
                                   natives: JQBuiltins.natives, extensions: functions.natives,
-                                  isPrelude: false, firstId: JQBuiltins.firstUserId)
+                                  firstId: JQBuiltins.firstUserId)
         compiler.extensionDefs = functions.defs
         compiler.extensionRefs = functions.defRefs
         compiler.declaredVariables = Set(variables)
@@ -58,13 +58,6 @@ public struct JQExpression: Sendable {
         self.references = compiler.references
         self.declared = Set(variables)
         self.definitions = Array(functions.defs.values)
-    }
-
-    /// Same as `init`: the evaluator contract's `compile(String) -> Program`.
-    public static func compile(_ source: String, functions: JQFunctions = JQFunctions(), variables: [String] = [],
-                               allowFreeVariables: Bool = false, limits: JQLimits = .default) throws -> JQExpression {
-        try JQExpression(source, functions: functions, variables: variables,
-                         allowFreeVariables: allowFreeVariables, limits: limits)
     }
 
     /// Every output of the expression for `input`, in order (at most
@@ -81,12 +74,6 @@ public struct JQExpression: Sendable {
             return true
         }
         return outputs
-    }
-
-    /// Every output, in order. Same as `run`.
-    public func evaluate(_ input: JQValue, variables: [String: JQValue] = [:],
-                         context: JQEvalContext = JQEvalContext()) throws -> [JQValue] {
-        try run(input: input, variables: variables, context: context)
     }
 
     /// The first output, or nil when there is none. Stops evaluating after
@@ -202,9 +189,6 @@ public struct JQReferences: Sendable, Equatable {
 
     /// Names of the external variables used, without the `$`.
     public var variableNames: Set<String> { Set(variables.map(\.name)) }
-    /// Functions called, as "name/arity" (builtins included, the
-    /// expression's own `def`s excluded).
-    public var functionNames: Set<String> { Set(calls.map { "\($0.name)/\($0.arity)" }) }
     /// Whether the expression calls `now`, so it changes with time.
     public var callsNow: Bool { calls.contains { $0.name == "now" && $0.arity == 0 } }
 }
@@ -310,7 +294,7 @@ public struct JQFunctions: Sendable {
         let ast = try JQParser.parse(text)
         let compiler = JQCompiler(source: Array(text.unicodeScalars), globals: JQBuiltins.prelude,
                                   natives: JQBuiltins.natives, extensions: natives,
-                                  isPrelude: true, firstId: 500_000 + defs.count * 10_000)
+                                  firstId: 500_000 + defs.count * 10_000)
         compiler.extensionDefs = defs
         compiler.extensionRefs = defRefs
         compiler.allowFreeVariables = true
@@ -368,21 +352,7 @@ public struct JQClosure {
         try interp.eval(op, input, env) { out.append($0) }
         return out
     }
-
-    /// The first output of the argument for `input`, or nil.
-    public func first(_ input: JQValue) throws -> JQValue? {
-        var result: JQValue?
-        do {
-            try interp.eval(op, input, env) { v in
-                result = v
-                throw ClosureDone()
-            }
-        } catch is ClosureDone {}
-        return result
-    }
 }
-
-private struct ClosureDone: Error {}
 
 // MARK: - Legacy paths
 
