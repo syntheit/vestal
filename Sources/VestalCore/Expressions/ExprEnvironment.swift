@@ -272,7 +272,7 @@ public final class ExprEnvironment: @unchecked Sendable {
         // What each body calls among the other user functions: compile it
         // with the others as stand-ins.
         var stubs = base
-        for name in candidates { stubs.registerValue(name, arity: 0) { _, _ in .null } }
+        for name in candidates { stubs.register(name, arity: 0) { _, _, _ in .null } }
         var dependencies: [String: Set<String>] = [:]
         let names = Set(candidates)
         for name in candidates {

@@ -257,12 +257,12 @@ public struct JQLimits: Sendable, Equatable {
 // MARK: - Extension functions
 
 /// Functions callable from expressions, by name and arity: Swift closures
-/// (`register`, `registerValue`, `registerClosure`) or jq definitions
+/// that return one value (`register`, `registerClosure`) or jq definitions
 /// (`define`). A registered name shadows a builtin of the same arity; the
 /// latest registration of a name/arity wins.
 ///
 ///     var functions = JQFunctions()
-///     functions.registerValue("double", arity: 0) { input, _ in
+///     functions.register("double", arity: 0) { input, _, _ in
 ///         .number((input.numberValue ?? 0) * 2)
 ///     }
 ///     try functions.define("def gib: . / 1073741824;")
@@ -280,48 +280,26 @@ public struct JQFunctions: Sendable {
 
     /// Arguments are evaluated as values against the input; when one
     /// produces several values, `body` runs for every combination, the last
-    /// argument varying slowest (like jq's own builtins). `body` returns
-    /// any number of outputs.
+    /// argument varying slowest (like jq's own builtins).
     public mutating func register(_ name: String, arity: Int,
-                                  _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQValue], _ context: JQEvalContext) throws -> [JQValue]) {
+                                  _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQValue], _ context: JQEvalContext) throws -> JQValue) {
         let key = "\(name)/\(arity)"
         defs[key] = nil
-        natives[key] = JQNative(name: name, arity: arity, impl: .generator { interp, argOps, input, env, out in
-            var values = [JQValue](repeating: .null, count: argOps.count)
-            try interp.cartesianLastOuter(argOps, argOps.count - 1, &values, input, env) { args in
-                let outputs = try JQFunctions.call(name) { try body(input, args, interp.context) }
-                for v in outputs {
-                    try interp.tick()
-                    try out(v)
-                }
-            }
-        })
-    }
-
-    /// A function with exactly one output per call.
-    public mutating func registerValue(_ name: String, arity: Int,
-                                       _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQValue]) throws -> JQValue) {
-        let key = "\(name)/\(arity)"
-        defs[key] = nil
-        natives[key] = JQNative(name: name, arity: arity, impl: .value { _, input, args in
-            try JQFunctions.call(name) { try body(input, args) }
+        natives[key] = JQNative(name: name, arity: arity, impl: .value { interp, input, args in
+            try JQFunctions.call(name) { try body(input, args, interp.context) }
         })
     }
 
     /// Arguments stay unevaluated closures (like `f` in `map(f)`); call them
     /// on any input. Closures are valid only during the call.
     public mutating func registerClosure(_ name: String, arity: Int,
-                                         _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQClosure], _ context: JQEvalContext) throws -> [JQValue]) {
+                                         _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQClosure], _ context: JQEvalContext) throws -> JQValue) {
         let key = "\(name)/\(arity)"
         defs[key] = nil
         natives[key] = JQNative(name: name, arity: arity, impl: .generator { interp, argOps, input, env, out in
             let closures = argOps.map { JQClosure(interp: interp, op: $0, env: env) }
-            let outputs = try JQFunctions.call(name) { try body(input, closures, interp.context) }
-            for v in outputs {
-                try interp.tick()
-                try out(v)
-            }
-        })
+            try out(try JQFunctions.call(name) { try body(input, closures, interp.context) })
+        }, atMostOne: true)
     }
 
     /// Add jq definitions, e.g. `def gib: . / 1073741824;`. They may call

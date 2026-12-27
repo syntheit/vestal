@@ -23,16 +23,17 @@ try e.forEach(data) { value in ...; return true }               // stream; retur
 
 ```swift
 var f = JQFunctions()
-f.register("name", arity: 1) { input, args, context in [/* outputs */] }   // args evaluated as values
-f.registerValue("double", arity: 0) { input, _ in .number((input.numberValue ?? 0) * 2) }
+f.register("double", arity: 0) { input, args, context in                    // args evaluated as values
+    .number((input.numberValue ?? 0) * 2)
+}
 f.registerClosure("uniq_by", arity: 1) { input, args, context in           // args are closures
-    /* args[0].first(item), args[0].evaluate(item) */ [...]
+    /* args[0].evaluate(item) */ ...
 }
 try f.define("def gib: . / 1073741824;")                                    // jq definitions
 let e = try JQExpression(".size | gib", functions: f)
 ```
 
-Value arguments follow jq's C-builtin order: when an argument yields several values, the function runs for every combination, and the last argument varies slowest. Throw `JQError.runtime("...")` for a catchable jq error; any other error becomes a runtime error prefixed with the function name. A registration shadows a builtin with the same name and arity. Definitions may use builtins, registered functions, earlier definitions and any `$variable` that the evaluation supplies, and their references are merged into the references of the expressions that call them.
+A function returns one value; for several, return an array or write a jq definition. Value arguments follow jq's C-builtin order: when an argument yields several values, the function runs for every combination, and the last argument varies slowest. Throw `JQError.runtime("...")` for a catchable jq error; any other error becomes a runtime error prefixed with the function name. A registration shadows a builtin with the same name and arity. Definitions may use builtins, registered functions, earlier definitions and any `$variable` that the evaluation supplies, and their references are merged into the references of the expressions that call them.
 
 ### Limits (`JQLimits`)
 
