@@ -2,10 +2,11 @@ import Foundation
 
 // MARK: - Decoded pictures
 
-/// The pictures a UI has decoded, by path. One is decoded at the size it is
-/// drawn, again only when it is drawn larger or its file's date changes, and
-/// the ones drawn least recently make room for others. A file that is no
-/// picture is remembered too. Not thread-safe: the UIs draw on one thread.
+/// The pictures a UI has decoded, by path with its links followed. One is
+/// decoded at the size it is drawn, again only when it is drawn larger or its
+/// file's date changes, and the ones drawn least recently make room for
+/// others. A file that is no picture is remembered too. Not thread-safe: the
+/// UIs draw on one thread.
 public final class PictureCache<Picture> {
     private struct Entry {
         var picture: Picture?
@@ -39,7 +40,8 @@ public final class PictureCache<Picture> {
     /// The picture at `path` for a box of `width` x `height` pixels, or nil
     /// when it can't be read or is too large.
     public func picture(_ path: String?, width: Double, height: Double, fit: String) -> Picture? {
-        guard let path, width > 0, height > 0 else { return nil }
+        guard var path, width > 0, height > 0 else { return nil }
+        path = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
         let modified = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
         uses += 1
         if var entry = entries[path], entry.modified == modified,

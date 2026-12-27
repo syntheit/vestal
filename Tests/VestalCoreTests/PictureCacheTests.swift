@@ -28,6 +28,9 @@ final class PictureCacheTests: XCTestCase {
         XCTAssertNotNil(cache.picture("/none/a", width: 9000, height: 9000, fit: "cover"))
         XCTAssertEqual(decoder.sizes, [PictureSize(width: 200, height: 100), PictureSize(width: 400, height: 200), nil])
         XCTAssertEqual(cache.bytes, 2000 * 1000 * 4)
+        // Part of a pixel is a whole one.
+        XCTAssertNotNil(cache.picture("/none/b", width: 201, height: 201, fit: "contain"))
+        XCTAssertEqual(decoder.sizes.last, PictureSize(width: 201, height: 101))
     }
 
     func testTooManyPixelsAreNotDecoded() {
@@ -74,12 +77,46 @@ final class PictureCacheTests: XCTestCase {
         XCTAssertNil(draw())
         XCTAssertNil(draw())
         XCTAssertEqual(decoder.sizes.count, 1)
+        XCTAssertEqual(cache.bytes, 1024)
         try Data("x".utf8).write(to: URL(fileURLWithPath: file))
         XCTAssertNil(draw())
         XCTAssertNil(draw())
         XCTAssertEqual(decoder.sizes.count, 2)
         decoder.fails = false
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1000)], ofItemAtPath: file)
-        XCTAssertEqual(draw(), file)
+        XCTAssertNotNil(draw())
+    }
+
+    func testALinkedPictureFollowsTheFileItPointsTo() throws {
+        let decoder = Decoder()
+        decoder.fails = true
+        let cache = decoder.cache()
+        let folder = try makeTemporaryDirectory()
+        let link = folder.appendingPathComponent("link.png")
+        let files = ["a.png", "b.png"].map { folder.appendingPathComponent($0) }
+        func date(_ file: URL, _ seconds: Double) throws {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: seconds)], ofItemAtPath: file.path)
+        }
+        for file in files {
+            try Data("x".utf8).write(to: file)
+            try date(file, 1)
+        }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: files[0])
+        func draw() -> String? { cache.picture(link.path, width: 100, height: 100, fit: "cover") }
+        XCTAssertNil(draw())
+        XCTAssertNil(draw())
+        XCTAssertEqual(decoder.sizes.count, 1)
+        decoder.fails = false
+        try date(files[0], 1000)
+        XCTAssertNotNil(draw())
+        try date(files[0], 1)
+        XCTAssertNotNil(draw())
+        XCTAssertEqual(decoder.sizes.count, 3)
+        // The link now points at another file with the same date, as in the Nix store.
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: files[1])
+        XCTAssertEqual(draw().map { URL(fileURLWithPath: $0).lastPathComponent }, "b.png")
+        XCTAssertNotNil(draw())
+        XCTAssertEqual(decoder.sizes.count, 4)
     }
 }
