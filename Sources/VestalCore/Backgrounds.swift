@@ -175,10 +175,9 @@ public enum Backgrounds {
 
     // MARK: Colors
 
-    /// `#rrggbb` or `#rrggbbaa` as red, green, blue in 0 to 1.
+    /// A hex color as red, green, blue in 0 to 1.
     public static func rgb(_ hex: String) -> [Float]? {
-        guard hex.hasPrefix("#"), hex.count == 7 || hex.count == 9, let value = UInt32(hex.dropFirst().prefix(6), radix: 16) else { return nil }
-        return [Float((value >> 16) & 255) / 255, Float((value >> 8) & 255) / 255, Float(value & 255) / 255]
+        RGBA(hex: hex).map { [Float($0.r), Float($0.g), Float($0.b)] }
     }
 
     /// The mesh's colors, and the album-art mesh's when no artwork is set.
@@ -327,7 +326,7 @@ struct BackgroundSpec: Equatable {
         guard Backgrounds.isLibrary(type) else { return nil }
         self.type = type
         if case .array(let items)? = object["colors"] {
-            colors = items.prefix(4).compactMap { $0.stringValue.flatMap(palette.hexValue) }
+            colors = items.prefix(4).compactMap { $0.stringValue.flatMap(palette.rgba)?.hex }
         }
         source = object["source"]?.stringValue ?? Backgrounds.defaultSource(type)
         value = object["value"] ?? (type == "load" ? .string(Backgrounds.defaultLoadValue) : nil)

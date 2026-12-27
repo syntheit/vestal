@@ -126,12 +126,13 @@ extension RenderPass {
             ?? (flip.size * 40 / 90 / scale)) * scale
         flip.color = colorField(w["color"], id: id, field: "color", scope: scope) ?? "text"
         flip.animate = bool(w["animate"], id: id, field: "animate", scope: scope) ?? true
-        if let tile = colorField(w["tileColor"], id: id, field: "tileColor", scope: scope), let hex = model.palette.hexValue(tile) {
-            flip.tile = hex
-            flip.tileBottom = Self.blend(hex, with: 0x000000, amount: 0.17)
-        } else if let bg = model.palette.hexValue("bg") {
-            flip.tile = Self.blend(bg, with: 0xffffff, amount: 0.07)
-            flip.tileBottom = Self.blend(bg, with: 0xffffff, amount: 0.02)
+        if let tile = colorField(w["tileColor"], id: id, field: "tileColor", scope: scope), let color = model.palette.rgba(tile) {
+            flip.tile = color.hex
+            flip.tileBottom = color.mixed(with: RGBA(r: 0, g: 0, b: 0, a: color.a), t: 0.17).hex
+        } else if let bg = model.palette.rgba("bg") {
+            let white = RGBA(r: 1, g: 1, b: 1, a: bg.a)
+            flip.tile = bg.mixed(with: white, t: 0.07).hex
+            flip.tileBottom = bg.mixed(with: white, t: 0.02).hex
         }
         var node = RenderNode(id: id, .flip(flip))
         let layout = flip.layout
@@ -148,16 +149,5 @@ extension RenderPass {
         case .object?: return literal(value, id: id, field: field, scope: scope)?.stringValue ?? ""
         default: return ""
         }
-    }
-
-    /// `hex` (`#rrggbbaa`) mixed towards `rgb` by `amount`, alpha kept.
-    static func blend(_ hex: String, with rgb: Int, amount: Double) -> String {
-        let digits = Array(hex.dropFirst())
-        guard digits.count == 8, let value = Int(String(digits[0..<6]), radix: 16) else { return hex }
-        func channel(_ shift: Int) -> Int {
-            let from = Double((value >> shift) & 0xff), to = Double((rgb >> shift) & 0xff)
-            return min(max(Int((from + (to - from) * amount).rounded()), 0), 255)
-        }
-        return "#" + String(format: "%02x%02x%02x", channel(16), channel(8), channel(0)) + String(digits[6...7])
     }
 }

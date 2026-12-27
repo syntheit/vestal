@@ -682,7 +682,7 @@ struct V04Checker {
         case .string(let text)?:
             if palette.resolve(text) == nil {
                 add(.invalidValue, path, "unknown color \"\(text)\"", code: "unknown-color", severity: .error,
-                    suggestions: DidYouMean.suggestions(for: RenderPalette.baseName(text), among: palette.colors.keys.sorted()),
+                    suggestions: DidYouMean.suggestions(for: String(text.prefix { $0 != "@" }), among: palette.colors.keys.sorted()),
                     found: text)
             }
         case .object(let members)?:

@@ -193,7 +193,7 @@ extension RenderPass {
             let color = colors[index]
             var bar = RenderNode(id: "\(id)/\(cell)", .bar(.init(
                 value: fraction, color: color,
-                trackColor: model.palette.hexValue(color).map { RenderPalette.withAlpha($0, 0.15) },
+                trackColor: model.palette.rgba(color)?.withAlpha(0.15).hex,
                 radius: min(2 * scale, thickness / 2))))
             bar.width = .fill
             bar.height = .points(thickness)
@@ -331,9 +331,7 @@ extension RenderPass {
         if case .array(let scale)? = w["scale"], scale.count == 2, let a = scale[0].stringValue, let b = scale[1].stringValue {
             endpoints = [a, b]
         }
-        let palette = model.palette
-        let from = palette.hexValue(endpoints[0]).flatMap { RGBA($0, palette: [:]) }
-        let to = palette.hexValue(endpoints[1]).flatMap { RGBA($0, palette: [:]) }
+        let from = model.palette.rgba(endpoints[0]), to = model.palette.rgba(endpoints[1])
         for (index, text) in endpoints.enumerated() where (index == 0 ? from : to) == nil {
             report(id: id, field: "scale", severity: "warning", code: "unknown-color", message: "unknown color \"\(text)\"")
         }

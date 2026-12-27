@@ -41,20 +41,10 @@ public struct RenderPalette: Equatable, Sendable {
         for (key, value) in theme["colors"]?.objectValue ?? [:] {
             if let text = value.stringValue { raw[key] = text }
         }
-        // Entries may name other entries ("good": "green").
         var resolved: [String: String] = [:]
         for name in raw.keys.sorted() {
-            var seen: Set<String> = []
-            var value = raw[name]!
-            while !value.hasPrefix("#"), let next = raw[Self.baseName(value)], seen.insert(value).inserted {
-                if let alpha = Self.alphaSuffix(value) {
-                    value = Self.hex(next).map { Self.withAlpha($0, alpha) } ?? next
-                } else {
-                    value = next
-                }
-            }
-            if let hex = Self.hex(value) {
-                resolved[name] = hex
+            if let color = RGBA(name, palette: raw) {
+                resolved[name] = color.hex
             } else {
                 problems.append("color \"\(name)\": \"\(raw[name]!)\" is not a color")
             }
@@ -67,52 +57,12 @@ public struct RenderPalette: Equatable, Sendable {
     /// anything else as `#rrggbbaa`. Nil when it isn't a color.
     public func resolve(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
-        if colors[trimmed] != nil { return trimmed }
-        if let alpha = Self.alphaSuffix(trimmed) {
-            let base = Self.baseName(trimmed)
-            guard let hex = colors[base] ?? Self.hex(base) else { return nil }
-            return Self.withAlpha(hex, alpha)
-        }
-        return Self.hex(trimmed)
+        return colors[trimmed] != nil ? trimmed : RGBA(trimmed, palette: colors)?.hex
     }
 
-    /// A color as `#rrggbbaa`, palette names included.
-    public func hexValue(_ text: String) -> String? {
-        guard let resolved = resolve(text) else { return nil }
-        return colors[resolved] ?? resolved
-    }
-
-    // MARK: Parsing
-
-    /// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` → lowercase `#rrggbbaa`.
-    static func hex(_ text: String) -> String? {
-        guard text.hasPrefix("#") else { return nil }
-        let digits = text.dropFirst().lowercased()
-        guard digits.allSatisfy({ $0.isHexDigit }) else { return nil }
-        switch digits.count {
-        case 3: return "#" + digits.map { "\($0)\($0)" }.joined() + "ff"
-        case 4: return "#" + digits.map { "\($0)\($0)" }.joined()
-        case 6: return "#" + digits + "ff"
-        case 8: return "#" + digits
-        default: return nil
-        }
-    }
-
-    static func baseName(_ text: String) -> String {
-        text.split(separator: "@", maxSplits: 1).first.map(String.init) ?? text
-    }
-
-    static func alphaSuffix(_ text: String) -> Double? {
-        let parts = text.split(separator: "@", maxSplits: 1)
-        guard parts.count == 2, let alpha = Double(parts[1]), alpha.isFinite else { return nil }
-        return min(max(alpha, 0), 1)
-    }
-
-    /// `hex` (`#rrggbbaa`) with its alpha multiplied by `alpha`.
-    static func withAlpha(_ hex: String, _ alpha: Double) -> String {
-        let digits = Array(hex.dropFirst())
-        guard digits.count == 8, let a = Int(String(digits[6...7]), radix: 16) else { return hex }
-        return "#" + String(digits[0..<6]) + String(format: "%02x", Int(clamping: (Double(a) * alpha).rounded(), to: 0...255))
+    /// The color itself, for one computed from it.
+    func rgba(_ text: String) -> RGBA? {
+        resolve(text).flatMap { RGBA($0, palette: colors) }
     }
 }
 
