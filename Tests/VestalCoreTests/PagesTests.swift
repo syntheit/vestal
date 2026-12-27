@@ -327,6 +327,25 @@ final class PagesTests: XCTestCase {
         XCTAssertEqual(PageMotion.kind(transition: "none", direction: -1, reduceMotion: true), "none")
     }
 
+    func testWhereEachPageIsDrawn() {
+        func layer(_ arriving: Bool, _ slides: Bool, _ progress: Double) -> [Double] {
+            let (offset, opacity) = PageMotion.layer(arriving: arriving, slides: slides, direction: 1, from: arriving ? 0 : -40,
+                                                     progress: progress, width: 1000)
+            return [offset, opacity]
+        }
+        XCTAssertEqual([0, 0.5, 1].map { layer(false, true, $0) }, [[-40, 1], [-520, 1], [-1000, 1]], "goes on from the swipe")
+        XCTAssertEqual([0, 0.5, 1].map { layer(true, true, $0) }, [[1000, 1], [500, 1], [0, 1]])
+        XCTAssertEqual([0, 0.25, 1].map { layer(false, false, $0) }, [[0, 1], [0, 0.75], [0, 0]])
+        XCTAssertEqual([0, 0.25, 1].map { layer(true, false, $0) }, [[0, 0], [0, 0.25], [0, 1]])
+    }
+
+    func testDotsNeedTwoPages() {
+        let two = ["a", "b"].map { RenderViewInfo(name: $0) }
+        XCTAssertTrue(RenderPages(items: two, index: 0).showsDots)
+        XCTAssertFalse(RenderPages(items: [two[0]], index: 0).showsDots)
+        XCTAssertFalse(RenderPages(items: two, index: 0, indicator: "none").showsDots)
+    }
+
     func testPagesNeighbor() {
         let items = ["a", "b", "c"].map { RenderViewInfo(name: $0) }
         let pages = RenderPages(items: items, index: 2)
