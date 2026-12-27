@@ -168,6 +168,30 @@ final class SubscribeTests: XCTestCase {
         XCTAssertEqual(clients[1].readLine(timeout: 5), "still")
     }
 
+    func testSubscribersDoNotKeepCommandsOut() throws {
+        let path = try makeSocketPath()
+        let server = makeServer(path) { _, reply in reply(.ok) }
+        server.subscriptionHandler = { _, stream in stream.send(line: "hello") }
+        try server.start()
+        var clients: [IPCStream] = [], first: [String?] = []
+        for _ in 0..<40 {
+            clients.append(try IPCClient.openStream(IPCRequest(.subscribe), paths: [path]))
+            first.append(clients.last?.readLine(timeout: 5))
+        }
+        XCTAssertEqual(first, Array(repeating: "hello", count: 32)
+            + Array(repeating: #"{"error":"busy: too many subscribers","ok":false}"#, count: 8))
+        XCTAssertEqual(try IPCClient.send(.toggle, paths: [path]), .ok)
+        let refused = SubscribeCommand.run([], paths: [path], write: { _ in })
+        XCTAssertEqual(refused.stderr, "vestal: busy: too many subscribers\n")
+        clients[0].close()
+        let deadline = Date().addingTimeInterval(5)
+        var again: String?
+        while again != "hello", Date() < deadline {
+            again = try IPCClient.openStream(IPCRequest(.subscribe), paths: [path]).readLine(timeout: 5)
+        }
+        XCTAssertEqual(again, "hello", "a free place is taken again")
+    }
+
     // MARK: Coalescing and downgrade
 
     func testCoalescingSupersedesReplacesOfTheSameNodeOrADescendant() {

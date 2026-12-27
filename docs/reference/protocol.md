@@ -68,7 +68,7 @@ While the dashboard is hidden nothing is evaluated and no patches are sent (unle
 
 ## Backpressure
 
-The server never waits for a client. Each connection has its own outbound queue; a client that falls more than 4 MiB behind is disconnected and should reconnect and subscribe again (it gets a fresh snapshot).
+The server never waits for a client. Each connection has its own outbound queue; a client that falls more than 4 MiB behind is disconnected and should reconnect and subscribe again (it gets a fresh snapshot). An instance serves at most 32 subscribers; one more gets `{"error": "busy: too many subscribers", "ok": false}` and the connection closes. Commands such as `toggle` are answered all the same.
 
 ## Writing a UI
 

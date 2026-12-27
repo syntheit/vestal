@@ -606,7 +606,8 @@ public final class IPCServer: @unchecked Sendable {
     /// The user whose processes and files count as ours; a test sets another.
     var ownUID = geteuid()
 
-    /// More than this many clients at once are told the server is busy.
+    /// More than this many requests at once, or this many subscribers, are
+    /// told the server is busy. Subscribers, which stay, never keep commands out.
     private static let maxConnections = 32
     private static let busyLine = [UInt8](IPCResponse.failure("busy: too many connections").jsonLine())
     /// Generous: on Darwin a full accept queue refuses connections, so
@@ -960,7 +961,7 @@ public final class IPCServer: @unchecked Sendable {
                 _ = close(fd)
                 continue
             }
-            guard connections.count < Self.maxConnections else {
+            guard connections.values.lazy.filter({ $0.phase != .streaming }).count < Self.maxConnections else {
                 // Best effort: one short line always fits a fresh socket's buffer.
                 var sent = 0
                 _ = Posix.sendAll(fd, Self.busyLine, from: &sent)
@@ -1065,6 +1066,9 @@ public final class IPCServer: @unchecked Sendable {
             guard let handler = subscriptionHandler else {
                 respond(connection, .failure("this instance can't stream the render model (subscribe)"))
                 return
+            }
+            guard connections.values.lazy.filter({ $0.phase == .streaming }).count < Self.maxConnections else {
+                return respond(connection, .failure("busy: too many subscribers"))
             }
             return startStreaming(connection, request: request, handler: handler)
         }
