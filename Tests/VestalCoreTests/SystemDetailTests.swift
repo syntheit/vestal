@@ -161,7 +161,7 @@ final class SystemDetailTests: XCTestCase {
         XCTAssertEqual(second[1].cpu ?? 0, 25, accuracy: 0.01)
         XCTAssertEqual(second[0].name, "busy")
         // A reused pid (different start time) has no previous reading.
-        files.files["/proc/10/stat"] = procStat(10, "busy", ticks: 5, rss: 300, start: 99)
+        files.files["/proc/10/stat"] = procStat(10, "busy", ticks: 1300, rss: 300, start: 99)
         time = 104
         let third = try XCTUnwrap(stats.topProcesses(5))
         XCTAssertNil(third.first { $0.pid == 10 }?.cpu)

@@ -304,6 +304,7 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(sample.temperature, 52)
         XCTAssertEqual(sample.uptime, 545431, accuracy: 1)
         XCTAssertNil(sample.battery)
+        XCTAssertEqual(sample.disk, DiskUsage(totalBytes: 2000, freeBytes: 500))
         XCTAssertEqual(sample.mounts, [
             MountUsage(mountpoint: "/", totalBytes: 2000, freeBytes: 500),
             MountUsage(mountpoint: "/boot", totalBytes: 1000, freeBytes: 900),
