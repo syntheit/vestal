@@ -60,6 +60,8 @@ public enum ConfigExpansion {
         guard case .object(var top) = merged else {
             return ExpandedConfig(tree: merged, registry: .standard, warnings: [], notes: [])
         }
+        var ignored: [String] = []
+        for key in Expander.sourceRoots + ["templates"] { top[key] = top[key].map { withoutInternalKeys($0, path: key, &ignored) } }
         let notes = LegacyAdapter.apply(&top)
         let registry = TemplateRegistry(userTemplates: top["templates"], density: ThemeConfig.density(top["theme"]))
         var expander = Expander(registry: registry, raw: top["widgets"]?.objectValue ?? [:])
@@ -99,7 +101,9 @@ public enum ConfigExpansion {
             }
             top["views"] = .object(views)
         }
-        let warnings = expander.warnings
+        let warnings = expander.warnings + ignored.sorted().map {
+            ConfigWarning(kind: .unknownKey, path: $0, message: "only vestal sets this key; it is ignored")
+        }
         for key in Expander.sourceRoots { top[key] = top[key].map { expander.nameSources($0, path: key) } }
 
         // What the popups will read has to be known before they open.
@@ -125,6 +129,28 @@ public enum ConfigExpansion {
         expanded.sourceWarnings = sourceWarnings
         expanded.inlineSourcePaths = expander.sourcePaths
         return expanded
+    }
+
+    /// `value` without the keys that only the expansion sets: with them a
+    /// config could pass one of its widgets off as another.
+    private static func withoutInternalKeys(_ value: AnyJSON, path: String, _ ignored: inout [String]) -> AnyJSON {
+        switch value {
+        case .object(var members):
+            for (key, member) in members {
+                let memberPath = "\(path).\(key)"
+                if WidgetTypes.internalKeys.contains(key) || key == ComputedValue.key {
+                    members[key] = nil
+                    ignored.append(memberPath)
+                } else {
+                    members[key] = withoutInternalKeys(member, path: memberPath, &ignored)
+                }
+            }
+            return .object(members)
+        case .array(let items):
+            return .array(items.enumerated().map { withoutInternalKeys($1, path: "\(path)[\($0)]", &ignored) })
+        default:
+            return value
+        }
     }
 
     /// A source definition decoded; nil when it has no `type`.
