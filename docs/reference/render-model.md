@@ -153,10 +153,9 @@ After a snapshot, changes come as patches:
 | `root` | `node`, `view` | A new root (a view switch or a reload). |
 | `popup` | `popup` (object or `null`) | |
 | `theme` | `theme` | After a reload that changed it. |
-| `views` | `views` | |
 | `diagnostics` | `diagnostics` | The full list. |
 
-The diff runs top-down: a node whose own fields or ordered child ids changed is replaced whole; otherwise its children are compared. Apply ops in order. When `base` isn't the last `seq` you applied, ask for a fresh snapshot.
+The diff runs top-down: a node whose own fields or ordered child ids changed is replaced whole; otherwise its children are compared. Apply ops in order. When `base` isn't the last `seq` you applied, ask for a fresh snapshot. A change of `views` or `pages` comes as a whole snapshot.
 
 ## Diagnostics
 

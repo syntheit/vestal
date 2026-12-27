@@ -161,7 +161,7 @@ public final class RenderStore: ObservableObject {
                 setPopup(new)
             case .theme(let theme):
                 setTheme(theme)
-            case .views, .diagnostics, .unknown:
+            case .diagnostics, .unknown:
                 break
             }
         }

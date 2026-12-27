@@ -378,8 +378,7 @@ public enum RenderCoalescing {
     /// Appends `op` to `ops`, dropping what it supersedes: a `replace` drops
     /// earlier replaces of the same node and its descendants; `root` drops
     /// every earlier replace and root; `popup` earlier popups and replaces
-    /// inside the popup; `theme`, `views` and `diagnostics` their earlier
-    /// selves.
+    /// inside the popup; `theme` and `diagnostics` their earlier selves.
     public static func add(_ op: RenderPatchOp, to ops: inout [RenderPatchOp]) {
         switch op {
         case .replace(let id, _):
@@ -405,8 +404,6 @@ public enum RenderCoalescing {
             }
         case .theme:
             ops.removeAll { if case .theme = $0 { return true } else { return false } }
-        case .views:
-            ops.removeAll { if case .views = $0 { return true } else { return false } }
         case .diagnostics:
             ops.removeAll { if case .diagnostics = $0 { return true } else { return false } }
         case .unknown:

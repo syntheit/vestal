@@ -630,7 +630,6 @@ final class SubscribeTests: XCTestCase {
         case .root(let node, _): return "root \(node.id)"
         case .popup: return "popup"
         case .theme: return "theme"
-        case .views: return "views"
         case .diagnostics: return "diagnostics"
         case .unknown(let op): return op
         }

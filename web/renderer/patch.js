@@ -38,8 +38,8 @@ function replaceNode(snapshot, id, node) {
  * Applies `patch` to `snapshot` in place. Returns { ok: true, changed } or
  * { ok: false, reason } when the caller should ask for a fresh snapshot
  * (a `base` that is not the last `seq` applied, or an unknown node id).
- * `changed` names what moved: "root", "popup", "theme", "views", "diagnostics",
- * "view" (the view name changed).
+ * `changed` names what moved: "root", "popup", "theme", "diagnostics", "view"
+ * (the view name changed).
  */
 export function applyPatch(snapshot, patch) {
   if (patch.base !== snapshot.seq) return { ok: false, reason: "base" };
@@ -57,7 +57,6 @@ export function applyPatch(snapshot, patch) {
         break;
       case "popup": snapshot.popup = op.popup; changed.add("popup"); break;
       case "theme": snapshot.theme = op.theme; changed.add("theme"); break;
-      case "views": snapshot.views = op.views; changed.add("views"); break;
       case "diagnostics": snapshot.diagnostics = op.diagnostics; changed.add("diagnostics"); break;
       default: break; // clients ignore ops they don't know
     }
