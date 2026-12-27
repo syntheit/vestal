@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # compare-macos.sh BEFORE AFTER DIR
 #
-# Draws this checkout's samples and every background with two builds of the
-# app (Vestal.app/Contents/MacOS/vestal) and compares the frames and the pixels
+# Draws this checkout's samples, every background and a popup with two builds of
+# the app (Vestal.app/Contents/MacOS/vestal) and compares the frames and the pixels
 # (scripts/compare-pictures.swift says how closely). Both draw the same config,
 # data, time and size, on one Mac, so with the same system fonts.
 #
@@ -37,13 +37,25 @@ for name in $names; do
   ln -s "$full/data" "$sample/data"
 done
 
+# The host's popup of dashboard-default, with the default palette and a light one.
+default="$root/Resources/samples/dashboard-default"
+for name in popup popup-light; do
+  sample="$work/samples/$name" colors='{}'
+  [ "$name" = popup ] || colors='{ "bg": "#f5f5f5", "text": "#111111", "subtle": "#111111a6", "dim": "#11111176" }'
+  mkdir "$sample"
+  jq --argjson colors "$colors" '.theme.colors = $colors | .widgets.systems.hosts[0].key = "w"' "$default/config.json" > "$sample/config.json"
+  jq '.press = "w"' "$default/sample.json" > "$sample/sample.json"
+  ln -s "$default/data" "$sample/data"
+done
+
 # draw VESTAL DIR SAMPLE: DIR/<sample>.png and .json, or DIR/<sample>.log with the reason.
 draw() {
-  local out="$2/${3##*/}" data="$3/data"
+  local out="$2/${3##*/}" data="$3/data" press
+  press=$(jq -r '.press // empty' "$3/sample.json")
   [ -d "$data" ] || data="$work/no-data"
   if "$root/scripts/sandbox.sh" env VESTAL_LOCALE=en_US@hours=h23 "$1" screenshot "$out.png" --frames "$out.json" --strict \
     --config "$3/config.json" --data "$data" --at "$(jq -r .at "$3/sample.json")" --background-time 14 \
-    --size "$(jq -r '.size | join("x")' "$3/sample.json")" --scale 2 > "$out.log" 2>&1; then
+    --size "$(jq -r '.size | join("x")' "$3/sample.json")" --scale 2 ${press:+--press "$press"} > "$out.log" 2>&1; then
     rm "$out.log"
   fi
 }
