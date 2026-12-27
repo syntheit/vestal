@@ -18,13 +18,8 @@ public final class HistoryStore {
         public var size: Int
         /// Seconds.
         public var every: TimeInterval
-        public var times: [Double]
-        public var values: [Double]
-
-        public init(value: String, size: Int, every: TimeInterval, times: [Double] = [], values: [Double] = []) {
-            self.value = value; self.size = size; self.every = every
-            self.times = times; self.values = values
-        }
+        public var times: [Double] = []
+        public var values: [Double] = []
     }
 
     /// Nil keeps histories in memory only.

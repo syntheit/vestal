@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// Source data back as values, to compare; nil if it isn't a reading.

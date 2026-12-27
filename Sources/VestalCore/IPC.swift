@@ -234,7 +234,7 @@ public struct IPCSourceInfo: Codable, Equatable, Sendable {
     /// "config", "builtin", "inline" or "health" (a systemHealth host).
     public var origin: String
     /// The main view's widgets that read it, as `view/widget`.
-    public var usedBy: [String]
+    public var usedBy: [String] = []
     public var fetchedAt: Date?
     public var lastError: String?
     /// A note from the last fetch (an info diagnostic).
@@ -244,14 +244,6 @@ public struct IPCSourceInfo: Codable, Equatable, Sendable {
     /// "ok", "error", "idle" (visible-only and not read, or not yet
     /// fetched) or "cache" (read from the disk cache: no instance runs).
     public var status: String
-
-    public init(name: String, type: String, refresh: String, when: String, origin: String,
-                usedBy: [String] = [], fetchedAt: Date? = nil, lastError: String? = nil,
-                info: String? = nil, size: Int? = nil, status: String) {
-        self.name = name; self.type = type; self.refresh = refresh; self.when = when
-        self.origin = origin; self.usedBy = usedBy; self.fetchedAt = fetchedAt
-        self.lastError = lastError; self.info = info; self.size = size; self.status = status
-    }
 }
 
 
@@ -268,13 +260,6 @@ public struct IPCSourceStatus: Codable, Equatable, Sendable {
     public var fetchedAt: Date?
     /// Why the last fetch failed; nil if it succeeded.
     public var lastError: String?
-
-    public init(name: String, type: String, fetchedAt: Date? = nil, lastError: String? = nil) {
-        self.name = name
-        self.type = type
-        self.fetchedAt = fetchedAt
-        self.lastError = lastError
-    }
 
     /// Seconds since `fetchedAt`; nil if nothing was fetched yet.
     public func age(at now: Date = Date()) -> TimeInterval? {
@@ -294,36 +279,16 @@ public struct IPCStatus: Codable, Equatable, Sendable {
     /// The built-in hotkey as configured; nil when none is registered.
     public var hotkey: String?
     /// Config warnings (unknown keys, parse errors, ...).
-    public var warnings: [String]
-    public var sources: [IPCSourceStatus]
+    public var warnings: [String] = []
+    public var sources: [IPCSourceStatus] = []
     /// This machine's stats when the status was taken; nil from an app that
     /// doesn't report them (or an older build).
     public var stats: SystemStatsSample?
     /// The view on screen; nil while hidden (or from an older build).
     public var view: String?
+}
 
-    public init(
-        pid: Int32,
-        version: String,
-        visible: Bool,
-        configPath: String? = nil,
-        hotkey: String? = nil,
-        warnings: [String] = [],
-        sources: [IPCSourceStatus] = [],
-        stats: SystemStatsSample? = nil,
-        view: String? = nil
-    ) {
-        self.pid = pid
-        self.version = version
-        self.visible = visible
-        self.configPath = configPath
-        self.hotkey = hotkey
-        self.warnings = warnings
-        self.sources = sources
-        self.stats = stats
-        self.view = view
-    }
-
+extension IPCStatus {
     enum CodingKeys: String, CodingKey {
         case pid, version, visible, configPath, hotkey, warnings, sources, stats, view
     }

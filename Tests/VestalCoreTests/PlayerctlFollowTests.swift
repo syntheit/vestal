@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 // playerctl --follow: the line parser, the restarting process, the backend

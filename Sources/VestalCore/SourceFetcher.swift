@@ -59,11 +59,6 @@ public struct FetchResult: Equatable, Sendable {
     /// A part that `info` names is missing because the server wants other
     /// credentials (`SourceError.refused`).
     var refused = false
-
-    public init(data: Data, info: String? = nil) {
-        self.data = data
-        self.info = info
-    }
 }
 
 /// A failed fetch, worded for logs and `vestal status`.
@@ -158,35 +153,17 @@ public struct LiveFetcher: SourceFetcher {
         set { platform.calendar = newValue }
     }
     /// Where a calendar source's range starts, and `claude`'s windows end.
-    public var now: @Sendable () -> Date
+    public var now: @Sendable () -> Date = { Date() }
     /// False for a draft config: `command` sources
     /// fail with "not loaded (draft: pass --allow-commands)".
-    public var allowCommands: Bool
+    public var allowCommands: Bool = true
     /// False skips HTTP (`--no-network`).
-    public var allowNetwork: Bool
-    public var home: String
+    public var allowNetwork: Bool = true
+    public var home: String = CommandRunner.homeDirectory()
 
     /// The info note of a calendar source without `ics` where there is no
     /// calendar backend (Linux): it yields `[]`.
     public static let noCalendarBackend = "no calendar backend: set \"ics\" (.ics files, directories or URLs)"
-
-    public init(calendar: CalendarProvider? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
-        self.init(platform: SourcePlatform(calendar: calendar), now: now)
-    }
-
-    public init(
-        platform: SourcePlatform,
-        now: @escaping @Sendable () -> Date = { Date() },
-        allowCommands: Bool = true,
-        allowNetwork: Bool = true,
-        home: String = CommandRunner.homeDirectory()
-    ) {
-        self.platform = platform
-        self.now = now
-        self.allowCommands = allowCommands
-        self.allowNetwork = allowNetwork
-        self.home = home
-    }
 
     public func problem(with source: SourceConfig) -> String? {
         switch source.type {
@@ -649,6 +626,12 @@ public struct LiveFetcher: SourceFetcher {
             guard AnyJSON.decode(data) != nil else { throw SourceError("not valid JSON") }
             return data
         }
+    }
+}
+
+extension LiveFetcher {
+    public init(calendar: CalendarProvider? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.init(platform: SourcePlatform(calendar: calendar), now: now)
     }
 }
 

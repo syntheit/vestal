@@ -57,10 +57,6 @@ public struct SnapshotCache: Sendable {
         public var snapshot: SourceSnapshot
         /// `fingerprint` of the source the data came from.
         public var source: String
-
-        public init(snapshot: SourceSnapshot, source: String) {
-            self.snapshot = snapshot; self.source = source
-        }
     }
 
     /// Every write, in order.

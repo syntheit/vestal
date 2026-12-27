@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The `system` source's detail fields: per-core load, memory parts, battery

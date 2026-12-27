@@ -1,4 +1,4 @@
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The `hotkey` config string and the macOS keycode table that

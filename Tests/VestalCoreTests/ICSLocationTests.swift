@@ -1,5 +1,5 @@
 import XCTest
-import VestalCore
+@testable import VestalCore
 
 /// Authenticated `ics` URLs: the userinfo leaves the URL, becomes a Basic
 /// header, and never appears in a displayed string.

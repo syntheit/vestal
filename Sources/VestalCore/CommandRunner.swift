@@ -33,10 +33,6 @@ public struct CommandResult: Sendable {
     public var stdout: Data
     public var stderr: Data
 
-    public init(status: Int32, stdout: Data, stderr: Data) {
-        self.status = status; self.stdout = stdout; self.stderr = stderr
-    }
-
     public var stdoutString: String { String(decoding: stdout, as: UTF8.self) }
     public var stderrString: String { String(decoding: stderr, as: UTF8.self) }
 

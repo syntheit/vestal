@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// `reviewQueue`, `ciStatus`, `commitActivity` and `flakeInputs`: the `flake`

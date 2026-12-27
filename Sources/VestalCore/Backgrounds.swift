@@ -284,13 +284,6 @@ public struct RenderBackground: Equatable, Sendable, Codable {
     public var condition: String?
     /// The picture's local file (`artmesh`), whose colors the UI takes.
     public var artwork: String?
-
-    public init(colors: [String]? = nil, load: Double? = nil, condition: String? = nil, artwork: String? = nil) {
-        self.colors = colors
-        self.load = load
-        self.condition = condition
-        self.artwork = artwork
-    }
 }
 
 /// `theme.background` as written: a name, or an object with `type` and the

@@ -33,17 +33,6 @@ public struct JQError: Error, Equatable, Sendable, CustomStringConvertible {
     /// The offending source line with a caret under `column`.
     public var snippet: String?
 
-    public init(kind: Kind, message: String, value: JQValue? = nil,
-                line: Int? = nil, column: Int? = nil, offset: Int? = nil, snippet: String? = nil) {
-        self.kind = kind
-        self.message = message
-        self.value = value
-        self.line = line
-        self.column = column
-        self.offset = offset
-        self.snippet = snippet
-    }
-
     /// A runtime error raised with a value, like jq's `error(v)`.
     public static func raised(_ value: JQValue) -> JQError {
         let message: String

@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 // The personal-day presets (dayTimeline, nextMeeting, focusTimer, todoFile,

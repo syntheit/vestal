@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// `headlines`, `cryptoTicker`, `watchlist`, `homeAssistant` and `nowPlaying`,

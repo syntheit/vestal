@@ -1,6 +1,6 @@
 import Dispatch
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The resident app's decisions (VestalCore's `Resident`) with a fake
