@@ -276,8 +276,9 @@ final class CheckConfigV04Tests: XCTestCase {
 
     func testColoursAndIcons() {
         let all = diagnose(#"""
-        {"theme": {"colors": {"brand": "#e01e5a"}},
+        {"theme": {"colors": {"brand": "#e01e5a", "glass": "#abcd"}},
          "widgets": {
+          "d": {"type": "text", "text": "x", "color": "#abcd"},
           "a": {"type": "text", "text": "x", "color": "brnad", "icon": "cpuu"},
           "b": {"type": "icon", "name": "cpu", "color": "brand@0.5", "background": {"steps": [[0, "good"], [50, "nope"]]}},
           "c": {"type": "icon", "name": "sf:hourglass"}
@@ -287,6 +288,8 @@ final class CheckConfigV04Tests: XCTestCase {
         XCTAssertEqual(find(all, "/widgets/a/color")?.suggestions.first, "brand")
         XCTAssertEqual(find(all, "/widgets/a/icon")?.code, "unknown-icon")
         XCTAssertNil(find(all, "/widgets/b/color"))
+        XCTAssertNil(find(all, "/widgets/d/color"))
+        XCTAssertNil(find(all, "/theme/colors"))
         XCTAssertEqual(find(all, "/widgets/b/background/steps/1/1")?.code, "unknown-color")
         XCTAssertEqual(find(all, "/widgets/c/name")?.code, "platform-only")
         let mac = diagnose(#"{"widgets": {"c": {"type": "icon", "name": "sf:hourglass"}}}"#, platform: .macos)

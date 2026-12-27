@@ -84,13 +84,14 @@ public struct RenderPalette: Equatable, Sendable {
 
     // MARK: Parsing
 
-    /// `#rgb`, `#rrggbb` or `#rrggbbaa` → lowercase `#rrggbbaa`.
+    /// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa` → lowercase `#rrggbbaa`.
     static func hex(_ text: String) -> String? {
         guard text.hasPrefix("#") else { return nil }
         let digits = text.dropFirst().lowercased()
         guard digits.allSatisfy({ $0.isHexDigit }) else { return nil }
         switch digits.count {
         case 3: return "#" + digits.map { "\($0)\($0)" }.joined() + "ff"
+        case 4: return "#" + digits.map { "\($0)\($0)" }.joined()
         case 6: return "#" + digits + "ff"
         case 8: return "#" + digits
         default: return nil

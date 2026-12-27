@@ -699,7 +699,7 @@ struct V04Checker {
                 }
                 expr(members["of"], path: "\(path).of", scope: scope, inTemplate: inTemplate)
             } else {
-                add(.invalidValue, path, "not a color: a name, #rrggbb[aa], {\"steps\": …} or {\"expr\": …}",
+                add(.invalidValue, path, "not a color: a name, hex, {\"steps\": …} or {\"expr\": …}",
                     code: "unknown-color", severity: .error)
             }
         default:

@@ -425,7 +425,7 @@ final class RenderEngineTests: XCTestCase {
                 { "type": "text", "value": ".n", "style": { "color": { "steps": [[0, "good"], [90, "bad"]] } } },
                 { "type": "text", "text": "x", "style": { "color": { "steps": [[0, "good"], [50, "warn"]], "of": ".n" } } },
                 { "type": "text", "text": "x", "style": { "color": "accent@0.5" } },
-                { "type": "text", "text": "x", "style": { "color": "#abc" } },
+                { "type": "text", "text": "x", "style": { "color": "#ABCD" } },
                 { "type": "text", "text": "x", "style": { "color": { "expr": "if .n > 50 then \\"red\\" else \\"green\\" end" } } },
                 { "type": "text", "text": "x", "style": { "color": "nope" } },
                 { "type": "text", "value": "5", "style": { "color": { "steps": [[10, "cyan"], [20, "bad"]] } } } ] }
@@ -433,7 +433,7 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(text(node(s, "main/w/0"))?.color, "bad")
         XCTAssertEqual(text(node(s, "main/w/1"))?.color, "warn")
         XCTAssertEqual(text(node(s, "main/w/2"))?.color, "#7aa1f780")
-        XCTAssertEqual(text(node(s, "main/w/3"))?.color, "#aabbccff")
+        XCTAssertEqual(text(node(s, "main/w/3"))?.color, "#aabbccdd")
         XCTAssertEqual(text(node(s, "main/w/4"))?.color, "red")
         XCTAssertEqual(text(node(s, "main/w/5"))?.color, "text")
         XCTAssertEqual(text(node(s, "main/w/6"))?.color, "cyan")  // below every stop: the first

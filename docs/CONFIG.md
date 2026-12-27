@@ -140,7 +140,7 @@ Wherever a color goes (`color`, `background`, `trackColor`, a style's `color`, a
 | Form | Example | |
 |---|---|---|
 | a name | `"good"`, `"brand"` | A palette name. An unknown one is a `check-config` error and draws as `text`. |
-| hex | `"#7aa1f7"`, `"#7aa1f780"`, `"#fff"` | sRGB, with optional alpha. |
+| hex | `"#7aa1f7"`, `"#7aa1f780"`, `"#fff"`, `"#fff8"` | sRGB, with optional alpha. |
 | with alpha | `"accent@0.15"`, `"#ffffff@0.2"` | Multiplies the alpha. |
 | steps | `{"steps": [[0, "good"], [70, "warn"], [90, "bad"]], "of": ".cpu.percent"}` | The color of the last stop whose threshold is ≤ the value; `of` (an expression) defaults to the widget's own value, `$value`. |
 | expression | `{"expr": "if .ok then \"good\" else \"bad\" end"}` | Must give one of the forms above. |
