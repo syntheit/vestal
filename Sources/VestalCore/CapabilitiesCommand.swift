@@ -360,6 +360,6 @@ public enum CapabilitiesCommand {
             let uses = object["usedBy"]?.arrayValue?.compactMap(\.stringValue).joined(separator: "; ") ?? ""
             lines.append("  \(name)  \(mark(object["ok"] == .bool(true)))\(string(object["kind"])) \(string(object["detail"]))  (\(uses.isEmpty ? "unused" : uses))")
         }
-        return lines.joined(separator: "\n") + "\n"
+        return lines.map(ConfigReach.printable).joined(separator: "\n") + "\n"
     }
 }

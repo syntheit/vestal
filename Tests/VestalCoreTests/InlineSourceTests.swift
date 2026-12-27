@@ -166,8 +166,8 @@ final class InlineSourceTests: XCTestCase {
             "/keys/ctrl+~1/popup/source/type b ps: an inline source of key \"ctrl+/\", every 15s, while the dashboard is shown",
             "/keys/~1/popup/source/type a ps: an inline source of key \"/\", every 15s, while the dashboard is shown",
             "/views/main/keys/~1/popup/source/type e ps: an inline source of view \"main\", every 15s, while the dashboard is shown",
-            "/views/off/children/1/action/popup/source/type f ps: an inline source of view \"off\", every 15s",
-            "/widgets/unlisted/action/popup/source/type c ps: an inline source of widget \"unlisted\", every 15s",
+            "/views/off/children/1/action/popup/source/type f ps: an inline source of view \"off\", every 15s, when something reads it",
+            "/widgets/unlisted/action/popup/source/type c ps: an inline source of widget \"unlisted\", every 15s, when something reads it",
             "/widgets/x~1y/action/popup/source/type d ps: an inline source of widget \"x/y\", every 15s, while the dashboard is shown",
         ])
     }

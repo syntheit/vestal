@@ -17,6 +17,12 @@ public struct ConfigReach {
             case program([String], environment: [String], resolved: String?)
             case file(String)
             case address(Address)
+
+            var withoutData: Subject {
+                guard case .address(var address) = self else { return self }
+                address.dataFrom = []
+                return .address(address)
+            }
         }
 
         public var pointer: String
@@ -78,14 +84,29 @@ public struct ConfigReach {
             case .file(let path):
                 lines.append("  file: \(path)")
             case .address(let address):
-                lines.append("  host: \(address.host ?? "not known until the address is worked out")")
+                lines.append("  host: \(address.host ?? "not known from the config's text")")
                 lines.append("  address: \(address.text)")
                 let sent = address.secrets.map { "secret \"\($0)\"" } + address.environment.map { "$" + $0 }
                 if !sent.isEmpty { lines.append("  sends: \(sent.joined(separator: ", "))") }
                 for source in address.dataFrom { lines.append("  can send data from source \(source)") }
             }
-            return lines.joined(separator: "\n") + "\n"
+            return lines.map(ConfigReach.printable).joined(separator: "\n") + "\n"
         }
+    }
+
+    /// `text` on one line, with its control, direction and invisible
+    /// characters as JSON escapes: the config must not rewrite the report on it.
+    static func printable(_ text: String) -> String {
+        text.unicodeScalars.map { scalar in
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator:
+                return String(scalar).utf16.map { unit in
+                    let hex = String(unit, radix: 16)
+                    return "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
+                }.joined()
+            default: return String(scalar)
+            }
+        }.joined()
     }
 
     /// An address as the config writes it, and what a request to it can carry.
@@ -103,18 +124,21 @@ public struct ConfigReach {
 
         init(_ text: String) {
             self.text = text
-            let lower = text.lowercased()
-            guard let scheme = ["https://", "http://"].first(where: lower.hasPrefix) else { return }
-            // Browsers take a backslash for a slash.
-            let authority = lower.dropFirst(scheme.count).prefix { !"/?#\\".contains($0) }
-            guard !authority.isEmpty, !authority.contains("{{") else { return }
-            host = authority.split(separator: "@").last.map(String.init)
+            // Anything else before the path (a hole, a backslash, a second `@`)
+            // is read differently by vestal's requests and by browsers.
+            let pattern = #"^https?://([a-z0-9._~%!$&'()*+,;=:-]*@)?((\[[0-9a-f:.]+\]|[a-z0-9._-]+)(:[0-9]*)?)([/?#]|$)"#
+            let lower = text.trimmingCharacters(in: .whitespaces).lowercased(), whole = NSRange(lower.startIndex..., in: lower)
+            host = (try? NSRegularExpression(pattern: pattern))?.firstMatch(in: lower, range: whole)
+                .flatMap { Range($0.range(at: 2), in: lower) }.map { String(lower[$0]) }
         }
     }
 
     /// In the order of their pointers.
     public private(set) var entries: [Entry] = []
     public var programs: [Entry] { entries.filter(\.isProgram) }
+    /// The places whose popups open too many others to follow them all: what
+    /// those do is not in `entries`.
+    public private(set) var incomplete: [String] = []
 
     private let user: [String: AnyJSON]
     private let platform: ConfigPlatform
@@ -124,7 +148,11 @@ public struct ConfigReach {
     private let config: Config
     private let model: RenderConfigModel
     private let readers: TreeReaders
-    private var popups: [(widget: AnyJSON, place: [String], scopes: [[String: AnyJSON]])] = []
+    /// The fields of a widget or action that give what is below it data.
+    private typealias Scope = [String: AnyJSON]
+    private var popups: [(widget: AnyJSON, place: [String], scopes: [Scope])] = []
+    /// The sources that actions fetch, by name; `*` is all of them.
+    private var refreshed: Set<String> = []
 
     /// `user` is the top level of the user's file.
     public init(user: [String: AnyJSON], platform: ConfigPlatform, environment: [String: String]) {
@@ -148,10 +176,10 @@ public struct ConfigReach {
         config = ConfigLoader.decode(expanded)
         model = RenderConfigModel(expanded: expanded)
         readers = TreeReaders(model: model)
+        addWidgets()
         addSources()
         addSecrets()
         addBackground()
-        addWidgets()
         entries = entries.enumerated().sorted {
             ($0.element.pointer, $0.offset) < ($1.element.pointer, $1.offset)
         }.map(\.element)
@@ -159,8 +187,17 @@ public struct ConfigReach {
 
     private mutating func add(_ subject: Entry.Subject, at segments: [String], _ owner: String, _ when: String) {
         let origin = ConfigDiagnostics.origin(of: segments, user: user, platform: platform)
-        let entry = Entry(pointer: origin.pointer, layer: origin.layer, owner: owner, trigger: owner + when, subject: subject)
-        if !entries.contains(entry) { entries.append(entry) }
+        let trigger = owner + when
+        let entry = Entry(pointer: origin.pointer, layer: origin.layer, owner: owner, trigger: trigger, subject: subject)
+        let same = entries.firstIndex {
+            $0.pointer == entry.pointer && $0.trigger == trigger && $0.subject.withoutData == entry.subject.withoutData
+        }
+        guard let same else { return entries.append(entry) }
+        // One link, seen among the data of each case of a switch.
+        if case .address(var address) = entry.subject, case .address(let seen) = entries[same].subject {
+            address.dataFrom = Set(address.dataFrom + seen.dataFrom).sorted()
+            entries[same].subject = .address(address)
+        }
     }
 
     private func program(_ argv: [String], environment keys: [String] = []) -> Entry.Subject {
@@ -175,19 +212,20 @@ public struct ConfigReach {
         let read = (model.expanded.userViews ?? []).reduce(readers.reachable) { $0.union(readers.sources(in: $1)) }
         for (name, source) in config.sources.sorted(by: { $0.key < $1.key }) {
             let isRead = read.contains(name)
+            let isRefreshed = refreshed.contains(name) || refreshed.contains("*")
             // One of a built-in type, or that the defaults define, is only
-            // fetched when something reads it.
+            // fetched when something reads or refreshes it.
             let isDefined = config.origin(ofSource: name) != "builtin"
-                && (!source.isVisibleOnly || !["system", "media", "claude", "codex"].contains(source.type))
-            guard isRead || isDefined else { continue }
+                && (!source.isVisibleOnly || source.argv != nil || !["system", "media", "claude", "codex"].contains(source.type))
+            guard isRead || isRefreshed || isDefined else { continue }
             let (place, owner) = self.place(ofSource: name)
-            add(source, at: place, owner, isRead: isRead)
+            add(source, at: place, owner, isRead ? ", while the dashboard is shown"
+                : isRefreshed ? ", when an action refreshes it" : ", when something reads it")
         }
     }
 
-    private mutating func add(_ source: SourceConfig, at place: [String], _ owner: String, isRead: Bool) {
-        let when = ", every \(source.refresh)"
-            + (!source.isVisibleOnly ? ", shown or hidden" : isRead ? ", while the dashboard is shown" : "")
+    private mutating func add(_ source: SourceConfig, at place: [String], _ owner: String, _ demand: String) {
+        let when = ", every \(source.refresh)" + (source.isVisibleOnly ? demand : ", shown or hidden")
         func at(_ field: String) -> [String] { pointer(place, field) }
         if let argv = source.program, !argv.isEmpty {
             let isFallback = source.type == "claude" && source.backend != "cli"
@@ -233,11 +271,13 @@ public struct ConfigReach {
         }
     }
 
-    /// Whether an `ics` entry, a picture or a link names a file; one that
-    /// starts with a hole may be either.
+    /// Whether an `ics` entry, a picture or a link names a file. A hole may
+    /// hold a scheme, or a part of one, unless a `/`, `~` or `.` comes first.
     static func isLocal(_ text: String) -> Bool {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.lowercased().hasPrefix("file:") { return true }
-        return !text.hasPrefix("{{") && text.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:", options: .regularExpression) == nil
+        guard text.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:", options: .regularExpression) == nil else { return false }
+        return text.range(of: "{{").map { hole in "/~.".contains { text[..<hole.lowerBound].hasPrefix(String($0)) } } ?? true
     }
 
     /// Where `name` is written, and what to call it.
@@ -281,9 +321,9 @@ public struct ConfigReach {
 
     private mutating func addBackground() {
         guard let background = model.backgroundSpec, background.type == "artmesh", let artwork = background.artwork else { return }
-        let expression = artwork.stringValue.map { "{{ \($0) }}" } ?? Self.text(artwork)
-        guard let expression else { return }
-        add(link: expression, at: pointer(["theme", "background"], "artwork"), "the background", "",
+        // Its text is an expression.
+        add(link: artwork.stringValue.map { .object(["expr": .string($0)]) } ?? artwork,
+            at: [pointer(["theme", "background"], "artwork")], "the background", "",
             scopes: [["source": background.source.map(AnyJSON.string) ?? .null]])
     }
 
@@ -303,67 +343,132 @@ public struct ConfigReach {
         for (name, template) in (top["templates"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
             walk(template, at: ["templates", name], [])
         }
-        // Popups are expanded as they open, within the limits of the load.
-        var opened = 0
-        for _ in 0..<ConfigExpansion.maxClicks {
-            let next = popups[opened...].prefix(ConfigExpansion.maxPopups - opened)
-            opened += next.count
-            for popup in next {
-                let params = popup.widget.objectValue?["type"]?.stringValue.flatMap(model.expanded.registry.lookup)?.params
+        // Popups are expanded as they open, each once. A template can make new
+        // ones without end, so only so many values are looked at.
+        var opened: [Popup] = []
+        var left = Self.maxPopupValues
+        while !popups.isEmpty {
+            let next = popups
+            popups = []
+            for (written, place, scopes) in next {
                 var computed: [AnyJSON] = []
-                let widget = ConfigExpansion.popup(popup.widget, registry: model.expanded.registry, widgets: model.widgets) { field, written in
-                    computed.append(written)
-                    // What is worked out as the popup opens stays as written
-                    // where the template allows.
-                    guard let params else { return ComputedValue.mark(written) }
-                    guard written.stringValue != nil, let param = params[field], param.enumValues == nil, param.accepts(written) else {
-                        return ComputedValue.unknown
-                    }
-                    return ComputedValue.mark(written)
-                }.widget
-                walk(widget, at: popup.place, popup.scopes + [["input": .array(computed)]])
+                let popup = Popup(widget: expand(popup: written, &computed), place: place,
+                                  reads: computed.isEmpty ? [] : reads(computed.flatMap(Self.expressions), scopes))
+                guard !opened.contains(popup) else { continue }
+                left -= Self.size(popup.widget)
+                guard left > 0 else {
+                    let pointer = ConfigDiagnostics.origin(of: place, user: user, platform: platform).pointer
+                    if !incomplete.contains(pointer) { incomplete.append(pointer) }
+                    continue
+                }
+                opened.append(popup)
+                walk(popup.widget, at: place, popup.reads.map { ["source": .string($0)] })
             }
+        }
+        incomplete.sort()
+    }
+
+    private static let maxPopupValues = 200_000
+
+    private static func size(_ value: AnyJSON) -> Int {
+        switch value {
+        case .object(let members): return members.values.reduce(1) { $0 + size($1) }
+        case .array(let items): return items.reduce(1) { $0 + size($1) }
+        default: return 1
         }
     }
 
-    /// The fields that give the widgets and actions below them data.
-    private static let scopeFields: Set<String> = ["source", "input", "vars", "items", "$params"]
+    /// A popup, expanded: it sees nothing of the widget that opens it but the
+    /// values worked out at the click, which read the sources `reads`.
+    private struct Popup: Equatable {
+        var widget: AnyJSON
+        var place: [String]
+        var reads: [String]
+    }
 
-    /// `scopes`: those fields of what is around `value`, outermost first.
-    private mutating func walk(_ value: AnyJSON, at place: [String], _ scopes: [[String: AnyJSON]]) {
+    private func expand(popup: AnyJSON, _ computed: inout [AnyJSON]) -> AnyJSON {
+        let params = popup.objectValue?["type"]?.stringValue.flatMap(model.expanded.registry.lookup)?.params
+        return ConfigExpansion.popup(popup, registry: model.expanded.registry, widgets: model.widgets) { field, written in
+            computed.append(written)
+            // What is worked out as the popup opens stays as written
+            // where the template allows.
+            guard let params else { return ComputedValue.mark(written) }
+            guard written.stringValue != nil, let param = params[field], param.enumValues == nil, param.accepts(written) else {
+                return ComputedValue.unknown
+            }
+            return ComputedValue.mark(written)
+        }.widget
+    }
+
+    private static func scope(_ members: [String: AnyJSON]) -> Scope {
+        members.filter { ["source", "input", "vars", "items", "$params"].contains($0.key) }
+    }
+
+    /// The scopes of the cases in which a switch's own action is used: each
+    /// takes it over, data and all.
+    private static func cases(of members: [String: AnyJSON], _ scopes: [Scope]) -> [[Scope]] {
+        guard members["type"]?.stringValue == "switch" else { return [] }
+        let cases = (members["cases"]?.objectValue ?? [:]).sorted { $0.key < $1.key }.map(\.value) + [members["default"]].compactMap { $0 }
+        return cases.compactMap(\.objectValue).filter { $0["action"] == nil }.flatMap { chosen -> [[Scope]] in
+            let inner = scopes + [scope(chosen)]
+            return [inner] + Self.cases(of: chosen, inner)
+        }
+    }
+
+    /// `scopes`: those of what is around `value`, outermost first.
+    private mutating func walk(_ value: AnyJSON, at place: [String], _ scopes: [Scope]) {
         switch value {
         case .object(let members):
             var place = place
             if let widget = members["$widget"]?.stringValue { place = ["widgets", widget] }
-            let scopes = scopes + [members.filter { Self.scopeFields.contains($0.key) }]
+            let scopes = scopes + [Self.scope(members)]
             let name = owner(of: place).name
             let click = " (a click or its key)"
-            if case .array(let items)? = members["run"] {
+            func places(_ value: AnyJSON, _ field: String) -> [[String]] { locate(ComputedValue.raw(value), field: field, in: place) }
+            if let run = members["run"], case .array(let items) = run {
                 let argv = items.compactMap(Self.text)
                 if !argv.isEmpty {
-                    add(program(argv, environment: Array((members["env"]?.objectValue ?? [:]).keys)),
-                        at: locate(.array(items), field: "run", in: place), "an action of \(name)", click)
+                    let subject = program(argv, environment: Array((members["env"]?.objectValue ?? [:]).keys))
+                    for found in places(run, "run") { add(subject, at: found, "an action of \(name)", click) }
                 }
             }
-            if let target = members["open"].flatMap(Self.text) {
-                add(link: target, at: locate(.string(target), field: "open", in: place), "a link of \(name)", click, scopes: scopes)
+            if let target = members["open"] {
+                add(link: target, at: places(target, "open"), "a link of \(name)", click, scopes: scopes)
             }
-            if let path = members["toggleTodo"].flatMap(Self.text) {
-                add(.file(path), at: locate(.string(path), field: "toggleTodo", in: place), "an action of \(name)",
-                    click + ", which ticks a task off in it")
+            if let file = members["toggleTodo"], let path = Self.text(file) {
+                for found in places(file, "toggleTodo") {
+                    add(.file(path), at: found, "an action of \(name)", click + ", which ticks a task off in it")
+                }
             }
-            if members["type"]?.stringValue == "image", let picture = members["src"].flatMap(Self.text) {
-                add(link: picture, at: locate(.string(picture), field: "src", in: place), "a picture of \(name)", "", scopes: scopes)
+            if members["type"]?.stringValue == "image", let picture = members["src"] {
+                add(link: picture, at: places(picture, "src"), "a picture of \(name)", "", scopes: scopes)
+            }
+            for names in [members["refresh"], members["refreshAfter"]].compactMap({ $0 }) {
+                for name in names.arrayValue ?? [names] {
+                    if let name = name.stringValue {
+                        refreshed.insert(name)
+                    } else if ComputedValue.value(of: name) != nil {
+                        refreshed.insert("*")  // a popup's parameter
+                    }
+                }
             }
             if place[0] == "templates", let json = members["source"], let source = ConfigExpansion.decodeSource(json),
                ConfigExpansion.isUsable(source) {
-                add(source, at: locate(json, field: "source", in: place), "an inline source of \(name)", isRead: false)
+                for found in places(json, "source") {
+                    add(source, at: found, "an inline source of \(name)", ", when something reads it")
+                }
             }
-            for (key, child) in members.sorted(by: { $0.key < $1.key }) where !key.hasPrefix("$") && key != "source" {
+            for (key, child) in members.sorted(by: { $0.key < $1.key }) where !Self.dataKeys.contains(key) {
                 if key == "popup", place[0] != "templates", child.objectValue != nil {
                     popups.append((child, place, scopes))
+                } else if key == "cases", case .object(let cases) = child {
+                    // Their names are the user's, whatever they look like.
+                    for (_, widget) in cases.sorted(by: { $0.key < $1.key }) { walk(widget, at: place, scopes) }
                 } else {
                     walk(child, at: place, scopes)
+                    if key == "action" {
+                        for scopes in Self.cases(of: members, scopes) { walk(child, at: place, scopes) }
+                    }
                 }
             }
         case .array(let items):
@@ -373,31 +478,66 @@ public struct ConfigReach {
         }
     }
 
-    /// A link or the address of a picture, with the parameters of its template
-    /// filled in.
-    private mutating func add(link written: String, at segments: [String], _ owner: String, _ when: String, scopes: [[String: AnyJSON]]) {
-        let params = scopes.reduce(into: [:]) { $0.merge($1["$params"]?.objectValue ?? [:]) { _, new in new } }
-        let bound = ConfigExpansion.bindParameters(.object(["url": .string(written)]), params).objectValue?["url"]?.stringValue
-        let text = (bound ?? written).replacingOccurrences(of: "{{{{", with: "{{")
-        guard !Self.isLocal(text) else { return add(.file(text), at: segments, owner, when) }
-        var address = Address(text)
-        if TextTemplate.hasHoles(written) {
-            let read = scopes.reversed().reduce(.string(written)) { inner, scope in
-                AnyJSON.object(scope.merging(["children": .array([inner])]) { _, new in new })
+    /// What holds no widget or action.
+    private static let dataKeys = WidgetTypes.internalKeys.union(["$computed", "source", "vars", "env"])
+
+    /// A link or the address of a picture.
+    private mutating func add(link value: AnyJSON, at places: [[String]], _ owner: String, _ when: String, scopes: [Scope]) {
+        guard let written = Self.text(value) else { return }
+        // A popup's value is worked out before its templates see it.
+        let text = value.stringValue == nil ? written : Self.bindParameters(written, scopes)
+        let subject: Entry.Subject
+        if Self.isLocal(text) {
+            subject = .file(text)
+        } else {
+            var address = Address(text)
+            let expressions = Self.expressions(value)
+            if !expressions.isEmpty {
+                address.dataFrom = reads(expressions, scopes).map { name in
+                    name.hasPrefix("inline:") ? JSONPositions.pointer(place(ofSource: name).segments) : name
+                }.sorted()
             }
-            address.dataFrom = TreeReaders.reads(read, model: model).map { name in
-                name.hasPrefix("inline:") ? JSONPositions.pointer(place(ofSource: name).segments) : name
-            }.sorted()
+            subject = .address(address)
         }
-        add(.address(address), at: segments, owner, when)
+        for place in places { add(subject, at: place, owner, when) }
     }
 
-    /// A text field as written: a value that a popup works out when it opens
-    /// too, and an `{"expr"}` as a hole.
+    private func reads(_ expressions: [String], _ scopes: [Scope]) -> [String] {
+        TreeReaders.reads(expressions, in: scopes, model: model).sorted()
+    }
+
+    /// `text` with the template parameters that `scopes` settle filled in.
+    private static func bindParameters(_ text: String, _ scopes: [Scope]) -> String {
+        var params: Scope = [:]
+        for scope in scopes {
+            if let own = scope["$params"]?.objectValue {
+                params.merge(own) { _, new in new }
+                params["params"] = own["params"] ?? .object(own)
+            }
+            for name in (scope["vars"]?.objectValue ?? [:]).keys { params[name] = nil }
+        }
+        // Where a `vars` hides `$params`, or a name an expression always has.
+        guard params["params"] != nil else { return text }
+        params = params.filter { $0.key == "params" || !ExprEnvironment.reservedVariables.contains($0.key) }
+        let bound = ConfigExpansion.bindParameters(.object(["url": .string(text)]), params).objectValue?["url"]?.stringValue
+        return (bound ?? text).replacingOccurrences(of: "{{{{", with: "{{")
+    }
+
+    /// A text field as written, an `{"expr"}` as a hole.
     private static func text(_ value: AnyJSON) -> String? {
         guard value != ComputedValue.unknown else { return "{{ … }}" }
         let raw = ComputedValue.raw(value)
         return raw.stringValue ?? raw.objectValue?["expr"]?.stringValue.map { "{{ \($0) }}" }
+    }
+
+    /// The expressions of a text field. Text that can't be read as a template
+    /// is given whole.
+    private static func expressions(_ value: AnyJSON) -> [String] {
+        let raw = ComputedValue.raw(value)
+        if let expression = raw.objectValue?["expr"]?.stringValue { return [expression] }
+        guard let text = raw.stringValue, TextTemplate.hasHoles(text) else { return [] }
+        guard case .success(let template) = TextTemplate.parse(text) else { return [text] }
+        return template.holes.map(\.expression)
     }
 
     // MARK: Places
@@ -423,9 +563,9 @@ public struct ConfigReach {
         return layer(place + ["type"]) == layer(place) ? place + ["type"] : place
     }
 
-    /// Where the config writes `wanted` in `place`, best as a `field`; `place`
-    /// when a template puts it together.
-    private func locate(_ wanted: AnyJSON, field: String, in place: [String]) -> [String] {
+    /// Where the config writes `wanted` in `place`: every such `field`, else
+    /// the first place that has it, else `place`, when a template puts it together.
+    private func locate(_ wanted: AnyJSON, field: String, in place: [String]) -> [[String]] {
         var found: [[String]] = []
         func search(_ node: AnyJSON, _ path: [String]) {
             if node == wanted { found.append(path) }
@@ -436,6 +576,7 @@ public struct ConfigReach {
             }
         }
         if let node = value(place) { search(node, place) }
-        return found.first { $0.last == field } ?? found.first ?? pointer(place, field)
+        let fields = found.filter { $0.last == field }
+        return !fields.isEmpty ? fields : [found.first ?? pointer(place, field)]
     }
 }

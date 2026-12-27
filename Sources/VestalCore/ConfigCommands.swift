@@ -118,11 +118,14 @@ public enum ConfigCommands {
                 : Output(status: 1, stderr: lines)
         }
         let user = input.user ?? [:]
-        var entries = ConfigReach(user: user, platform: platform, environment: environment).entries
+        let reach = ConfigReach(user: user, platform: platform, environment: environment)
+        var entries = reach.entries, incomplete = Set(reach.incomplete)
         if otherPlatforms {
             for other in ConfigPlatform.allCases where other != platform
             && user["platform"]?.objectValue?[other.rawValue]?.objectValue != nil {
-                for var entry in ConfigReach(user: user, platform: other, environment: environment).entries
+                let reach = ConfigReach(user: user, platform: other, environment: environment)
+                incomplete.formUnion(reach.incomplete)
+                for var entry in reach.entries
                 where !entries.contains(where: { $0.subject == entry.subject && $0.trigger == entry.trigger }) {
                     entry.platform = other
                     entries.append(entry)
@@ -136,6 +139,7 @@ public enum ConfigCommands {
                 "commands": .array(programs.map(\.json)),
                 "files": .array(files.map(\.json)),
                 "addresses": .array(addresses.map(\.json)),
+                "incomplete": .array(incomplete.sorted().map(AnyJSON.string)),
             ])
             return Output(status: 0, stdout: document.prettyPrinted() + "\n")
         }
@@ -143,7 +147,10 @@ public enum ConfigCommands {
             let count = entries.isEmpty ? "no \(plural)" : "\(entries.count) \(entries.count == 1 ? noun : plural)"
             return "\(verb) \(count)\n" + entries.map { "\n" + $0.text }.joined()
         }
-        return Output(status: 0, stdout: "\(input.label ?? "built-in defaults"): " + [
+        let missing = incomplete.sorted().map {
+            ConfigReach.printable("INCOMPLETE: the popups of \($0) open too many others to follow, so what those do is not listed") + "\n\n"
+        }.joined()
+        return Output(status: 0, stdout: missing + "\(input.label ?? "built-in defaults"): " + [
             section(programs, "runs", "command", "commands"),
             section(files, "reads", "file", "files"),
             section(addresses, "asks or links to", "address", "addresses"),

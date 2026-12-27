@@ -92,10 +92,11 @@ public struct TreeReaders: Sendable {
         views.keys.sorted().flatMap { views[$0]?[source] ?? [] } + (shared[source] ?? []).sorted()
     }
 
-    /// The sources `value` (a widget, or a part of one) can read.
-    static func reads(_ value: AnyJSON, model: RenderConfigModel) -> Set<String> {
+    /// The sources that `expressions` can read inside widgets with the fields
+    /// `scopes`, outermost first. One that doesn't compile may read any.
+    static func reads(_ expressions: [String], in scopes: [[String: AnyJSON]], model: RenderConfigModel) -> Set<String> {
         var scan = SourceScan(model: model, popups: false)
-        return scan.names(in: value)
+        return scan.names(in: expressions, scopes)
     }
 
     /// The sources `expression` (or text with holes) names.
@@ -161,15 +162,31 @@ private struct SourceScan {
         return readsAll ? found.union(model.sourceNames) : found
     }
 
+    mutating func names(in expressions: [String], _ scopes: [[String: AnyJSON]]) -> Set<String> {
+        inPopup = true  // where a source's name may be computed
+        var scope = Scope()
+        for members in scopes {
+            collect(.object(members), scope)
+            scope = self.scope(of: members, in: scope)
+        }
+        for expression in expressions where !collect(expression: expression, scope) { readsAll = true }
+        return readsAll ? found.union(model.sourceNames) : found
+    }
+
+    private func scope(of members: [String: AnyJSON], in outer: Scope) -> Scope {
+        var scope = outer
+        if let params = members["$params"]?.objectValue {
+            scope.params.merge(params) { _, new in new }
+            scope.hidden = hiddenItems(members["$template"], show: params["show"])
+        }
+        for name in (members["vars"]?.objectValue ?? [:]).keys { scope.params[name] = nil }
+        return scope
+    }
+
     mutating func collect(_ value: AnyJSON, _ outer: Scope) {
         switch value {
         case .object(let members):
-            var scope = outer
-            if let params = members["$params"]?.objectValue {
-                scope.params.merge(params) { _, new in new }
-                scope.hidden = hiddenItems(members["$template"], show: params["show"])
-            }
-            for name in (members["vars"]?.objectValue ?? [:]).keys { scope.params[name] = nil }
+            let scope = self.scope(of: members, in: outer)
             if isOff(members["when"], scope) { return }
             for (key, member) in members {
                 if key == "popup", case .object = member {
@@ -183,8 +200,10 @@ private struct SourceScan {
                 } else if key == "view", case .string(let name) = member {
                     opened.formUnion(TextTemplate.hasHoles(name) ? Set(model.views.keys) : [name])
                     collect(member, scope)
-                } else if key == "cases", members["on"]?.stringValue == ".", case .object(let cases) = member {
-                    for (name, widget) in cases where !scope.hidden.contains(name) { collect(widget, scope) }
+                } else if key == "cases", case .object(let cases) = member {
+                    // Their names are the user's, whatever they look like.
+                    let hidden = members["on"]?.stringValue == "." ? scope.hidden : []
+                    for (name, widget) in cases where !hidden.contains(name) { collect(widget, scope) }
                 } else {
                     collect(member, scope)
                 }
@@ -255,29 +274,34 @@ private struct SourceScan {
 
     private mutating func collect(text: String, _ scope: Scope) {
         guard text.contains("$") || text.contains("(") || functionNames.contains(where: text.contains) else { return }
-        let text = resolveNames(Self.withoutNameLists(text), scope)
-        var expressions = [text]
+        // An expression may hold a `{{` too, in a string.
+        collect(expression: text, scope)
         if TextTemplate.hasHoles(text), case .success(let template) = TextTemplate.parse(text) {
-            expressions = template.holes.map(\.expression)
+            for hole in template.holes { collect(expression: hole.expression, scope) }
         }
-        for expression in expressions {
-            guard case .success(let compiled) = environment.compile(expression) else { continue }
-            for use in compiled.references.variables where use.name == "sources" || use.name == "history" {
-                add(use.path.first)
-            }
-            for call in compiled.references.calls {
-                switch call.name {
-                case "meta":
-                    if let name = call.arguments.first??.stringValue { found.insert(name) }
-                case "history", "history_times":
-                    add(call.arguments.first??.stringValue)
-                case "host_health":
-                    addHosts(scope.params["hosts"])
-                default:
-                    break
-                }
+    }
+
+    /// False when the expression doesn't compile.
+    @discardableResult
+    private mutating func collect(expression: String, _ scope: Scope) -> Bool {
+        let expression = resolveNames(Self.withoutNameLists(expression), scope)
+        guard case .success(let compiled) = environment.compile(expression) else { return false }
+        for use in compiled.references.variables where use.name == "sources" || use.name == "history" {
+            add(use.path.first)
+        }
+        for call in compiled.references.calls {
+            switch call.name {
+            case "meta":
+                if let name = call.arguments.first??.stringValue { found.insert(name) }
+            case "history", "history_times":
+                add(call.arguments.first??.stringValue)
+            case "host_health":
+                addHosts(scope.params["hosts"])
+            default:
+                break
             }
         }
+        return true
     }
 
     private mutating func add(_ name: String?) {
@@ -285,9 +309,9 @@ private struct SourceScan {
     }
 
     /// `text` without the lookups whose names are template parameters: those
-    /// sources are added.
+    /// sources are added. Not in an expression with variables of its own.
     private mutating func resolveNames(_ text: String, _ scope: Scope) -> String {
-        guard text.contains("$sources[") else { return text }
+        guard text.contains("$sources["), text.range(of: #"\b(as|def)\b"#, options: .regularExpression) == nil else { return text }
         var text = text
         for match in Self.parameterNames.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
             guard let whole = Range(match.range, in: text), let name = Range(match.range(at: 1), in: text),
