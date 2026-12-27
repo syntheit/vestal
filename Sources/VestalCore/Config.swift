@@ -35,22 +35,6 @@ public struct Config: Equatable, Sendable {
     /// (ConfigExpansion), when it came from ConfigLoader: what the render
     /// engine draws.
     public var expanded: ExpandedConfig?
-
-    public init(
-        version: Int = 1,
-        hotkey: String? = nil,
-        gesture: String? = nil,
-        theme: ThemeConfig = ThemeConfig(),
-        sources: [String: SourceConfig] = [:],
-        secrets: [String: SecretConfig] = [:]
-    ) {
-        self.version = version
-        self.hotkey = hotkey
-        self.gesture = gesture
-        self.theme = theme
-        self.sources = sources
-        self.secrets = secrets
-    }
 }
 
 extension Config: Decodable {

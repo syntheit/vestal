@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// What `vestal` does with its arguments (VestalCore's `CLI`), with a

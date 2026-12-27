@@ -41,10 +41,6 @@ public struct ExpandedConfig: Equatable, Sendable {
     /// drawn without it.
     var removedWidgets: Set<String> = []
 
-    public init(tree: AnyJSON, registry: TemplateRegistry, warnings: [ConfigWarning], notes: [ConfigWarning]) {
-        self.tree = tree; self.registry = registry; self.warnings = warnings; self.notes = notes
-    }
-
     public var top: [String: AnyJSON] { tree.objectValue ?? [:] }
 
     /// The expanded sources, decoded (inline ones included).

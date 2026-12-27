@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The `claude` source's HTTP backend: the endpoint's answer, the token file

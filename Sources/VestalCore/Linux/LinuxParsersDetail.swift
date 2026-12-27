@@ -118,14 +118,6 @@ extension LinuxProc {
         public var start: Int64
         /// Resident pages.
         public var rssPages: Int64
-
-        public init(pid: Int, comm: String, ticks: Int64, start: Int64, rssPages: Int64) {
-            self.pid = pid
-            self.comm = comm
-            self.ticks = ticks
-            self.start = start
-            self.rssPages = rssPages
-        }
     }
 
     /// "1234 (Web Content) S 1 ..." : the name sits between the first "("

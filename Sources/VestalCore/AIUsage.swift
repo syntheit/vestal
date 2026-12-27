@@ -63,10 +63,6 @@ public enum AIUsage {
         public var label: String
         public var window: Window
 
-        public init(label: String, window: Window) {
-            self.label = label; self.window = window
-        }
-
         var json: AnyJSON {
             var fields = window.fields
             fields["label"] = .string(label)
@@ -80,17 +76,11 @@ public enum AIUsage {
         /// The weekly window (all models).
         public var weekly: Window?
         /// Further windows, in the order the service lists them.
-        public var extra: [Extra]
+        public var extra: [Extra] = []
         public var updatedAt: Int
         /// "api" or "cli" (claude), or "codex".
         public var source: String
         public var plan: String?
-
-        public init(session: Window?, weekly: Window?, extra: [Extra] = [], updatedAt: Int, source: String,
-                    plan: String? = nil) {
-            self.session = session; self.weekly = weekly; self.extra = extra
-            self.updatedAt = updatedAt; self.source = source; self.plan = plan
-        }
 
         /// The source data.
         public var json: AnyJSON {

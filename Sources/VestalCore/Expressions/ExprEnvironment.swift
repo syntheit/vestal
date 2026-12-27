@@ -378,8 +378,6 @@ public struct TextTemplate: Equatable, Sendable {
 
     public let parts: [Part]
 
-    public init(parts: [Part]) { self.parts = parts }
-
     /// The expressions of the holes, with their offsets.
     public var holes: [(expression: String, offset: Int)] {
         parts.compactMap { if case .hole(let e, let o) = $0 { return (e, o) }; return nil }

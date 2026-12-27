@@ -51,10 +51,6 @@ public struct SourceSnapshot: Equatable, Sendable {
     /// A note from the latest successful fetch (an info diagnostic, such as
     /// "no calendar backend"); nil usually.
     public var info: String?
-
-    public init(data: Data? = nil, fetchedAt: Date? = nil, lastError: String? = nil, info: String? = nil) {
-        self.data = data; self.fetchedAt = fetchedAt; self.lastError = lastError; self.info = info
-    }
 }
 
 /// A source's metadata: what `$meta` and `meta(name)` give an

@@ -167,24 +167,12 @@ public enum LinuxProc {
         public var chip: String
         public var label: String?
         public var milliCelsius: Int
-        public var file: String
-
-        public init(chip: String, label: String?, milliCelsius: Int, file: String = "") {
-            self.chip = chip
-            self.label = label
-            self.milliCelsius = milliCelsius
-            self.file = file
-        }
+        public var file: String = ""
     }
 
     public struct ThermalZone: Equatable, Sendable {
         public var type: String
         public var milliCelsius: Int
-
-        public init(type: String, milliCelsius: Int) {
-            self.type = type
-            self.milliCelsius = milliCelsius
-        }
     }
 
     /// The hwmon chips that report the CPU, in order of preference, each
@@ -333,12 +321,6 @@ public enum LinuxProc {
         public var device: String
         public var mountpoint: String
         public var fsType: String
-
-        public init(device: String, mountpoint: String, fsType: String) {
-            self.device = device
-            self.mountpoint = mountpoint
-            self.fsType = fsType
-        }
     }
 
     /// Every mount. Spaces and other special characters in the fields are

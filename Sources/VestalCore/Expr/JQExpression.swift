@@ -158,11 +158,6 @@ public struct JQReferences: Sendable, Equatable {
     public struct VariableUse: Sendable, Equatable {
         public var name: String
         public var path: [String]
-
-        public init(name: String, path: [String]) {
-            self.name = name
-            self.path = path
-        }
     }
 
     /// One call of a builtin or registered function. `arguments` holds each
@@ -171,21 +166,10 @@ public struct JQReferences: Sendable, Equatable {
         public var name: String
         public var arity: Int
         public var arguments: [JQValue?]
-
-        public init(name: String, arity: Int, arguments: [JQValue?]) {
-            self.name = name
-            self.arity = arity
-            self.arguments = arguments
-        }
     }
 
-    public var variables: [VariableUse]
-    public var calls: [Call]
-
-    public init(variables: [VariableUse] = [], calls: [Call] = []) {
-        self.variables = variables
-        self.calls = calls
-    }
+    public var variables: [VariableUse] = []
+    public var calls: [Call] = []
 
     /// Names of the external variables used, without the `$`.
     public var variableNames: Set<String> { Set(variables.map(\.name)) }
@@ -203,37 +187,25 @@ public struct JQLimits: Sendable, Equatable {
     /// `range`, regex matches), per `reduce`/`foreach` iteration and per
     /// function call. Straight-line work between them is bounded by the
     /// expression's size.
-    public var maxSteps: Int
+    public var maxSteps: Int = 1_000_000
     /// CPU time of the evaluating thread, in seconds, so waiting for a busy
     /// machine doesn't count; nil for no limit. Counted from the first check,
     /// after 256 steps or as much work inside them, and checked that often.
-    public var maxDuration: TimeInterval?
+    public var maxDuration: TimeInterval? = 1
     /// Nested evaluation frames. Recursion is also stopped before the
     /// thread's stack runs out, whatever this says.
-    public var maxDepth: Int
+    public var maxDepth: Int = 20_000
     /// Outputs of one evaluation.
-    public var maxOutputs: Int
+    public var maxOutputs: Int = 100_000
     /// Largest single string (UTF-8 bytes) or array (elements) that an
     /// operator or builtin may produce. The time is only checked every 256
     /// steps, so this bounds what one step can allocate.
-    public var maxValueSize: Int
+    public var maxValueSize: Int = 10_000_000
     /// Longest string (UTF-8 bytes) a regex may be run against. It bounds
     /// the copy of the text and the cost of a search.
-    public var maxRegexSubject: Int
+    public var maxRegexSubject: Int = 1_000_000
     /// Longest regex pattern (UTF-8 bytes).
-    public var maxRegexPattern: Int
-
-    public init(maxSteps: Int = 1_000_000, maxDuration: TimeInterval? = 1, maxDepth: Int = 20_000,
-                maxOutputs: Int = 100_000, maxValueSize: Int = 10_000_000,
-                maxRegexSubject: Int = 1_000_000, maxRegexPattern: Int = 4_096) {
-        self.maxSteps = maxSteps
-        self.maxDuration = maxDuration
-        self.maxDepth = maxDepth
-        self.maxOutputs = maxOutputs
-        self.maxValueSize = maxValueSize
-        self.maxRegexSubject = maxRegexSubject
-        self.maxRegexPattern = maxRegexPattern
-    }
+    public var maxRegexPattern: Int = 4_096
 
     public static let `default` = JQLimits()
 }

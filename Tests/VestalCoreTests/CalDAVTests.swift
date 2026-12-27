@@ -1,5 +1,5 @@
 import XCTest
-import VestalCore
+@testable import VestalCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif

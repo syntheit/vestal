@@ -334,13 +334,7 @@ public struct RenderSourceInput: Sendable {
     /// action's `optimistic` returned.
     public var transformed: JQValue?
     public var meta: AnyJSON?
-    public var histories: [String: [HistorySample]]
-
-    public init(name: String, definition: SourceConfig?, data: Data?, meta: AnyJSON?,
-                histories: [String: [HistorySample]] = [:]) {
-        self.name = name; self.definition = definition; self.data = data
-        self.meta = meta; self.histories = histories
-    }
+    public var histories: [String: [HistorySample]] = [:]
 }
 
 /// Every source's data as widgets see it, kept while the bytes stay the

@@ -48,16 +48,9 @@ public enum Inotify {
     public struct Event: Equatable, Sendable {
         public var watch: Int32
         public var mask: UInt32
-        public var cookie: UInt32
+        public var cookie: UInt32 = 0
         /// The entry's name, for events inside a watched directory.
-        public var name: String
-
-        public init(watch: Int32, mask: UInt32, cookie: UInt32 = 0, name: String = "") {
-            self.watch = watch
-            self.mask = mask
-            self.cookie = cookie
-            self.name = name
-        }
+        public var name: String = ""
     }
 
     /// The `struct inotify_event` records in what one read() returned: wd,

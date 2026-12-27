@@ -28,12 +28,6 @@ public struct RenderViewInfo: Equatable, Sendable, Codable {
     public var name: String
     public var title: String?
     public var key: String?
-
-    public init(name: String, title: String? = nil, key: String? = nil) {
-        self.name = name
-        self.title = title
-        self.key = key
-    }
 }
 
 /// `theme` in a snapshot: the resolved palette, font families and icon fonts.
@@ -285,14 +279,6 @@ public struct RenderDiagnostic: Equatable, Sendable, Codable {
     public var severity: String
     public var code: String
     public var message: String
-
-    public init(id: String? = nil, field: String? = nil, severity: String, code: String, message: String) {
-        self.id = id
-        self.field = field
-        self.severity = severity
-        self.code = code
-        self.message = message
-    }
 }
 
 /// The whole model at one moment.

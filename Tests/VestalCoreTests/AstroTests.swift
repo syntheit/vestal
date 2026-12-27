@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The astro source: sunrise and sunset (NOAA's algorithm) against published

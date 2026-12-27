@@ -45,14 +45,9 @@ public struct RenderInsets: Equatable, Sendable, Codable {
     public var left: Double
 
     public static let zero = RenderInsets(top: 0, right: 0, bottom: 0, left: 0)
+}
 
-    public init(top: Double, right: Double, bottom: Double, left: Double) {
-        self.top = top
-        self.right = right
-        self.bottom = bottom
-        self.left = left
-    }
-
+extension RenderInsets {
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         let v = try c.decode([Double].self)
@@ -74,11 +69,6 @@ public struct RenderInsets: Equatable, Sendable, Codable {
 public struct RenderBorder: Equatable, Sendable, Codable {
     public var color: String
     public var width: Double
-
-    public init(color: String, width: Double) {
-        self.color = color
-        self.width = width
-    }
 }
 
 /// Cross-axis alignment in a stack (`baseline` only for `h`), and `alignSelf`.

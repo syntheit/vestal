@@ -162,10 +162,6 @@ public enum ClaudeOAuthUsage {
         public var body: Data
         /// Seconds from a Retry-After header, when there was one.
         public var retryAfter: TimeInterval?
-
-        public init(status: Int, body: Data, retryAfter: TimeInterval? = nil) {
-            self.status = status; self.body = body; self.retryAfter = retryAfter
-        }
     }
 
     /// Asks the endpoint. Throws for a network error; the error text never
@@ -205,12 +201,7 @@ public enum ClaudeOAuthUsage {
         public var now: Date
         public var token: @Sendable () async -> Credentials?
         public var get: @Sendable (Credentials) async throws -> Response
-        public var backoff: Backoff
-
-        public init(now: Date, token: @escaping @Sendable () async -> Credentials?,
-                    get: @escaping @Sendable (Credentials) async throws -> Response, backoff: Backoff = .shared) {
-            self.now = now; self.token = token; self.get = get; self.backoff = backoff
-        }
+        public var backoff: Backoff = .shared
 
         public static func live(home: String, now: Date,
                                 environment: [String: String] = ProcessInfo.processInfo.environment) -> Environment {

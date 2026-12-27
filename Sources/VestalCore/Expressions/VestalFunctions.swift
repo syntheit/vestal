@@ -23,11 +23,6 @@ public struct HistorySample: Equatable, Sendable {
     /// Epoch seconds.
     public var time: Double
     public var value: Double
-
-    public init(time: Double, value: Double) {
-        self.time = time
-        self.value = value
-    }
 }
 
 /// What the context-dependent functions read. Implementations are immutable

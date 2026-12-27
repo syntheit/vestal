@@ -14,20 +14,13 @@ public struct PagesConfig: Equatable, Sendable {
 
     /// `pages.order` as written (nil: not set).
     public var order: [String]?
-    public var transition: String
-    public var indicator: String
-    public var swipe: Bool
-    public var wrap: Bool
+    public var transition: String = "slide"
+    public var indicator: String = "dots"
+    public var swipe: Bool = true
+    public var wrap: Bool = false
+}
 
-    public init(order: [String]? = nil, transition: String = "slide", indicator: String = "dots",
-                swipe: Bool = true, wrap: Bool = false) {
-        self.order = order
-        self.transition = transition
-        self.indicator = indicator
-        self.swipe = swipe
-        self.wrap = wrap
-    }
-
+extension PagesConfig {
     /// Reads `pages`; anything invalid falls back to its default.
     public init(_ json: AnyJSON?) {
         let object = json?.objectValue ?? [:]
@@ -57,23 +50,12 @@ public struct RenderPages: Equatable, Sendable, Codable {
     /// +1 when the last change of view went to a later page, -1 to an
     /// earlier one; absent when there was none or it had no direction.
     public var direction: Int?
-    public var transition: String
-    public var indicator: String
-    public var swipe: Bool
-    public var wrap: Bool
+    public var transition: String = "slide"
+    public var indicator: String = "dots"
+    public var swipe: Bool = true
+    public var wrap: Bool = false
     /// Whether the UI draws the page dots.
     public var showsDots: Bool { indicator == "dots" && items.count > 1 }
-
-    public init(items: [RenderViewInfo], index: Int?, direction: Int? = nil, transition: String = "slide",
-                indicator: String = "dots", swipe: Bool = true, wrap: Bool = false) {
-        self.items = items
-        self.index = index
-        self.direction = direction
-        self.transition = transition
-        self.indicator = indicator
-        self.swipe = swipe
-        self.wrap = wrap
-    }
 
     /// The page `step` away from the current one, or nil at an end without
     /// `wrap`, or when the current view is not a page.
