@@ -61,7 +61,7 @@ public enum SampleLibrary {
     /// Whether a preset has a compact body (`theme.density` "compact"), and so
     /// a `<name>-compact` sample.
     public static func hasCompactBody(_ preset: String) -> Bool {
-        DefaultPresets.compactTree.objectValue?[preset] != nil
+        TemplateRegistry.compactBodies[preset] != nil
     }
 
     // MARK: Finding the directory

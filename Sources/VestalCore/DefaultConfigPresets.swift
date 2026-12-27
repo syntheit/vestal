@@ -10,6 +10,13 @@ import Foundation
 // and the `foyer` source template. They live in their own registry
 // (TemplateRegistry), not in the merged config layers.
 //
+// `{"density": [a, b]}` in a widget, here only, is `a` when `theme.density` is
+// `comfortable` and `b` when it is `compact`. Compact: about half the space
+// between blocks, a clock about two thirds the size with the date and world
+// clocks on one line under it, shorter and thinner bars, and no section titles
+// or rules where the rows explain themselves: systemHealth, keyValueList and
+// weatherCard accept a title and don't draw it.
+//
 // Icons are Phosphor names: nothing here may use `sf:` icons, and nothing
 // personal belongs here.
 
@@ -27,9 +34,12 @@ public enum DefaultPresets {
         "widget": {
           "type": "stack", "gap": { "param": "gap" }, "align": "start", "width": "fill", "hideEmpty": true,
           "children": [
-            { "type": "row", "gap": 8, "width": "fill", "children": [
-              { "type": "text", "text": { "param": "title" }, "style": { "size": 11, "weight": "bold", "color": "dim", "tracking": 1.5, "case": "upper" } },
-              { "type": "divider" }
+            { "density": [
+              { "type": "row", "gap": 8, "width": "fill", "children": [
+                { "type": "text", "text": { "param": "title" }, "style": { "size": 11, "weight": "bold", "color": "dim", "tracking": 1.5, "case": "upper" } },
+                { "type": "divider" }
+              ] },
+              { "type": "text", "text": { "param": "title" }, "style": { "size": 9, "weight": "semibold", "color": "dim", "tracking": 1.2, "case": "upper" } }
             ] },
             { "param": "children" }
           ]
@@ -120,10 +130,10 @@ public enum DefaultPresets {
           "icon": { "type": "icon", "default": "hourglass" }
         },
         "widget": {
-          "type": "row", "gap": 5,
+          "type": "row", "gap": { "density": [5, 4] },
           "children": [
-            { "type": "icon", "name": { "param": "icon" }, "size": 10, "color": "dim" },
-            { "type": "text", "text": "{{ (if .session == null and .weekly != null then [.weekly] else [.session, .weekly] end) | map(if . == null then \"–\" else \"\\(.percent)%\" end) | join(\" / \") }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+            { "type": "icon", "name": { "param": "icon" }, "size": { "density": [10, 9] }, "color": "dim" },
+            { "type": "text", "text": "{{ (if .session == null and .weekly != null then [.weekly] else [.session, .weekly] end) | map(if . == null then \"–\" else \"\\(.percent)%\" end) | join(\" / \") }}", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
           ]
         }
       },
@@ -136,7 +146,7 @@ public enum DefaultPresets {
           "weeklyLimit": { "type": "any", "description": "Ignored (no longer used)" }
         },
         "widget": {
-          "type": "row", "spaceBefore": 28, "height": 24, "gap": 16, "width": "fill",
+          "type": "row", "spaceBefore": { "density": [28, 8] }, "height": { "density": [24, 18] }, "gap": { "density": [16, 14] }, "width": "fill",
           "source": "claude", "loading": "show",
           "children": [ { "type": "claudeItem" }, { "type": "spacer" } ]
         }
@@ -157,7 +167,7 @@ public enum DefaultPresets {
           },
           "children": [
             { "type": "progress", "label": { "param": "label" }, "value": "$p // 0",
-              "width": 32, "height": 5, "textWidth": 28,
+              "width": { "density": [32, 28] }, "height": { "density": [5, 4] }, "textWidth": { "density": [28, 24] },
               "text": "{{ if $p == null then \"–\" else \"\\($p)%\" end }}",
               "color": { "expr": "if ($p // 0) >= 90 then \"bad\" else $color end" } },
             { "type": "text", "when": "$w != null and ((($w.resetsAt // 0) > now) or $p == 0)",
@@ -175,9 +185,9 @@ public enum DefaultPresets {
           "codexSource": { "type": "source", "default": "codex", "description": "What the Codex cells read" }
         },
         "widget": {
-          "type": "row", "gap": 18, "width": "fill", "spaceBefore": 14,
+          "type": "row", "gap": { "density": [18, 16] }, "width": "fill", "spaceBefore": { "density": [14, 4] },
           "children": [
-            { "type": "list", "direction": "row", "gap": 18, "rowId": ".",
+            { "type": "list", "direction": "row", "gap": { "density": [18, 16] }, "rowId": ".",
               "items": "$show | map(select(. == \"claude\" or . == \"codex\")) | uniq_by(.)",
               "row": { "type": "switch", "on": ".", "cases": {
                 "claude": { "type": "row", "gap": 8, "height": 18, "source": { "param": "claudeSource" }, "children": [
@@ -204,20 +214,28 @@ public enum DefaultPresets {
           "items": { "type": "array", "required": true, "description": "The items: label, source, match, pick, picks, format" },
           "title": { "type": "text", "default": "{{ $widget | capitalize }}" }
         },
-        "widget": {
-          "type": "section", "title": { "param": "title" }, "spaceBefore": 24,
-          "vars": { "rows": "\#(OriginalWidgets.keyValueRows)" },
-          "when": "$rows | length > 0",
-          "children": [
-            {
-              "type": "list", "items": "$rows", "direction": "row", "gap": 24, "rowId": ".label",
-              "row": { "type": "stack", "gap": 3, "align": "center", "children": [
-                { "type": "text", "text": "{{ .label }}", "style": { "size": 10, "weight": "semibold", "color": "subtle" } },
-                { "type": "text", "text": "{{ .text }}", "style": { "size": 14 } }
-              ] }
-            }
-          ]
-        }
+        "widget": { "density": [{
+            "type": "section", "title": { "param": "title" }, "spaceBefore": 24,
+            "vars": { "rows": "\#(OriginalWidgets.keyValueRows)" },
+            "when": "$rows | length > 0",
+            "children": [
+              {
+                "type": "list", "items": "$rows", "direction": "row", "gap": 24, "rowId": ".label",
+                "row": { "type": "stack", "gap": 3, "align": "center", "children": [
+                  { "type": "text", "text": "{{ .label }}", "style": { "size": 10, "weight": "semibold", "color": "subtle" } },
+                  { "type": "text", "text": "{{ .text }}", "style": { "size": 14 } }
+                ] }
+              }
+            ]
+          }, {
+            "type": "list", "items": "$rows", "direction": "row", "gap": 20, "rowId": ".label", "spaceBefore": 14, "width": "fill",
+            "vars": { "rows": "\#(OriginalWidgets.keyValueRows)" },
+            "when": "$rows | length > 0",
+            "row": { "type": "row", "gap": 6, "align": "baseline", "children": [
+              { "type": "text", "text": "{{ .label }}", "style": { "size": 11, "weight": "semibold", "color": "dim" } },
+              { "type": "text", "text": "{{ .text }}", "style": { "size": 13 } }
+            ] }
+          }] }
       },
 
       "media": {
@@ -227,27 +245,27 @@ public enum DefaultPresets {
           "hideWhenOff": { "type": "boolean", "default": true }
         },
         "widget": {
-          "type": "row", "gap": 12, "height": 20, "clip": true, "width": "fill", "spaceBefore": 20,
+          "type": "row", "gap": { "density": [12, 10] }, "height": { "density": [20, 18] }, "clip": true, "width": "fill", "spaceBefore": { "density": [20, 4] },
           "source": { "type": "media", "player": { "param": "player" } },
           "loading": "show",
           "when": "($hideWhenOff | not) or ((.state // \"off\") != \"off\")",
           "children": [
             { "type": "icon", "name": { "expr": "if .state == \"playing\" then \"play\" else \"pause\" end" },
-              "weight": "fill", "size": 13, "color": "good", "action": { "media": "playPause" } },
+              "weight": "fill", "size": { "density": [13, 11] }, "color": "good", "action": { "media": "playPause" } },
             { "type": "switch", "width": "fill", "on": "if (.state // \"off\") == \"off\" then \"off\" else \"on\" end",
               "cases": {
-                "off": { "type": "text", "text": "{{ if $player == \"auto\" then \"Nothing playing\" else $player end }}", "lines": 1, "style": { "size": 14, "weight": "medium", "color": "subtle" } },
+                "off": { "type": "text", "text": "{{ if $player == \"auto\" then \"Nothing playing\" else $player end }}", "lines": 1, "style": { "size": { "density": [14, 12] }, "weight": "medium", "color": "subtle" } },
                 "on": { "type": "row", "gap": 4, "children": [
-                  { "type": "text", "text": "{{ .title }}", "lines": 1, "style": { "size": 14, "weight": "medium" } },
-                  { "type": "text", "text": "— {{ .artist }}", "lines": 1, "style": { "size": 14, "color": "subtle" } }
+                  { "type": "text", "text": "{{ .title }}", "lines": 1, "style": { "size": { "density": [14, 12] }, "weight": "medium" } },
+                  { "type": "text", "text": "— {{ .artist }}", "lines": 1, "style": { "size": { "density": [14, 12] }, "color": "subtle" } }
                 ] }
               } },
-            { "type": "row", "width": 70, "justify": "end", "gap": 6, "source": "system", "input": ".audio", "loading": "show",
+            { "type": "row", "width": { "density": [70, 60] }, "justify": "end", "gap": { "density": [6, 5] }, "source": "system", "input": ".audio", "loading": "show",
               "action": { "audio": "toggleMute" },
               "children": [
-                { "type": "icon", "size": 12, "weight": "fill", "color": "subtle",
+                { "type": "icon", "size": { "density": [12, 10] }, "weight": "fill", "color": "subtle",
                   "name": { "expr": "if .muted then \"speaker-x\" else ((.volume // 0) | step([[0, \"speaker-none\"], [1, \"speaker-low\"], [66, \"speaker-high\"]])) end" } },
-                { "type": "text", "text": "{{ .volume }}%", "when": "(.muted | not) and .volume != null", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                { "type": "text", "text": "{{ .volume }}%", "when": "(.muted | not) and .volume != null", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
               ] }
           ]
         }
@@ -262,26 +280,26 @@ public enum DefaultPresets {
           "hour12": { "type": "boolean", "default": false, "description": "Start times as 1:46 PM instead of 13:46" }
         },
         "widget": {
-          "type": "section", "title": { "param": "title" }, "spaceBefore": 24,
+          "type": "section", "title": { "param": "title" }, "gap": { "density": [null, 4] }, "spaceBefore": { "density": [24, 14] },
           "source": { "param": "source" },
           "vars": { "events": "[.[]? | select(.end > now)] | sort_by(.start) | .[:$maxEvents]", "today": "now | fmt_time(\"yyyy-MM-dd\") | to_epoch" },
           "when": "$events | length > 0",
           "children": [
             {
-              "type": "list", "gap": 8,
+              "type": "list", "gap": { "density": [8, 3] },
               "items": "([$events | to_entries[] | select(.value.allDay | not) | .key] | first) as $ft | $events | to_entries | map(.value + {firstTimed: (.key == $ft), day: (((.value.start | fmt_time(\"yyyy-MM-dd\") | to_epoch // $today) - $today) / 86400)}) | . as $rows | [range(length) | $rows[.] as $e | (if $e.day > 0 and (. == 0 or $rows[. - 1].day != $e.day) then {heading: (if $e.day == 1 then \"Tomorrow\" else $e.start | fmt_localized(\"EEEd\") end), start: $e.start} else empty end), $e]",
               "rowId": "(.heading // .title) + \"@\" + (.start | tostring)",
-              "row": { "type": "row", "spaceBefore": { "expr": "if .heading then 14 else null end" }, "gap": 10, "children": [
-                { "type": "text", "text": "{{ .start | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "when": "(.heading // .allDay) | not", "style": { "size": 12, "font": "mono", "color": "subtle" } },
-                { "type": "text", "text": "{{ .title }}", "when": ".heading | not", "lines": 1, "style": { "size": 13, "weight": "medium" } },
+              "row": { "type": "row", "spaceBefore": { "expr": { "density": ["if .heading then 14 else null end", "if .heading then 9 else null end"] } }, "gap": { "density": [10, 8] }, "children": [
+                { "type": "text", "text": "{{ .start | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "when": "(.heading // .allDay) | not", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } },
+                { "type": "text", "text": "{{ .title }}", "when": ".heading | not", "lines": 1, "style": { "size": { "density": [13, 12] }, "weight": "medium" } },
                 { "type": "switch", "on": "if .allDay then \"allDay\" elif .firstTimed then \"next\" else \"\" end",
                   "cases": {
-                    "allDay": { "type": "text", "text": "{{ if .day > 0 then \"all day\" else \"today\" end }}", "style": { "size": 12, "weight": "medium", "color": "accent" } },
+                    "allDay": { "type": "text", "text": "{{ if .day > 0 then \"all day\" else \"today\" end }}", "style": { "size": { "density": [12, 11] }, "weight": "medium", "color": "accent" } },
                     "next": { "type": "text", "vars": { "mins": "(.start - now) / 60 | if . < 0 then ceil else floor end" },
                               "text": "{{ $mins | starts_in }}",
-                              "style": { "size": 12, "weight": "medium", "color": { "expr": "if $mins <= 15 then \"warn\" else \"accent\" end" } } }
+                              "style": { "size": { "density": [12, 11] }, "weight": "medium", "color": { "expr": "if $mins <= 15 then \"warn\" else \"accent\" end" } } }
                   } },
-                { "type": "text", "text": "{{ .heading }}", "when": ".heading", "style": { "size": 11, "weight": "semibold", "color": "subtle" } }
+                { "type": "text", "text": "{{ .heading }}", "when": ".heading", "style": { "size": { "density": [11, 10] }, "weight": "semibold", "color": "subtle" } }
               ] }
             }
           ]
@@ -296,31 +314,32 @@ public enum DefaultPresets {
           "units": { "type": "string", "default": "metric", "enum": ["metric", "imperial"] },
           "title": { "type": "text", "default": "Weather" }
         },
-        "widget": {
-          "type": "section", "title": { "param": "title" }, "spaceBefore": 24,
-          "source": { "param": "source" },
-          "input": "weather_legacy($fields; $units)",
-          "when": ". != null",
-          "children": [
-            { "type": "row", "gap": 12, "children": [
-              { "type": "text", "text": "{{ .location | titlecase }}", "lines": 1, "style": { "size": 13, "weight": "medium" } },
-              { "type": "text", "text": "{{ .condition }}", "lines": 1, "style": { "size": 13, "color": "subtle" } },
-              { "type": "text", "text": "{{ .temp }}", "style": { "size": 13, "weight": "semibold", "font": "mono" } }
-            ] },
-            { "type": "row", "gap": 16, "when": ".sunrise != null or .sunset != null", "children": [
-              { "type": "row", "gap": 4, "when": ".sunrise != null", "children": [
-                { "type": "icon", "name": "sunrise", "weight": "fill", "size": 10, "color": "warn" },
-                { "type": "text", "text": "{{ .sunrise }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+        "widget": { "density": [{
+            "type": "section", "title": { "param": "title" }, "spaceBefore": 24,
+            "source": { "param": "source" },
+            "input": "weather_legacy($fields; $units)",
+            "when": ". != null",
+            "children": [
+              { "type": "row", "gap": 12, "children": [
+                { "type": "text", "text": "{{ .location | titlecase }}", "lines": 1, "style": { "size": 13, "weight": "medium" } },
+                { "type": "text", "text": "{{ .condition }}", "lines": 1, "style": { "size": 13, "color": "subtle" } },
+                { "type": "text", "text": "{{ .temp }}", "style": { "size": 13, "weight": "semibold", "font": "mono" } }
               ] },
-              { "type": "row", "gap": 4, "when": ".sunset != null", "children": [
-                { "type": "icon", "name": "sunset", "weight": "fill", "size": 10, "color": "warn" },
-                { "type": "text", "text": "{{ .sunset }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
-              ] },
-              { "type": "text", "vars": { "ctx": "sun_context(.sunrise; .sunset)" }, "when": "$ctx != null",
-                "text": "{{ $ctx }}", "style": { "size": 12, "color": "dim" } }
-            ] }
-          ]
-        }
+              \#(sunTimes)
+            ]
+          }, {
+            "type": "row", "gap": 10, "spaceBefore": 8, "width": "fill",
+            "source": { "param": "source" },
+            "input": "weather_legacy($fields; $units)",
+            "when": ". != null",
+            "children": [
+              { "type": "text", "text": "{{ .location | titlecase }}", "lines": 1, "style": { "size": 12, "weight": "medium" } },
+              { "type": "text", "text": "{{ .condition }}", "lines": 1, "style": { "size": 12, "color": "subtle" } },
+              { "type": "text", "text": "{{ .temp }}", "style": { "size": 12, "weight": "semibold", "font": "mono" } },
+              \#(sunTimes),
+              { "type": "spacer" }
+            ]
+          }] }
       },
 
       "systemBar": {
@@ -334,69 +353,69 @@ public enum DefaultPresets {
           "trailing": { "type": "widgets", "default": [], "description": "Extra widgets at the right end, after the privacy toggle (e.g. per-device mic and camera toggles)" }
         },
         "widget": {
-          "type": "row", "gap": 16, "height": 24, "width": "fill", "spaceBefore": 28,
+          "type": "row", "gap": { "density": [16, 14] }, "height": { "density": [24, 18] }, "width": "fill", "spaceBefore": { "density": [28, 16] },
           "source": "system", "loading": "show",
           "vars": { "items": "(if ($show | length) == 0 then [\"uptime\", \"disk\", \"battery\", \"claudeUsage\", \"network\", \"privacy\"] else $show end) | uniq_by(.)" },
           "children": [
             {
-              "type": "list", "direction": "row", "gap": 16,
+              "type": "list", "direction": "row", "gap": { "density": [16, 14] },
               "items": "$items | map(select(. != \"privacy\"))",
               "rowId": ".",
               "row": { "type": "switch", "on": ".", "cases": {
-                "uptime": { "type": "row", "gap": 5, "input": "$data", "children": [
-                  { "type": "icon", "name": "clock", "size": 10, "color": "dim" },
-                  { "type": "text", "text": "{{ .uptime | fmt_uptime_long }}", "style": { "size": 12, "color": "subtle" } }
+                "uptime": { "type": "row", "gap": { "density": [5, 4] }, "input": "$data", "children": [
+                  { "type": "icon", "name": "clock", "size": { "density": [10, 9] }, "color": "dim" },
+                  { "type": "text", "text": "{{ .uptime | fmt_uptime_long }}", "style": { "size": { "density": [12, 11] }, "color": "subtle" } }
                 ] },
-                "disk": { "type": "row", "gap": 5, "input": "$data", "children": [
-                  { "type": "icon", "name": "hard-drives", "size": 10, "color": "dim" },
+                "disk": { "type": "row", "gap": { "density": [5, 4] }, "input": "$data", "children": [
+                  { "type": "icon", "name": "hard-drives", "size": { "density": [10, 9] }, "color": "dim" },
                   { "type": "text", "when": ".disks[0] != null",
                     "text": "{{ .disks[0].used / 1073741824 | fmt_fixed(0) }}/{{ .disks[0].total / 1073741824 | fmt_fixed(0) }}GB",
-                    "style": { "size": 12, "color": "subtle" } }
+                    "style": { "size": { "density": [12, 11] }, "color": "subtle" } }
                 ] },
-                "battery": { "type": "row", "gap": 5, "input": "$data.battery", "when": ". != null", "children": [
-                  { "type": "icon", "size": 10,
+                "battery": { "type": "row", "gap": { "density": [5, 4] }, "input": "$data.battery", "when": ". != null", "children": [
+                  { "type": "icon", "size": { "density": [10, 9] },
                     "name": { "expr": "if .charging then \"battery-charging\" else (.percent | step([[0, \"battery-empty\"], [13, \"battery-low\"], [38, \"battery-medium\"], [63, \"battery-high\"], [88, \"battery-full\"]])) end" },
                     "color": { "expr": "if .charging then \"warn\" else (.percent | step([[0, \"bad\"], [21, \"warn\"], [51, \"good\"]])) end" } },
-                  { "type": "text", "text": "{{ .percent }}%", "style": { "size": 12, "font": "mono", "color": "subtle" } },
+                  { "type": "text", "text": "{{ .percent }}%", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } },
                   { "type": "text", "when": ".charging or .remaining != null",
                     "text": "{{ if .charging then \"charging\" else (.remaining / 60 | floor | if . >= 60 then \"\\(. / 60 | floor)h \\(. % 60)m\" else \"\\(.)m\" end) end }}",
-                    "style": { "size": 11, "color": "dim" } }
+                    "style": { "size": { "density": [11, 10] }, "color": "dim" } }
                 ] },
-                "cpu": { "type": "row", "gap": 5, "input": "$data", "children": [
-                  { "type": "icon", "name": "cpu", "size": 10, "color": "dim" },
-                  { "type": "text", "text": "{{ if .cpu.percent == null then \"–\" else \"\\(.cpu.percent | round)%\" end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                "cpu": { "type": "row", "gap": { "density": [5, 4] }, "input": "$data", "children": [
+                  { "type": "icon", "name": "cpu", "size": { "density": [10, 9] }, "color": "dim" },
+                  { "type": "text", "text": "{{ if .cpu.percent == null then \"–\" else \"\\(.cpu.percent | round)%\" end }}", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
                 ] },
-                "memory": { "type": "row", "gap": 5, "input": "$data", "children": [
-                  { "type": "icon", "name": "memory", "size": 10, "color": "dim" },
-                  { "type": "text", "text": "{{ if .memory.percent == null then \"–\" else \"\\(.memory.percent | round)%\" end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                "memory": { "type": "row", "gap": { "density": [5, 4] }, "input": "$data", "children": [
+                  { "type": "icon", "name": "memory", "size": { "density": [10, 9] }, "color": "dim" },
+                  { "type": "text", "text": "{{ if .memory.percent == null then \"–\" else \"\\(.memory.percent | round)%\" end }}", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
                 ] },
-                "temperature": { "type": "row", "gap": 5, "input": "$data", "when": ".temperature.cpu != null", "children": [
-                  { "type": "icon", "name": "thermometer-simple", "size": 10, "color": "dim" },
-                  { "type": "text", "text": "{{ .temperature.cpu | round }}°", "style": { "size": 12, "font": "mono", "color": { "expr": "if .temperature.cpu >= 80 then \"bad\" else \"subtle\" end" } } }
+                "temperature": { "type": "row", "gap": { "density": [5, 4] }, "input": "$data", "when": ".temperature.cpu != null", "children": [
+                  { "type": "icon", "name": "thermometer-simple", "size": { "density": [10, 9] }, "color": "dim" },
+                  { "type": "text", "text": "{{ .temperature.cpu | round }}°", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": { "expr": "if .temperature.cpu >= 80 then \"bad\" else \"subtle\" end" } } }
                 ] },
                 "claudeUsage": { "type": "claudeItem", "source": { "param": "claudeSource" }, "loading": "show" },
                 "codexUsage": { "type": "claudeItem", "icon": "terminal-window", "source": { "param": "codexSource" }, "loading": "show" },
-                "network": { "type": "row", "gap": 5, "input": "$data", "children": [
-                  { "type": "icon", "name": "arrow-down", "size": 9, "color": "dim" },
-                  { "type": "text", "text": "{{ if .network.rx == null then \"–\" else (.network.rx | fmt_rate) end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } },
-                  { "type": "icon", "name": "arrow-up", "size": 9, "color": "dim" },
-                  { "type": "text", "text": "{{ if .network.tx == null then \"–\" else (.network.tx | fmt_rate) end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                "network": { "type": "row", "gap": { "density": [5, 4] }, "input": "$data", "children": [
+                  { "type": "icon", "name": "arrow-down", "size": { "density": [9, 8] }, "color": "dim" },
+                  { "type": "text", "text": "{{ if .network.rx == null then \"–\" else (.network.rx | fmt_rate) end }}", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } },
+                  { "type": "icon", "name": "arrow-up", "size": { "density": [9, 8] }, "color": "dim" },
+                  { "type": "text", "text": "{{ if .network.tx == null then \"–\" else (.network.tx | fmt_rate) end }}", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
                 ] }
               } }
             },
             { "type": "spacer" },
             {
-              "type": "row", "width": 40, "height": 20, "gap": 6, "justify": "center",
+              "type": "row", "width": { "density": [40, 36] }, "height": { "density": [20, 18] }, "gap": 6, "justify": "center",
               "when": "($items | any(. == \"privacy\")) and (($privacy.command // []) | length > 0) and (($privacy.stateFile // \"\") | length > 0)",
               "source": { "type": "file", "path": { "param": "privacy.stateFile" }, "parse": "exists", "refresh": "1s", "when": "visible" },
               "loading": "show",
               "action": { "run": { "param": "privacy.command" }, "optimistic": ". + {exists: (.exists | not)}" },
               "key": { "param": "privacyKey" },
               "children": [
-                { "type": "icon", "size": 11, "weight": "fill",
+                { "type": "icon", "size": { "density": [11, 10] }, "weight": "fill",
                   "name": { "expr": "if .exists then \"microphone-slash\" else \"microphone\" end" },
                   "color": { "expr": "if .exists then \"good\" else \"bad\" end" } },
-                { "type": "icon", "size": 11, "weight": "fill",
+                { "type": "icon", "size": { "density": [11, 10] }, "weight": "fill",
                   "name": { "expr": "if .exists then \"video-camera-slash\" else \"video-camera\" end" },
                   "color": { "expr": "if .exists then \"good\" else \"bad\" end" } }
               ]
@@ -413,37 +432,10 @@ public enum DefaultPresets {
           "provider": { "type": "string", "default": "foyer", "description": "A source template with a url parameter" },
           "title": { "type": "text", "default": "Systems" }
         },
-        "widget": {
-          "type": "section", "title": { "param": "title" }, "spaceBefore": 24,
-          "children": [
-            {
-              "type": "list", "gap": 8, "width": "fill",
-              "vars": {
-                "rows": "\#(OriginalWidgets.healthRows)",
-                "nameWidth": "[60, ($rows | map(.name | tostring | length) | max // 0) * 8 | ceil] | max"
-              },
-              "items": "$rows",
-              "rowId": ".name",
-              "row": {
-                "type": "row", "gap": 10, "width": "fill",
-                "key": { "expr": ".key // \"auto\"" }, "keyHint": "{{ .name }}",
-                "action": { "popup": { "type": "hostDetail", "host": { "expr": "." }, "provider": "{{ $provider }}" } },
-                "children": [
-                  { "type": "icon", "name": "circle", "weight": "fill", "size": 6, "color": "bad", "when": ".ok | not" },
-                  { "type": "text", "text": "{{ .name }}", "lines": 1, "minWidth": { "expr": "$nameWidth" }, "style": { "size": 13, "weight": "semibold", "font": "mono" } },
-                  { "type": "row", "gap": 10, "input": ".data", "when": ".cpu.percent != null and .memory.percent != null", "children": [
-                    { "type": "progress", "label": "CPU", "labelWidth": 24, "value": ".cpu.percent", "width": 48, "height": 6, "textWidth": 30, "color": "cyan" },
-                    { "type": "progress", "label": "RAM", "labelWidth": 24, "value": ".memory.percent", "overlay": ".memory.pressure", "width": 48, "height": 6, "textWidth": 30, "color": "purple" },
-                    { "type": "text", "when": "(.temperature.cpu // 0) > 0", "text": "{{ .temperature.cpu }}°",
-                      "style": { "size": 11, "font": "mono", "color": { "expr": "if .temperature.cpu >= 80 then \"bad\" else \"subtle\" end" } } },
-                    { "type": "text", "when": ".uptime != null", "text": "{{ .uptime | fmt_uptime }}", "style": { "size": 11, "font": "mono", "color": "dim" } }
-                  ] },
-                  { "type": "spacer" }
-                ]
-              }
-            }
-          ]
-        }
+        "widget": { "density": [
+          { "type": "section", "title": { "param": "title" }, "spaceBefore": 24, "children": [\#(healthList)] },
+          \#(healthList)
+        ] }
       },
 
       "hostDetail": {
@@ -559,12 +551,72 @@ public enum DefaultPresets {
         String(AnyJSON.quoted(text.replacingOccurrences(of: "\n", with: " ")).dropFirst().dropLast())
     }
 
-    /// The templates as JSON.
-    public static let tree: AnyJSON = {
-        guard case .success(let tree) = AnyJSON.parse(Data(json.utf8)) else { return .object([:]) }
-        // The presets of the other files in this enum.
-        var merged = tree.objectValue ?? [:]
-        for extra in [systemTree, timeTree, clockFacesTree, devTree, labTree, feedsTree, personalTree] { merged.merge(extra.objectValue ?? [:]) { first, _ in first } }
-        return .object(merged)
+    /// The sunrise and sunset of weatherCard.
+    static let sunTimes = #"""
+    { "type": "row", "gap": { "density": [16, 10] }, "spaceBefore": { "density": [null, 14] }, "when": ".sunrise != null or .sunset != null", "children": [
+      { "type": "row", "gap": 4, "when": ".sunrise != null", "children": [
+        { "type": "icon", "name": "sunrise", "weight": "fill", "size": { "density": [10, 9] }, "color": "warn" },
+        { "type": "text", "text": "{{ .sunrise }}", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
+      ] },
+      { "type": "row", "gap": 4, "when": ".sunset != null", "children": [
+        { "type": "icon", "name": "sunset", "weight": "fill", "size": { "density": [10, 9] }, "color": "warn" },
+        { "type": "text", "text": "{{ .sunset }}", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
+      ] },
+      { "type": "text", "vars": { "ctx": "sun_context(.sunrise; .sunset)" }, "when": "$ctx != null",
+        "text": "{{ $ctx }}", "style": { "size": { "density": [12, 11] }, "color": "dim" } }
+    ] }
+    """#
+
+    /// The rows of systemHealth, whose title only the comfortable one draws.
+    static let healthList = #"""
+    {
+      "type": "list", "gap": { "density": [8, 3] }, "width": "fill", "spaceBefore": { "density": [null, 16] },
+      "vars": {
+        "rows": "\#(OriginalWidgets.healthRows)",
+        "nameWidth": { "density": ["[60, ($rows | map(.name | tostring | length) | max // 0) * 8 | ceil] | max", "[52, ($rows | map(.name | tostring | length) | max // 0) * 7.5 | ceil] | max"] }
+      },
+      "items": "$rows",
+      "rowId": ".name",
+      "row": {
+        "type": "row", "gap": { "density": [10, 8] }, "width": "fill",
+        "key": { "expr": ".key // \"auto\"" }, "keyHint": "{{ .name }}",
+        "action": { "popup": { "type": "hostDetail", "host": { "expr": "." }, "provider": "{{ $provider }}" } },
+        "children": [
+          { "type": "icon", "name": "circle", "weight": "fill", "size": { "density": [6, 5] }, "color": "bad", "when": ".ok | not" },
+          { "type": "text", "text": "{{ .name }}", "lines": 1, "minWidth": { "expr": "$nameWidth" }, "style": { "size": { "density": [13, 12] }, "weight": "semibold", "font": "mono" } },
+          { "type": "row", "gap": { "density": [10, 8] }, "input": ".data", "when": ".cpu.percent != null and .memory.percent != null", "children": [
+            { "type": "progress", "label": "CPU", "labelWidth": { "density": [24, 20] }, "value": ".cpu.percent", "width": { "density": [48, 36] }, "height": { "density": [6, 4] }, "textWidth": { "density": [30, 28] }, "color": "cyan" },
+            { "type": "progress", "label": "RAM", "labelWidth": { "density": [24, 20] }, "value": ".memory.percent", "overlay": ".memory.pressure", "width": { "density": [48, 36] }, "height": { "density": [6, 4] }, "textWidth": { "density": [30, 28] }, "color": "purple" },
+            { "type": "text", "when": "(.temperature.cpu // 0) > 0", "text": "{{ .temperature.cpu }}°",
+              "style": { "size": { "density": [11, 10] }, "font": "mono", "color": { "expr": "if .temperature.cpu >= 80 then \"bad\" else \"subtle\" end" } } },
+            { "type": "text", "when": ".uptime != null", "text": "{{ .uptime | fmt_uptime }}", "style": { "size": { "density": [11, 10] }, "font": "mono", "color": "dim" } }
+          ] },
+          { "type": "spacer" }
+        ]
+      }
+    }
+    """#
+
+    /// The templates, parsed, with the presets of the other files in this enum.
+    private static let tree: AnyJSON = {
+        guard case .success(.object(var tree)) = AnyJSON.parse(Data(json.utf8)) else { return .object([:]) }
+        for extra in [systemTree, timeTree, clockFacesTree, devTree, labTree, feedsTree, personalTree] { tree.merge(extra.objectValue ?? [:]) { first, _ in first } }
+        return .object(tree)
     }()
+
+    /// The templates, name → definition, at one density.
+    static func templates(compact: Bool) -> [String: AnyJSON] { resolved(tree, compact: compact)?.objectValue ?? [:] }
+
+    /// `json` with one value of each `{"density": [comfortable, compact]}`; one
+    /// that is null leaves its key out.
+    static func resolved(_ json: AnyJSON, compact: Bool) -> AnyJSON? {
+        switch json {
+        case .array(let items): return .array(items.compactMap { resolved($0, compact: compact) })
+        case .object(let members):
+            guard let pair = members["density"]?.arrayValue else { return .object(members.compactMapValues { resolved($0, compact: compact) }) }
+            let value = pair[compact ? 1 : 0]
+            return value == .null ? nil : resolved(value, compact: compact)
+        default: return json
+        }
+    }
 }

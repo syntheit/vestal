@@ -948,10 +948,8 @@ public enum ConfigChecks {
             }
         }
         // The compact bodies (`theme.density`), with the same parameters.
-        let compact = TemplateRegistry(userTemplates: nil, density: "compact")
-        for name in (DefaultPresets.compactTree.objectValue ?? [:]).keys.sorted() {
-            guard let template = compact.builtins[name], let body = template.widget else { continue }
-            let data = template.params.filter(\.value.isData).map(\.key)
+        for (name, body) in TemplateRegistry.compactBodies.sorted(by: { $0.key < $1.key }) {
+            let data = TemplateRegistry.standard.builtins[name]!.params.filter(\.value.isData).map(\.key)
             checker.templateBody(body, path: "templates.\(name).widget (compact)", scope: V04Checker.baseScope.adding(data))
         }
         for source in checker.inlineSources {

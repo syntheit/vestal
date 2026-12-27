@@ -3,7 +3,7 @@ import Foundation
 import XCTest
 
 /// `theme.density`: `comfortable` (the default) keeps the presets as
-/// they are; `compact` swaps in DefaultPresets.compactJSON's bodies, with
+/// they are; `compact` takes the compact values of their bodies, with
 /// the same parameters, and halves the views' default gap.
 final class ThemeDensityTests: XCTestCase {
     static let at = Date(timeIntervalSince1970: 1_790_528_602)  // 2026-09-27T17:03:22Z
@@ -26,8 +26,8 @@ final class ThemeDensityTests: XCTestCase {
     }
 
     func testCompactBodiesKeepTheParameters() {
-        let compact = DefaultPresets.compactTree.objectValue ?? [:]
-        XCTAssertFalse(compact.isEmpty, "compactJSON parses")
+        let compact = TemplateRegistry.compactBodies
+        XCTAssertFalse(compact.isEmpty)
         let standard = TemplateRegistry(userTemplates: nil)
         let dense = TemplateRegistry(userTemplates: nil, density: "compact")
         XCTAssertEqual(standard.names, dense.names)
@@ -64,12 +64,12 @@ final class ThemeDensityTests: XCTestCase {
         func parameters(_ body: AnyJSON, _ template: String) -> Set<String> {
             references(body).union(builtins[template]!.params.keys.filter { TemplateDefinition.reads($0, in: body, popups: true) })
         }
-        for (name, body) in DefaultPresets.compactTree.objectValue ?? [:] {
+        for (name, body) in TemplateRegistry.compactBodies {
             let standard = try XCTUnwrap(builtins[name]?.widget)
             XCTAssertEqual(parameters(body, name), parameters(standard, name).subtracting(left[name] ?? []), name)
         }
-        for (face, body) in ClockFaces.compactBodies {
-            let standard = try XCTUnwrap(ClockFaces.bodies[face])
+        for (face, body) in ClockFaces.bodies(compact: true) {
+            let standard = try XCTUnwrap(ClockFaces.bodies(compact: false)[face])
             XCTAssertEqual(parameters(body, "clock"), parameters(standard, "clock").subtracting(left[face] ?? []), face)
         }
     }
@@ -284,13 +284,13 @@ final class ThemeDensityTests: XCTestCase {
             """))
         XCTAssertEqual(expanded.top["widgets"]?.objectValue?["clock"]?.objectValue?["text"], .string("mine"))
         // The presets not overridden keep their compact bodies.
-        XCTAssertEqual(expanded.registry.lookup("media")?.widget, DefaultPresets.compactTree.objectValue?["media"])
+        XCTAssertEqual(expanded.registry.lookup("media")?.widget, TemplateRegistry.compactBodies["media"])
         XCTAssertEqual(expanded.registry.lookup("clock")?.widget?.objectValue?["text"], .string("mine"))
     }
 
     /// Every clock face has a compact body, and each renders on its own.
     func testCompactClockDrawsEveryFace() throws {
-        XCTAssertEqual(Set(ClockFaces.compactBodies.keys), Set(ClockFaces.names))
+        XCTAssertEqual(Set(ClockFaces.bodies(compact: true).keys), Set(ClockFaces.names))
         var seen: [String: String] = [:]
         for face in ClockFaces.names {
             let text = """
