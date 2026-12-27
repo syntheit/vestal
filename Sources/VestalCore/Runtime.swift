@@ -21,10 +21,11 @@ import Foundation
 //
 // A job is due when it isn't running, it may run now and its interval has
 // passed; `calendar` and `astro` also once the local day of their last start
-// is over. After an error it waits 60 s, twice as long after each further one
-// up to 15 minutes, but never longer than the interval, ±10% jitter; showing
-// the dashboard tries again at once. It never asks before a server's
-// Retry-After.
+// is over, and `media` and the system's calendar as soon as the platform says
+// that they changed (`followedJobs`). After an error it waits 60 s, twice as
+// long after each further one up to 15 minutes, but never longer than the
+// interval, ±10% jitter; showing the dashboard tries again at once. It never
+// asks before a server's Retry-After.
 // One timer sleeps until the next job is due. A finished job, `setVisible`
 // and `apply` re-plan at once.
 //
@@ -148,13 +149,8 @@ public final class AppRuntime {
     /// The latest start's number (`Start`), across all jobs.
     public private(set) var lastStart = 0
     private var started = false
-    /// The `player` lists of the `media` sources last handed to the fetcher
-    /// to follow (`syncMediaFollow`).
-    private var followedMedia: [[String]] = []
-    /// Media sources being read because a player changed, and the ones that
-    /// changed again meanwhile.
-    private var mediaTasks: [String: Task<Void, Never>] = [:]
-    private var mediaDirty = Set<String>()
+    /// The sources last handed to the fetcher to follow (`syncFollow`).
+    private var followed: [SourceConfig] = []
     /// Set by `shutdown()`: nothing runs any more.
     private var stopped = false
     private var timer: Task<Void, Never>?
@@ -244,8 +240,7 @@ public final class AppRuntime {
     public func start() {
         guard !started, !stopped else { return }
         started = true
-        startDueJobs()
-        syncMediaFollow()
+        replan()
     }
 
     /// Stops for good, when the app quits: cancels the timer and every
@@ -260,7 +255,7 @@ public final class AppRuntime {
         timer?.cancel()
         timer = nil
         for key in Array(tasks.keys) { cancel(key) }
-        syncMediaFollow()
+        syncFollow()
         CommandRunner.killRunningChildren()
         SnapshotCache.flush()
     }
@@ -405,61 +400,34 @@ public final class AppRuntime {
     /// Something changed what is due. A runtime that isn't started does
     /// nothing on its own.
     private func replan() {
+        // Follow first: a backend keeps a read's answer only while it follows.
+        syncFollow()
         if started { startDueJobs() }
-        syncMediaFollow()
     }
 
-    /// The `media` sources a shown dashboard reads.
-    private func readMediaKeys() -> [String] {
-        guard started, !stopped, isVisible else { return [] }
-        return jobs.filter { $0.value.problem == nil && $0.value.wanted && $0.value.source.type == "media" }
-            .keys.sorted()
+    /// The jobs whose changes the platform tells about, if it can: `media`
+    /// while the dashboard is shown, the system's calendar hidden or not.
+    private func followedJobs() -> [Job] {
+        guard started, !stopped else { return [] }
+        return jobs.keys.sorted().compactMap { jobs[$0] }.filter {
+            $0.problem == nil && $0.wanted && ($0.source.type == "media" ? isVisible : $0.source.readsSystemCalendar)
+        }
     }
 
-    /// Has the fetcher follow the players of the `media` sources while the
-    /// dashboard is shown (a backend told by a process, as on Linux, then
-    /// pushes a change at once), and stop when it is hidden or the runtime
-    /// stops. A repeat with the same sources changes nothing.
-    private func syncMediaFollow() {
-        var lists: [[String]] = []
-        for key in readMediaKeys() {
-            let list = jobs[key]?.source.player ?? [SourceConfig.defaultPlayer]
-            if !lists.contains(list) { lists.append(list) }
-        }
-        if lists.isEmpty {
-            for task in mediaTasks.values { task.cancel() }
-            mediaTasks = [:]
-            mediaDirty = []
-        }
-        guard lists != followedMedia else { return }
-        followedMedia = lists
-        fetcher.followMedia(lists) { [weak self] in
+    private func syncFollow() {
+        let sources = followedJobs().map(\.source)
+        guard sources != followed else { return }
+        followed = sources
+        fetcher.follow(sources) { [weak self] type in
             guard let self else { return }
-            Task { @MainActor in self.mediaChanged() }
+            Task { @MainActor in self.sourcesChanged(type) }
         }
     }
 
-    /// A followed player changed: reads every shown `media` source now (once
-    /// at a time each, and again if it changed meanwhile).
-    private func mediaChanged() {
-        for key in readMediaKeys() {
-            if mediaTasks[key] != nil {
-                mediaDirty.insert(key)
-                continue
-            }
-            mediaTasks[key] = Task { @MainActor in
-                repeat {
-                    mediaDirty.remove(key)
-                    // Hidden or stopped since it was queued: no read.
-                    guard !Task.isCancelled, !readMediaKeys().isEmpty else { return }
-                    _ = await fetchNow(key)
-                } while mediaDirty.contains(key) && !Task.isCancelled
-                if !Task.isCancelled {
-                    mediaTasks[key] = nil
-                    mediaDirty.remove(key)
-                }
-            }
-        }
+    /// What the followed sources of `type` read changed: they are due.
+    private func sourcesChanged(_ type: String) {
+        for job in followedJobs() where job.source.type == type { job.changed = true }
+        replan()
     }
 
     /// When `job` should next start; nil while it runs, can never run, waits
@@ -469,8 +437,8 @@ public final class AppRuntime {
     private func nextRun(_ key: String, _ job: Job, now: Date) -> Date? {
         let source = job.source, interval = source.refreshSeconds
         guard job.problem == nil, tasks[key] == nil, isVisible || !source.isVisibleOnly, job.wanted else { return nil }
-        // Never ran, or the clock went back: due now.
-        guard let last = source.isVisibleOnly ? job.lastEnd : job.lastStart, last <= now else { return now }
+        // Never ran, what it reads changed, or the clock went back: due now.
+        guard let last = source.isVisibleOnly ? job.lastEnd : job.lastStart, last <= now, !job.changed else { return now }
         if job.failures > 0 {
             var retry = last.addingTimeInterval(
                 min(interval, Self.maxRetryDelay, Self.firstRetryDelay * pow(2, Double(job.failures - 1))) * job.retryJitter)
@@ -509,6 +477,7 @@ public final class AppRuntime {
     private func launch(_ key: String, _ job: Job, at now: Date) {
         let start = nextStart(at: now)
         job.lastStart = now
+        job.changed = false
         job.running = start.number
         let work = Task(operation: fetching(job.source, name: key))
         tasks[key] = work
@@ -683,6 +652,8 @@ public final class AppRuntime {
         /// When and what the cache last got from this job.
         var lastCached: Date?
         var lastCachedData: Data?
+        /// What it reads changed since its last run started (`sourcesChanged`).
+        var changed = false
         /// The scheduled run's start number; 0 when none runs.
         var running = 0
         /// The start `snapshot`'s data came from, and the latest one to end.

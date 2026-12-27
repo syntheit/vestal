@@ -388,14 +388,13 @@ public protocol MediaBackend: Sendable {
     func read(_ wanted: [String]) async -> MediaReading
     /// The provider for one player, for play/pause, next and previous.
     func provider(for player: String) -> MediaProvider
-    /// Starts following these `player` lists (one per `media` source) for
-    /// changes and stops following any other, for backends that are told
-    /// when a player changes by a long-lived process (Linux); `changed` runs
-    /// (on any thread) after a change, and `read` then answers from what was
-    /// said. An empty list stops all of it. The runtime calls this with the
-    /// sources a shown dashboard reads, and with `[]` while hidden. Calling
-    /// it again with the same lists changes nothing. By default nothing
-    /// follows (macOS has its own notifications).
+    /// Follows these `player` lists (one per `media` source) for changes and
+    /// no others: over a long-lived process on Linux, the players' own
+    /// notifications on macOS. `changed` runs (on any thread) after a change,
+    /// and `read` then answers from what was said. After an empty list it no
+    /// longer runs. The runtime calls this with the sources a shown dashboard
+    /// reads, and with `[]` while hidden. Calling it again with the same
+    /// lists changes nothing. By default nothing follows.
     func follow(_ wanted: [[String]], changed: @escaping @Sendable () -> Void)
 }
 
@@ -497,6 +496,13 @@ public protocol CalendarProvider: Sendable {
     /// Events overlapping `start..<end`, in no particular order. `calendars`
     /// limits the result to calendars with these names; nil means all.
     func events(from start: Date, to end: Date, calendars: [String]?) async throws -> [CalendarEntry]
+    /// `changed` runs (on any thread) after an event or a calendar changed;
+    /// nil stops it. It never asks for access. By default nothing follows.
+    func follow(_ changed: (@Sendable () -> Void)?)
+}
+
+extension CalendarProvider {
+    public func follow(_ changed: (@Sendable () -> Void)?) {}
 }
 
 // MARK: Audio

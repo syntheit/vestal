@@ -34,10 +34,11 @@ public protocol SourceFetcher: Sendable {
     /// note. `name` is the source's: a `system` source's rates are since the
     /// previous fetch under the same name.
     func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult
-    /// Follows the `player` lists of the `media` sources a shown dashboard
-    /// reads (`MediaBackend.follow`); `changed` runs after a player changed,
-    /// and `[]` stops. Nothing by default.
-    func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void)
+    /// Follows what `sources` read, for the types the platform is told about
+    /// (`MediaBackend.follow`, `CalendarProvider.follow`): `changed` runs with
+    /// the type, on any thread, after a change. Each call replaces the last;
+    /// `[]` stops. Nothing by default.
+    func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void)
 }
 
 extension SourceFetcher {
@@ -47,7 +48,7 @@ extension SourceFetcher {
         FetchResult(data: try await fetch(source))
     }
 
-    public func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {}
+    public func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void) {}
 }
 
 /// A successful fetch.
@@ -241,8 +242,11 @@ public struct LiveFetcher: SourceFetcher {
         }
     }
 
-    public func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {
-        platform.media?.follow(wanted, changed: changed)
+    public func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void) {
+        let players = sources.filter { $0.type == "media" }.map { $0.player ?? [SourceConfig.defaultPlayer] }
+        platform.media?.follow(players, changed: { changed("media") })
+        let calendarChanged: @Sendable () -> Void = { changed("calendar") }
+        platform.calendar?.follow(sources.contains(where: \.readsSystemCalendar) ? calendarChanged : nil)
     }
 
     // MARK: HTTP
@@ -457,9 +461,8 @@ public struct LiveFetcher: SourceFetcher {
     private func readCalendar(_ source: SourceConfig) async throws -> FetchResult {
         var range = Self.calendarRange(days: source.days, now: now())
         if source.includePast == true { range.start = Calendar.current.startOfDay(for: range.start) }
-        let servers = source.caldav ?? [], files = source.ics ?? []
-        if !servers.isEmpty || !files.isEmpty || source.thunderbird != nil {
-            return try await readCalendars(servers: servers, files: files, source: source, range: range)
+        guard source.readsSystemCalendar else {
+            return try await readCalendars(servers: source.caldav ?? [], files: source.ics ?? [], source: source, range: range)
         }
         guard let calendar = platform.calendar else {
             return FetchResult(data: try CalendarEntry.encodeList([]), info: Self.noCalendarBackend)

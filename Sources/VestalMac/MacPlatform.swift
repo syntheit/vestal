@@ -195,10 +195,10 @@ final class AppleScriptMedia: MediaProvider {
 /// ask the user where it is). `players` lists the running ones of Spotify
 /// and Music.
 ///
-/// Once the app calls `listen`, Spotify's and Music's own notifications
+/// From the first `follow` on, Spotify's and Music's own notifications
 /// keep what each said (`MediaHeard`), and a read is answered from that
 /// while it holds: a playing track is asked again every half minute for its
-/// position, a paused one not at all. Without `listen` (the command line),
+/// position, a paused one not at all. Without `follow` (the command line),
 /// every read asks the player.
 final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
     /// The notifications and the player each one speaks for.
@@ -212,7 +212,7 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
     /// What each player said last, by lowercased name; only while listening.
     private var heard: [String: MediaHeard] = [:]
     private var listening = false
-    private var observers: [NSObjectProtocol] = []
+    private var changed: (@Sendable () -> Void)?
 
     func read(_ wanted: [String]) async -> MediaReading {
         let players = MediaScript.autoPlayers.filter(SystemBridge.isRunning)
@@ -244,11 +244,13 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
         return MediaReading(player: player, playing: answer ?? .off, players: players)
     }
 
-    /// Starts keeping what Spotify and Music say; `changed` runs (on the
-    /// main thread) after each of their notifications.
-    func listen(_ changed: @escaping @MainActor (String) -> Void) {
+    /// The first list starts keeping what Spotify and Music say. An empty one
+    /// only silences `changed`, so the next show is answered from memory.
+    /// Call on the main thread.
+    func follow(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {
         let first = withLock { () -> Bool in
-            if listening { return false }
+            self.changed = wanted.isEmpty ? nil : changed
+            if listening || wanted.isEmpty { return false }
             listening = true
             return true
         }
@@ -256,17 +258,17 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
         RunningApps.watch()
         let center = DistributedNotificationCenter.default()
         for (name, player) in Self.notices {
-            observers.append(center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] note in
+            _ = center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] note in
                 guard let self else { return }
                 let notice = Self.notice(note.userInfo)
                 let key = player.lowercased()
-                let changedNow = self.withLock { () -> Bool in
-                    guard let new = MediaHeard.hearing(notice, previous: self.heard[key], at: Date()) else { return false }
+                let changed = self.withLock { () -> (@Sendable () -> Void)? in
+                    guard let new = MediaHeard.hearing(notice, previous: self.heard[key], at: Date()) else { return nil }
                     self.heard[key] = new
-                    return true
+                    return self.changed
                 }
-                if changedNow { MainActor.assumeIsolated { changed(player) } }
-            })
+                changed?()
+            }
         }
     }
 
@@ -316,9 +318,17 @@ final class CoreAudioOutput: AudioProvider {
 
 // MARK: - Calendar (EventKit; handles recurring events)
 
-/// A fresh `EKEventStore` per call, as before the split: calls are minutes
-/// apart, and they run off the main thread (the store is slow to create).
-final class EventKitCalendar: CalendarProvider {
+/// A fresh `EKEventStore` per read: reads are minutes apart, and they run off
+/// the main thread (the store is slow to create). `follow` keeps one more,
+/// which EventKit tells about changes.
+final class EventKitCalendar: CalendarProvider, @unchecked Sendable {
+    private let lock = NSLock()
+    private var changed: (@Sendable () -> Void)?
+    private var watching = false
+    private var watched: EKEventStore?
+    /// A change was said and `changed` has yet to run for it.
+    private var pending = false
+
     func requestAccess() async -> Bool {
         let store = EKEventStore()
         let granted: Bool = await withCheckedContinuation { cont in
@@ -331,7 +341,56 @@ final class EventKitCalendar: CalendarProvider {
         // Nothing uses the store after the request; keep it alive until the
         // answer is in anyway.
         withExtendedLifetime(store) {}
+        if granted { watch() }
         return granted
+    }
+
+    /// Without access yet, `requestAccess` starts watching once it has it.
+    func follow(_ changed: (@Sendable () -> Void)?) {
+        withLock { self.changed = changed }
+        DispatchQueue.global(qos: .utility).async {
+            if EKEventStore.authorizationStatus(for: .event) == .fullAccess { self.watch() }
+        }
+    }
+
+    /// Once followed and with access: a store made before access was granted
+    /// may never hear of a change.
+    private func watch() {
+        let first = withLock { () -> Bool in
+            if watching || changed == nil { return false }
+            watching = true
+            return true
+        }
+        guard first else { return }
+        let store = EKEventStore()
+        _ = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: nil) { [weak self] _ in
+            self?.storeChanged()
+        }
+        // A store that never read may not be connected to the calendars.
+        _ = store.calendars(for: .event)
+        withLock { watched = store }
+    }
+
+    /// A sync says it many times over: one read, 2 s after the first.
+    private func storeChanged() {
+        let first = withLock { () -> Bool in
+            defer { pending = true }
+            return !pending
+        }
+        guard first else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) { [self] in
+            let changed = withLock { () -> (@Sendable () -> Void)? in
+                pending = false
+                return self.changed
+            }
+            changed?()
+        }
+    }
+
+    private func withLock<T>(_ body: () -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
     }
 
     func events(from start: Date, to end: Date, calendars names: [String]?) async throws -> [CalendarEntry] {

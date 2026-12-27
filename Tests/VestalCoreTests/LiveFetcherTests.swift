@@ -215,6 +215,7 @@ final class FakeCalendar: CalendarProvider, @unchecked Sendable {
     private let granted: Bool
     private let lock = NSLock()
     private var recorded: [Request] = []
+    private var changed: (@Sendable () -> Void)?
 
     init(entries: [CalendarEntry], granted: Bool = true) {
         self.entries = entries
@@ -226,6 +227,15 @@ final class FakeCalendar: CalendarProvider, @unchecked Sendable {
     }
 
     func requestAccess() async -> Bool { granted }
+
+    func follow(_ changed: (@Sendable () -> Void)?) {
+        withLock { self.changed = changed }
+    }
+
+    var isFollowed: Bool { withLock { changed != nil } }
+
+    /// Says that an event changed, as EventKit does.
+    func change() { withLock { changed }?() }
 
     func events(from start: Date, to end: Date, calendars: [String]?) async throws -> [CalendarEntry] {
         withLock { recorded.append(Request(start: start, end: end, calendars: calendars)) }

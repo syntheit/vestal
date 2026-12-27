@@ -133,3 +133,5 @@
 - `vestal sources --json`: the player source of a `media` widget has the origin `inline`, like every other source defined in a widget. It was `adapter`, which is gone.
 - A config file that can't be read or parsed says so in a line at the top of the dashboard, with the reason. Before, a start with one showed the default dashboard and a reload changed nothing, and only `vestal status` told. The line goes once the file is fixed.
 - A `run`, a link or a `toggleTodo` that failed also shows its reason there, until the dashboard hides or a later one works. A link that failed to open after the dashboard hid shows it the next time.
+- macOS: a new or changed event in the system's calendar shows within seconds, not at the `calendar` source's next `refresh`.
+- macOS: a change of track reads only the `media` sources that the shown view reads, once. It also read the built-in one, which nothing may show.

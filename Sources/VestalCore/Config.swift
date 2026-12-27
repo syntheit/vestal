@@ -384,6 +384,12 @@ public struct SourceConfig: Codable, Equatable, Sendable {
     /// Fetched only while the dashboard is shown.
     public var isVisibleOnly: Bool { when == "visible" }
 
+    /// A `calendar` that names no calendars of its own (`ics`, `caldav`,
+    /// `thunderbird`): it reads the system's (EventKit).
+    public var readsSystemCalendar: Bool {
+        type == "calendar" && (ics ?? []).isEmpty && (caldav ?? []).isEmpty && thunderbird == nil
+    }
+
     /// `refresh` in seconds; the type's default if it doesn't parse.
     public var refreshSeconds: TimeInterval {
         ConfigDuration.seconds(refresh)
