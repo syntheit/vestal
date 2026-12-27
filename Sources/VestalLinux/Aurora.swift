@@ -77,8 +77,9 @@ final class AuroraArea {
     private var pendingRadius = 0.0
     /// Whether a backdrop is set (waiting to be blurred, or drawn).
     private(set) var hasBackdrop = false
-    /// Called after each blur with the time it took, in ms, for the log.
-    var onBackdropBlurred: ((Double) -> Void)?
+    /// Called after each blur, for the log, with the milliseconds it took
+    /// when traced.
+    var onBackdropBlurred: ((Double?) -> Void)?
 
     init() {
         widget = gtk_gl_area_new()
