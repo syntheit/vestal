@@ -26,7 +26,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `loading` | `hide`, `show` or a widget | `hide` | While this widget's own `source` has never produced data. `show` renders with `.` = `null`. |
 | `style` | object | inherited | Text style, inherited by everything under it (`vestal docs styling`). |
 | `width`, `height` | number, `"fill"`, `"fit"` | `"fit"` | Points; `fill` takes the space the parent offers. |
-| `minWidth`, `maxWidth` | number | none | |
+| `minWidth`, `maxWidth`, `minHeight`, `maxHeight` | number | none | |
 | `padding` | number or `[top, right, bottom, left]` | `0` | |
 | `background` | color | none | Painted behind the padded frame. |
 | `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
@@ -47,7 +47,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 - A stack or row places its visible children in order with `gap` between them (a child's `spaceBefore` replaces the gap before it).
 - `fill` takes the space left over on that axis, shared equally among `fill` siblings. A container with a `fill` child is itself `fill` on that axis. Without a size a widget fits its content.
-- Text wraps unless `lines` limits it; then it is cut with `…`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom (on macOS at once), so keep lists short with `limit`.
+- Text wraps unless `lines` limits it; then it is cut with `…`. With `lines: 1` a line break in the text is a space. On Linux a text that both has line breaks and wraps can take more than `lines`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom (on macOS at once), so keep lists short with `limit`.
 - A view's root is at most `maxWidth` (680) wide, centered on the screen both ways (`vestal docs views`).
 
 ## Containers
@@ -260,7 +260,7 @@ Five primitives draw many values at once. They share `sparkline`'s conventions: 
 
 A bar chart. `values` is an expression (or a literal array) giving numbers, or objects `{"value", "label", "color"}`; a `null` value is an empty slot. `max` is the value of a full bar (a number or an expression; default the largest value). `color` is one color for every bar, or `{"steps": …}` applied to each bar's value; an object's own `color` wins.
 
-`orientation: "vertical"` (default) draws columns, 160 wide and 48 tall unless `width` and `height` say otherwise (`height` is the columns' height). The columns share the width, `gap` (3) apart, or are `barWidth` wide, in which case the widget is as wide as they are. With `labels: true` (default `false`) each `label` is drawn small and dim under its column; an empty label draws nothing, and a label wider than its column is cut with `…`, so label every Nth bar for a long series. `orientation: "horizontal"` draws a row per bar: its `label` before the bar, the bar (`barWidth` thick, 6; `gap` between rows, 6), and its value after it, rounded, or through `format` (a text format name, as on `text`). `labels` defaults to `true` there; `labelWidth` fixes the label column's width (default the widest label). Horizontal bars fill the width.
+`orientation: "vertical"` (default) draws columns, 160 wide and 48 tall unless `width` and `height` say otherwise (`height` is the columns' height). The columns share the width, `gap` (3) apart, or are `barWidth` wide, in which case the widget is as wide as they are. With `labels: true` (default `false`) each `label` is drawn small and dim under its column; an empty label draws nothing, and a label wider than its column is cut with `…`, so label every Nth bar for a long series. `orientation: "horizontal"` draws a row per bar: its `label` before the bar, the bar (`barWidth` thick, 6; `gap` between rows, 6), and its value after it, rounded, or through `format` (a text format name, as on `text`). `labels` defaults to `true` there; `labelWidth` fixes the label column's width (default the widest label). Horizontal bars fill the width and are as tall as their rows unless `width` and `height` say otherwise.
 
 ```json
 { "type": "bars", "source": "system", "values": "[{value: .cpu.load[0], label: \"1m\"}, {value: .cpu.load[1], label: \"5m\"}, {value: .cpu.load[2], label: \"15m\"}]", "labels": true, "barWidth": 24, "gap": 8, "height": 48, "color": { "steps": [[0, "good"], [2, "warn"], [4, "bad"]] } }

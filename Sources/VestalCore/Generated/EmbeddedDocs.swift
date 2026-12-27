@@ -1130,7 +1130,7 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 
 - `--json`: `{"file", "status", "counts": {"error", "warning", "info"}, "diagnostics": [...]}`. Each diagnostic has `severity`, `code`, `pointer`, `layer` (`user`, `platform.macos`, `platform.linux` or `defaults`), `message`, and where they apply `suggestion` (the best) and `suggestions` (up to 3), `expected` and `found`, `line` and `column`, `exprOffset`, and `platform` (for a finding only the other OS's block causes).
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
-- `--commands`: list the programs the config can run: `command` sources (named, inline, from a source template, or made by a preset such as `containers`, in popups too), `command` secrets, `run` actions in widgets, views, global keys and templates, the `systemBar` privacy toggle and what `systemHealth` runs for its hosts. For each: where it is defined (pointer), what triggers it, the environment keys it adds, whether the program is on this machine's `PATH`, and the argv as written (text holes are never evaluated). It misses some: the program of a `claude` or `codex` source, and the privacy toggle or foyer hosts of a widget written inside another widget or a view. So neither the list nor `runs no commands` proves that a config is safe: read the file too. Exit 0.
+- `--commands`: list the programs the config can run: `command` sources (named, inline, from a source template, or made by a preset such as `containers`, in popups too), `command` secrets, `run` actions in widgets, views, global keys and templates, the `systemBar` privacy toggle and what `systemHealth` runs for its hosts. For each: where it is defined (pointer), what triggers it, the environment keys it adds, whether the program is on this machine's `PATH`, and the argv as written (text holes are never evaluated). It misses some: the program of a `claude` or `codex` source, and the privacy toggle of a widget written inside another widget or a view. So neither the list nor `runs no commands` proves that a config is safe: read the file too. Exit 0.
 
 Severities: error (that part won't work; the rest still runs), warning (ignored or defaulted), info (advice, such as `legacy` notes about linked widgets).
 
@@ -1583,9 +1583,9 @@ Where each kind appears:
 | `$data` | The nearest source's data, unaffected by rows or `input`. |
 | `$item`, `$index` | The current row and its position from 0. Only inside a row. |
 | `$parent` | The enclosing row's item, in a nested list. |
-| `$value` | The node's own resolved `value`, in its color and style fields and in `text` or `suffix` next to a `value`. |
+| `$value` | The node's own resolved `value`, in its color and style fields (a table column's too) and in `text` or `suffix` next to a `value`. |
 | `$sources` | Every named source's data: `$sources.system.cpu.percent`, `$sources["host:harbor"]`. |
-| `$meta` | The nearest source's metadata: `{name, fetchedAt, age, ok, error, stale, loaded}`. `meta("name")` gives another source's. |
+| `$meta` | The nearest source's metadata: `{name, fetchedAt, age, ok, error, stale, loaded}`. `meta("name")` gives another source's. `age` and `stale` move with the clock. |
 | `$history` | `$history.<source>.<name>`: an array of numbers, oldest first. |
 | `$params`, `$<param>` | Template parameters that hold data (`vestal docs templates`). |
 | `$widget` | The key of the enclosing entry in `widgets`, or `""` for an inline widget. |
@@ -1624,7 +1624,7 @@ The path fields `pick`, `picks.*` and `weatherCard`'s `fields.*` are dot paths: 
 
 ## When things are evaluated
 
-For every widget, vestal records the sources it reads (its `source`, `$sources.<name>`, `meta("<name>")`, `$history.<name>`; a computed key such as `$sources[$x]` counts as every source) and whether it calls `now`. A widget is evaluated again when one of those sources gets new data, when the dashboard is shown, and every second while shown if it calls `now`. Nothing in the widget tree is evaluated while the dashboard is hidden. Source `transform`s and `history` values run whenever their source fetches.
+For every widget, vestal records the sources it reads (its `source`, `$sources.<name>`, `meta("<name>")`, `$history.<name>`; a computed key such as `$sources[$x]` counts as every source) and whether it moves with the clock: it calls `now` or `meta(…)`, or reads `$meta.age`, `$meta.stale` or the whole of `$meta`. A widget is evaluated again when one of those sources gets new data, when the dashboard is shown, and every second while shown if it moves with the clock. Nothing in the widget tree is evaluated while the dashboard is hidden. Source `transform`s and `history` values run whenever their source fetches.
 
 ## User functions
 
@@ -4093,7 +4093,7 @@ programs.vestal.starter = "agentops";
 | `typeface` | `system` | A named set of fonts that fills the four roles at once: `system`, `geist`, `inter`, `plex`, `instrument` or `fira` ([Fonts](#fonts)). |
 | `fonts` | the typeface's | `{ "display": family, "sans": family, "mono": family, "rounded": family }`; each entry overrides the typeface's family for that role. `null` or absent means the typeface's, else the platform default. |
 | `font` | none | Shorthand for `fonts.sans`. |
-| `scale` | `1` | Multiplies every text, icon and fixed size (numeric widths and heights, min/max sizes, column widths, the view's `maxWidth`, popup widths; not gaps or padding): for large screens or reading from afar. |
+| `scale` | `1` | Multiplies every text, icon and fixed size (numeric widths and heights, min/max sizes, column widths, the view's `maxWidth`, popup widths, corner radii, the thickness of rings and lines; not gaps, padding, borders, dividers or the `ticks` around a ring): for large screens or reading from afar. |
 | `density` | `comfortable` | How much room the built-in presets take. `"comfortable"`: the full-size look. `"compact"`: about half the height: a clock (every `face`) about two thirds the size with the date and world clocks on one line under it, no section titles or rules where the rows explain themselves (hosts, currencies, weather; the agenda keeps a small title), shorter and thinner bars, currencies and weather on one line each, plan-usage resets beside the bars, and about half the space between blocks. Same parameters at both; a template you override stays yours. The `title` of `systemHealth`, `keyValueList` and `weatherCard` is accepted and not drawn; a `section` (yours too) gets a small title and no rule. `vestal docs preset/<name>` shows both bodies. Views without a `gap` use `12` instead of `24`. `vestal print-config --expanded` shows the bodies in use. |
 | `icons` | platform | `native`: the macOS UI draws the presets' icons as SF Symbols (the default on macOS). `phosphor`: the bundled Phosphor font everywhere (`vestal docs icons`). |
 
@@ -4324,10 +4324,10 @@ Templates are expanded once, when the config loads, before anything is checked o
 1. An object that is exactly `{"param": "<name>"}` is replaced, anywhere in the body, by the parameter's value (or its `default`). `{"param": "privacy.command"}` reaches into an object parameter.
 2. When that value is `null` or absent, the enclosing key (or array element) is removed, as if never written.
 3. A `{"param": …}` array element whose value is an array is spliced in place: `"children": [header, {"param": "children"}]`.
-4. Data parameters are also bound as `$<name>` (and all together as `$params`) in every expression and text field of the body, and in its source-definition text. Code parameters (`expr`, `text`, `widget`, `widgets`) are only substituted, never bound, so an `expr` parameter named `value` doesn't hide the node's `$value`.
+4. Data parameters are also bound as `$<name>` (and all together as `$params`) in every expression and text field of the body, and in its source-definition text. Code parameters (`expr`, `text`, `widget`, `widgets`) are only substituted, never bound, so an `expr` parameter named `value` doesn't hide the node's `$value`. A computed value (`{"expr": …}`, or a color's `steps` with `of`) that the body reads as `$<name>` is evaluated on the data of the instance, after its `source` and `input`, so it can't use `$value` (check-config warns). One that is only put in place with `{"param": …}` is evaluated there, and may. An expression given to an instance sees that instance's own parameters first, defaults included, and then those of the template around it. Only a computed parameter's own name is the one around it: `"color": {"expr": "$color"}` passes the outer `color` on.
 5. Common widget fields on the instance (`source`, `when`, `width`, `spaceBefore`, `action`, …; `vestal docs widgets`) apply to the expanded root and win over the body's, except that `vars` merge, and a parameter named like a common field takes it instead.
 6. An instance key that is neither a parameter nor a common field is a warning with a did-you-mean. A missing `required` parameter or a value of the wrong type is an error, and that widget isn't shown.
-7. Templates may use templates, 16 deep at most. A cycle is an error.
+7. Templates may use templates, 16 deep at most. One that leads back to itself is an error; putting a `section` inside a `section` is not.
 8. A template may not take a primitive's name (`text`, `list`, …). A template named like a built-in is an error unless it sets `"override": true`, which replaces the built-in whole. To build on a preset, give yours a new name and use the preset inside it.
 
 Reserved variable names (`value`, `data`, `item`, …; `vestal docs expressions`) can't be data parameter names.
@@ -4368,10 +4368,10 @@ Data parameters are `$name` variables in the source body's `url`, `path`, `body`
 
 ## The legacy adapter
 
-Two behaviors link separate widgets, so a small adapter applies them before expansion, each reported by check-config as an info note with code `legacy`:
+Two behaviors reach outside the widget they belong to. check-config reports each as an info note with code `legacy`:
 
 1. The first `systemBar` of the default view whose privacy item shows gets the key `p`.
-2. Each `systemHealth` host with a `url` becomes the source `host:<name>` (`{"type": <provider>, "url": …, "refresh": <interval or 5s>}`).
+2. Each `systemHealth` host with a `url`, wherever the widget is, becomes the source `host:<name>` (`{"type": <provider>, "url": …, "refresh": <interval or 5s>}`).
 
 """#,
         "views": #"""
@@ -4459,7 +4459,7 @@ programs.vestal.settings = {
 
 ## Popups
 
-One popup at a time, opened by a `popup` action (`vestal docs actions`). The UI draws it centered over a `scrim` backdrop, in a card (`bg`, radius 14, a thin white border). Escape or a click on the backdrop closes it. Its content is an ordinary widget tree and updates live; its node ids start with `popup/`.
+One popup at a time, opened by a `popup` action (`vestal docs actions`). The UI draws it centered over a `scrim` backdrop, in a card (`bg`, radius 14, a thin white border). Escape or a click on the backdrop closes it. Its content is an ordinary widget tree and updates live; its node ids start with `popup/`, so don't name a view `popup` (check-config warns).
 
 """#,
         "widgets": #"""
@@ -4491,7 +4491,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `loading` | `hide`, `show` or a widget | `hide` | While this widget's own `source` has never produced data. `show` renders with `.` = `null`. |
 | `style` | object | inherited | Text style, inherited by everything under it (`vestal docs styling`). |
 | `width`, `height` | number, `"fill"`, `"fit"` | `"fit"` | Points; `fill` takes the space the parent offers. |
-| `minWidth`, `maxWidth` | number | none | |
+| `minWidth`, `maxWidth`, `minHeight`, `maxHeight` | number | none | |
 | `padding` | number or `[top, right, bottom, left]` | `0` | |
 | `background` | color | none | Painted behind the padded frame. |
 | `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
@@ -4512,7 +4512,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 - A stack or row places its visible children in order with `gap` between them (a child's `spaceBefore` replaces the gap before it).
 - `fill` takes the space left over on that axis, shared equally among `fill` siblings. A container with a `fill` child is itself `fill` on that axis. Without a size a widget fits its content.
-- Text wraps unless `lines` limits it; then it is cut with `…`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom (on macOS at once), so keep lists short with `limit`.
+- Text wraps unless `lines` limits it; then it is cut with `…`. With `lines: 1` a line break in the text is a space. On Linux a text that both has line breaks and wraps can take more than `lines`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom (on macOS at once), so keep lists short with `limit`.
 - A view's root is at most `maxWidth` (680) wide, centered on the screen both ways (`vestal docs views`).
 
 ## Containers
@@ -4725,7 +4725,7 @@ Five primitives draw many values at once. They share `sparkline`'s conventions: 
 
 A bar chart. `values` is an expression (or a literal array) giving numbers, or objects `{"value", "label", "color"}`; a `null` value is an empty slot. `max` is the value of a full bar (a number or an expression; default the largest value). `color` is one color for every bar, or `{"steps": …}` applied to each bar's value; an object's own `color` wins.
 
-`orientation: "vertical"` (default) draws columns, 160 wide and 48 tall unless `width` and `height` say otherwise (`height` is the columns' height). The columns share the width, `gap` (3) apart, or are `barWidth` wide, in which case the widget is as wide as they are. With `labels: true` (default `false`) each `label` is drawn small and dim under its column; an empty label draws nothing, and a label wider than its column is cut with `…`, so label every Nth bar for a long series. `orientation: "horizontal"` draws a row per bar: its `label` before the bar, the bar (`barWidth` thick, 6; `gap` between rows, 6), and its value after it, rounded, or through `format` (a text format name, as on `text`). `labels` defaults to `true` there; `labelWidth` fixes the label column's width (default the widest label). Horizontal bars fill the width.
+`orientation: "vertical"` (default) draws columns, 160 wide and 48 tall unless `width` and `height` say otherwise (`height` is the columns' height). The columns share the width, `gap` (3) apart, or are `barWidth` wide, in which case the widget is as wide as they are. With `labels: true` (default `false`) each `label` is drawn small and dim under its column; an empty label draws nothing, and a label wider than its column is cut with `…`, so label every Nth bar for a long series. `orientation: "horizontal"` draws a row per bar: its `label` before the bar, the bar (`barWidth` thick, 6; `gap` between rows, 6), and its value after it, rounded, or through `format` (a text format name, as on `text`). `labels` defaults to `true` there; `labelWidth` fixes the label column's width (default the widest label). Horizontal bars fill the width and are as tall as their rows unless `width` and `height` say otherwise.
 
 ```json
 { "type": "bars", "source": "system", "values": "[{value: .cpu.load[0], label: \"1m\"}, {value: .cpu.load[1], label: \"5m\"}, {value: .cpu.load[2], label: \"15m\"}]", "labels": true, "barWidth": 24, "gap": 8, "height": 48, "color": { "steps": [[0, "good"], [2, "warn"], [4, "bad"]] } }

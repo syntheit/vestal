@@ -15,8 +15,10 @@ import Foundation
 // replays the last tick's results up to its first expression that reads the
 // time (or `$meta`, whose age moves with it): with the same data and the same
 // results before it, everything before that one evaluates to what it did a
-// second ago, so only what follows is evaluated again. Not thread-safe: one
-// pass, one thread.
+// second ago, so only what follows is evaluated again. That saves 0 to 31% of
+// a tick's instructions: 31% on the default dashboard, 28% on a full one, 23%
+// on the markets starter, 2% and 0% on media and homelab.
+// Not thread-safe: one pass, one thread.
 
 /// An action as written and the scope it was written in, for `invoke` and
 /// keys.
@@ -458,11 +460,8 @@ final class RenderPass {
         return items.enumerated().map { index, item in
             var raw = String(index)
             if case .string(let expression)? = w["rowId"] {
-                var s = scope
-                s.dot = item
-                s.vars["item"] = item
-                s.vars["index"] = .number(Double(index))
-                if let value = eval(expression, id: id, field: "rowId", scope: s), value != .null {
+                if let value = eval(expression, id: id, field: "rowId", scope: rowScope(scope, item: item, index: index)),
+                   value != .null {
                     raw = TextTemplate.stringify(value)
                 }
             }
@@ -547,15 +546,16 @@ final class RenderPass {
         for (index, item) in rows.enumerated() {
             let s = rowScope(scope, item: item, index: index)
             for (c, spec) in specs.enumerated() {
-                var cellStyle = style(spec["style"], over: s.style, id: id, scope: s, value: nil)
-                var content: String
-                var value: JQValue?
+                let content: String
+                var value: JQValue = .null
                 if case .string(let expression)? = spec["value"] {
-                    value = eval(expression, id: id, field: "columns[\(c)].value", scope: s)
-                    content = value.map { formatted($0, spec["format"], id: id, scope: s) } ?? "–"
+                    let result = eval(expression, id: id, field: "columns[\(c)].value", scope: s)
+                    value = result ?? .null
+                    content = result.map { formatted($0, spec["format"], id: id, scope: s) } ?? "–"
                 } else {
                     content = renderText(spec["text"]?.stringValue ?? "", id: id, field: "columns[\(c)].text", scope: s)
                 }
+                var cellStyle = style(spec["style"], over: s.style, id: id, scope: s, value: value)
                 if let color = spec["color"] { cellStyle.color = self.color(color, id: id, field: "color", scope: s, value: value) ?? cellStyle.color }
                 var cell = textNode(id: "\(ids[index])/\(c)", text: content, style: cellStyle, lines: 1,
                                     align: RenderTextAlign(rawValue: spec["align"]?.stringValue ?? "start") ?? .start)
@@ -609,11 +609,7 @@ final class RenderPass {
             return nil
         }
         var merged = chosen
-        for field in ["width", "height", "minWidth", "maxWidth", "padding", "background", "border", "radius", "opacity",
-                      "clip", "spaceBefore", "alignSelf", "span", "action", "key", "keyHint", "alt"]
-        where merged[field] == nil && w[field] != nil {
-            merged[field] = w[field]
-        }
+        merged.merge(w.filter { WidgetTypes.boxFields.contains($0.key) }) { own, _ in own }
         return build(merged, id: "\(id)/\(segment)", scope: scope, axis: axis)
     }
 
@@ -660,8 +656,20 @@ final class RenderPass {
     }
 
     func textNode(id: String, text: String, style: TextStyle, lines: Int?, align: RenderTextAlign) -> RenderNode {
-        RenderNode(id: id, .text(.init(text: style.cased(text), size: style.size, weight: style.weight, font: style.font,
+        let text = lines.map { Self.limit(text, toLines: $0) } ?? text
+        return RenderNode(id: id, .text(.init(text: style.cased(text), size: style.size, weight: style.weight, font: style.font,
                                        color: style.color, tracking: style.tracking, lines: lines, textAlign: align)))
+    }
+
+    /// `text` in at most `lines` lines before wrapping, which is all that a UI
+    /// limits: on one line newlines are spaces, else the last line kept ends in
+    /// an ellipsis.
+    static func limit(_ text: String, toLines lines: Int) -> String {
+        guard text.contains(where: \.isNewline) else { return text }
+        var kept = text.split(omittingEmptySubsequences: lines == 1, whereSeparator: \.isNewline)
+        if lines == 1 { return kept.joined(separator: " ") }
+        while kept.last?.isEmpty == true { kept.removeLast() }
+        return kept.prefix(lines).joined(separator: "\n") + (kept.count > lines ? "…" : "")
     }
 
     private func icon(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode {
@@ -699,7 +707,8 @@ final class RenderPass {
             return Swift.min(Swift.max((v - min) / (max - min), 0), 1)
         }
         let barColor = w["color"].flatMap { color($0, id: id, field: "color", scope: s, value: s.vars["value"]) } ?? "accent"
-        var bar = RenderNode.Bar(value: fraction(value) ?? 0, radius: number(w["radius"], id: id, field: "radius", scope: s) ?? 2)
+        var bar = RenderNode.Bar(value: fraction(value) ?? 0,
+                                 radius: (number(w["radius"], id: id, field: "radius", scope: s) ?? 2) * scope.style.scale)
         if let overlay = fraction(numeric(w["overlay"], id: id, field: "overlay", scope: s)), overlay > 0 {
             bar.overlay = overlay
             bar.overlayColor = w["overlayColor"].flatMap { color($0, id: id, field: "overlayColor", scope: s, value: nil) } ?? "#ffffff33"
@@ -711,7 +720,7 @@ final class RenderPass {
         if let tick = fraction(numeric(w["tick"], id: id, field: "tick", scope: s)) {
             bar.tick = tick
             bar.tickColor = w["tickColor"].flatMap { color($0, id: id, field: "tickColor", scope: s, value: nil) } ?? "#ffffff8c"
-            bar.tickOverhang = Swift.max(0, number(w["tickOverhang"], id: id, field: "tickOverhang", scope: s) ?? 0)
+            bar.tickOverhang = Swift.max(0, number(w["tickOverhang"], id: id, field: "tickOverhang", scope: s) ?? 0) * scope.style.scale
         }
         if case .array(let stops)? = w["gradient"] {
             let colors = stops.compactMap { color($0, id: id, field: "gradient", scope: s, value: nil) }
@@ -780,7 +789,7 @@ final class RenderPass {
         var ringContent = RenderNode.Ring(
             value: fraction,
             sweep: number(w["sweep"], id: id, field: "sweep", scope: s) ?? 270,
-            thickness: number(w["thickness"], id: id, field: "thickness", scope: s) ?? 6,
+            thickness: (number(w["thickness"], id: id, field: "thickness", scope: s) ?? 6) * scope.style.scale,
             color: ringColor,
             trackColor: w["trackColor"].flatMap { color($0, id: id, field: "trackColor", scope: s, value: nil) }
                 ?? model.palette.hexValue(ringColor).map { RenderPalette.withAlpha($0, 0.15) },
@@ -829,7 +838,7 @@ final class RenderPass {
         spark.max = numeric(w["max"], id: id, field: "max", scope: s)
         spark.color = w["color"].flatMap { color($0, id: id, field: "color", scope: s, value: s.vars["value"]) } ?? "accent"
         spark.fill = w["fill"].flatMap { color($0, id: id, field: "fill", scope: s, value: s.vars["value"]) }
-        spark.strokeWidth = number(w["strokeWidth"], id: id, field: "strokeWidth", scope: s) ?? 1.5
+        spark.strokeWidth = (number(w["strokeWidth"], id: id, field: "strokeWidth", scope: s) ?? 1.5) * scope.style.scale
         spark.dot = bool(w["dot"], id: id, field: "dot", scope: s) ?? false
         if let at = numeric(w["dotAt"], id: id, field: "dotAt", scope: s) {
             spark.dotAt = Swift.min(Swift.max(at, 0), 1)
@@ -949,7 +958,7 @@ final class RenderPass {
         if let v = number(w["radius"], id: id, field: "radius", scope: scope) {
             switch node.content {
             case .bar, .stackedBar, .heatmap, .image: break
-            default: node.radius = v
+            default: node.radius = v * scale
             }
         }
         if let v = number(w["opacity"], id: id, field: "opacity", scope: scope) { node.opacity = Swift.min(Swift.max(v, 0), 1) }
@@ -1177,7 +1186,8 @@ final class RenderPass {
         var pending = vars.keys.sorted()
         var dependencies: [String: Set<String>] = [:]
         for name in pending {
-            if case .string(let expression)? = vars[name], case .success(let compiled) = model.environment.compile(expression) {
+            if let expression = vars[name]?.stringValue ?? vars[name]?.objectValue?["expr"]?.stringValue,
+               case .success(let compiled) = model.environment.compile(expression) {
                 dependencies[name] = compiled.references.variableNames.intersection(vars.keys).subtracting([name])
             }
         }
@@ -1266,10 +1276,15 @@ final class RenderPass {
         } else {
             result = model.environment.first(compiled, input: scope.dot, variables: scope.vars, context: context).map { $0.map { [$0] } ?? [] }
         }
-        if context.nowWasCalled { usesNow = true }
+        let metaPaths = compiled.references.variables.filter { $0.name == "meta" }.map(\.path)
+        // A source's age and staleness move with the clock, the rest of its
+        // metadata with a fetch. What is read of a `meta(name)` isn't known.
+        if context.nowWasCalled || metaPaths.contains(where: { $0.first.map(["age", "stale"].contains) ?? true })
+            || compiled.references.calls.contains(where: { $0.name == "meta" }) {
+            usesNow = true
+        }
         if steady {
-            let reads = context.nowWasCalled || data.metaReads != metaReads
-                || compiled.references.variables.contains { $0.name == "meta" }
+            let reads = context.nowWasCalled || data.metaReads != metaReads || !metaPaths.isEmpty
             if reads { moved = true }
             recorded.append(MemoEntry(expression: expression, id: id, field: field, all: all,
                                       outputs: reads ? nil : try? result.get()))
@@ -1289,7 +1304,7 @@ final class RenderPass {
     /// (`load`'s 0 to 100 as 0 to 1, `weather`'s condition, `artmesh`'s
     /// picture), with the problems found. Nothing is read from a source
     /// that has no data yet.
-    func renderBackground(_ spec: BackgroundSpec) -> (params: RenderBackground, diagnostics: [RenderDiagnostic]) {
+    func renderBackground(_ spec: BackgroundSpec) -> (params: RenderBackground, child: RenderedChild) {
         begin()
         let id = "theme.background"
         var scope = baseScope()
@@ -1321,7 +1336,7 @@ final class RenderPass {
         default:
             break
         }
-        return (params, diagnostics)
+        return (params, finish(nil))
     }
 
     /// A string field that is an expression (a `{"expr"}` wrapper also works).

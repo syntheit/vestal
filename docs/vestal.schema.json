@@ -7363,7 +7363,7 @@
         },
         "scale": {
           "default": 1,
-          "description": "Multiplies every text, icon and fixed size (not gaps or padding).",
+          "description": "Multiplies every text, icon and fixed size, corner radii and line widths included (not gaps, padding, borders or dividers).",
           "examples": [
             1.25
           ],
@@ -8115,6 +8115,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -8130,6 +8149,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -8618,6 +8656,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -8633,6 +8690,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -9081,6 +9157,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -9096,6 +9191,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -9545,6 +9659,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -9560,6 +9693,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -10007,6 +10159,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -10022,6 +10193,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -10495,6 +10685,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -10510,6 +10719,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -11102,6 +11330,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -11117,6 +11364,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -11544,6 +11810,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -11559,6 +11844,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -12111,6 +12415,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -12126,6 +12449,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -12595,6 +12937,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -12610,6 +12971,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -13025,6 +13405,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -13040,6 +13439,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -13502,6 +13920,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -13517,6 +13954,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -13936,6 +14392,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -13951,6 +14426,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -14465,6 +14959,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -14480,6 +14993,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -15012,6 +15544,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -15027,6 +15578,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -15529,6 +16099,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -15544,6 +16133,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -16016,6 +16624,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -16031,6 +16658,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -16468,6 +17114,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -16483,6 +17148,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -16953,6 +17637,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -16968,6 +17671,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -17442,6 +18164,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -17457,6 +18198,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -17929,6 +18689,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -17944,6 +18723,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -18350,6 +19148,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -18365,6 +19182,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -18806,6 +19642,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -18821,6 +19676,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -19269,6 +20143,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -19284,6 +20177,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -19714,6 +20626,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -19729,6 +20660,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -20186,6 +21136,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -20201,6 +21170,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -20679,6 +21667,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -20694,6 +21701,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -21193,6 +22219,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -21208,6 +22253,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -21712,6 +22776,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -21727,6 +22810,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -22211,6 +23313,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -22226,6 +23347,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -22763,6 +23903,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -22789,6 +23948,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -23388,6 +24566,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -23403,6 +24600,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -23857,6 +25073,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -23872,6 +25107,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -24370,6 +25624,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -24385,6 +25658,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -24863,6 +26155,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -24888,6 +26199,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -25418,6 +26748,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -25433,6 +26782,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -25897,6 +27265,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -25912,6 +27299,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -26348,6 +27754,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -26363,6 +27788,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -26856,6 +28300,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -26871,6 +28334,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -27374,6 +28856,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -27389,6 +28890,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -27835,6 +29355,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -27850,6 +29389,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -28407,6 +29965,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -28422,6 +29999,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -28933,6 +30529,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -28948,6 +30563,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -29416,6 +31050,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -29431,6 +31084,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -29851,6 +31523,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -29866,6 +31557,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -30286,6 +31996,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -30301,6 +32030,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -30752,6 +32500,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -30767,6 +32534,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -31234,6 +33020,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -31249,6 +33054,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -31690,6 +33514,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -31705,6 +33548,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -33352,6 +35214,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -33377,6 +35258,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -35268,6 +37168,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -35294,6 +37213,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -35891,6 +37829,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -35906,6 +37863,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -36446,6 +38422,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -36461,6 +38456,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -36896,6 +38910,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -36911,6 +38944,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -37330,6 +39382,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -37365,6 +39436,25 @@
           "description": "The least space.",
           "examples": [
             8
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -37877,6 +39967,25 @@
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -37902,6 +40011,25 @@
             0
           ],
           "x-vestal-kind": "expr",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "minWidth": {
@@ -38440,6 +40568,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -38455,6 +40602,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -38917,6 +41083,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -38932,6 +41117,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -39456,6 +41660,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -39471,6 +41694,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -39954,6 +42196,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -39969,6 +42230,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -40417,6 +42697,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -40432,6 +42731,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -40868,6 +43186,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -40883,6 +43220,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -41397,6 +43753,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -41412,6 +43787,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -41952,6 +44346,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -41967,6 +44380,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -42460,6 +44892,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -42475,6 +44926,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -43183,6 +45653,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -43198,6 +45687,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -43736,6 +46244,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -43751,6 +46278,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -44241,6 +46787,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -44256,6 +46821,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -44727,6 +47311,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -44742,6 +47345,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -45174,6 +47796,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -45189,6 +47830,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -45608,6 +48268,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -45623,6 +48302,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -46068,6 +48766,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -46083,6 +48800,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -46507,6 +49243,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -46522,6 +49277,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -47032,6 +49806,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "maxHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest height.",
+          "examples": [
+            200
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "maxWidth": {
           "anyOf": [
             {
@@ -47047,6 +49840,25 @@
           "description": "The largest width.",
           "examples": [
             400
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "minHeight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The least height.",
+          "examples": [
+            40
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"

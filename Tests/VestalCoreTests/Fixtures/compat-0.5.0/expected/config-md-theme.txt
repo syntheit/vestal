@@ -72,11 +72,11 @@ render --view main
           {"align":"center","axis":"h","gap":10,"id":"main/systems/1/@<host>/2","type":"stack"}
             {"align":"center","axis":"h","gap":4,"id":"main/systems/1/@<host>/2/0","type":"stack"}
               {"color":"dim","id":"main/systems/1/@<host>/2/0/0","lines":1,"minWidth":"<w>","size":9.9,"text":"CPU","textAlign":"end","type":"text","weight":600}
-              {"color":"cyan","height":6.6000000000000005,"id":"main/systems/1/@<host>/2/0/1","trackColor":"#7dcfff26","type":"bar","value":0.23,"width":52.800000000000004}
+              {"color":"cyan","height":6.6000000000000005,"id":"main/systems/1/@<host>/2/0/1","radius":2.2,"trackColor":"#7dcfff26","type":"bar","value":0.23,"width":52.800000000000004}
               {"color":"subtle","font":"mono","id":"main/systems/1/@<host>/2/0/2","lines":1,"minWidth":"<w>","size":11,"text":"23%","type":"text"}
             {"align":"center","axis":"h","gap":4,"id":"main/systems/1/@<host>/2/1","type":"stack"}
               {"color":"dim","id":"main/systems/1/@<host>/2/1/0","lines":1,"minWidth":"<w>","size":9.9,"text":"RAM","textAlign":"end","type":"text","weight":600}
-              {"color":"purple","height":6.6000000000000005,"id":"main/systems/1/@<host>/2/1/1","overlay":0.12,"overlayColor":"#ffffff33","trackColor":"#ba99f726","type":"bar","value":0.61,"width":52.800000000000004}
+              {"color":"purple","height":6.6000000000000005,"id":"main/systems/1/@<host>/2/1/1","overlay":0.12,"overlayColor":"#ffffff33","radius":2.2,"trackColor":"#ba99f726","type":"bar","value":0.61,"width":52.800000000000004}
               {"color":"subtle","font":"mono","id":"main/systems/1/@<host>/2/1/2","lines":1,"minWidth":"<w>","size":11,"text":"61%","type":"text"}
             {"color":"subtle","font":"mono","id":"main/systems/1/@<host>/2/2","size":12.100000000000001,"text":"54°","type":"text"}
             {"color":"dim","font":"mono","id":"main/systems/1/@<host>/2/3","size":12.100000000000001,"text":"3d","type":"text"}

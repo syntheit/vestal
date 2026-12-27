@@ -92,7 +92,7 @@ public enum PressCommand {
             return json ? Output(status: 1, stdout: AnyJSON.object(["key": .string(normalized), "binding": .null]).canonicalText() + "\n")
                         : Output(status: 1, stdout: text)
         }
-        let popupBefore = session.popup != nil
+        let popupBefore = session.popupShows
         let effects = session.key(normalized, data: data, now: prepared.now)
         let described = effects.map { describe($0, session: session, popupBefore: popupBefore) }
         if json {

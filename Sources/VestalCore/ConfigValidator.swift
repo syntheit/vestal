@@ -125,8 +125,8 @@ private struct Walker {
             if shown == "main" { add(.missingKey, "views.main", "missing; the dashboard shows nothing") }
         }
         // Inline sources inside the engine's widgets get the source checks.
-        for (definition, path) in v04.inlineSources { _ = source(definition, path) }
-        // An inline source was looked at as a field and as a source.
+        for inline in v04.inlineSources { source(inline.definition, inline.path, params: inline.params) }
+        // A legacy widget's source name is looked up by both walkers.
         for warning in v04.warnings where !warnings.contains(warning) { warnings.append(warning) }
     }
 
@@ -324,37 +324,37 @@ private struct Walker {
             if name.hasPrefix("inline:") {
                 add(.invalidValue, "sources.\(name)", "names starting with \"inline:\" are for inline sources; rename it")
             }
-            _ = source(entry, "sources.\(name)")
+            source(entry, "sources.\(name)")
         }
     }
 
-    /// One source definition, named or inline. Returns
-    /// its canonical type when it has a known one.
-    private mutating func source(_ entry: AnyJSON, _ path: String) -> String? {
+    /// One source definition, named or inline; `params` are those of the
+    /// template it is written in.
+    private mutating func source(_ entry: AnyJSON, _ path: String, params: Set<String> = []) {
         guard let source = object(entry, path, "source ignored"),
               let type = entryType(source, path, what: "source")
-        else { return nil }
+        else { return }
         let canonical = SourceConfig.canonicalType(type)
         if SourceConfig.keysByType[canonical] == nil, let template = v04.registry.lookup(type), template.isSource {
             // A source template: the expansion checks its parameters.
-            v04.sourceFields(source, path: path, params: [])
+            v04.sourceFields(source, path: path, params: params)
             let body = template.source?.objectValue ?? [:]
-            let concrete = body["type"]?.stringValue.map(SourceConfig.canonicalType)
             // The key without which the expanded source can't run at all.
-            if let concrete, let key = ["http": "url", "command": "argv", "file": "path"][concrete],
+            if let concrete = body["type"]?.stringValue.map(SourceConfig.canonicalType),
+               let key = ["http": "url", "command": "argv", "file": "path"][concrete],
                isAbsent(body[key]), isAbsent(source[key]) {
                 add(.missingKey, path, "missing \"\(key)\": the \(concrete) source that template \"\(type)\" makes has none; it never fetches")
             }
-            return concrete
+            return
         }
         guard let keys = SourceConfig.keysByType[canonical] else {
             add(.unknownType, "\(path).type",
                 "unknown source type \"\(type)\" (expected \(ConfigValidator.alternatives(Self.names(SourceConfig.keysByType))))",
                 suggestions: DidYouMean.suggestions(for: type, among: Self.names(SourceConfig.keysByType)), found: type)
-            return nil
+            return
         }
         checkKeys(source, keys, path, for: "\(canonical) sources")
-        v04.sourceFields(source, path: path, params: [])
+        v04.sourceFields(source, path: path, params: params)
         duration(source["refresh"], "\(path).refresh", default: SourceConfig.defaultRefresh(for: canonical))
         if keys.contains("parse") {
             oneOf(source["parse"], "\(path).parse",
@@ -467,7 +467,6 @@ private struct Walker {
         default:
             break
         }
-        return canonical
     }
 
     /// `history`: name → `{value, size, every}`.
@@ -600,9 +599,13 @@ private struct Walker {
     /// JSON, never a calendar source.
     private mutating func widgetSource(_ widget: [String: AnyJSON], _ path: String, required: Bool, calendar: Bool) {
         // An inline source: checked like a named one.
-        if case .object? = widget["source"] {
-            guard let type = source(widget["source"]!, "\(path).source") else { return }
-            checkReads(type, "\(path).source", calendar: calendar, what: "the inline source")
+        if case .object(let definition)? = widget["source"] {
+            v04.inlineSources.append((widget["source"]!, "\(path).source", []))
+            guard let written = definition["type"]?.stringValue else { return }
+            let type = SourceConfig.canonicalType(v04.registry.lookup(written)?.source?.objectValue?["type"]?.stringValue ?? written)
+            if SourceConfig.keysByType[type] != nil {
+                checkReads(type, "\(path).source", calendar: calendar, what: "the inline source")
+            }
             return
         }
         guard let source = string(widget["source"], "\(path).source") else {

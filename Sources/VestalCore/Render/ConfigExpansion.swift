@@ -3,11 +3,12 @@ import Foundation
 // MARK: - Config expansion
 //
 // After the layers are merged, and before the render engine reads the
-// config: the legacy adapter applies the two legacy couplings, templates
+// config: the legacy adapter gives a system bar its `p` key, templates
 // are expanded (widget templates in `widgets` and views, source templates in
 // `sources` and inline), and inline sources (a `source` given as an object,
 // also in a popup) become sources named `inline:<sha8>` after their canonical
 // JSON (SourceConfig.inlineName), so identical definitions share one fetch.
+// A systemHealth's hosts with a `url` become sources named `host:<name>`.
 // Popups are expanded when they open; until then only their sources are looked
 // for. The result is what `vestal print-config --expanded`
 // prints: widgets hold only the engine's own types, plus the internal keys
@@ -24,8 +25,9 @@ public struct ExpandedConfig: Equatable, Sendable {
     public var warnings: [ConfigWarning]
     /// Those of them about a source written in a widget, a view or a key.
     var sourceWarnings: [ConfigWarning] = []
-    /// Where each inline source was first met, as a path in `tree`; for one of
-    /// a popup, that starts with the widget or key that opens it.
+    /// Where each source written in a widget was first met, as a path in
+    /// `tree`; for one of a popup, that starts with the widget or key that
+    /// opens it.
     var inlineSourcePaths: [String: String] = [:]
     /// `legacy` info diagnostics: each coupling the adapter applied.
     public var notes: [ConfigWarning]
@@ -62,12 +64,13 @@ public enum ConfigExpansion {
         let registry = TemplateRegistry(userTemplates: top["templates"], density: ThemeConfig.density(top["theme"]))
         var expander = Expander(registry: registry, raw: top["widgets"]?.objectValue ?? [:])
         expander.warnings = registry.problems
+        expander.definedSources = Set((top["sources"]?.objectValue ?? [:]).keys)
         // Inline sources the user wrote are named first, so that a template
         // parameter holds the name.
         expander.nameWrittenSources(&top)
         let sourceWarnings = Array(expander.warnings.dropFirst(registry.problems.count))
 
-        // Sources: source templates, named and adapter-made.
+        // Sources: source templates.
         if case .object(var sources) = top["sources"] {
             for name in sources.keys.sorted() {
                 guard let definition = sources[name] else { continue }
@@ -118,7 +121,7 @@ public enum ConfigExpansion {
         sources.merge(expander.inlineSources) { named, _ in named }
         registerSparklineHistories(drawn, in: &sources)
         if !sources.isEmpty { top["sources"] = .object(sources) }
-        var expanded = ExpandedConfig(tree: .object(top), registry: registry, warnings: warnings, notes: notes)
+        var expanded = ExpandedConfig(tree: .object(top), registry: registry, warnings: warnings, notes: notes + expander.notes)
         expanded.sourceWarnings = sourceWarnings
         expanded.inlineSourcePaths = expander.sourcePaths
         return expanded
@@ -310,14 +313,18 @@ struct Expander {
     /// `widgets` as merged, before expansion.
     private(set) var raw: [String: AnyJSON]
     var warnings: [ConfigWarning] = []
+    /// The names under `sources`.
+    var definedSources: Set<String> = []
+    /// What each systemHealth reads its remote hosts from.
+    private(set) var notes: [ConfigWarning] = []
     /// The `{"expr"}` and `{"of"}` code in the parameters given to templates.
     private(set) var code: Set<String> = []
     /// The widgets of the popups `nameSources` met, as they are written, and
     /// their paths.
     private(set) var popups: [(widget: AnyJSON, path: String)] = []
-    /// The path of each inline source, where it was met first.
+    /// The path of each inline source and remote host, where it was met first.
     private(set) var sourcePaths: [String: String] = [:]
-    /// The definitions of the inline sources by name; apart, those found only
+    /// The definitions of these sources by name; apart, those found only
     /// in popups and without a `when`.
     private var namedSources: [String: AnyJSON] = [:]
     private var popupSources: [String: AnyJSON] = [:]
@@ -431,11 +438,15 @@ struct Expander {
             let type = OriginalWidgets.canonicalType(written)
             if WidgetTypes.all.contains(type) {
                 members["type"] = .string(type)
+                if let computed = members.removeValue(forKey: "$vars") {
+                    members["vars"] = members["vars"].map { merged(computed, $0) } ?? computed
+                }
                 expandChildren(&members, path: path, depth: depth, chain: chain)
                 return .object(members)
             }
             if let template = registry.lookup(type), !template.isSource {
-                if chain.contains(type) {
+                // (Not when the user put one inside another.)
+                if chain.contains(type), registry.usesItself(type) {
                     return error(path, "template \"\(type)\" uses itself: \((chain + [type]).joined(separator: " → "))",
                                  code: "template-cycle")
                 }
@@ -460,7 +471,7 @@ struct Expander {
                 widget(child, path: "\(path).children[\(index)]", depth: depth, chain: chain)
             })
         }
-        for key in ["row", "default"] {
+        for key in ["row", "default", "center"] {
             if let child = members[key] { members[key] = widget(child, path: "\(path).\(key)", depth: depth, chain: chain) }
         }
         for key in ["empty", "loading"] {
@@ -507,13 +518,15 @@ struct Expander {
                     suggestions: DidYouMean.suggestions(for: key, among: known)))
             }
         }
+        if template.name == "systemHealth" { values["hosts"] = remoteHosts(values, path: path) }
         var resolved: [String: AnyJSON] = [:]
         for name in template.params.keys.sorted() {
             let param = template.params[name]!
             var value = values[name]
             if value == .null { value = nil }
             if legacy, let given = value,
-               !param.accepts(given) || (param.enumValues.map { !$0.contains(ComputedValue.raw(given)) } ?? false) {
+               !param.accepts(given) || (param.enumValues.map { !$0.contains(ComputedValue.raw(given)) } ?? false
+                   && !ComputedValue.isExpression(given)) {
                 value = nil
             }
             if value == nil { value = param.defaultValue }
@@ -540,13 +553,32 @@ struct Expander {
            let name = ComputedValue.raw(value).stringValue, let variant = template.variants[name] {
             chosen = variant
         }
-        guard case .object(var root)? = substitute(chosen, resolved) else {
+        // One that reads its own name is computed once: `$name` is the result by then.
+        var placed = resolved
+        for (name, value) in resolved {
+            if let computed = template.expression(for: name, value), TemplateDefinition.reads(name, in: .string(computed)) {
+                placed[name] = .object(["expr": .string("$\(name)")])
+            }
+        }
+        guard case .object(var root)? = substitute(chosen, placed) else {
             return errorNode("template \"\(template.name)\" expands to nothing")
         }
-        var data: [String: AnyJSON] = [:]
+        var params = carried["$params"]?.objectValue ?? [:], vars = carried["$vars"]?.objectValue ?? [:]
         for (name, value) in resolved where template.params[name]?.isData == true {
             ComputedValue.collectCode(value, into: &code)
-            data[name] = value  // with its marks, until `nameSources` has passed them by
+            if var computed = template.expression(for: name, value) {
+                // On one root with the template around it, `$name` in it is that one's.
+                if TemplateDefinition.reads(name, in: .string(computed)),
+                   let outer = vars[name]?.objectValue?["expr"]?.stringValue
+                       ?? params[name].map({ ComputedValue.constant(ComputedValue.raw($0)) }) {
+                    computed = "(\(outer)) as $\(name) | \(computed)"
+                }
+                vars[name] = .object(["expr": .string(computed)])
+                params[name] = nil
+            } else if !template.onlyPlaces(name, value) {
+                params[name] = value  // with its marks, until `nameSources` has passed them by
+                vars[name] = nil
+            }
         }
         root = bindSourceParameters(root, resolved.filter { template.params[$0.key]?.isData == true })
         for (key, value) in common {
@@ -558,12 +590,44 @@ struct Expander {
             }
         }
         if !style.isEmpty { root["style"] = merged(root["style"], .object(style)) }
-        var params = carried["$params"]?.objectValue ?? [:]
-        params.merge(data) { _, new in new }
         if !params.isEmpty { root["$params"] = .object(params) }
+        if !vars.isEmpty { root["$vars"] = .object(vars) }
         root["$template"] = .array((carried["$template"]?.arrayValue ?? []) + [.string(template.name)])
         if let widget = carried["$widget"] { root["$widget"] = widget }
         return .object(root)
+    }
+
+    /// The `hosts` of a systemHealth, with this machine's name on the local one.
+    /// Each with a `url` becomes the source `host:<name>`, unless there is one.
+    private mutating func remoteHosts(_ values: [String: AnyJSON], path: String) -> AnyJSON? {
+        guard case .array(var hosts)? = values["hosts"] else { return values["hosts"] }
+        var made: [String] = []
+        for i in hosts.indices {
+            guard case .object(var host) = hosts[i] else { continue }
+            if host["name"] == nil, host["source"]?.stringValue == OriginalWidgets.localHost {
+                host["name"] = .string(LocalHost.shortName)
+                hosts[i] = .object(host)
+            }
+            guard let name = host["name"]?.stringValue, let url = host["url"]?.stringValue, host["source"] == nil else { continue }
+            let sourceName = "host:\(name)"
+            guard !definedSources.contains(sourceName), namedSources[sourceName] == nil else { continue }
+            let interval = host["interval"]?.stringValue.flatMap { ConfigDuration.parse($0) != nil ? $0 : nil }
+            namedSources[sourceName] = source(.object([
+                "type": .string(values["provider"]?.stringValue ?? OriginalWidgets.healthProvider),
+                "url": .string(url),
+                "refresh": .string(interval ?? OriginalWidgets.healthInterval),
+            ]), path: "sources.\(sourceName)", depth: 0)
+            sourcePaths[sourceName] = "\(path).hosts[\(i)].url"
+            made.append(sourceName)
+        }
+        if !made.isEmpty {
+            let name = path.hasPrefix("widgets.") ? String(path.dropFirst("widgets.".count)) : path
+            notes.append(ConfigWarning(
+                kind: .invalidValue, path: path,
+                message: "systemHealth '\(name)' reads its remote hosts from the sources \(made.joined(separator: ", "))",
+                code: "legacy", severity: .info))
+        }
+        return .array(hosts)
     }
 
     // MARK: Sources
@@ -733,72 +797,25 @@ struct Expander {
 // MARK: - The legacy adapter
 
 public enum LegacyAdapter {
-    /// Applies the two legacy couplings to the merged config and returns a
-    /// `legacy` note for each. A config with none of the legacy types it reads
-    /// is left alone. Local hosts without a name get this machine's short
-    /// name, as the original decoder gave them.
+    /// Gives the first system bar of the default view whose privacy item shows
+    /// the `p` key, and returns a `legacy` note about it.
     static func apply(_ top: inout [String: AnyJSON]) -> [ConfigWarning] {
         guard case .object(var widgets)? = top["widgets"] else { return [] }
-        var notes: [ConfigWarning] = []
-        func note(_ path: String, _ message: String) {
-            notes.append(ConfigWarning(kind: .invalidValue, path: path, message: message, code: "legacy", severity: .info))
-        }
-        func type(_ widget: AnyJSON) -> String? {
-            widget.objectValue?["type"]?.stringValue.map(OriginalWidgets.canonicalType)
-        }
-        let keys = widgets.keys.sorted()
-        // (a third coupling, a system bar taking its Claude options from
-        // the first claudeUsage widget, is gone: those options are ignored
-        // now, and both read the `claude` source.)
-
-        // 1. The `p` key: the first system bar of the default view whose
-        //    privacy item shows.
         let defaultView = top["defaultView"]?.stringValue ?? "main"
         let view = top["views"]?.objectValue?[defaultView]?.objectValue ?? [:]
         for key in view["children"]?.arrayValue?.compactMap(\.stringValue) ?? [] {
-            guard let widget = widgets[key], type(widget) == "systemBar", case .object(var bar) = widget,
+            guard case .object(var bar)? = widgets[key], bar["type"]?.stringValue.map(OriginalWidgets.canonicalType) == "systemBar",
                   privacyShows(bar) else { continue }
-            if bar["privacyKey"] == nil {
-                bar["privacyKey"] = .string("p")
-                widgets[key] = .object(bar)
-                note("widgets.\(key)", "systemBar '\(key)' gets the privacy key p (first system bar with privacy in view '\(defaultView)')")
-            }
-            break
+            guard bar["privacyKey"] == nil else { break }
+            bar["privacyKey"] = .string("p")
+            widgets[key] = .object(bar)
+            top["widgets"] = .object(widgets)
+            return [ConfigWarning(
+                kind: .invalidValue, path: "widgets.\(key)",
+                message: "systemBar '\(key)' gets the privacy key p (first system bar with privacy in view '\(defaultView)')",
+                code: "legacy", severity: .info)]
         }
-
-        // 2. Remote hosts become the sources `host:<name>`.
-        var sources = top["sources"]?.objectValue ?? [:]
-        for key in keys where type(widgets[key]!) == "systemHealth" {
-            guard case .object(var health) = widgets[key]!, case .array(var hosts)? = health["hosts"] else { continue }
-            let provider = health["provider"]?.stringValue ?? OriginalWidgets.healthProvider
-            var made: [String] = []
-            for i in hosts.indices {
-                guard case .object(var host) = hosts[i] else { continue }
-                if host["name"] == nil, host["source"]?.stringValue == OriginalWidgets.localHost {
-                    host["name"] = .string(LocalHost.shortName)
-                    hosts[i] = .object(host)
-                }
-                guard let name = host["name"]?.stringValue, let url = host["url"]?.stringValue,
-                      host["source"] == nil else { continue }
-                let sourceName = "host:\(name)"
-                guard sources[sourceName] == nil else { continue }
-                let interval = host["interval"]?.stringValue.flatMap { ConfigDuration.parse($0) != nil ? $0 : nil }
-                sources[sourceName] = .object([
-                    "type": .string(provider),
-                    "url": .string(url),
-                    "refresh": .string(interval ?? OriginalWidgets.healthInterval),
-                ])
-                made.append(sourceName)
-            }
-            health["hosts"] = .array(hosts)
-            widgets[key] = .object(health)
-            if !made.isEmpty {
-                note("widgets.\(key)", "systemHealth '\(key)' reads its remote hosts from the sources \(made.joined(separator: ", "))")
-            }
-        }
-        if !sources.isEmpty { top["sources"] = .object(sources) }
-        top["widgets"] = .object(widgets)
-        return notes
+        return []
     }
 
     /// the original rule: "privacy" in `show` (absent or empty means every item),

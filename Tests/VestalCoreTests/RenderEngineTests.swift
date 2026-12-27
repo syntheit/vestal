@@ -283,9 +283,13 @@ final class RenderEngineTests: XCTestCase {
                   { "type": "row", "style": { "scale": 2 }, "children": [ { "type": "text", "text": "c", "width": 10 } ] }
                 ] },
                 "p": { "type": "progress", "source": "s", "value": ".p", "label": "CPU", "labelWidth": 24, "width": 48, "textWidth": 30 },
-                "g": { "type": "grid", "columns": [ { "width": 40 }, { "width": "fit" } ], "children": [] }
+                "g": { "type": "grid", "columns": [ { "width": 40 }, { "width": "fit" } ], "children": [] },
+                "ring": { "type": "gauge", "value": "5", "thickness": 4 },
+                "bar": { "type": "progress", "value": "5", "tick": "5", "tickOverhang": 2 },
+                "line": { "type": "sparkline", "values": "[1, 2]" },
+                "card": { "type": "row", "radius": 8, "border": {}, "children": [ { "type": "divider", "axis": "v" } ] }
               },
-              "views": { "main": { "maxWidth": 600, "children": ["r", "p", "g"] } } }
+              "views": { "main": { "maxWidth": 600, "children": ["r", "p", "g", "ring", "bar", "line", "card"] } } }
             """, sources: ["s": #"{"p": 50}"#])
         XCTAssertEqual(s.root.maxWidth, 900)
         XCTAssertEqual(s.root.padding, RenderInsets(top: 48, right: 48, bottom: 48, left: 48))
@@ -303,6 +307,17 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(node(s, "main/p/2")?.minWidth, 45)
         guard case .grid(let grid)? = node(s, "main/g")?.content else { return XCTFail("no grid") }
         XCTAssertEqual(grid.columns.map(\.width), [.points(60), .fit])
+        guard case .ring(let ring)? = node(s, "main/ring/0")?.content, case .bar(let bar)? = node(s, "main/bar/1")?.content,
+              case .spark(let line)? = node(s, "main/line")?.content, case .divider(let divider)? = node(s, "main/card/0")?.content
+        else { return XCTFail("missing nodes") }
+        XCTAssertEqual(ring.thickness, 6)
+        XCTAssertEqual(bar.radius, 3)
+        XCTAssertEqual(bar.tickOverhang, 3)
+        XCTAssertEqual(line.strokeWidth, 2.25)
+        XCTAssertEqual(node(s, "main/card")?.radius, 12)
+        // Hairlines stay thin.
+        XCTAssertEqual(node(s, "main/card")?.border?.width, 1)
+        XCTAssertEqual(divider.thickness, 0.5)
         // Popups too: 520 points by default.
         let m = model(#"{ "theme": { "scale": 1.5 }, "widgets": { "w": { "type": "text", "text": "a" } }, "views": { "main": { "children": ["w"] } } }"#)
         let popupSession = session(m)

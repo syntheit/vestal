@@ -74,7 +74,7 @@ extension RenderSession {
     public func binding(for key: String) -> RenderKeyBinding? {
         let key = RenderKeyMap.normalize(key)
         if key == "escape" {
-            return RenderKeyBinding(level: "reserved", action: popup != nil ? .object(["close": .bool(true)]) : .object(["hide": .bool(true)]))
+            return RenderKeyBinding(level: "reserved", action: popupShows ? .object(["close": .bool(true)]) : .object(["hide": .bool(true)]))
         }
         if key == "alt+i" {
             return RenderKeyBinding(level: "reserved", action: infoOpen ? .object(["close": .bool(true)]) : .object(["popup": .string("vestal.info")]))
@@ -130,11 +130,9 @@ extension RenderSession {
         let key = RenderKeyMap.normalize(key)
         if isRepeat, key == "escape" || key == "alt+i" { return [] }
         if key == "escape" {
-            if popup != nil {
-                closePopup()
-                return [.changed]
-            }
-            return [.hide]
+            let shown = popupShows
+            closePopup()
+            return [shown ? .changed : .hide]
         }
         if key == "alt+i" {
             if infoOpen {

@@ -359,8 +359,8 @@ extension DefaultPresets {
                     { "type": "text", "when": "$title != \"\"", "text": "{{ $title }}", "style": { "weight": "semibold" } },
                     { "type": "badge", "when": "$running > 0", "text": "{{ $running }} running", "color": "good" },
                     { "type": "badge", "when": "$trouble > 0", "text": "{{ $trouble }} unhealthy", "color": "warn" },
-                    { "type": "badge", "when": "$failed > 0", "text": "{{ $exited }} exited", "color": "bad" },
-                    { "type": "badge", "when": "$failed == 0 and $exited > 0", "text": "{{ $exited }} exited", "color": "subtle" }
+                    { "type": "badge", "when": "$exited > 0", "text": "{{ $exited }} exited",
+                      "color": { "expr": "if $failed > 0 then \"bad\" else \"subtle\" end" } }
                   ] },
                 { "type": "row", "gap": 10, "width": "fill", "when": "$shown | length > 0",
                   "style": { "size": 10, "weight": "semibold", "color": "dim", "tracking": 0.3, "case": "upper" },

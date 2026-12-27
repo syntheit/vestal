@@ -187,32 +187,25 @@ public enum ConfigCommands {
         }
         let expanded = ConfigExpansion.expand(merged)
         let expandedSources = expanded.top["sources"]?.objectValue ?? [:]
-        var hosts: Set<String> = []
         for (name, value) in (top["widgets"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-            guard let widget = value.objectValue, let type = widget["type"]?.stringValue else { continue }
-            switch OriginalWidgets.canonicalType(type) {
-            case "systemBar":
-                if let argv = strings(widget["privacy"]?.objectValue?["command"]), !argv.isEmpty {
-                    add(["widgets", name, "privacy", "command"],
-                        "widget \"\(name)\": the p key or a click on the privacy item", argv)
-                }
-            case "systemHealth":
-                for (i, host) in (widget["hosts"]?.arrayValue ?? []).enumerated() {
-                    // What its provider's template runs: the source
-                    // `host:<name>`, made by the first widget with the name.
-                    guard let host = host.objectValue, host["source"] == nil, host["url"]?.stringValue != nil,
-                          let hostName = host["name"]?.stringValue, top["sources"]?.objectValue?["host:\(hostName)"] == nil,
-                          let source = expandedSources["host:\(hostName)"]?.objectValue, source["type"] == .string("command"),
-                          let argv = strings(source["argv"]), !argv.isEmpty, hosts.insert(hostName).inserted else { continue }
-                    let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh
-                    let shown = source["when"]?.stringValue == "visible" ? " while the dashboard is shown" : ", shown or hidden"
-                    let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
-                    add(["widgets", name, "hosts", String(i), "url"],
-                        "widget \"\(name)\", host \"\(hostName)\": every \(refresh)\(shown)", argv, env: env)
-                }
-            default:
-                break
+            guard let widget = value.objectValue, widget["type"]?.stringValue.map(OriginalWidgets.canonicalType) == "systemBar",
+                  let argv = strings(widget["privacy"]?.objectValue?["command"]), !argv.isEmpty else { continue }
+            add(["widgets", name, "privacy", "command"], "widget \"\(name)\": the p key or a click on the privacy item", argv)
+        }
+        // What the template of a systemHealth's provider runs for each host.
+        for (name, value) in expandedSources.sorted(by: { $0.key < $1.key }) where name.hasPrefix("host:") {
+            let host = String(name.dropFirst("host:".count))
+            guard let path = expanded.inlineSourcePaths[name], let source = value.objectValue, source["type"] == .string("command"),
+                  let argv = strings(source["argv"]), !argv.isEmpty else { continue }
+            let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh
+            let shown = source["when"]?.stringValue == "visible" ? " while the dashboard is shown" : ", shown or hidden"
+            let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
+            // Inside a template the path is not the file's: then the widget it belongs to.
+            var segments = ConfigDiagnostics.segments(of: path, in: merged)
+            if ConfigDiagnostics.value(at: segments.dropLast() + ["name"], in: merged) != .string(host) {
+                segments = Array(segments.prefix(segments.first == "views" ? 4 : 2))
             }
+            add(segments, "\(owner(segments)), host \"\(host)\": every \(refresh)\(shown)", argv, env: env)
         }
         // Named sources whose type is a source template (`foyer`, the
         // user's own) run what their expanded body says.

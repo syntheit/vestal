@@ -33,6 +33,8 @@ extension SchemaRegistry {
                   "Points, fill or fit."),
         SchemaKey("minWidth", .number, since: "0.4", examples: [.int(40)], computed: true, "The least width."),
         SchemaKey("maxWidth", .number, since: "0.4", examples: [.int(400)], computed: true, "The largest width."),
+        SchemaKey("minHeight", .number, since: "0.4", examples: [.int(40)], computed: true, "The least height."),
+        SchemaKey("maxHeight", .number, since: "0.4", examples: [.int(200)], computed: true, "The largest height."),
         SchemaKey("padding", .any, default: .int(0), since: "0.4", examples: [.int(8), .array([.int(2), .int(6), .int(2), .int(6)])],
                   computed: true, "Inside the frame: a number, or [top, right, bottom, left]."),
         SchemaKey("background", .any, since: "0.4", examples: [.string("track"), .string("accent@0.15")], computed: true,
