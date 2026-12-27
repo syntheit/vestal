@@ -273,4 +273,145 @@ final class ConfigValidatorTests: XCTestCase {
     func testUnsupportedVersion() {
         XCTAssertEqual(warnings(#"{"version": 2}"#).map(\.kind), [.invalidValue])
     }
+
+    // MARK: Names in actions, keys and preset lists
+
+    private let sources = #""sources": {"news": {"type": "file", "path": "/n"}, "gone": null}"#
+
+    func testActionTargets() {
+        func paths(_ action: String) -> [String] {
+            let found = warnings(#"{\#(sources), "keys": {"x": \#(action)}, "views": {"work": {"children": []}}}"#)
+            XCTAssertTrue(found.allSatisfy { ($0.severity ?? .warning) == .warning }, action)
+            return found.map { $0.path + " " + $0.code }
+        }
+        // Every documented form of each.
+        for good in [#"{"refresh": "news"}"#, #"{"refresh": ["news", "weather"]}"#, #"{"refresh": "*"}"#, #"{"refresh": true}"#,
+                     #"{"refresh": "host:nas"}"#, #"{"run": ["x"], "refreshAfter": false}"#, #"{"run": ["x"], "refreshAfter": "news"}"#,
+                     #"{"run": ["x"], "refreshAfter": ["news"]}"#, #"{"view": "work"}"#, #"{"view": "{{ .name }}"}"#,
+                     #"{"media": "playPause"}"#, #"{"media": "next", "source": "media"}"#, #"{"media": "previous"}"#,
+                     #"{"audio": "toggleMute"}"#, #"{"audio": "volumeUp"}"#, #"{"audio": "volumeDown"}"#,
+                     #"{"open": "https://example.com"}"#, #"[{"copy": "x"}, {"hide": true}]"#] {
+            XCTAssertEqual(paths(good), [], good)
+        }
+        XCTAssertEqual(paths(#"{"refresh": "nws"}"#), ["keys.x.refresh unknown-source"])
+        XCTAssertEqual(paths(#"{"refresh": ["news", "nws"]}"#), ["keys.x.refresh[1] unknown-source"])
+        XCTAssertEqual(paths(#"{"refresh": 3}"#), ["keys.x.refresh type-mismatch"])
+        XCTAssertEqual(paths(#"{"run": ["x"], "refreshAfter": "nws"}"#), ["keys.x.refreshAfter unknown-source"])
+        XCTAssertEqual(paths(#"{"media": "next", "source": "nws"}"#), ["keys.x.source unknown-source"])
+        XCTAssertEqual(paths(#"{"view": "wrk"}"#), ["keys.x.view unknown-view"])
+        XCTAssertEqual(paths(#"{"media": "play"}"#), ["keys.x.media invalid-value"])
+        XCTAssertEqual(paths(#"[{"copy": "x"}, {"audio": "louder"}]"#), ["keys.x[1].audio invalid-value"])
+        XCTAssertEqual(paths(#"{"open": {"url": "x"}}"#), ["keys.x.open type-mismatch"])
+        // In a widget and in a popup too.
+        let nested = warnings(#"""
+        {"widgets": {"w": {"type": "text", "action": {"popup": {"type": "text", "action": {"view": "wrk"}}}}}}
+        """#)
+        XCTAssertEqual(nested.map(\.path), ["widgets.w.action.popup.action.view"])
+    }
+
+    func testRefreshOfARemoteHost() {
+        XCTAssertEqual(warnings(#"""
+        {"widgets": {"systems": {"hosts": [{"name": "nas", "url": "https://nas.example"}]}}, "keys": {"r": {"refresh": "host:nas"}}}
+        """#), [])
+    }
+
+    func testViewKeys() {
+        func conflicts(_ views: String, keys: String = "{}") -> [String] {
+            warnings(#"{"views": \#(views), "keys": \#(keys)}"#).map { $0.path + " " + $0.code }
+        }
+        XCTAssertEqual(conflicts(#"{"a": {"key": "1"}, "b": {"key": "2"}}"#), [])
+        XCTAssertEqual(conflicts(#"{"a": {"key": "1"}, "b": {"key": "1"}}"#), ["views.b.key key-conflict"])
+        XCTAssertEqual(conflicts(#"{"a": {"key": "shift+A"}, "b": {"key": "Shift+a"}}"#), ["views.b.key key-conflict"])
+        XCTAssertEqual(conflicts(#"{"a": {"key": "1"}}"#, keys: #"{"1": {"hide": true}}"#), ["views.a.key key-conflict"])
+        // One that is off has no key, and an expression can give a key to one view at a time.
+        XCTAssertEqual(conflicts(#"{"a": {"key": "1", "enabled": false}, "b": {"key": "1"}}"#), [])
+        XCTAssertEqual(conflicts(#"{"a": {"key": "1", "enabled": "$sources.media.playing"}, "b": {"key": "1"}}"#), [])
+        XCTAssertEqual(conflicts(#"{"a": {"key": "1", "enabled": "$sources.media.playing"}}"#, keys: #"{"1": {"hide": true}}"#),
+                       ["views.a.key key-conflict"])
+    }
+
+    func testPresetLists() {
+        func paths(_ widget: String) -> [String] {
+            let found = warnings(#"""
+            {\#(sources), "secrets": {"homeAssistant": {"env": "HA"}}, "views": {"main": {"children": [\#(widget)]}}}
+            """#)
+            XCTAssertTrue(found.allSatisfy { ($0.severity ?? .warning) == .warning }, widget)
+            return found.map { $0.path.replacingOccurrences(of: "views.main.children[0].", with: "") + " " + $0.code }
+        }
+        for good in [
+            #"{"type": "aiUsage", "show": ["claude"]}"#, #"{"type": "aiPlan", "show": ["codex", "claude"]}"#, #"{"type": "aiUsage", "show": {"expr": "[]"}}"#,
+            #"{"type": "worldClocks", "cities": [{"label": "NYC", "tz": "America/New_York"}, {"label": "L", "zone": "Europe/London"}]}"#,
+            #"{"type": "countdowns", "items": [{"title": "T", "date": "2026-12-24", "since": "2026-09-01", "color": "good"}]}"#,
+            #"{"type": "homeAssistant", "entities": ["sun.sun", {"id": "a.b", "since": true, "thresholds": [[0, "good"]], "colors": {"on": "bad"}, "precision": 0}]}"#,
+            #"{"type": "diskBreakdown", "usage": "news"}"#, #"{"type": "diskBreakdown", "usage": ""}"#,
+            #"{"type": "headlines", "also": ["news"], "refresh": "1h"}"#,
+        ] {
+            XCTAssertEqual(paths(good), [], good)
+        }
+        XCTAssertEqual(paths(#"{"type": "aiUsage", "show": ["gpt"]}"#), ["show[0] invalid-value"])
+        XCTAssertEqual(paths(#"{"type": "worldClocks", "cities": [{"name": "NYC", "tz": "America/New_York"}]}"#),
+                       ["cities[0].name unknown-key", "cities[0] missing-required"])
+        XCTAssertEqual(paths(#"{"type": "countdowns", "items": [{"label": "T", "date": "2026-12-24"}]}"#),
+                       ["items[0].label unknown-key", "items[0] missing-required"])
+        XCTAssertEqual(paths(#"{"type": "homeAssistant", "entities": [{"id": "a.b", "lable": "x", "thresholds": "bogus"}]}"#),
+                       ["entities[0].lable unknown-key", "entities[0].thresholds type-mismatch"])
+        XCTAssertEqual(paths(#"{"type": "diskBreakdown", "usage": "nope"}"#), ["usage unknown-source"])
+        XCTAssertEqual(paths(#"{"type": "headlines", "also": ["news", "gone"]}"#), ["also[1] unknown-source"])
+        XCTAssertEqual(paths(#"{"type": "todoFile", "path": "/t", "refresh": "abc"}"#), ["refresh invalid-duration"])
+    }
+
+    func testTimerAndCalendarKeys() {
+        XCTAssertEqual(warnings(#"""
+        {"sources": {"t": {"type": "timer", "focus": "50m", "shortBreak": "5m", "longBreak": "1h", "rounds": 3, "task": "x", "autoStart": true},
+                     "calendar": {"includePast": true, "ics": "~/a.ics", "caldav": ["https://dav.example.com"], "thunderbird": true}}}
+        """#), [])
+        XCTAssertEqual(pairs(#"""
+        {"sources": {"t": {"type": "timer", "focus": "25", "rounds": 0, "task": 5, "autoStart": "yes"},
+                     "calendar": {"includePast": "yes", "ics": 3, "caldav": "dav.example.com"}}}
+        """#), [
+            "sources.t.focus": .invalidValue, "sources.t.rounds": .invalidValue, "sources.t.task": .wrongType,
+            "sources.t.autoStart": .wrongType, "sources.calendar.includePast": .wrongType, "sources.calendar.ics": .wrongType,
+            "sources.calendar.caldav": .invalidValue,
+        ])
+    }
+
+    func testTemplateDefinitions() {
+        XCTAssertEqual(warnings(#"""
+        {"templates": {"t": {"description": "d", "params": {"a": {"type": "expr", "required": true, "default": ".x", "description": "d", "enum": [".x"]}},
+                             "widget": {"type": "text", "text": "x"}, "override": false}}}
+        """#), [])
+        let found = warnings(#"""
+        {"templates": {"t": {"widgte": {}, "params": {"a": {"tpye": "expr"}, "b": {"type": "txt"}, "c": "text"},
+                             "widget": {"type": "text", "text": "x"}}}}
+        """#)
+        XCTAssertEqual(found.map(\.path), ["templates.t.widgte", "templates.t.params.a.tpye", "templates.t.params.b.type", "templates.t.params.c"])
+        XCTAssertEqual(found.map { $0.severity ?? .warning }, [.warning, .warning, .warning, .warning])
+        XCTAssertEqual(found[1].suggestions, ["type"])
+    }
+
+    func testSchemaKey() {
+        XCTAssertEqual(warnings(##"{"$schema": "./vestal.schema.json", "version": 1}"##), [])
+        XCTAssertEqual(warnings(##"{"$schema": 1}"##).map(\.kind), [.wrongType])
+    }
+
+    /// A default widget may lose its source; that matters only where it shows.
+    func testDefaultWidgetsNobodyShows() {
+        func paths(_ rest: String) -> [String] { warnings(#"{"sources": {"weather": null, "calendar": null}\#(rest)}"#).map(\.path) }
+        XCTAssertEqual(paths(#", "views": {"main": {"children": ["clock"]}}"#), [])
+        XCTAssertEqual(paths(#", "views": {"main": {"order": ["clock"]}}"#), [])
+        XCTAssertEqual(paths(""), ["widgets.agenda.source", "widgets.weather.source"])
+        XCTAssertEqual(paths(#", "views": {"main": {"children": [{"type": "stack", "children": ["weather"]}]}}"#), ["widgets.weather.source"])
+        XCTAssertEqual(paths(#", "views": {"main": {"children": ["clock"]}}, "keys": {"w": {"popup": {"type": "stack", "children": ["weather"]}}}"#),
+                       ["widgets.weather.source"])
+        // The user's own widget is checked wherever it is.
+        XCTAssertEqual(paths(#", "widgets": {"weather": {"units": "imperial"}}, "views": {"main": {"children": ["clock"]}}"#), ["widgets.weather.source"])
+    }
+
+    func testSeveritiesOfUnknownKeys() {
+        XCTAssertEqual(warnings(#"{"pages": {"ordr": []}}"#).map { $0.severity ?? .warning }, [.warning])
+    }
+
+    func testASourcesWhenIsNoCondition() {
+        XCTAssertTrue(warnings(#"{"sources": {"weather": {"when": ".x"}}}"#)[0].message.contains("a condition goes in a widget's \"when\""))
+    }
 }

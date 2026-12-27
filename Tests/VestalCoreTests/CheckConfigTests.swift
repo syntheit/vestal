@@ -192,7 +192,7 @@ final class CheckConfigTests: XCTestCase {
         let text2 = diagnose(#"{"views": {"main": {"children": "clock"}}}"#, platform: .linux)
         XCTAssertEqual(text2.map(\.pointer), ["/views/main/children"])
         XCTAssertEqual(text2.map(\.severity), [.warning])
-        XCTAssertEqual(text2.first?.message, "expected a list, found a string")
+        XCTAssertEqual(text2.first?.message.hasPrefix("expected a list, found a string"), true)
     }
 
     /// Whatever the widget's type, also in a popup it opens.

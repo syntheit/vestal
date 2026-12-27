@@ -22,7 +22,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `source` | name or definition | inherited | Sets `.` and `$data` for this subtree. An object is an inline source. |
 | `input` | expr | none | Re-roots `.` for this subtree: `".current_condition[0]"`. |
 | `vars` | object of expr | none | Binds `$name` for this subtree. |
-| `when` | expr | shown | Hidden when it yields `false` or `null`. A hidden widget takes no space. |
+| `when` | expr | shown | Hidden when it yields `false` or `null`. A plain `true` or `false` works too. A hidden widget takes no space. |
 | `loading` | `hide`, `show` or a widget | `hide` | While this widget's own `source` has never produced data. `show` renders with `.` = `null`. |
 | `style` | object | inherited | Text style, inherited by everything under it (`vestal docs styling`). |
 | `width`, `height` | number, `"fill"`, `"fit"` | `"fit"` | Points; `fill` takes the space the parent offers. |

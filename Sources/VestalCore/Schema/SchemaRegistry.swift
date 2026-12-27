@@ -29,15 +29,20 @@ public indirect enum SchemaType: Equatable, Sendable {
     case boolean
     /// A literal boolean or a jq expression.
     case booleanOrString
-    /// Any number.
-    case number
+    /// A number, taken from `minimum` to `maximum` when set; without them also a size by name (`TextStyle.size`).
+    case numeric(minimum: Double?, maximum: Double?)
+    static let number = numeric(minimum: nil, maximum: nil)
     /// A duration string: "30s", "5m", "4h", "1d".
     case duration
     /// One of these strings.
     case oneOf([String])
-    /// One of these strings, or an object of the named shape.
+    /// The name of a source of the config.
+    case sourceName
+    /// One of these strings (any when there are none), or an object of the named shape.
     case nameOrShape([String], String)
     case list(SchemaType)
+    /// One value, or a list of them.
+    case listOrOne(SchemaType)
     /// An object with free keys, every value of this type.
     case map(SchemaType)
     /// A shape declared in `SchemaRegistry.shapes`, by name.
@@ -139,6 +144,8 @@ public enum SchemaRegistry {
 
     public static let shapes: [SchemaShape] = [
         SchemaShape("config", "A vestal config file. Every key is optional: the file is merged over the built-in defaults.", keys: [
+            SchemaKey("$schema", .string, since: "0.6", examples: [.string("./vestal.schema.json")],
+                      "For editors: the JSON Schema of this file, such as one that `vestal schema --out` wrote. vestal ignores it."),
             SchemaKey("version", .integer(minimum: 1, maximum: 1), default: .int(1), examples: [.int(1)],
                       "Schema version. Only 1 exists."),
             SchemaKey("hotkey", .string, default: .null, nullable: true, examples: [.string("f3"), .string("cmd+shift+space"), .null],
@@ -202,19 +209,19 @@ public enum SchemaRegistry {
                       "aurora: the animated aurora over the blurred desktop. blur: the blurred desktop only. none: the palette's "
                       + "solid background. Or a background of the library: mesh, topo, stars, flow, rain, plasma, grain, sky, "
                       + "weather, load, artmesh (`vestal docs styling`), written as a name or as an object with `type` and its parameters."),
-            SchemaKey("dim", .number, since: "0.4", examples: [.double(0.8)],
+            SchemaKey("dim", .numeric(minimum: 0, maximum: 1), since: "0.4", examples: [.double(0.8)],
                       "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. Default: 0.5 on "
                       + "Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind."),
             SchemaKey("backdrop", .oneOf(ThemeConfig.backdrops), since: "0.4", examples: [.string("compositor")],
                       "Linux: self (vestal captures the screen before it shows and blurs it), compositor (a translucent "
                       + "window over the compositor's blur) or none (translucent, no blur). Default: self where the "
                       + "compositor can capture the screen, else compositor. macOS ignores it."),
-            SchemaKey("blur", .number, since: "0.4", examples: [.int(64)],
+            SchemaKey("blur", .numeric(minimum: 0, maximum: 200), since: "0.4", examples: [.int(64)],
                       "Linux, backdrop self: the blur's radius in points, 0 to 200. Default 48."),
             SchemaKey("backgroundFPS", .integer(minimum: 1, maximum: 60), default: .int(Backgrounds.defaultFPS), since: "0.4",
                       examples: [.int(20)],
                       "Frames a second of the aurora or a library background. Lower is cheaper."),
-            SchemaKey("backgroundResolution", .number, since: "0.4", examples: [.double(0.5)],
+            SchemaKey("backgroundResolution", .numeric(minimum: 0.1, maximum: 1), since: "0.4", examples: [.double(0.5)],
                       "The share of the screen's pixels a library background, and on Linux the aurora, renders at, 0.1 to 1; it is "
                       + "scaled up to fit. Default: per background, from 0.25 (mesh, plasma) to 0.9 (grain)."),
             SchemaKey("palettes", .map(.shape("palette")), since: "0.4",
@@ -248,9 +255,9 @@ public enum SchemaRegistry {
                       "Which background."),
             SchemaKey("colors", .list(.string), since: "0.4", examples: [.array([.string("#1e2a62"), .string("purple")])],
                       "mesh (and artmesh without artwork): up to four colors (hex or palette names); fewer repeat."),
-            SchemaKey("source", .string, since: "0.4", examples: [.string("system")],
+            SchemaKey("source", .sourceName, since: "0.4", examples: [.string("system")],
                       "load, weather, artmesh: the source value, condition and artwork read. Default: system, weather, media."),
-            SchemaKey("value", .string, kind: .expr, since: "0.4", examples: [.string(".cpu.percent")],
+            SchemaKey("value", .any, kind: .expr, since: "0.4", examples: [.string(".cpu.percent")],
                       "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default .cpu.percent."),
             SchemaKey("condition", .string, kind: .expr, since: "0.4", examples: [.string(".current_condition[0].weatherCode")],
                       "weather: clear, rain, snow or storm written as is, or an expression over the source giving one of those, "
@@ -371,7 +378,7 @@ public enum SchemaRegistry {
         SchemaEntityType("http", "Fetches a URL.", keys: [
             SchemaKey("url", .string, kind: .text, required: true, examples: [.string("https://wttr.in/?m&format=j1")],
                       "An http:// or https:// URL. The answer must have a 2xx status. May use {{ $secrets.name }} and {{ $env.NAME }}."),
-            SchemaKey("also", .any, kind: .text, since: "0.4",
+            SchemaKey("also", .listOrOne(.string), kind: .text, since: "0.4",
                       examples: [.array([.string("https://status.example.com/api/status-page/heartbeat/main")])],
                       "More http(s) URLs fetched together with url, with the same method, headers and body. The data is then a list "
                       + "of the answers, url's first, in order; if any fails, the fetch fails. For APIs that spread what one widget "
@@ -404,16 +411,16 @@ public enum SchemaRegistry {
                       + "(the dayTimeline preset dims them). Widgets that list what is coming filter on the end time. Default: false."),
             SchemaKey("calendars", .list(.string), examples: [.array([.string("Work"), .string("Home")])],
                       "Only calendars with these names. Default: all."),
-            SchemaKey("ics", .any, kind: .text, since: "0.4",
+            SchemaKey("ics", .listOrOne(.string), kind: .text, since: "0.4",
                       examples: [.array([.string("~/.calendars/work"), .string("https://example.com/cal.ics")])],
                       "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and "
                       + "Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out."),
-            SchemaKey("caldav", .any, kind: .text, since: "0.4",
+            SchemaKey("caldav", .listOrOne(.string), kind: .text, since: "0.4",
                       examples: [.array([.string("https://me:{{ $secrets.dav }}@dav.example.com/")])],
                       "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are "
                       + "discovered (RFC 4791, /.well-known/caldav). user:password@ in the URL is sent as Basic authentication. "
                       + "Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name."),
-            SchemaKey("thunderbird", .any, kind: .text, since: "0.4",
+            SchemaKey("thunderbird", .booleanOrString, kind: .text, since: "0.4",
                       examples: [.bool(true)],
                       "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its "
                       + "calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, "
@@ -452,7 +459,7 @@ public enum SchemaRegistry {
                       + "Absent: processes is an empty list and no process is read."),
         ] + common("3s", "visible")),
         SchemaEntityType("media", since: "0.4", "One music player: state, track, album, position, duration and the players seen.", keys: [
-            SchemaKey("player", .any, default: .array([.string(SourceConfig.defaultPlayer)]), examples: [.string("Spotify"), .array([.string("Spotify"), .string("spotifyd")])],
+            SchemaKey("player", .listOrOne(.string), default: .array([.string(SourceConfig.defaultPlayer)]), examples: [.string("Spotify"), .array([.string("Spotify"), .string("spotifyd")])],
                       "A player name, or a list (the first running one wins), or auto: an AppleScript application on macOS "
                       + "(auto: Spotify, then Music), an MPRIS player through playerctl on Linux (auto: the first playing one)."),
         ] + common("3s", "visible")),
@@ -497,11 +504,11 @@ public enum SchemaRegistry {
     /// The older Claude options: accepted and ignored (an info
     /// finding), on the claude source and the claudeUsage widget.
     static let ignoredClaudeKeys: [SchemaKey] = [
-        SchemaKey("path", .string, examples: [.string("~/.claude/projects")],
+        SchemaKey("path", .any, examples: [.string("~/.claude/projects")],
                   "Ignored (it was Claude Code's log directory)."),
-        SchemaKey("fiveHourLimit", .integer(minimum: 1), examples: [.int(8_000_000)],
+        SchemaKey("fiveHourLimit", .any, examples: [.int(8_000_000)],
                   "Ignored (it was a guessed 5-hour token limit)."),
-        SchemaKey("weeklyLimit", .integer(minimum: 1), examples: [.int(95_000_000)],
+        SchemaKey("weeklyLimit", .any, examples: [.int(95_000_000)],
                   "Ignored (it was a guessed weekly token limit)."),
     ]
 

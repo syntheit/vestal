@@ -183,10 +183,12 @@ public enum ConfigSchema {
             case .shape(let name):
                 guard inList, names.insert(name).inserted else { return }
                 SchemaRegistry.shape(name).keys.forEach { visit($0.type, inList: true) }
-            case .list(let inner):
+            case .list(let inner), .listOrOne(let inner):
                 visit(inner, inList: true)
             case .map(let inner):
                 visit(inner, inList: inList)
+            case .nameOrShape(_, let name) where inList:
+                visit(.shape(name), inList: true)
             default:
                 break
             }
@@ -230,25 +232,30 @@ public enum ConfigSchema {
 
     private static func typeSchema(_ type: SchemaType) -> [String: AnyJSON] {
         switch type {
-        case .string:
+        case .string, .sourceName:
             return ["type": .string("string")]
         case .integer(let minimum, let maximum):
             var schema: [String: AnyJSON] = ["type": .string("integer")]
             if let minimum { schema["minimum"] = .int(minimum) }
             if let maximum { schema["maximum"] = .int(maximum) }
             return schema
+        case .numeric(let minimum, let maximum):
+            var schema: [String: AnyJSON] = ["type": .string("number")]
+            if let minimum { schema["minimum"] = .double(minimum) }
+            if let maximum { schema["maximum"] = .double(maximum) }
+            return schema
         case .boolean:
             return ["type": .string("boolean")]
         case .booleanOrString:
             return ["type": .array([.string("boolean"), .string("string")])]
-        case .number:
-            return ["type": .string("number")]
         case .duration:
             return ref("duration")
         case .oneOf(let values):
             return ["type": .string("string"), "enum": .array(values.map(AnyJSON.string))]
         case .nameOrShape(let values, let name):
-            return ["anyOf": .array([.object(["type": .string("string"), "enum": .array(values.map(AnyJSON.string))]), .object(ref(name))])]
+            return ["anyOf": .array([.object(typeSchema(values.isEmpty ? .string : .oneOf(values))), .object(ref(name))])]
+        case .listOrOne(let element):
+            return ["anyOf": .array([.object(typeSchema(element)), .object(typeSchema(.list(element)))])]
         case .list(let element):
             return ["type": .string("array"), "items": .object(typeSchema(element))]
         case .map(let value):

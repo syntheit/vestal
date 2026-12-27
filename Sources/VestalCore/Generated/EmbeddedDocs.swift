@@ -1135,7 +1135,7 @@ Fetches a source now and prints its data, after `transform`, as pretty JSON with
 
 `vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]`
 
-Checks a config file (default: the one vestal loads; `-` reads stdin) after merging, template expansion and the legacy adapter: unknown keys, types, sources, templates, views, widgets, colors and icons (each with a did-you-mean), type mismatches, bad durations and keys, key conflicts, template parameters, expressions that don't compile (with the position), unknown functions and variables, `sf:` icons outside `platform.macos`, literal-looking tokens. It prints `<file>: ok`, or one line per finding with its JSON path, and under it a line with the RFC 6901 pointer into your file, the line and column, and a did-you-mean. Exit 0 when the file is usable (warnings included), 1 when it can't be read or parsed, 2 for bad usage, 3 with error findings or, with `--strict`, any warning.
+Checks a config file (default: the one vestal loads; `-` reads stdin) after merging, template expansion and the legacy adapter: unknown keys, types, sources, templates, views, widgets, colors and icons (each with a did-you-mean), type mismatches, bad durations and keys, key conflicts, sources, views and media commands that an action names, template definitions and parameters, the items of presets' lists, expressions that don't compile (with the position), unknown functions and variables, `sf:` icons outside `platform.macos`, literal-looking tokens. It prints `<file>: ok`, or one line per finding with its JSON path, and under it a line with the RFC 6901 pointer into your file, the line and column, and a did-you-mean. Exit 0 when the file is usable (warnings included), 1 when it can't be read or parsed, 2 for bad usage, 3 with error findings or, with `--strict`, any warning.
 
 - `--json`: `{"file", "status", "counts": {"error", "warning", "info"}, "diagnostics": [...]}`. Each diagnostic has `severity`, `code`, `pointer`, `layer` (`user`, `platform.macos`, `platform.linux` or `defaults`), `message`, and where they apply `suggestion` (the best) and `suggestions` (up to 3), `expected` and `found`, `line` and `column`, `exprOffset`, and `platform` (for a finding only the other OS's block causes).
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
@@ -1217,6 +1217,8 @@ Searches the bundled icon set (Phosphor, `regular` and `fill`): `name  weights  
 # The config file
 
 One JSON file drives vestal on macOS and Linux. `vestal schema` prints its JSON Schema; `vestal check-config` checks a file against it and against the rules below. The key tables after this text are generated from the same registry.
+
+For completion and errors in an editor, run `vestal schema --out ~/.config/vestal/vestal.schema.json` (again after an update; with `--config <file>` it knows your templates too) and start the config with `"$schema": "./vestal.schema.json"`. vestal ignores that key.
 
 The other topics go deeper: `sources`, `widgets`, `expressions`, `functions`, `templates`, `presets`, `styling`, `icons`, `views`, `keys`, `actions`. Under Home Manager, the same JSON is `programs.vestal.settings` (`vestal docs agents` shows the patterns).
 
@@ -2092,7 +2094,7 @@ A widget's key is bound only while that widget is drawn on the current view, and
 
 Inside a widget with a `key`, `$boundKey` is the key it got, or `null` when it has none, so a row can show it: `"text": "{{ $boundKey }}"`. With `auto`, write a `keyHint` too. `headlines` draws its letters this way.
 
-check-config reports keys that aren't keys (`invalid-key`) and bindings of the reserved ones (`key-conflict`). When two widgets bind the same key explicitly, the first in tree order wins: check with `vestal render --press <key>`.
+check-config reports keys that aren't keys (`invalid-key`) and bindings of the reserved ones, two views with the same key and a view's key that the top-level `keys` bind too (`key-conflict`). When two widgets bind the same key explicitly, the first in tree order wins: check with `vestal render --press <key>`.
 
 Test a key without a screen: `vestal render --press h` renders the model after pressing `h` (it opens popups and switches views, but never runs a command).
 
@@ -4526,7 +4528,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `source` | name or definition | inherited | Sets `.` and `$data` for this subtree. An object is an inline source. |
 | `input` | expr | none | Re-roots `.` for this subtree: `".current_condition[0]"`. |
 | `vars` | object of expr | none | Binds `$name` for this subtree. |
-| `when` | expr | shown | Hidden when it yields `false` or `null`. A hidden widget takes no space. |
+| `when` | expr | shown | Hidden when it yields `false` or `null`. A plain `true` or `false` works too. A hidden widget takes no space. |
 | `loading` | `hide`, `show` or a widget | `hide` | While this widget's own `source` has never produced data. `show` renders with `.` = `null`. |
 | `style` | object | inherited | Text style, inherited by everything under it (`vestal docs styling`). |
 | `width`, `height` | number, `"fill"`, `"fit"` | `"fit"` | Points; `fill` takes the space the parent offers. |
