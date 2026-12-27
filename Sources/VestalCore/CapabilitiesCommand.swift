@@ -211,7 +211,8 @@ public enum CapabilitiesCommand {
                                  Check(codex != nil, codex ?? "\(codexArgv.first ?? "codex") not found on PATH"))
 
         // Icon fonts.
-        let fonts = iconFonts(environment: environment, executable: executable)
+        let files = InstalledFiles.fontFiles(environment: environment, executable: executable)
+        let fonts = ["Phosphor.ttf", "Phosphor-Fill.ttf"].compactMap { name in files.first { $0.hasSuffix("/" + name) } }
         let iconsCheck = Check(fonts.count == 2, fonts.isEmpty
             ? "Phosphor fonts not found (set VESTAL_FONT_DIRS); icons draw as nothing" + (linux ? "" : " unless an SF Symbol stands in")
             : fonts.joined(separator: ", "))
@@ -253,26 +254,6 @@ public enum CapabilitiesCommand {
         var object: [String: AnyJSON] = ["backend": .string(backend), "ok": .bool(check.ok), "detail": .string(check.detail)]
         object.merge(extra) { a, _ in a }
         return .object(object)
-    }
-
-    /// The Phosphor font files the UIs would load: `$VESTAL_FONT_DIRS`,
-    /// the app bundle's `Contents/Resources/Fonts`, and `share/vestal/icons`
-    /// next to the executable.
-    static func iconFonts(environment: [String: String], executable: String) -> [String] {
-        var dirs: [String] = []
-        if let env = environment["VESTAL_FONT_DIRS"] { dirs += env.split(separator: ":").map(String.init) }
-        let exe = URL(fileURLWithPath: executable).resolvingSymlinksInPath().deletingLastPathComponent()
-        dirs.append(exe.appendingPathComponent("../Resources/Fonts").standardized.path)
-        for up in ["..", "../.."] {
-            dirs.append(exe.appendingPathComponent(up).appendingPathComponent("share/vestal/icons").standardized.path)
-        }
-        var found: [String] = []
-        for name in ["Phosphor.ttf", "Phosphor-Fill.ttf"] {
-            if let dir = dirs.first(where: { FileManager.default.fileExists(atPath: $0 + "/" + name) }) {
-                found.append(dir + "/" + name)
-            }
-        }
-        return found
     }
 
     /// Whether each declared secret can be read, and the sources that read

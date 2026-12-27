@@ -44,48 +44,18 @@ public enum StarterLibrary {
     public static let kinds = ["dashboard", "page", "widget"]
     public static let defaultID = "default"
 
-    /// Where the starters are: `$VESTAL_STARTERS_DIR`, the app bundle's
-    /// `Contents/Resources/starters`, `share/vestal/starters` of an install,
-    /// or `Resources/starters` of the source tree a development build runs from.
-    public static func locate(environment: [String: String] = ProcessInfo.processInfo.environment,
-                              executable: String? = nil) -> String? {
-        var candidates: [String] = []
-        if let dir = environment["VESTAL_STARTERS_DIR"], !dir.isEmpty { candidates.append(dir) }
-        let path = executable ?? Bundle.main.executablePath ?? CommandLine.arguments[0]
-        var url = URL(fileURLWithPath: path).resolvingSymlinksInPath().deletingLastPathComponent()
-        candidates.append(url.appendingPathComponent("../Resources/starters").standardized.path)
-        for up in ["..", "../.."] {
-            candidates.append(url.appendingPathComponent(up).appendingPathComponent("share/vestal/starters").standardized.path)
-        }
-        for _ in 0..<6 {
-            candidates.append(url.appendingPathComponent("Resources/starters").path)
-            url.deleteLastPathComponent()
-        }
-        return candidates.first { FileManager.default.fileExists(atPath: $0 + "/\(defaultID)/starter.json") }
+    /// The starters' directory: `$VESTAL_STARTERS_DIR` or the installed one.
+    public static func locate(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        InstalledFiles.library("starters", variable: "VESTAL_STARTERS_DIR", marker: "\(defaultID)/starter.json",
+                               environment: environment)
     }
 
-    public struct Loaded {
-        public var starters: [Starter]
-        /// Directories that are not valid starters, each with the reason.
-        public var problems: [String]
-    }
-
-    public static func load(_ directory: String) -> Loaded {
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).sorted()
-        var starters: [Starter] = []
-        var problems: [String] = []
-        for name in names {
-            let dir = directory + "/" + name
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: dir, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
-            switch parse(name: name, directory: dir) {
-            case .success(let starter): starters.append(starter)
-            case .failure(let error): problems.append("\(name): \(error.description)")
-            }
-        }
-        // The default first, then by id.
+    /// Every starter under `directory`, the default first, then by id, and why
+    /// any other directory there is not one.
+    public static func load(_ directory: String) -> (starters: [Starter], problems: [String]) {
+        var (starters, problems) = InstalledFiles.load(directory, parse)
         starters.sort { ($0.id == defaultID ? "" : $0.id) < ($1.id == defaultID ? "" : $1.id) }
-        return Loaded(starters: starters, problems: problems)
+        return (starters, problems)
     }
 
     static func parse(name: String, directory: String) -> Result<Starter, SourceError> {

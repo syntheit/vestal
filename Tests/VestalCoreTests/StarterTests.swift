@@ -12,7 +12,7 @@ final class StarterTests: XCTestCase {
         return nil
     }
 
-    func loaded() -> StarterLibrary.Loaded { StarterLibrary.load(Self.directory) }
+    func loaded() -> (starters: [Starter], problems: [String]) { StarterLibrary.load(Self.directory) }
 
     // MARK: The starters
 

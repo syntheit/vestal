@@ -554,7 +554,4 @@ extension DefaultPresets {
         guard case .success(let tree) = AnyJSON.parse(Data(labJSON.utf8)) else { return .object([:]) }
         return tree
     }()
-
-    /// The source templates of this file: data packs, which have no sample of their own.
-    static let labSources: Set<String> = ["dockerPs", "dockerStats", "tailscaleStatus", "uptimeKuma", "healthchecks", "aria2"]
 }
