@@ -287,17 +287,14 @@ public struct ConfigReach {
             let isTemplate = SourceConfig.keysByType[SourceConfig.canonicalType(type)] == nil
             return (["sources", name], "source \"\(name)\"" + (isTemplate ? " (template \"\(type)\")" : ""))
         }
-        for (key, widget) in (value(["widgets"])?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-            // The first widget with a host of this name made its source.
-            for (i, host) in (widget.objectValue?["hosts"]?.arrayValue ?? []).enumerated() {
-                guard let host = host.objectValue, let hostName = host["name"]?.stringValue, name == "host:\(hostName)",
-                      host["url"] != nil, host["source"] == nil else { continue }
-                return (["widgets", key, "hosts", String(i)], "widget \"\(key)\", host \"\(hostName)\"")
-            }
-        }
         let path = model.expanded.inlineSourcePaths[name] ?? ""
         let written = ConfigDiagnostics.segments(of: path, in: merged)
         let place = owner(of: written)
+        if name.hasPrefix("host:") {
+            // The first systemHealth with a host of this name made its source.
+            let hostName = String(name.dropFirst("host:".count)), host = Array(written.dropLast())
+            return (value(host + ["name"]) == .string(hostName) ? host : place.segments, "\(place.name), host \"\(hostName)\"")
+        }
         // What is below may be a template's.
         if value(written)?.objectValue?["type"] != nil { return (written, "an inline source of \(place.name)") }
         let type = value(place.segments)?.objectValue?["type"]?.stringValue
@@ -565,7 +562,7 @@ public struct ConfigReach {
     private func pointer(_ place: [String], _ field: String) -> [String] {
         let written = value(place)?.objectValue ?? [:]
         if written[field] != nil { return place + [field] }
-        if place.count == 4, place[2] == "hosts" { return place + ["url"] }
+        if place.dropLast().last == "hosts", written["url"] != nil { return place + ["url"] }
         guard let type = written["type"]?.stringValue, !WidgetTypes.all.contains(type) else { return place }
         // The default type of a widget or source that the user has changed is not to blame.
         func layer(_ segments: [String]) -> ConfigLayer { ConfigDiagnostics.origin(of: segments, user: user, platform: platform).layer }
