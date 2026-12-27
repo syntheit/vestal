@@ -33,7 +33,7 @@ final class JSONParserTests: XCTestCase {
         case .success(let value):
             let text = "\(value)".replacingOccurrences(of: "VestalCore.AnyJSON.", with: "")
             return "= " + (text.count > 60 ? text.prefix(60) + "…" : text)
-        case .failure(let error): return "! \(error.line.map(String.init) ?? "-"):\(error.column.map(String.init) ?? "-") \(error.message)"
+        case .failure(let error): return "! \(error.line):\(error.column) \(error.message)"
         }
     }
 

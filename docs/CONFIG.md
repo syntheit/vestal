@@ -38,7 +38,7 @@ Decoding is permissive:
 - A count below 1 (`maxEvents`, `days`) is treated as absent too.
 - An entry that cannot be used is dropped by itself: a source or widget without a `type`, a host without a `name` (only a local host may omit it), a world clock without `label` or `tz`, an item without `label`.
 - A widget that can't be drawn (an unknown type, a template missing a required parameter, an expression that doesn't compile) is left out; the rest of the dashboard draws.
-- If the file is not valid JSON, or its top level is not an object, the whole file is ignored and the built-in defaults apply. A trailing comma (`[1, 2,]` or `{"a": 1,}`) is invalid on every platform. A UTF-8 byte order mark at the start is fine.
+- If the file is not valid JSON, or its top level is not an object, the whole file is ignored and the built-in defaults apply. A trailing comma (`[1, 2,]` or `{"a": 1,}`) is invalid on every platform. A UTF-8 byte order mark at the start is fine. When an object has the same key twice, the last one counts, as in jq, and `check-config` warns.
 
 Nothing in the config stops vestal from starting. `vestal check-config` reports all of the above.
 

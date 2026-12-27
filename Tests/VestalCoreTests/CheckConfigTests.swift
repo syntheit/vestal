@@ -19,6 +19,32 @@ final class CheckConfigTests: XCTestCase {
         try XCTUnwrap(VestalCoreTests.json(text).objectValue)
     }
 
+    /// 0.5.0 took the first value of a repeated key, now the last one counts.
+    func testARepeatedKeyIsAWarning() throws {
+        let text = """
+        {
+          "theme": {"scale": 1, "scale": 1.2},
+          "platform": {"linux": {"theme": {"dim": 0.4, "dim": 0.5}}}
+        }
+        """
+        let (output, path) = try check(["--platform", "linux", "PATH"], text)
+        XCTAssertEqual(output.stdout, """
+        \(path): 2 warnings
+          line 2, column 25: "scale" is set twice: 1.2 counts, not the 1 before it
+            at /theme/scale
+          line 3, column 48: "dim" is set twice: 0.5 counts, not the 0.4 before it
+            at /platform/linux/theme/dim
+
+        """)
+        let found = try XCTUnwrap(json(check(["--json", "PATH"], text).0.stdout)["diagnostics"]?.arrayValue).map { $0.objectValue }
+        XCTAssertEqual(found.map { $0?["code"] }, [.string("duplicate-key"), .string("duplicate-key")])
+        XCTAssertEqual(found.map { $0?["layer"] }, [.string("user"), .string("user")])
+        let theme = ConfigLoader.load(data: Data(text.utf8), platform: .linux).merged.objectValue?["theme"]?.objectValue
+        XCTAssertEqual([theme?["scale"], theme?["dim"]], [.double(1.2), .double(0.5)])
+        let long = ConfigLoader.load(data: Data("{\"views\": {}, \"views\": {\"\(String(repeating: "x", count: 60))\": {}}}".utf8)).warnings[0]
+        XCTAssertEqual(long.message, "\"views\" is set twice: {\"\(String(repeating: "x", count: 37))… counts, not the {} before it")
+    }
+
     // MARK: Pointers and layers
 
     private let platformConfig = """

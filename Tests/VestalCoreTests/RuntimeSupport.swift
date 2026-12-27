@@ -220,10 +220,9 @@ func json(_ text: String, file: StaticString = #filePath, line: UInt = #line) ->
 
 /// What check-config finds in the config `text`.
 func diagnose(_ text: String, platform: ConfigPlatform = .linux, otherPlatforms: Bool = true) -> [ConfigDiagnostic] {
-    let data = Data(text.utf8)
+    let data = Data(text.utf8), read = try? JSONPositions.read(data).get()
     let loaded = ConfigLoader.load(data: data, platform: platform, otherPlatforms: otherPlatforms)
-    return ConfigDiagnostics.make(loaded, user: AnyJSON.decode(data)?.objectValue, platform: platform,
-                                  positions: JSONPositions(data))
+    return ConfigDiagnostics.make(loaded, user: read?.tree.objectValue, platform: platform, positions: read?.positions)
 }
 
 /// The config file `text` as ConfigLoader hands it over, without the

@@ -299,10 +299,9 @@ public enum ConfigCommands {
                 // Unreadable: the loader says why.
                 return Input(label: label, loaded: ConfigLoader.load(path: label, platform: platform))
             }
-            let loaded = ConfigLoader.load(data: data, path: label, platform: platform, otherPlatforms: otherPlatforms)
-            var user: [String: AnyJSON]?
-            if case .success(let tree) = AnyJSON.parse(data) { user = tree.objectValue }
-            return Input(label: label, loaded: loaded, user: user, positions: user == nil ? nil : JSONPositions(data))
+            let document = JSONPositions.read(data), parsed = try? document.get()
+            return Input(label: label, loaded: ConfigLoader.load(document, path: label, platform: platform, otherPlatforms: otherPlatforms),
+                         user: parsed?.tree.objectValue, positions: parsed?.positions)
         }
     }
 

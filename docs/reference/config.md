@@ -39,7 +39,7 @@ Decoding is permissive, and nothing in the config stops vestal from starting:
 - A value of the wrong JSON type counts as absent, and the key's default applies (not the built-in layer's value, which the merge already replaced).
 - A count below 1 counts as absent.
 - An entry that can't be used is dropped by itself: a source or widget without `type`, a host without `name` (only a local host may omit it), a world clock without `label` or `tz`, an item without `label`.
-- A file that is not valid JSON, or whose top level is not an object, is ignored whole; the defaults apply. A trailing comma is invalid on every OS; a UTF-8 byte order mark is fine.
+- A file that is not valid JSON, or whose top level is not an object, is ignored whole; the defaults apply. A trailing comma is invalid on every OS; a UTF-8 byte order mark is fine. When an object has the same key twice, the last one counts, as in jq, and `check-config` warns.
 
 `vestal check-config` reports every one of these, with an RFC 6901 pointer into your file, the layer, a line and column, and a did-you-mean where one fits. `--json` gives the same as data.
 

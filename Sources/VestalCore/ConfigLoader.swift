@@ -45,9 +45,11 @@ public struct ConfigWarning: Equatable, Sendable, CustomStringConvertible {
     /// empty for the file as a whole.
     public var path: String
     public var message: String
-    /// Position in the file, for parse errors.
+    /// Position in the file, for parse errors and repeated keys.
     public var line: Int?
     public var column: Int?
+    /// The place as a pointer into the file, for repeated keys (`path` is empty).
+    var pointer: String?
     /// Set when only the other platform's block triggers this warning.
     public var platform: ConfigPlatform?
     /// The diagnostic code `check-config --json` reports;
@@ -73,6 +75,19 @@ public struct ConfigWarning: Equatable, Sendable, CustomStringConvertible {
         self.line = line; self.column = column; self.platform = platform
         self.specificCode = code; self.severity = severity; self.suggestions = suggestions
         self.expected = expected; self.found = found
+    }
+
+    /// 0.5.0 took the first value, so both are named.
+    init(_ duplicate: JSONPositions.Duplicate) {
+        func short(_ value: AnyJSON) -> String {
+            let text = value.canonicalText()
+            return text.count > 40 ? text.prefix(39) + "…" : text
+        }
+        let key = duplicate.pointer.split(separator: "/").last ?? ""
+        self.init(kind: .invalidValue,
+                  message: "\"\(key)\" is set twice: \(short(duplicate.last)) counts, not the \(short(duplicate.first)) before it",
+                  line: duplicate.position.line, column: duplicate.position.column, code: "duplicate-key")
+        pointer = duplicate.pointer
     }
 
     /// The diagnostic code.
@@ -243,21 +258,28 @@ public enum ConfigLoader {
     /// other OS's `platform` block (its warnings are tagged).
     public static func load(data: Data, path: String? = nil, platform: ConfigPlatform = .current,
                             otherPlatforms: Bool = true) -> LoadedConfig {
+        load(JSONPositions.read(data), path: path, platform: platform, otherPlatforms: otherPlatforms)
+    }
+
+    static func load(_ document: Result<(tree: AnyJSON, positions: JSONPositions), JSONParseError>, path: String?,
+                     platform: ConfigPlatform, otherPlatforms: Bool) -> LoadedConfig {
         let user: [String: AnyJSON]
-        switch AnyJSON.parse(data) {
+        var warnings: [ConfigWarning]
+        switch document {
         case .failure(let error):
             return failed(path: path, ConfigWarning(
                 kind: .invalidJSON, message: "invalid JSON: \(error.message)",
                 line: error.line, column: error.column))
-        case .success(let tree):
+        case .success((let tree, let positions)):
             guard case .object(let object) = tree else {
                 return failed(path: path, ConfigWarning(
                     kind: .invalidJSON, message: "the top level must be an object, not \(tree.kindDescription)"))
             }
             user = object
+            warnings = positions.duplicates.map(ConfigWarning.init)
         }
 
-        var warnings = ConfigValidator.validatePlatformBlock(user["platform"])
+        warnings += ConfigValidator.validatePlatformBlock(user["platform"])
         let merged = layer(defaults: DefaultConfig.tree, user: user, platform: platform)
         warnings += validate(merged, user: user, platform: platform)
 
