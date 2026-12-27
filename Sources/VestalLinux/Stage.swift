@@ -5,7 +5,7 @@ import VestalCore
 
 // MARK: - Stage
 //
-// The window's content, bottom to top: the aurora, the view's root node
+// The window's content, bottom to top: the background, the view's root node
 // (`min(maxWidth, window width)` wide, centered both ways, and shrunk when
 // taller than the window), and while a popup is open, the scrim and the
 // popup's card.
@@ -20,7 +20,7 @@ struct PageMotionRequest {
 }
 
 final class StageView: NodeView {
-    let aurora: AuroraArea
+    let background: BackgroundArea
     private(set) var root: NodeView?
     private(set) var scrim: ScrimView?
     private(set) var card: CardView?
@@ -46,10 +46,10 @@ final class StageView: NodeView {
     private var motionProgress = 1.0
     private var animationTick: guint = 0
 
-    init(context: RenderContext, aurora: AuroraArea) {
-        self.aurora = aurora
+    init(context: RenderContext, background: BackgroundArea) {
+        self.background = background
         super.init(chrome: "stage", context: context)
-        gtk_widget_set_parent(aurora.widget, widget)
+        gtk_widget_set_parent(background.widget, widget)
         // The window clips anyway; this keeps an overflowing root inside.
         gtk_widget_set_overflow(widget, GTK_OVERFLOW_HIDDEN)
         installClicks()
@@ -100,8 +100,8 @@ final class StageView: NodeView {
         let old = root
         old?.forget()
         let view = NodeView(node: node, context: context, parent: nil)
-        // Above the aurora, below the scrim.
-        gtk_widget_insert_after(view.widget, widget, old?.widget ?? aurora.widget)
+        // Above the background, below the scrim.
+        gtk_widget_insert_after(view.widget, widget, old?.widget ?? background.widget)
         root = view
         guard let old else { return }
         if let motion {
@@ -230,7 +230,7 @@ final class StageView: NodeView {
     }
 
     override func allocate(width: Double, height: Double) {
-        place(aurora.widget, Rect(x: 0, y: 0, width: width, height: height))
+        place(background.widget, Rect(x: 0, y: 0, width: width, height: height))
         if let outgoing { placeRoot(outgoing, width: width, height: height) }
         if let root { placeRoot(root, width: width, height: height) }
         if let scrim { place(scrim.widget, Rect(x: 0, y: 0, width: width, height: height)) }

@@ -75,7 +75,7 @@ final class ThemeState {
         color("bg").withAlpha(theme.windowAlpha(defaultDim: RenderTheme.linuxDim))
     }
 
-    /// The same color over a self-blurred backdrop, which the aurora's GL
+    /// The same color over a self-blurred backdrop, which the GL
     /// area lays itself (the window is clear then).
     var backdropTint: RGBA { windowBackground }
 }

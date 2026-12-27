@@ -23,7 +23,7 @@ import VestalCore
 // actions, Escape): `show` turns the runtime's polling on and has the
 // engine evaluate, which sends a snapshot and then `visibility`, which maps
 // the window; `hide` stops the engine (and its 1 s tick) and the polling,
-// and the window unmaps after its fade, which stops the aurora. While hidden
+// and the window unmaps after its fade, which stops the background. While hidden
 // nothing here runs on a timer: no frames, no evaluation, no visible-only
 // sources. The surface only draws what the engine sends and forwards input.
 //

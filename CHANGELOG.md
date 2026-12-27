@@ -227,3 +227,5 @@
 - 32 connected subscribers no longer keep `vestal toggle`, `status`, `quit` and the other commands out. One more subscriber is told that there are too many; it often saw only `send: Broken pipe`.
 - `vestal render` and `eval` no longer do the work over again when a busy instance takes between 4 and 14 seconds to answer, and `vestal fetch --timeout 10m` says after 5 minutes, the most an instance takes, that the source timed out.
 - `vestal status` lists the host of a `systemHealth` widget as `foyer`, as `vestal sources` does, not as `command`.
+- Linux: with animations turned off (`gtk-enable-animations`), the aurora stands still, as the other backgrounds do. Turning them on or off counts from the next time the dashboard shows.
+- Linux: drawing the default background takes about 40% less work of the graphics card (measured at 2560x1440, Intel and AMD). The aurora renders at 0.35 of the screen's pixels and is scaled up, with no visible difference; `theme.backgroundResolution` now applies to it, and `1` is full size as before. Its motion goes on where it stopped when the dashboard shows again.

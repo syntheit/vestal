@@ -5,9 +5,9 @@ import Foundation
 // MARK: - Backdrop blur (GL)
 //
 // The self-blurred backdrop's GPU half (SelfBlur.swift has the capture): in
-// the aurora's GL context, once per show, the output's screenshot becomes
-// one small, heavily blurred texture that the aurora's shader draws under
-// its ribbons every frame (with the vibrancy and the `bg` tint, Aurora.swift).
+// BackgroundArea's GL context, once per show, the output's screenshot becomes
+// one small, heavily blurred texture that BackgroundPass draws under the
+// background every frame (with the vibrancy and the `bg` tint).
 //
 //   capture (W×H) ─ down ─> W/2 ─ down ─> … W/2^k ─ gauss H, V ─ up ─> … W/2 = result
 //
@@ -16,7 +16,7 @@ import Foundation
 // with the dual-Kawase downsample filter (which also keeps small bright
 // details from aliasing) until σ is about 3 texels, blurred there with a
 // separable Gaussian, and brought back up to half size with the dual-Kawase
-// upsample filter, which smooths the magnification. The aurora's pass
+// upsample filter, which smooths the magnification. The composite
 // samples the half-size result bilinearly. At 2560×1440 and radius 48: three
 // halvings, a 19-tap Gaussian at 320×180, two upsamples. Everything but the
 // result is deleted as soon as it is made.
@@ -84,6 +84,10 @@ enum GLShader {
         return String(cString: buffer)
     }
 
+    /// Where `program` has uniform `name`; -1, which sets nothing, when it
+    /// doesn't use it.
+    static func location(_ program: GLuint, _ name: String) -> GLint { epoxy_glGetUniformLocation!(program, name) }
+
     /// One oversized triangle covers the viewport with no vertex buffer;
     /// `uv` is 0 to 1 across it, y up.
     static let fullscreenVertex = """
@@ -96,6 +100,54 @@ enum GLShader {
     """
 }
 
+/// A texture and the framebuffer that draws into it. Context current.
+struct GLTarget {
+    private(set) var texture: GLuint = 0
+    private(set) var framebuffer: GLuint = 0
+    let width: Int
+    let height: Int
+
+    /// Nil when GL refuses it. Leaves another framebuffer bound.
+    init?(width: Int, height: Int) {
+        self.width = width
+        self.height = height
+        texture = Self.newTexture()
+        epoxy_glTexImage2D!(GLenum(GL_TEXTURE_2D), 0, GLint(GL_RGBA8), GLsizei(width), GLsizei(height), 0,
+                            GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), nil)
+        epoxy_glGenFramebuffers!(1, &framebuffer)
+        epoxy_glBindFramebuffer!(GLenum(GL_FRAMEBUFFER), framebuffer)
+        epoxy_glFramebufferTexture2D!(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D), texture, 0)
+        guard epoxy_glCheckFramebufferStatus!(GLenum(GL_FRAMEBUFFER)) == GLenum(GL_FRAMEBUFFER_COMPLETE) else {
+            delete()
+            return nil
+        }
+    }
+
+    /// Draw into all of it from here on.
+    func bind() {
+        epoxy_glBindFramebuffer!(GLenum(GL_FRAMEBUFFER), framebuffer)
+        epoxy_glViewport!(0, 0, GLsizei(width), GLsizei(height))
+    }
+
+    func delete() {
+        var framebuffer = framebuffer, texture = texture
+        epoxy_glDeleteFramebuffers!(1, &framebuffer)
+        epoxy_glDeleteTextures!(1, &texture)
+    }
+
+    /// A bound texture without pixels, sampled linearly, its edges repeated.
+    static func newTexture() -> GLuint {
+        var texture: GLuint = 0
+        epoxy_glGenTextures!(1, &texture)
+        epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), texture)
+        epoxy_glTexParameteri!(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_LINEAR)
+        epoxy_glTexParameteri!(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MAG_FILTER), GL_LINEAR)
+        epoxy_glTexParameteri!(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_S), GL_CLAMP_TO_EDGE)
+        epoxy_glTexParameteri!(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_T), GL_CLAMP_TO_EDGE)
+        return texture
+    }
+}
+
 final class BackdropBlur {
     /// VESTAL_TRACE_BACKDROP=1: time every show's blur, which waits for the
     /// GPU, and log it with the capture.
@@ -103,11 +155,11 @@ final class BackdropBlur {
 
     /// The blurred capture at half size, row 0 at the top of the output;
     /// 0 when there is none.
-    private(set) var texture: GLuint = 0
+    var texture: GLuint { result?.texture ?? 0 }
+    private var result: GLTarget?
     private var down: GLuint = 0
     private var up: GLuint = 0
     private var gauss: GLuint = 0
-    private var vao: GLuint = 0
 
     /// Compiles the programs. Call with the GL area's context current.
     func prepare(header: String) -> GLFailure? {
@@ -125,13 +177,13 @@ final class BackdropBlur {
                 return error
             }
         }
-        epoxy_glGenVertexArrays!(1, &vao)
         return nil
     }
 
     /// Deletes the result (the dashboard hid). Context current.
     func releaseResult() {
-        if texture != 0 { epoxy_glDeleteTextures!(1, &texture); texture = 0 }
+        result?.delete()
+        result = nil
     }
 
     /// Deletes everything (the GL area unrealizes). Context current.
@@ -139,7 +191,6 @@ final class BackdropBlur {
         releaseResult()
         for program in [down, up, gauss] where program != 0 { epoxy_glDeleteProgram!(program) }
         down = 0; up = 0; gauss = 0
-        if vao != 0 { epoxy_glDeleteVertexArrays!(1, &vao); vao = 0 }
     }
 
     /// Blurs `capture` with a Gaussian of standard deviation `radius / 2`
@@ -168,12 +219,15 @@ final class BackdropBlur {
               (width >> (levels + 1)) >= 8, (height >> (levels + 1)) >= 8 {
             levels += 1
         }
-        func size(_ level: Int) -> (Int, Int) { (max(1, width >> level), max(1, height >> level)) }
 
-        var source: GLuint = 0
-        epoxy_glGenTextures!(1, &source)
-        epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), source)
-        Self.setSampling()
+        var source = GLTarget.newTexture()
+        // Level i is targets[i - 1]; after them a spare of the smallest size.
+        var targets: [GLTarget] = []
+        defer {
+            epoxy_glDeleteTextures!(1, &source)
+            // All but the result.
+            targets.dropFirst(result == nil ? 0 : 1).forEach { $0.delete() }
+        }
         epoxy_glPixelStorei!(GLenum(GL_UNPACK_ALIGNMENT), 4)
         epoxy_glPixelStorei!(GLenum(GL_UNPACK_ROW_LENGTH), GLint(capture.stride / 4))
         epoxy_glTexImage2D!(GLenum(GL_TEXTURE_2D), 0, upload.internalFormat, GLsizei(width), GLsizei(height), 0,
@@ -182,98 +236,59 @@ final class BackdropBlur {
         // The pixels are on the GPU (or copied by the driver): unmap them.
         capture.release()
 
-        // Level i (1...levels) and one spare at the smallest level.
-        var textures = [GLuint](repeating: 0, count: levels + 2)
-        var framebuffers = [GLuint](repeating: 0, count: levels + 2)
-        textures[0] = source
-        defer {
-            // All but the result.
-            for index in textures.indices where textures[index] != 0 && textures[index] != texture {
-                epoxy_glDeleteTextures!(1, &textures[index])
-            }
-            for index in framebuffers.indices where framebuffers[index] != 0 {
-                epoxy_glDeleteFramebuffers!(1, &framebuffers[index])
-            }
-        }
         for index in 1...(levels + 1) {
-            let (w, h) = size(min(index, levels))
-            epoxy_glGenTextures!(1, &textures[index])
-            epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), textures[index])
-            Self.setSampling()
-            epoxy_glTexImage2D!(GLenum(GL_TEXTURE_2D), 0, GLint(GL_RGBA8), GLsizei(w), GLsizei(h), 0,
-                                GLenum(GL_RGBA), GLenum(GL_UNSIGNED_BYTE), nil)
-            epoxy_glGenFramebuffers!(1, &framebuffers[index])
-            epoxy_glBindFramebuffer!(GLenum(GL_FRAMEBUFFER), framebuffers[index])
-            epoxy_glFramebufferTexture2D!(GLenum(GL_FRAMEBUFFER), GLenum(GL_COLOR_ATTACHMENT0), GLenum(GL_TEXTURE_2D),
-                                          textures[index], 0)
-            let status = epoxy_glCheckFramebufferStatus!(GLenum(GL_FRAMEBUFFER))
-            guard status == GLenum(GL_FRAMEBUFFER_COMPLETE) else {
-                return .failure(GLFailure(description: "framebuffer incomplete (" + Self.hex(UInt32(status)) + ")"))
+            let level = min(index, levels)
+            guard let target = GLTarget(width: max(1, width >> level), height: max(1, height >> level)) else {
+                return .failure(GLFailure(description: "no render target"))
             }
+            targets.append(target)
         }
-        epoxy_glDisable!(GLenum(GL_BLEND))
-        epoxy_glBindVertexArray!(vao)
 
         // Down: the first pass also puts the channels in order and the rows
         // top to bottom.
         for level in 1...levels {
-            let (sw, sh) = size(level - 1)
-            draw(down, from: textures[level - 1], into: framebuffers[level], size: size(level)) { program in
-                epoxy_glUniform2f!(epoxy_glGetUniformLocation!(program, "texel"), GLfloat(1 / Double(sw)), GLfloat(1 / Double(sh)))
-                epoxy_glUniform1f!(epoxy_glGetUniformLocation!(program, "swap"), level == 1 && upload.swap ? 1 : 0)
-                epoxy_glUniform1f!(epoxy_glGetUniformLocation!(program, "flip"), level == 1 && capture.yInverted ? 1 : 0)
+            let from = level == 1 ? nil : targets[level - 2]
+            draw(down, from: from?.texture ?? source, into: targets[level - 1]) { program in
+                epoxy_glUniform2f!(GLShader.location(program, "texel"),
+                                   GLfloat(1 / Double(from?.width ?? width)), GLfloat(1 / Double(from?.height ?? height)))
+                epoxy_glUniform1f!(GLShader.location(program, "swap"), level == 1 && upload.swap ? 1 : 0)
+                epoxy_glUniform1f!(GLShader.location(program, "flip"), level == 1 && capture.yInverted ? 1 : 0)
             }
         }
         // Gauss at the smallest level: across into the spare, then down back.
-        let smallest = size(levels)
         let levelSigma = sigma / Double(1 << levels)
         if levelSigma > 0.3 {
             let taps = min(Int((levelSigma * 3).rounded(.up)), 32)
-            for (from, into, step) in [(levels, levels + 1, (1.0, 0.0)), (levels + 1, levels, (0.0, 1.0))] {
-                draw(gauss, from: textures[from], into: framebuffers[into], size: smallest) { program in
-                    epoxy_glUniform2f!(epoxy_glGetUniformLocation!(program, "direction"),
-                                       GLfloat(step.0 / Double(smallest.0)), GLfloat(step.1 / Double(smallest.1)))
-                    epoxy_glUniform1f!(epoxy_glGetUniformLocation!(program, "sigma"), GLfloat(levelSigma))
-                    epoxy_glUniform1i!(epoxy_glGetUniformLocation!(program, "taps"), GLint(taps))
+            for (from, into, step) in [(levels - 1, levels, (1.0, 0.0)), (levels, levels - 1, (0.0, 1.0))] {
+                draw(gauss, from: targets[from].texture, into: targets[into]) { program in
+                    epoxy_glUniform2f!(GLShader.location(program, "direction"),
+                                       GLfloat(step.0 / Double(targets[from].width)), GLfloat(step.1 / Double(targets[from].height)))
+                    epoxy_glUniform1f!(GLShader.location(program, "sigma"), GLfloat(levelSigma))
+                    epoxy_glUniform1i!(GLShader.location(program, "taps"), GLint(taps))
                 }
             }
         }
         // Up to half size.
-        if levels > 1 {
-            for level in stride(from: levels - 1, through: 1, by: -1) {
-                let (sw, sh) = size(level + 1)
-                draw(up, from: textures[level + 1], into: framebuffers[level], size: size(level)) { program in
-                    epoxy_glUniform2f!(epoxy_glGetUniformLocation!(program, "texel"), GLfloat(1 / Double(sw)), GLfloat(1 / Double(sh)))
-                }
+        for level in stride(from: levels - 2, through: 0, by: -1) {
+            let from = targets[level + 1]
+            draw(up, from: from.texture, into: targets[level]) { program in
+                epoxy_glUniform2f!(GLShader.location(program, "texel"), GLfloat(1 / Double(from.width)), GLfloat(1 / Double(from.height)))
             }
         }
-        epoxy_glBindVertexArray!(0)
-        epoxy_glUseProgram!(0)
-        epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), 0)
-        epoxy_glBindFramebuffer!(GLenum(GL_FRAMEBUFFER), 0)
-        texture = textures[1]
+        result = targets[0]
         guard Self.traced else { return .success(nil) }
         epoxy_glFinish!()
         return .success(Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000)
     }
 
-    private func draw(_ program: GLuint, from source: GLuint, into framebuffer: GLuint, size: (Int, Int),
-                      uniforms: (GLuint) -> Void) {
-        epoxy_glBindFramebuffer!(GLenum(GL_FRAMEBUFFER), framebuffer)
-        epoxy_glViewport!(0, 0, GLsizei(size.0), GLsizei(size.1))
+    private func draw(_ program: GLuint, from source: GLuint, into target: GLTarget, uniforms: (GLuint) -> Void) {
+        target.bind()
         epoxy_glUseProgram!(program)
         epoxy_glActiveTexture!(GLenum(GL_TEXTURE0))
         epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), source)
-        epoxy_glUniform1i!(epoxy_glGetUniformLocation!(program, "source"), 0)
+        epoxy_glUniform1i!(GLShader.location(program, "source"), 0)
         uniforms(program)
         epoxy_glDrawArrays!(GLenum(GL_TRIANGLES), 0, 3)
-    }
-
-    private static func setSampling() {
-        epoxy_glTexParameteri!(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MIN_FILTER), GL_LINEAR)
-        epoxy_glTexParameteri!(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_MAG_FILTER), GL_LINEAR)
-        epoxy_glTexParameteri!(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_S), GL_CLAMP_TO_EDGE)
-        epoxy_glTexParameteri!(GLenum(GL_TEXTURE_2D), GLenum(GL_TEXTURE_WRAP_T), GL_CLAMP_TO_EDGE)
     }
 
     private static func hex(_ value: UInt32) -> String { "0x" + String(value, radix: 16) }

@@ -23,7 +23,7 @@
 
 #define MAX_OUTPUTS 16
 
-// The 32-bit formats the Linux UI uploads (Aurora.swift's SelfBlur), in the
+// The 32-bit formats the Linux UI uploads (BackdropBlur.swift), in the
 // order preferred when the compositor offers several.
 static const uint32_t accepted_formats[] = {
     WL_SHM_FORMAT_XRGB8888, WL_SHM_FORMAT_ARGB8888, WL_SHM_FORMAT_XBGR8888, WL_SHM_FORMAT_ABGR8888,
@@ -59,7 +59,7 @@ struct state {
     uint32_t format;
     int best_rank;          // ext: the best offered format so far (-1: none)
     int info_done;          // the buffer's constraints are known
-    int ready, failed, stopped;
+    int failed, stopped;
     int frame_done;         // ready or failed
     int32_t y_invert;
     uint32_t transform;
@@ -301,7 +301,6 @@ static void ext_frame_presentation_time(void *data, struct ext_image_copy_captur
 static void ext_frame_ready(void *data, struct ext_image_copy_capture_frame_v1 *frame) {
     (void)frame;
     struct state *s = data;
-    s->ready = 1;
     s->frame_done = 1;
 }
 static void ext_frame_failed(void *data, struct ext_image_copy_capture_frame_v1 *frame, uint32_t reason) {
@@ -383,7 +382,6 @@ static void wlr_frame_ready(void *data, struct zwlr_screencopy_frame_v1 *frame, 
                             uint32_t nsec) {
     (void)frame; (void)hi; (void)lo; (void)nsec;
     struct state *s = data;
-    s->ready = 1;
     s->frame_done = 1;
 }
 static void wlr_frame_failed(void *data, struct zwlr_screencopy_frame_v1 *frame) {

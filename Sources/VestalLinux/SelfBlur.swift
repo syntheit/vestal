@@ -8,7 +8,7 @@ import VestalCore
 //
 // `theme.backdrop: "self"` (the Linux default): right before the dashboard
 // maps, vestal takes one screenshot of the output it is about to cover and
-// blurs it itself (BackdropBlur, in the aurora's GL area), so the window is
+// blurs it itself (BackdropBlur, in the GL area), so the window is
 // opaque and the compositor's blur (Hyprland's is one setting for every
 // layer, too light for busy terminals behind a dashboard) plays no part.
 //
