@@ -28,10 +28,13 @@ public struct ProcessSample: Equatable, Sendable {
     public var cpuNanoseconds: Int64
     /// The resident set, in bytes.
     public var memory: Int64
+    /// When it started, in any unit, where that is known.
+    public var start: Int64
 
-    public init(cpuNanoseconds: Int64, memory: Int64) {
+    public init(cpuNanoseconds: Int64, memory: Int64, start: Int64 = 0) {
         self.cpuNanoseconds = cpuNanoseconds
         self.memory = memory
+        self.start = start
     }
 }
 
@@ -66,11 +69,11 @@ public enum SystemRates {
 
     /// The `count` busiest processes, by pid: by CPU, then memory. CPU is nil
     /// for one that wasn't there before, or whose pid another process had
-    /// (its time went backwards). `name` is asked only for those returned.
+    /// (another start, or less time). `name` is asked only for those returned.
     public static func topProcesses(_ count: Int, _ now: [Int: ProcessSample], since previous: [Int: ProcessSample],
                                     elapsed: TimeInterval, name: (Int) -> String) -> [ProcessUsage] {
         now.map { pid, sample -> (pid: Int, cpu: Double?, memory: Int64) in
-            guard let before = previous[pid], elapsed > shortest,
+            guard let before = previous[pid], before.start == sample.start, elapsed > shortest,
                   sample.cpuNanoseconds >= before.cpuNanoseconds else { return (pid, nil, sample.memory) }
             return (pid, Double(sample.cpuNanoseconds - before.cpuNanoseconds) / 1e9 / elapsed * 100, sample.memory)
         }.sorted { a, b in

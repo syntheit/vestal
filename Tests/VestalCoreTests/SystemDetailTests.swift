@@ -8,21 +8,15 @@ final class SystemDetailTests: XCTestCase {
 
     // MARK: Per-core load
 
-    func testPerCoreTimesAndLoads() throws {
+    func testPerCoreTimes() throws {
         let first = LinuxProc.cpuTimes(stat: try dump("mantle-1.txt").file("/proc/stat")).cores
-        let second = LinuxProc.cpuTimes(stat: try dump("mantle-2.txt").file("/proc/stat")).cores
         XCTAssertEqual(first.count, 16, "the aggregate line is not a core")
         XCTAssertEqual(Set(first.keys), Set(0..<16))
-        XCTAssertEqual(first[0], LinuxProc.CPUTimes(busy: 1977480 + 836953 + 1412716 + 96596 + 208548,
-                                                    total: 1977480 + 836953 + 1412716 + 96596 + 208548 + 31800316 + 18616263))
-        let loads = LinuxProc.coreLoads(previous: first, now: second, kinds: [:])
-        XCTAssertEqual(loads.count, 16)
-        XCTAssertTrue(loads.allSatisfy { (0...100).contains($0.percent) && $0.kind == nil })
-        let sinceBoot = LinuxProc.coreLoads(previous: [:], now: first, kinds: [:])
-        XCTAssertEqual(sinceBoot[0].percent, Int(first[0]!.busy * 100 / first[0]!.total))
+        XCTAssertEqual(first[0], CPUTicks(busy: 1977480 + 836953 + 1412716 + 96596 + 208548,
+                                          total: 1977480 + 836953 + 1412716 + 96596 + 208548 + 31800316 + 18616263))
     }
 
-    func testCoreKindsAndOrder() {
+    func testCoreKinds() {
         XCTAssertEqual(LinuxProc.cpuList("0-3,8,10-11\n"), [0, 1, 2, 3, 8, 10, 11])
         XCTAssertEqual(LinuxProc.cpuList(""), [])
         // Intel hybrid.
@@ -34,11 +28,6 @@ final class SystemDetailTests: XCTestCase {
         XCTAssertEqual(arm, [0: "efficiency", 1: "efficiency", 2: "performance", 3: "performance"])
         // All alike: no kinds.
         XCTAssertEqual(LinuxProc.coreKinds(cpuCore: "0-7", cpuAtom: nil, capacities: [0: 1024, 1: 1024]), [:])
-        // Performance cores come first, then by number.
-        let times = Dictionary(uniqueKeysWithValues: (0..<4).map { ($0, LinuxProc.CPUTimes(busy: Int64($0 * 10), total: 100)) })
-        let loads = LinuxProc.coreLoads(previous: [:], now: times, kinds: [0: "efficiency", 1: "efficiency", 2: "performance", 3: "performance"])
-        XCTAssertEqual(loads.map(\.percent), [20, 30, 0, 10])
-        XCTAssertEqual(loads.map(\.kind), ["performance", "performance", "efficiency", "efficiency"])
     }
 
     func testProviderReadsCoresWithKindsFromSysfs() {

@@ -29,19 +29,11 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(times.total, times.busy + 546888766 + 274560662)
     }
 
-    func testCPUPercentSinceBootThenBetweenReadings() throws {
-        let first = try XCTUnwrap(LinuxProc.cpuTimes(stat: dump("harbor-1.txt").file("/proc/stat")).all)
-        let second = try XCTUnwrap(LinuxProc.cpuTimes(stat: dump("harbor-2.txt").file("/proc/stat")).all)
-        XCTAssertEqual(LinuxProc.cpuPercent(from: nil, to: first), 4, "the first reading averages since boot")
-        XCTAssertEqual(LinuxProc.cpuPercent(from: first, to: second), 10)
-        XCTAssertEqual(LinuxProc.cpuPercent(from: second, to: second), 0, "no ticks, no load")
-    }
-
     func testCPUTimesOnShortOrMissingLines() {
         XCTAssertNil(LinuxProc.cpuTimes(stat: "intr 1 2 3\n").all)
         XCTAssertNil(LinuxProc.cpuTimes(stat: "cpu 1 2\n").all)
         // Kernels before 2.6.11 have no steal and later columns.
-        XCTAssertEqual(LinuxProc.cpuTimes(stat: "cpu 10 0 10 70 10\n").all, LinuxProc.CPUTimes(busy: 20, total: 100))
+        XCTAssertEqual(LinuxProc.cpuTimes(stat: "cpu 10 0 10 70 10\n").all, CPUTicks(busy: 20, total: 100))
     }
 
     // MARK: Memory
@@ -69,8 +61,8 @@ final class LinuxStatsTests: XCTestCase {
     // MARK: Network
 
     /// As `networkRate` counts them.
-    private func total(_ counters: [LinuxProc.InterfaceCounters], virtual: Set<String>?) -> (bytesIn: Int64, bytesOut: Int64) {
-        LinuxProc.selectInterfaces(counters, names: nil, virtual: virtual)
+    private func total(_ counters: [String: NetworkCounters], virtual: Set<String>?) -> (bytesIn: Int64, bytesOut: Int64) {
+        LinuxProc.physicalInterfaces(counters, virtual: virtual).compactMap { counters[$0] }
             .reduce((0, 0)) { ($0.0 + $1.bytesIn, $0.1 + $1.bytesOut) }
     }
 
@@ -78,8 +70,7 @@ final class LinuxStatsTests: XCTestCase {
         let harbor = try dump("harbor-1.txt")
         let counters = LinuxProc.netDev(try harbor.file("/proc/net/dev"))
         XCTAssertEqual(counters.count, 72)
-        XCTAssertEqual(counters.first { $0.name == "enp4s0" },
-                       LinuxProc.InterfaceCounters(name: "enp4s0", bytesIn: 282340201419, bytesOut: 253432888090))
+        XCTAssertEqual(counters["enp4s0"], NetworkCounters(bytesIn: 282340201419, bytesOut: 253432888090))
         let virtual = Set(harbor.list("/sys/devices/virtual/net"))
         XCTAssertEqual(virtual.count, 70)
         for name in ["lo", "docker0", "virbr0", "vnet0", "wg0", "tailscale0", "pelican0", "br-1d57a893bce6", "veth015f31f"] {
@@ -93,7 +84,7 @@ final class LinuxStatsTests: XCTestCase {
 
     func testNetDevNameHeuristicWithoutSys() throws {
         let counters = LinuxProc.netDev(try dump("mantle-1.txt").file("/proc/net/dev"))
-        XCTAssertEqual(counters.map(\.name), ["lo", "enp34s0", "wlo1", "wg0", "tailscale0"])
+        XCTAssertEqual(Set(counters.keys), ["lo", "enp34s0", "wlo1", "wg0", "tailscale0"])
         let bySys = total(counters, virtual: ["lo", "wg0", "tailscale0"])
         let byName = total(counters, virtual: nil)
         XCTAssertEqual(bySys.bytesIn, 88949605407 + 438266643)

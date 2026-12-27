@@ -23,17 +23,6 @@ public enum LinuxProc {
 
     // MARK: CPU (/proc/stat)
 
-    /// A "cpu" line of /proc/stat, in clock ticks.
-    public struct CPUTimes: Equatable, Sendable {
-        public var busy: Int64
-        public var total: Int64
-
-        public init(busy: Int64, total: Int64) {
-            self.busy = busy
-            self.total = total
-        }
-    }
-
     /// The aggregate "cpu" line (nil without one), and the "cpuN" lines of the
     /// online CPUs by N.
     ///
@@ -41,16 +30,16 @@ public enum LinuxProc {
     /// iowait (the CPU had nothing to run). guest and guest_nice are already
     /// counted in user and nice, so they are left out. The Mach counters the
     /// macOS provider reads have only user, system, nice and idle.
-    public static func cpuTimes(stat: String) -> (all: CPUTimes?, cores: [Int: CPUTimes]) {
-        var all: CPUTimes?
-        var cores: [Int: CPUTimes] = [:]
+    public static func cpuTimes(stat: String) -> (all: CPUTicks?, cores: [Int: CPUTicks]) {
+        var all: CPUTicks?
+        var cores: [Int: CPUTicks] = [:]
         for line in split(stat, "\n") where line.hasPrefix("cpu") {
             let fields = split(line, " ")
             let values = fields.dropFirst().map { Int64($0) ?? 0 }
             guard values.count >= 4 else { continue }
             func at(_ i: Int) -> Int64 { i < values.count ? values[i] : 0 }
             let busy = at(0) + at(1) + at(2) + at(5) + at(6) + at(7)
-            let times = CPUTimes(busy: busy, total: busy + at(3) + at(4))
+            let times = CPUTicks(busy: busy, total: busy + at(3) + at(4))
             if fields[0] == "cpu" {
                 all = times
             } else if let index = Int(fields[0].dropFirst(3)) {
@@ -58,18 +47,6 @@ public enum LinuxProc {
             }
         }
         return (all, cores)
-    }
-
-    /// The busy share of the ticks between two readings, 0-100; with no
-    /// previous reading, the average since boot (as on macOS).
-    public static func cpuPercent(from previous: CPUTimes?, to now: CPUTimes) -> Int {
-        guard let previous else {
-            return now.total > 0 ? Int(now.busy * 100 / now.total) : 0
-        }
-        let total = now.total - previous.total
-        let busy = now.busy - previous.busy
-        guard total > 0 else { return 0 }
-        return min(100, max(0, Int(busy * 100 / total)))
     }
 
     // MARK: Load (/proc/loadavg)
@@ -148,40 +125,24 @@ public enum LinuxProc {
 
     // MARK: Network (/proc/net/dev)
 
-    public struct InterfaceCounters: Equatable, Sendable {
-        public var name: String
-        public var bytesIn: Int64
-        public var bytesOut: Int64
-
-        public init(name: String, bytesIn: Int64, bytesOut: Int64) {
-            self.name = name
-            self.bytesIn = bytesIn
-            self.bytesOut = bytesOut
-        }
-    }
-
     /// Every interface's byte counters since boot. Lines look like
     /// `  eth0: 123 456 ...`: 8 receive columns, then 8 transmit columns,
     /// bytes first in each.
-    public static func netDev(_ text: String) -> [InterfaceCounters] {
-        var result: [InterfaceCounters] = []
+    public static func netDev(_ text: String) -> [String: NetworkCounters] {
+        var result: [String: NetworkCounters] = [:]
         for line in split(text, "\n") {
             guard let colon = line.utf8.firstIndex(of: UInt8(ascii: ":")) else { continue }
             let name = line[..<colon].trimmingCharacters(in: .whitespaces)
             let fields = split(line[line.index(after: colon)...], " ")
             guard !name.isEmpty, fields.count >= 9,
                   let bytesIn = Int64(fields[0]), let bytesOut = Int64(fields[8]) else { continue }
-            result.append(InterfaceCounters(name: name, bytesIn: bytesIn, bytesOut: bytesOut))
+            result[name] = NetworkCounters(bytesIn: bytesIn, bytesOut: bytesOut)
         }
         return result
     }
 
-    /// The interfaces `interfaceRates` reports and `networkRate` adds up.
-    /// `names`: exactly those, in that order, where they exist; virtual ones
-    /// and loopback too, since they were asked for by name.
-    ///
-    /// Nil: the ones that carry the machine's own traffic, by name, which is
-    /// every interface except the virtual ones. `virtual` is the listing of
+    /// The interfaces that carry the machine's own traffic, by name: every
+    /// interface except the virtual ones. `virtual` is the listing of
     /// /sys/devices/virtual/net, where the kernel puts loopback, bridges,
     /// veths, tun/tap, WireGuard, Tailscale and the like. Their traffic either
     /// never leaves the machine or also crosses a physical interface (a
@@ -191,30 +152,8 @@ public enum LinuxProc {
     ///
     /// Without that listing (nil: /sys not mounted), interfaces are judged by
     /// name (`looksVirtual`).
-    public static func selectInterfaces(_ counters: [InterfaceCounters], names: [String]?,
-                                        virtual: Set<String>?) -> [InterfaceCounters] {
-        guard let names else {
-            return counters
-                .filter { !isVirtual($0.name, virtual: virtual) }
-                .sorted { $0.name < $1.name }
-        }
-        var seen = Set<String>()
-        return names.compactMap { name in
-            guard seen.insert(name).inserted else { return nil }
-            return counters.first { $0.name == name }
-        }
-    }
-
-    /// One interface's bytes per second between two readings `elapsed`
-    /// seconds apart. No previous reading (the first call, or an interface
-    /// that just appeared), too short an interval, or a counter that went
-    /// backwards (the interface was recreated) is 0.
-    public static func interfaceRate(from previous: InterfaceCounters?, to now: InterfaceCounters,
-                                     elapsed: TimeInterval) -> InterfaceRate {
-        guard let previous, elapsed > 0.1 else { return InterfaceRate(name: now.name, bytesIn: 0, bytesOut: 0) }
-        func rate(_ from: Int64, _ to: Int64) -> Int64 { to < from ? 0 : Int64(Double(to - from) / elapsed) }
-        return InterfaceRate(name: now.name, bytesIn: rate(previous.bytesIn, now.bytesIn),
-                             bytesOut: rate(previous.bytesOut, now.bytesOut))
+    public static func physicalInterfaces(_ counters: [String: NetworkCounters], virtual: Set<String>?) -> [String] {
+        counters.keys.filter { !isVirtual($0, virtual: virtual) }.sorted()
     }
 
     /// In /sys/devices/virtual/net, or, without that listing, named like a
