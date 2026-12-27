@@ -515,10 +515,10 @@ public final class AppRuntime {
     ) async -> Outcome {
         do {
             let result = try await secrets.fetch(source, name: name, with: fetcher)
-            return .fetched(result.data, info: result.info.map(secrets.scrub),
+            return .fetched(result.data, info: result.info,
                             samples: samples(result.data, source: source, name: name, values: values), refused: result.refused)
         } catch {
-            return .failed(secrets.scrub(describe(error)), retryAfter: (error as? SourceError)?.retryAfter)
+            return .failed(describe(error), retryAfter: (error as? SourceError)?.retryAfter)
         }
     }
 

@@ -61,6 +61,8 @@ public struct RenderPages: Equatable, Sendable, Codable {
     public var indicator: String
     public var swipe: Bool
     public var wrap: Bool
+    /// Whether the UI draws the page dots.
+    public var showsDots: Bool { indicator == "dots" && items.count > 1 }
 
     public init(items: [RenderViewInfo], index: Int?, direction: Int? = nil, transition: String = "slide",
                 indicator: String = "dots", swipe: Bool = true, wrap: Bool = false) {
@@ -224,4 +226,17 @@ public enum PageMotion {
         default: return reduceMotion || (direction ?? 0) == 0 ? "fade" : "slide"
         }
     }
+
+    /// Where the page that leaves (or, `arriving`, the new one) is drawn at
+    /// `progress`, 0 to 1. `start`: how far a swipe had dragged the old page.
+    public static func layer(arriving: Bool, slides: Bool, direction: Int, from start: Double = 0,
+                             progress p: Double, width: Double) -> (offset: Double, opacity: Double) {
+        guard slides else { return (0, arriving ? p : 1 - p) }
+        let travel = Double(direction) * width
+        return (arriving ? travel * (1 - p) : start * (1 - p) - travel * p, 1)
+    }
+
+    /// The page dots, in points: each one's size, the gap between two, and
+    /// the space below.
+    public static let dotSize = 7.0, dotSpacing = 10.0, dotMargin = 28.0
 }

@@ -107,7 +107,7 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
 
     func fetch(_ source: SourceConfig) async throws -> Data {
         let key = Self.key(source)
-        let reply: Reply = withLock {
+        let reply: Reply = lock.withLock {
             fetched.append(source)
             return replies[key] ?? .data("{\"n\": \(fetched.count)}")
         }
@@ -122,24 +122,17 @@ final class FakeFetcher: SourceFetcher, @unchecked Sendable {
             do {
                 while !isReleased(key) { try await Task.sleep(nanoseconds: 2_000_000) }
             } catch {
-                withLock { cancelled.append(key) }
+                lock.withLock { cancelled.append(key) }
                 throw error
             }
             // Set to an error while held: the held fetch fails with it.
-            if case .error(let message)? = withLock({ replies[key] }) { throw SourceError(message) }
+            if case .error(let message)? = lock.withLock({ replies[key] }) { throw SourceError(message) }
             return Data("{\"released\": true}".utf8)
         }
     }
 
     private func isReleased(_ key: String) -> Bool {
-        withLock { released.contains(key) }
-    }
-
-    /// Synchronous, so async functions can use it (NSLock is noasync on
-    /// macOS).
-    private func withLock<T>(_ body: () -> T) -> T {
-        lock.lock(); defer { lock.unlock() }
-        return body()
+        lock.withLock { released.contains(key) }
     }
 }
 
@@ -157,6 +150,22 @@ struct RefusingFetcher: SourceFetcher {
         var result = FetchResult(data: Data("{}".utf8))
         result.refused = token != accepted
         return result
+    }
+}
+
+extension SecretStore {
+    /// `source` as a fetch gets it, with its load-time text evaluated.
+    func sent(_ source: SourceConfig) async throws -> SourceConfig {
+        struct Recorder: SourceFetcher {
+            let source = Locked<SourceConfig?>(nil)
+            func fetch(_ source: SourceConfig) async throws -> Data {
+                self.source.mutate { $0 = source }
+                return Data()
+            }
+        }
+        let recorder = Recorder()
+        _ = try await fetch(source, with: recorder)
+        return try XCTUnwrap(recorder.source.value)
     }
 }
 

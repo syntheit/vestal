@@ -34,9 +34,7 @@ final class StageView: NodeView {
             gtk_widget_queue_draw(widget)
         }
     }
-    private var showsDots: Bool {
-        pages.map { $0.indicator == "dots" && $0.items.count > 1 } ?? false
-    }
+    private var showsDots: Bool { pages?.showsDots == true }
     /// How far a swipe has dragged the current page, in points.
     var dragOffset = 0.0 {
         didSet { gtk_widget_queue_draw(widget) }
@@ -179,16 +177,13 @@ final class StageView: NodeView {
     /// Where a layer is drawn and how opaque: nil at rest.
     private func layerMotion(_ view: WidgetPtr) -> (offset: Double, opacity: Double)? {
         let width = Double(gtk_widget_get_width(widget))
-        let p = motionProgress
         if let motion, let outgoing, view == outgoing.widget {
-            if motion.slides {
-                return (motionStart * (1 - p) - Double(motion.direction) * width * p, 1)
-            }
-            return (0, 1 - p)
+            return PageMotion.layer(arriving: false, slides: motion.slides, direction: motion.direction, from: motionStart,
+                                    progress: motionProgress, width: width)
         }
         if let motion, let root, view == root.widget {
-            if motion.slides { return (Double(motion.direction) * width * (1 - p), 1) }
-            return (0, p)
+            return PageMotion.layer(arriving: true, slides: motion.slides, direction: motion.direction,
+                                    progress: motionProgress, width: width)
         }
         if let root, view == root.widget, dragOffset != 0 { return (dragOffset, 1) }
         return nil
@@ -196,11 +191,11 @@ final class StageView: NodeView {
 
     private func drawDots(_ snapshot: OpaquePointer) {
         guard let pages, showsDots else { return }
-        let size = 7.0, spacing = 10.0, bottom = 28.0
+        let size = PageMotion.dotSize, spacing = PageMotion.dotSpacing
         let width = Double(gtk_widget_get_width(widget)), height = Double(gtk_widget_get_height(widget))
         let total = Double(pages.items.count) * size + Double(pages.items.count - 1) * spacing
         var x = ((width - total) / 2).rounded()
-        let y = (height - bottom - size).rounded()
+        let y = (height - PageMotion.dotMargin - size).rounded()
         for index in pages.items.indices {
             let color = context.theme.color(index == pages.index ? "accent" : "dim")
             fillRounded(snapshot, Rect(x: x, y: y, width: size, height: size), radius: size / 2, color: color)

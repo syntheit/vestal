@@ -487,24 +487,7 @@ extension RenderPass {
             origin = .data(literalPrefix: "")
         default: break
         }
-        source = source?.trimmingCharacters(in: .whitespaces)
-        var path: String?
-        if let source, !source.isEmpty {
-            if ImageCache.isRemote(source) {
-                let cache = ImageCache.shared
-                if ImageGuard.allowsRemote(source, origin: origin) {
-                    path = cache.cachedPath(for: source, origin: origin)
-                    if path == nil {
-                        // Draws empty until the fetch lands; then `image:<key>`
-                        // changes and this widget renders again.
-                        sources.insert(ImageCache.sourcePrefix + ImageCache.key(for: source, origin: origin))
-                        cache.request(source, origin: origin)
-                    }
-                }
-            } else {
-                path = ImageCache.localFile(source, origin: origin)
-            }
-        }
+        let path = source.flatMap { picturePath($0, origin: origin) }
         let fit = string(w["fit"], id: id, field: "fit", scope: scope) == "contain" ? "contain" : "cover"
         let radius = max(0, number(w["radius"], id: id, field: "radius", scope: scope) ?? 6) * scope.style.scale
         var node = RenderNode(id: id, .image(.init(path: path, fit: fit, radius: radius)))

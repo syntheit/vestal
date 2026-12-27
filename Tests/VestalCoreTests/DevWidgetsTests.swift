@@ -194,11 +194,11 @@ final class DevWidgetsTests: XCTestCase {
     func testHeadersOfAFlakeWithoutBehindAreNotResolved() async throws {
         let secrets = SecretStore(["github": SecretConfig(command: ["sh", "-c", "exit 1"])], allowCommands: true)
         let off = SourceConfig(type: "flake", headers: ["Authorization": "Bearer {{ $secrets.github }}"], path: "x", behind: false)
-        let resolved = try await secrets.resolve(off)
+        let resolved = try await secrets.sent(off)
         XCTAssertNil(resolved.headers, "no token is read for a flake that doesn't ask GitHub")
         let on = SourceConfig(type: "flake", headers: ["Authorization": "Bearer {{ $secrets.github }}"], path: "x", behind: true)
         do {
-            _ = try await secrets.resolve(on)
+            _ = try await secrets.sent(on)
             XCTFail("the secret's command fails")
         } catch {}
     }

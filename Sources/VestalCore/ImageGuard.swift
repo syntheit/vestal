@@ -202,7 +202,7 @@ public enum ImageGuard {
     /// names none.
     static func literalDirectory(_ prefix: String) -> String? {
         guard let slash = prefix.lastIndex(of: "/") else { return nil }
-        let directory = ImageCache.expandedPath(String(prefix[...slash]))
+        let directory = CommandRunner.expandTilde(prefix[...slash].trimmingCharacters(in: .whitespaces))
         return directory.hasPrefix("/") ? directory : nil
     }
 

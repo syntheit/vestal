@@ -387,13 +387,13 @@ final class SourceRuntimeTests: XCTestCase {
         let store = SecretStore(["token": SecretConfig(env: "TOKEN")], environment: ["TOKEN": "hunter22"])
         var source = http("https://a.example")
         source.body = .string("token={{ $secrets.token }}")
-        let text = try await store.resolve(source)
+        let text = try await store.sent(source)
         XCTAssertEqual(text.body, .string("token=hunter22"))
         source.body = .object(["token": .string("{{ $secrets.token }}")])
-        let json = try await store.resolve(source)
+        let json = try await store.sent(source)
         XCTAssertEqual(json.body, .object(["token": .string("hunter22")]))
         source.body = .array([.object(["params": .array([.string("token:{{ $secrets.token }}"), .int(1)])])])
-        let nested = try await store.resolve(source)
+        let nested = try await store.sent(source)
         XCTAssertEqual(nested.body, .array([.object(["params": .array([.string("token:hunter22"), .int(1)])])]))
     }
 

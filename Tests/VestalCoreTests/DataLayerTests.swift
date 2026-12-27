@@ -148,7 +148,7 @@ final class SecretsTests: XCTestCase {
 
         let source = SourceConfig(type: "http", url: "https://x.example/{{ $secrets.e }}",
                                   headers: ["Authorization": "Bearer {{ $secrets.f }}"])
-        let resolved = try await store.resolve(source)
+        let resolved = try await store.sent(source)
         XCTAssertEqual(resolved.url, "https://x.example/env-secret")
         XCTAssertEqual(resolved.headers, ["Authorization": "Bearer file-secret-value"])
     }
@@ -288,7 +288,7 @@ final class SecretsTests: XCTestCase {
         do {
             _ = try await store.fetch(source, with: LiveFetcher())
             XCTFail("the command fails")
-        } catch { XCTAssertEqual(store.scrub("\(error)"), "sh exited with status 1: bad credentials: Bearer <secret>") }
+        } catch { XCTAssertEqual("\(error)", "sh exited with status 1: bad credentials: Bearer <secret>") }
     }
 
     func testDraftsDontRunCommandSecretsAndUnknownSecretsFail() async {

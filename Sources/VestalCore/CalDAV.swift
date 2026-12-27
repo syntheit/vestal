@@ -176,13 +176,11 @@ public final class CalDAVDiscoveryCache: @unchecked Sendable {
     }
 
     func set(_ key: String, _ calendars: [CalDAVCalendar], now: Date) {
-        lock.lock(); defer { lock.unlock() }
-        stored[key] = (now, calendars)
+        lock.withLock { stored[key] = (now, calendars) }
     }
 
     func remove(_ key: String) {
-        lock.lock(); defer { lock.unlock() }
-        stored[key] = nil
+        lock.withLock { stored[key] = nil }
     }
 }
 

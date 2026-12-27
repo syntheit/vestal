@@ -30,20 +30,20 @@ public final class ImageCache: @unchecked Sendable {
 
     /// Where pictures are kept. Settable for tests.
     public var directory: String {
-        get { lock.lock(); defer { lock.unlock() }; return _directory }
-        set { lock.lock(); _directory = newValue; lock.unlock() }
+        get { lock.withLock { _directory } }
+        set { lock.withLock { _directory = newValue } }
     }
 
     /// Whether `request` may fetch. The engine turns it on.
     public var fetchesRemote: Bool {
-        get { lock.lock(); defer { lock.unlock() }; return _fetchesRemote }
-        set { lock.lock(); _fetchesRemote = newValue; lock.unlock() }
+        get { lock.withLock { _fetchesRemote } }
+        set { lock.withLock { _fetchesRemote = newValue } }
     }
 
     /// Gets a URL's bytes, at most `limit` of them. Tests replace it.
     public var fetcher: @Sendable (URL, Int) async throws -> Data {
-        get { lock.lock(); defer { lock.unlock() }; return _fetcher }
-        set { lock.lock(); _fetcher = newValue; lock.unlock() }
+        get { lock.withLock { _fetcher } }
+        set { lock.withLock { _fetcher = newValue } }
     }
 
     private let lock = NSLock()
@@ -89,23 +89,14 @@ public final class ImageCache: @unchecked Sendable {
         let guarded = ImageGuard.isGuarded(origin)
         if guarded, !ImageGuard.allowsRemote(url, origin: origin) { return }
         let key = Self.key(for: url, origin: origin)
-        lock.lock()
-        if !_fetchesRemote || inflight.contains(key) {
-            lock.unlock()
-            return
+        let start = lock.withLock { () -> (fetch: @Sendable (URL, Int) async throws -> Data, directory: String)? in
+            guard _fetchesRemote, !inflight.contains(key),
+                  failed[key].map({ Date().timeIntervalSince($0) >= Self.retryInterval }) ?? true,
+                  !FileManager.default.fileExists(atPath: "\(_directory)/\(key)") else { return nil }
+            inflight.insert(key)
+            return (_fetcher, _directory)
         }
-        if let when = failed[key], Date().timeIntervalSince(when) < Self.retryInterval {
-            lock.unlock()
-            return
-        }
-        if FileManager.default.fileExists(atPath: "\(_directory)/\(key)") {
-            lock.unlock()
-            return
-        }
-        inflight.insert(key)
-        let fetch = _fetcher
-        let directory = _directory
-        lock.unlock()
+        guard let (fetch, directory) = start else { return }
         Task.detached(priority: .utility) { [self] in
             var stored = false
             do {
@@ -124,28 +115,26 @@ public final class ImageCache: @unchecked Sendable {
     }
 
     private func finish(_ key: String, stored: Bool) {
-        lock.lock()
-        inflight.remove(key)
-        if stored { failed[key] = nil } else { failed[key] = Date() }
-        let handlers = stored ? observers.map(\.handler) : []
-        lock.unlock()
+        let handlers = lock.withLock {
+            inflight.remove(key)
+            failed[key] = stored ? nil : Date()
+            return stored ? observers.map(\.handler) : []
+        }
         for handler in handlers { handler(key) }
     }
 
     /// Called with a URL's key (off the main actor) when its picture arrives.
     @discardableResult
     public func observe(_ handler: @escaping @Sendable (String) -> Void) -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        lastObserver += 1
-        observers.append((lastObserver, handler))
-        return lastObserver
+        lock.withLock {
+            lastObserver += 1
+            observers.append((lastObserver, handler))
+            return lastObserver
+        }
     }
 
     public func removeObserver(_ id: Int) {
-        lock.lock()
-        observers.removeAll { $0.id == id }
-        lock.unlock()
+        lock.withLock { observers.removeAll { $0.id == id } }
     }
 
     // MARK: Helpers
@@ -191,16 +180,14 @@ public final class ImageCache: @unchecked Sendable {
         var refusing: (@Sendable (URL) async -> Bool)?
         if guardRedirects.get() { refusing = { target in !(await resolvedRemoteAllowed(target)) } }
         let (data, response) = try await URLSession.vestalData(for: request, limit: limit, refusing: refusing)
-        if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
-            throw SourceError("HTTP \(status)")
-        }
+        if let response = response as? HTTPURLResponse, !response.isSuccess { throw SourceError("HTTP \(response.statusCode)") }
         return data
     }
 
     /// The file of a local picture, or nil when it isn't a file. A path filled
     /// in from data is held to `ImageGuard.allowedLocalFile`.
     public static func localFile(_ source: String, origin: ImageOrigin = .literal) -> String? {
-        let expanded = expandedPath(source)
+        let expanded = CommandRunner.expandTilde(source)
         switch origin {
         case .literal:
             var isDirectory: ObjCBool = false
@@ -208,10 +195,5 @@ public final class ImageCache: @unchecked Sendable {
         case .data(let prefix):
             return ImageGuard.allowedLocalFile(expanded, allowing: ImageGuard.literalDirectory(prefix))
         }
-    }
-
-    /// Surrounding space trimmed and `~` expanded.
-    public static func expandedPath(_ text: String) -> String {
-        CommandRunner.expandTilde(text.trimmingCharacters(in: .whitespaces))
     }
 }

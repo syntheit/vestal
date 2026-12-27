@@ -174,7 +174,7 @@ public enum SourceCommands {
         switch result {
         case .success(let fetched):
             var output = printData(fetched.data, source: source, config: config, options: options)
-            if let info = fetched.info { output.stderr += "vestal: \(options.name): \(secrets.scrub(info))\n" }
+            if let info = fetched.info { output.stderr += "vestal: \(options.name): \(info)\n" }
             return output
         case .failure(let error):
             return failure("\(options.name): \(error.description)", code: 1, options: options)
@@ -361,22 +361,20 @@ public enum SourceCommands {
     }
 
     /// One fetch of `source` for a command, as `name`, failing after
-    /// `timeout`. The error holds no secret.
+    /// `timeout`.
     static func fetchOnce(_ source: SourceConfig, name: String, fetcher: LiveFetcher, secrets: SecretStore,
                           timeout: TimeInterval) async -> Result<FetchResult, SourceError> {
         do {
             return .success(try await withTimeout(timeout) {
-                let resolved = try await secrets.resolve(source)
-                if let problem = fetcher.problem(with: resolved) { throw SourceError(problem) }
                 if source.type == "system" {
                     // Two samples 500 ms apart, so CPU and rates are real
-                    _ = try await fetcher.fetchResult(resolved, name: name)
+                    _ = try await secrets.fetch(source, name: name, with: fetcher)
                     try await Task.sleep(nanoseconds: 500_000_000)
                 }
-                return try await fetcher.fetchResult(resolved, name: name)
+                return try await secrets.fetch(source, name: name, with: fetcher)
             })
         } catch {
-            return .failure(SourceError(secrets.scrub(AppRuntime.describe(error))))
+            return .failure(SourceError(AppRuntime.describe(error)))
         }
     }
 
