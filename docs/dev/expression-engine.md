@@ -11,28 +11,29 @@ let first = try e.first(data)                                   // JQValue?, sto
 try e.forEach(data) { value in ...; return true }               // stream; return false to stop
 ```
 
-- `JQExpression(_ source:, functions:, variables:, allowFreeVariables:, limits:)`, or `JQExpression.compile(...)`. It throws `JQError`.
-- `run(input:variables:context:)`, `evaluate(_:variables:context:)`, `first(_:variables:context:)`, `forEach(_:variables:context:_:)`.
+- `JQExpression(_ source:, functions:, variables:, allowFreeVariables:, limits:)`. It throws `JQError`.
+- `run(input:variables:context:)`, `first(_:variables:context:)`, `forEach(_:variables:context:_:)`.
 - `variables: ["name"]` declares `$name`s that the caller passes at run time; a declared name that is not passed is null. With `allowFreeVariables: true`, any unbound `$name` compiles and is looked up at run time, and it is an error if it is missing.
 - `references` (`JQReferences`) lists what the expression uses from outside: every external `$variable` with the static keys after it (`$sources.system.cpu` gives `["system", "cpu"]`; a dynamic key, `.[]` or a pipe gives `[]`, meaning the whole value), and every builtin or registered function called, with literal arguments (`meta("weather")`). `callsNow` says whether it depends on the clock.
 - `JQEvalContext(now:timeZone:userInfo:)`: `now` freezes the `now` builtin; `nowWasCalled` records whether it was used; `timeZone` drives `localtime`/`strflocaltime`; `userInfo` is for registered functions. Use one per evaluation.
-- `JQValue`: `null`, `bool`, `number(Double)`, `string`, `array`, `object(JQObject)`. Objects keep insertion order. `JQValue.parse(_:)` parses JSON text or `Data` keeping key order (at most 256 levels). Its parser, `JSONTextParser`, also builds `AnyJSON`, and then refuses what jq lets pass (`nan`, `01`, raw control characters and so on); `jsonText(indent:sortKeys:)` prints like jq; `init(_: AnyJSON)`, `anyJSON`, `init(foundation:)` and `foundationObject` convert. `==` is jq's equality; `isIdentical(to:)` is exact, order-sensitive and treats nan as equal to nan.
+- `JQValue`: `null`, `bool`, `number(Double)`, `string`, `array`, `object(JQObject)`. Objects keep insertion order. `JQValue.parse(_:)` parses JSON text or `Data` keeping key order (at most 256 levels). Its parser, `JSONTextParser`, also builds `AnyJSON`, and then refuses what jq lets pass (`nan`, `01`, raw control characters and so on); `jsonText(indent:sortKeys:)` prints like jq; `init(_: AnyJSON)` and `anyJSON` convert. `==` is jq's equality; `isIdentical(to:)` is exact, order-sensitive and treats nan as equal to nan.
 - `JQError`: `kind` is `.syntax`, `.compile`, `.runtime` or `.limit`, plus `message`. Syntax and compile errors also carry `line`, `column` (1-based), `offset` (UTF-8 bytes) and a caret `snippet`. A runtime error's `value` is what `catch` sees (the object passed to `error({...})`, for example).
 
 ### Registering functions
 
 ```swift
 var f = JQFunctions()
-f.register("name", arity: 1) { input, args, context in [/* outputs */] }   // args evaluated as values
-f.registerValue("double", arity: 0) { input, _ in .number((input.numberValue ?? 0) * 2) }
+f.register("double", arity: 0) { input, args, context in                    // args evaluated as values
+    .number((input.numberValue ?? 0) * 2)
+}
 f.registerClosure("uniq_by", arity: 1) { input, args, context in           // args are closures
-    /* args[0].first(item), args[0].evaluate(item) */ [...]
+    /* args[0].evaluate(item) */ ...
 }
 try f.define("def gib: . / 1073741824;")                                    // jq definitions
 let e = try JQExpression(".size | gib", functions: f)
 ```
 
-Value arguments follow jq's C-builtin order: when an argument yields several values, the function runs for every combination, and the last argument varies slowest. Throw `JQError.runtime("...")` for a catchable jq error; any other error becomes a runtime error prefixed with the function name. A registration shadows a builtin with the same name and arity. Definitions may use builtins, registered functions, earlier definitions and any `$variable` that the evaluation supplies, and their references are merged into the references of the expressions that call them.
+A function returns one value; for several, return an array or write a jq definition. Value arguments follow jq's C-builtin order: when an argument yields several values, the function runs for every combination, and the last argument varies slowest. Throw `JQError.runtime("...")` for a catchable jq error; any other error becomes a runtime error prefixed with the function name. A registration shadows a builtin with the same name and arity. Definitions may use builtins, registered functions, earlier definitions and any `$variable` that the evaluation supplies, and their references are merged into the references of the expressions that call them.
 
 ### Limits (`JQLimits`)
 
@@ -86,6 +87,7 @@ Added from jq 1.6 and 1.8: `leaf_paths`, `ascii`, `add(f)`, `trim`, `ltrim`, `rt
 ## Differences from jq 1.7.1
 
 - **Numbers are doubles.** jq 1.7 prints number literals as written (`1.000`, `1E+2`); vestal prints the canonical form (`1`, `100`). Computed values print the same way in both, including `1e+17`, `1e-05` and `0.30000000000000004`. A computed `-0` prints as `0` in both.
+- **Object keys that Unicode calls equivalent are one key.** `"é"` written as one code point or as `e` and a combining accent is the same key, because objects use Swift's string hashing; jq keeps two. String values compare by their bytes, as in jq.
 - **String offsets are code points.** `index`, `rindex` and `indices` on strings return code point offsets. jq 1.7.1 returns byte offsets for non-ASCII text, which do not work with slicing. Global empty regex matches also step by character; jq 1.7.1 steps inside multi-byte characters.
 - **Regexes use NSRegularExpression (ICU), not Oniguruma.** Common syntax is the same: classes, quantifiers, anchors, lookaround, `\d \w \s \b`, named groups `(?<name>...)` (including names with `_`, which are rewritten internally), `\k<name>`, and inline flags. The flags map as follows: `g` global, `i` case-insensitive, `x` extended, `n` skip empty matches, `p` makes `.` match newlines, and `s` and `l` are accepted and do nothing. Known differences: `$` also matches before a final newline, `n` without `g` gives nothing when the first match is empty (jq goes on to the next one), Oniguruma-only syntax such as `\h` and `(?~...)` is not supported, and the text of regex compile errors differs.
 - **`strptime`** is vestal's own C-locale parser. It supports `%Y %m %d %e %H %M %S %y %C %j %b %B %h %a %A %p %I %z %Z %s %T %D %F %R %r %c %x %X %n %t %%`. Results are normalized through `timegm` (`%z` offsets are converted to UTC, as jq does on macOS). A format without a date gives 1900-01-01, where jq gives day 0. `strftime` is also locale-independent: `%Z` is `UTC`, and names are English.

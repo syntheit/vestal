@@ -48,7 +48,7 @@ public struct JQExpression: Sendable {
         let ast = try JQParser.parse(source)
         let compiler = JQCompiler(source: Array(source.unicodeScalars), globals: JQBuiltins.prelude,
                                   natives: JQBuiltins.natives, extensions: functions.natives,
-                                  isPrelude: false, firstId: JQBuiltins.firstUserId)
+                                  firstId: JQBuiltins.firstUserId)
         compiler.extensionDefs = functions.defs
         compiler.extensionRefs = functions.defRefs
         compiler.declaredVariables = Set(variables)
@@ -58,13 +58,6 @@ public struct JQExpression: Sendable {
         self.references = compiler.references
         self.declared = Set(variables)
         self.definitions = Array(functions.defs.values)
-    }
-
-    /// Same as `init`: the evaluator contract's `compile(String) -> Program`.
-    public static func compile(_ source: String, functions: JQFunctions = JQFunctions(), variables: [String] = [],
-                               allowFreeVariables: Bool = false, limits: JQLimits = .default) throws -> JQExpression {
-        try JQExpression(source, functions: functions, variables: variables,
-                         allowFreeVariables: allowFreeVariables, limits: limits)
     }
 
     /// Every output of the expression for `input`, in order (at most
@@ -81,12 +74,6 @@ public struct JQExpression: Sendable {
             return true
         }
         return outputs
-    }
-
-    /// Every output, in order. Same as `run`.
-    public func evaluate(_ input: JQValue, variables: [String: JQValue] = [:],
-                         context: JQEvalContext = JQEvalContext()) throws -> [JQValue] {
-        try run(input: input, variables: variables, context: context)
     }
 
     /// The first output, or nil when there is none. Stops evaluating after
@@ -202,9 +189,6 @@ public struct JQReferences: Sendable, Equatable {
 
     /// Names of the external variables used, without the `$`.
     public var variableNames: Set<String> { Set(variables.map(\.name)) }
-    /// Functions called, as "name/arity" (builtins included, the
-    /// expression's own `def`s excluded).
-    public var functionNames: Set<String> { Set(calls.map { "\($0.name)/\($0.arity)" }) }
     /// Whether the expression calls `now`, so it changes with time.
     public var callsNow: Bool { calls.contains { $0.name == "now" && $0.arity == 0 } }
 }
@@ -257,12 +241,12 @@ public struct JQLimits: Sendable, Equatable {
 // MARK: - Extension functions
 
 /// Functions callable from expressions, by name and arity: Swift closures
-/// (`register`, `registerValue`, `registerClosure`) or jq definitions
+/// that return one value (`register`, `registerClosure`) or jq definitions
 /// (`define`). A registered name shadows a builtin of the same arity; the
 /// latest registration of a name/arity wins.
 ///
 ///     var functions = JQFunctions()
-///     functions.registerValue("double", arity: 0) { input, _ in
+///     functions.register("double", arity: 0) { input, _, _ in
 ///         .number((input.numberValue ?? 0) * 2)
 ///     }
 ///     try functions.define("def gib: . / 1073741824;")
@@ -280,48 +264,26 @@ public struct JQFunctions: Sendable {
 
     /// Arguments are evaluated as values against the input; when one
     /// produces several values, `body` runs for every combination, the last
-    /// argument varying slowest (like jq's own builtins). `body` returns
-    /// any number of outputs.
+    /// argument varying slowest (like jq's own builtins).
     public mutating func register(_ name: String, arity: Int,
-                                  _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQValue], _ context: JQEvalContext) throws -> [JQValue]) {
+                                  _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQValue], _ context: JQEvalContext) throws -> JQValue) {
         let key = "\(name)/\(arity)"
         defs[key] = nil
-        natives[key] = JQNative(name: name, arity: arity, impl: .generator { interp, argOps, input, env, out in
-            var values = [JQValue](repeating: .null, count: argOps.count)
-            try interp.cartesianLastOuter(argOps, argOps.count - 1, &values, input, env) { args in
-                let outputs = try JQFunctions.call(name) { try body(input, args, interp.context) }
-                for v in outputs {
-                    try interp.tick()
-                    try out(v)
-                }
-            }
-        })
-    }
-
-    /// A function with exactly one output per call.
-    public mutating func registerValue(_ name: String, arity: Int,
-                                       _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQValue]) throws -> JQValue) {
-        let key = "\(name)/\(arity)"
-        defs[key] = nil
-        natives[key] = JQNative(name: name, arity: arity, impl: .value { _, input, args in
-            try JQFunctions.call(name) { try body(input, args) }
+        natives[key] = JQNative(name: name, arity: arity, impl: .value { interp, input, args in
+            try JQFunctions.call(name) { try body(input, args, interp.context) }
         })
     }
 
     /// Arguments stay unevaluated closures (like `f` in `map(f)`); call them
     /// on any input. Closures are valid only during the call.
     public mutating func registerClosure(_ name: String, arity: Int,
-                                         _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQClosure], _ context: JQEvalContext) throws -> [JQValue]) {
+                                         _ body: @escaping @Sendable (_ input: JQValue, _ args: [JQClosure], _ context: JQEvalContext) throws -> JQValue) {
         let key = "\(name)/\(arity)"
         defs[key] = nil
         natives[key] = JQNative(name: name, arity: arity, impl: .generator { interp, argOps, input, env, out in
             let closures = argOps.map { JQClosure(interp: interp, op: $0, env: env) }
-            let outputs = try JQFunctions.call(name) { try body(input, closures, interp.context) }
-            for v in outputs {
-                try interp.tick()
-                try out(v)
-            }
-        })
+            try out(try JQFunctions.call(name) { try body(input, closures, interp.context) })
+        }, atMostOne: true)
     }
 
     /// Add jq definitions, e.g. `def gib: . / 1073741824;`. They may call
@@ -332,7 +294,7 @@ public struct JQFunctions: Sendable {
         let ast = try JQParser.parse(text)
         let compiler = JQCompiler(source: Array(text.unicodeScalars), globals: JQBuiltins.prelude,
                                   natives: JQBuiltins.natives, extensions: natives,
-                                  isPrelude: true, firstId: 500_000 + defs.count * 10_000)
+                                  firstId: 500_000 + defs.count * 10_000)
         compiler.extensionDefs = defs
         compiler.extensionRefs = defRefs
         compiler.allowFreeVariables = true
@@ -390,21 +352,7 @@ public struct JQClosure {
         try interp.eval(op, input, env) { out.append($0) }
         return out
     }
-
-    /// The first output of the argument for `input`, or nil.
-    public func first(_ input: JQValue) throws -> JQValue? {
-        var result: JQValue?
-        do {
-            try interp.eval(op, input, env) { v in
-                result = v
-                throw ClosureDone()
-            }
-        } catch is ClosureDone {}
-        return result
-    }
 }
-
-private struct ClosureDone: Error {}
 
 // MARK: - Legacy paths
 

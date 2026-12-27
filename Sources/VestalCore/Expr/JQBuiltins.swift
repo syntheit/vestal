@@ -219,7 +219,7 @@ enum JQBuiltins {
         do {
             let ast = try JQParser.parse(preludeSource)
             let compiler = JQCompiler(source: Array(preludeSource.unicodeScalars), globals: [:],
-                                      natives: natives, extensions: [:], isPrelude: true, firstId: 0)
+                                      natives: natives, extensions: [:], firstId: 0)
             var node = ast
             while case .funcDef(let def, let rest) = node {
                 _ = try compiler.compileDef(def, global: true)

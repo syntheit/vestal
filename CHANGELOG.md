@@ -212,3 +212,4 @@
 - A config that has the same key twice in one object uses the last one, as jq and widgets do with fetched data. It used the first. `check-config`, `vestal status` and the log warn and name both values. `vestal fetch` shows the last one too.
 - What is wrong with a file that isn't JSON is said in the same words on macOS and Linux, always with its line and column (`unexpected end of file`, `invalid value`). A config, or fetched data, nested deeper than 256 levels is not valid; `vestal fetch` took up to 512 for data that no widget could show.
 - `render`, `check-config` and the other commands that read a config use about half of the CPU they did.
+- `until` and `while` loops that call a vestal function, such as `until(fmt_int == "5000"; . + 1)`, no longer end with `nested or recursed too deeply` after one or two thousand rounds.

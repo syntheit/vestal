@@ -133,7 +133,7 @@ struct JQNative: @unchecked Sendable {
     /// Path-mode behavior (getpath, empty, error). Without it, outputs in
     /// path mode are plain values, as for jq's C functions.
     var pathImpl: ((JQInterpreter, [JQOp], JQPath, JQEnv?, JQPathEmit) throws -> Void)?
-    /// A generator known to yield at most one value (`empty`).
+    /// A generator known to yield at most one value (`empty`, `uniq_by`).
     var atMostOne = false
 }
 
@@ -172,18 +172,16 @@ final class JQCompiler {
     var calls: [JQReferences.Call] = []
     /// Prelude definitions being compiled (the prelude compiler only).
     var preludeDefs: [String: JQFunc] = [:]
-    let isPrelude: Bool
     var ids: Int
     /// Stops compiling absurdly nested expressions before the stack does.
     var stackGuard: JQStackGuard?
 
     init(source: [Unicode.Scalar], globals: [String: JQFunc], natives: [String: JQNative],
-         extensions: [String: JQNative], isPrelude: Bool, firstId: Int) {
+         extensions: [String: JQNative], firstId: Int) {
         self.source = source
         self.globals = globals
         self.natives = natives
         self.extensions = extensions
-        self.isPrelude = isPrelude
         self.ids = firstId
     }
 

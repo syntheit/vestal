@@ -87,16 +87,20 @@ public struct JQObject: Sendable, Sequence {
 }
 
 /// jq compares strings by their UTF-8 bytes, which is code point order.
-/// Swift's `<` on String uses Unicode canonical ordering instead.
-@inline(__always)
-func jqStringLess(_ a: String, _ b: String) -> Bool {
-    a.utf8.lexicographicallyPrecedes(b.utf8)
+/// Swift's `<` on String uses Unicode canonical ordering instead. Negative,
+/// zero or positive.
+func jqStringCompare(_ a: String, _ b: String) -> Int {
+    var a = a, b = b
+    return a.withUTF8 { x in
+        b.withUTF8 { y in
+            let common = min(x.count, y.count)
+            let order = common == 0 ? 0 : memcmp(x.baseAddress!, y.baseAddress!, common)
+            return order == 0 ? x.count - y.count : Int(order)
+        }
+    }
 }
 
-@inline(__always)
-func jqStringEqual(_ a: String, _ b: String) -> Bool {
-    a.utf8.elementsEqual(b.utf8)
-}
+func jqStringLess(_ a: String, _ b: String) -> Bool { jqStringCompare(a, b) < 0 }
 
 // MARK: - Convenience
 
@@ -169,8 +173,7 @@ extension JQValue: Equatable, Comparable {
         if ra != rb { return ra < rb ? -1 : 1 }
         switch (a, b) {
         case (.string(let x), .string(let y)):
-            if jqStringEqual(x, y) { return 0 }
-            return jqStringLess(x, y) ? -1 : 1
+            return jqStringCompare(x, y)
         case (.array(let x), .array(let y)):
             var i = 0
             while i < x.count && i < y.count {
@@ -203,7 +206,7 @@ extension JQValue: Equatable, Comparable {
         case (.null, .null): return true
         case (.bool(let a), .bool(let b)): return a == b
         case (.number(let a), .number(let b)): return a == b || (a.isNaN && b.isNaN)
-        case (.string(let a), .string(let b)): return jqStringEqual(a, b)
+        case (.string(let a), .string(let b)): return jqStringCompare(a, b) == 0
         case (.array(let a), .array(let b)):
             return a.count == b.count && zip(a, b).allSatisfy { $0.isIdentical(to: $1) }
         case (.object(let a), .object(let b)):

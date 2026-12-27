@@ -73,16 +73,13 @@ public enum VestalFunctions {
     /// Registers every function (legacy helpers included).
     public static func register(into functions: inout JQFunctions) {
         for entry in table {
-            let body = entry.body
             for name in NewerNames.current.functions.contains(entry.name) ? [entry.name, "_" + entry.name.uppercased()] : [entry.name] {
-                functions.register(name, arity: entry.arity) { input, args, context in
-                    [try body(input, args, context)]
-                }
+                functions.register(name, arity: entry.arity, entry.body)
             }
         }
         functions.registerClosure("uniq_by", arity: 1) { input, args, _ in
             guard case .array(let items) = input else {
-                if input == .null { return [.null] }
+                if input == .null { return .null }
                 throw JQError.runtime("uniq_by: \(input.typeName) (\(input.jsonText())) is not an array")
             }
             var seen = Set<String>()
@@ -91,7 +88,7 @@ public enum VestalFunctions {
                 let key = JQValue.array(try args[0].evaluate(item)).jsonText(sortKeys: true)
                 if seen.insert(key).inserted { kept.append(item) }
             }
-            return [.array(kept)]
+            return .array(kept)
         }
     }
 

@@ -84,6 +84,12 @@ extension AnyJSON {
     /// too with `escapeDelete`); the rest as UTF-8.
     static func writeString(_ s: String, to out: inout String, escapeDelete: Bool = false) {
         out += "\""
+        // Most strings need no escapes.
+        if s.utf8.allSatisfy({ $0 >= 0x20 && $0 != UInt8(ascii: "\"") && $0 != UInt8(ascii: "\\") && $0 != 0x7F }) {
+            out += s
+            out += "\""
+            return
+        }
         for scalar in s.unicodeScalars {
             switch scalar {
             case "\"": out += "\\\""
