@@ -10,6 +10,18 @@ final class IPCRequestTests: XCTestCase {
         XCTAssertEqual(IPCRequest(.show, view: "a\"b").wireLine, #"{"cmd":"show","view":"a\"b"}"#)
     }
 
+    /// The lines that the commands and the daemon of 0.5.0 (70cc196, headless)
+    /// wrote, with other paths, numbers and process ids: they parse, and are
+    /// written the same today.
+    func testTheLinesOf050() throws {
+        for line in try String(contentsOf: Fixture.url("ipc-0.5.0/requests.txt"), encoding: .utf8).split(separator: "\n") {
+            XCTAssertEqual(IPCRequest.parse(String(line)).map(\.wireLine), .success(String(line)))
+        }
+        for line in try String(contentsOf: Fixture.url("ipc-0.5.0/replies.txt"), encoding: .utf8).split(separator: "\n") {
+            XCTAssertEqual(try String(decoding: IPCResponse(jsonLine: Data(line.utf8)).jsonLine(), as: UTF8.self), line + "\n")
+        }
+    }
+
     /// What the instance gives itself is always less than what the client waits.
     func testDeadlines() {
         XCTAssertEqual(IPCRequest(.toggle).replyTimeout, 4)

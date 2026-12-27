@@ -1,0 +1,26 @@
+status
+toggle
+{"cmd":"toggle","view":"second"}
+show
+{"cmd":"show","view":"a \"b\"/ä"}
+{"cmd":"show","view":"second"}
+hide
+{"cmd":"press","key":"g"}
+{"cmd":"press","key":"q"}
+sources
+{"cmd":"fetch","source":"count"}
+{"cmd":"fetch","raw":true,"source":"count"}
+{"cached":true,"cmd":"fetch","source":"count"}
+{"cmd":"fetch","source":"count","timeout":90}
+{"cmd":"fetch","source":"gone"}
+{"cmd":"fetch","source":"nope"}
+{"at":1790517802.5,"cmd":"render","press":["g"],"view":"second"}
+{"at":1790517802,"cmd":"eval","expr":".n + 1","source":"count"}
+{"cmd":"eval","expr":"{{ .n }}é","source":"count","template":true}
+{"cmd":"eval","expr":"nope("}
+{"capabilities":[],"client":"vestal-subscribe/0.5.0","cmd":"subscribe","control":true,"minor":3,"protocol":[1],"role":"ui","view":"second","whileHidden":true}
+{"capabilities":[],"client":"vestal-subscribe/0.5.0","cmd":"subscribe","minor":3,"protocol":[1],"role":"observer","whileHidden":false}
+render
+{"cmd":"screenshot","frames":"/tmp/f.json","model":"/tmp/vestal-screenshot-1-A/model.json","path":"/tmp/a.png"}
+reload
+quit
