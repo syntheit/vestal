@@ -1,0 +1,124 @@
+"0"  = int(0)
+"-0"  = int(0)
+"-0.0"  = int(0)
+"1.0"  = int(1)
+"1.5"  = double(1.5)
+"1e3"  = int(1000)
+"1E+3"  = int(1000)
+"1e-3"  = double(0.001)
+"10e-1"  = int(1)
+"1e18"  = int(1000000000000000000)
+"1e19"  = double(1e+19)
+"1e30"  = double(1e+30)
+"0.1"  = double(0.1)
+"-12.75e2"  = int(-1275)
+"9007199254740993"  = int(9007199254740993)
+"9007199254740993.0"  = int(9007199254740993)
+"9223372036854775807"  = int(9223372036854775807)
+"9223372036854775808"  = double(9.223372036854776e+18)
+"-9223372036854775808"  = int(-9223372036854775808)
+"-9223372036854775809"  = double(-9.223372036854776e+18)
+"12345678901234567890"  = double(1.2345678901234567e+19)
+"1.7976931348623157e308"  = double(1.7976931348623157e+308)
+"1e400"  ! -:- number 1e400 is not representable in Swift
+"-1e400"  ! -:- number -1e400 is not representable in Swift
+"1e-400"  = int(0)
+"5e-324"  = double(5e-324)
+"01"  ! 1:2 number with leading zero
+"-01"  ! 1:3 number with leading zero
+"00"  ! 1:2 number with leading zero
+"-"  ! 1:2 unexpected end of file during JSON parse
+"+1"  ! 1:1 invalid value
+".5"  ! 1:1 invalid value
+"1."  ! 1:3 unexpected end of file during JSON parse
+"1.e3"  ! 1:3 invalid value
+"1e"  ! 1:3 unexpected end of file during JSON parse
+"1e+"  ! 1:4 unexpected end of file during JSON parse
+"1x"  ! 1:2 invalid value
+"0x10"  ! 1:2 invalid value
+"1 2"  ! 1:3 invalid value
+"nan"  ! 1:2 invalid value
+"NaN"  ! 1:1 invalid value
+"Infinity"  ! 1:1 invalid value
+"-Infinity"  ! 1:2 invalid value
+"true"  = bool(true)
+"false"  = bool(false)
+"null"  = null
+"True"  ! 1:1 invalid value
+"tru"  ! 1:4 unexpected end of file during JSON parse
+"nul"  ! 1:4 unexpected end of file during JSON parse
+"nulls"  ! 1:5 invalid value
+"truefalse"  ! 1:5 invalid value
+"x"  ! 1:1 invalid value
+"\"\""  = string("")
+"\"a\\\"\\\\\\/\\b\\f\\n\\r\\tz\""  = string("a\"\\/\u{08}\u{0C}\n\r\tz")
+"\"\\u00e9\\u0000\""  = string("é\0")
+"\"\\ud83d\\ude00\""  = string("😀")
+"\"\\ud83d\""  ! 1:9 unexpected end of file during JSON parse
+"\"\\ude00\""  ! -:- unable to convert hex escape sequence (no high character) to UTF8-encoded character
+"\"\\ud83dx\""  ! 1:10 unexpected end of file during string parse (expected low-surrogate code point but did not find one)
+"\"\\ud83d\\u0041\""  ! 1:15 unexpected end of file during string parse (expected low-surrogate code point but did not find one)
+"\"\\u12\""  ! 1:7 unexpected end of file during JSON parse
+"\"\\u12g4\""  ! -:- invalid hex encoded sequence in "12g4" at 3
+"\"\\x\""  ! 1:2 invalid escape sequence
+"\"abc"  ! 1:5 unexpected end of file during JSON parse
+"\"abc\\"  ! 1:6 unexpected end of file during JSON parse
+"\"abc\\\""  ! 1:7 unexpected end of file during JSON parse
+"\"a\tb\""  ! -:- unescaped control character
+"\"a\nb\""  ! -:- unescaped control character
+"\"\u{7F}\""  = string("\u{7F}")
+"\'a\'"  ! 1:1 invalid value
+"[]"  = array([])
+"{}"  = object([:])
+" [ 1 , 2 ] "  = array([int(1), int(2)])
+"[1,]"  ! 1:3 trailing comma
+"[,1]"  ! 1:2 invalid value
+"[1,,2]"  ! 1:4 invalid value
+"[1 2]"  ! 1:4 invalid value
+"[1"  ! 1:3 unexpected end of file during JSON parse
+"[1,"  ! 1:4 unexpected end of file during JSON parse
+"["  ! 1:2 unexpected end of file during JSON parse
+"]"  ! 1:1 invalid value
+"[1]]"  ! 1:4 invalid value
+"[1}"  ! 1:3 invalid value
+"{"  ! 1:2 unexpected end of file during JSON parse
+"}"  ! 1:1 invalid value
+"{\"a\""  ! 1:5 unexpected end of file during JSON parse
+"{\"a\":"  ! 1:6 unexpected end of file during JSON parse
+"{\"a\":}"  ! 1:6 invalid value
+"{\"a\":1"  ! 1:7 unexpected end of file during JSON parse
+"{\"a\":1,"  ! 1:8 unexpected end of file during JSON parse
+"{\"a\":1,}"  ! 1:7 trailing comma
+"{\"a\":1 , }"  ! 1:8 trailing comma
+"{a:1}"  ! 1:2 invalid value
+"{1:2}"  ! 1:2 invalid value
+"{,}"  ! 1:2 trailing comma
+"{\"a\" 1}"  ! 1:6 invalid value
+"{\"a\":1 \"b\":2}"  ! 1:8 invalid value
+"{\"a\":1}}"  ! 1:8 invalid value
+"{\"a\":1,\"a\":2}"  = object(["a": int(1)])
+"{\"a\":{\"b\":1,\"b\":[2]},\"a\":{\"c\":3}}"  = object(["a": object(["b": int(1)])])
+""  ! 1:1 unexpected end of file during JSON parse
+" \n\t"  ! 2:2 unexpected end of file during JSON parse
+"{\n  \"a\": x\n}"  ! 2:8 invalid value
+"{\r\n  \"a\": x\r\n}"  ! 2:8 invalid value
+"{\r  \"a\": x\r}"  ! 1:10 invalid value
+"{\"é😀\": x}"  ! 1:8 invalid value
+"// c\n1"  ! 1:1 invalid value
+"1 // c"  ! 1:3 invalid value
+"/* c */ 1"  ! 1:1 invalid value
+"{\n  \"a\": [1, 2\n"  ! 3:1 unexpected end of file during JSON parse
+"{\"a\": 1,}\nx"  ! 1:8 trailing comma
+"﻿﻿1"  = int(1)
+" 1"  ! 1:1 invalid value
+<byte order mark>  ! 1:7 invalid value
+<stray byte in a string>  ! 1:2 invalid UTF-8 sequence 2 bytes starting from character 1
+<cut character in a string>  ! 1:2 invalid UTF-8 sequence 3 bytes starting from character 1
+<surrogate in UTF-8>  ! 1:2 invalid UTF-8 sequence 3 bytes starting from character 1
+<stray byte>  ! 1:2 invalid value
+<zero after the end>  = int(1)
+<UTF-16>  = array([int(1)])
+<UTF-16 without a mark>  = array([int(1)])
+<250 lists>  = array([array([array([array([array([array([array([array([arra…
+<300 lists>  = array([array([array([array([array([array([array([array([arra…
+<600 lists>  ! 1:514 too many nested arrays or dictionaries
