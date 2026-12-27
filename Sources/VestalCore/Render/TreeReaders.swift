@@ -6,8 +6,8 @@ import Foundation
 // `vestal sources`. Static, from the expanded tree, so a source counts before
 // anything has loaded: `source` names, and what the expressions read, the
 // user's functions included (`$sources.x`, `$history.x`, `meta("x")`,
-// `history("x"; …)`, `host_health`). A computed name (`$sources[$x]`) may be
-// any source, so it reads them all; asking for names and metadata alone
+// `history("x"; …)`). A computed name (`$sources[$x]`, `host_health(.; "")`)
+// may be any source, so it reads them all; asking for names and metadata alone
 // (`$sources | keys | map(meta(.))`) reads none.
 
 public struct TreeReaders: Sendable {
@@ -111,21 +111,23 @@ public struct TreeReaders: Sendable {
 private struct SourceScan {
     /// What the templates around a value settled.
     struct Scope {
-        /// Their data parameters by name, without those a `vars` hides.
+        /// Their data parameters by name. One that a `vars` hides is unknown.
         var params: [String: AnyJSON] = [:]
         /// The items the `show` of a usage preset or a system bar leaves out.
         var hidden: Set<String> = []
+        /// Inside the built-in systemHealth.
+        var isHealth = false
     }
 
     let model: RenderConfigModel
     let popups: Bool
     let environment: ExprEnvironment
     let functionNames: [String]
-    /// A popup, with the `hosts` of the widget that opens it (`addHosts`).
-    /// The popup sees nothing else of that widget.
+    /// The popup sees nothing of the widget that opens it.
     private struct Popup: Equatable {
         var widget: AnyJSON
-        var hosts: AnyJSON?
+        /// Opened by a systemHealth, whose hosts are found there.
+        var isHealth: Bool
     }
     /// Each is scanned once, and past the limits of `ConfigExpansion` any
     /// source counts.
@@ -176,10 +178,12 @@ private struct SourceScan {
     private func scope(of members: [String: AnyJSON], in outer: Scope) -> Scope {
         var scope = outer
         if let params = members["$params"]?.objectValue {
-            scope.params.merge(params) { _, new in new }
+            // The names every expression has are not a parameter's.
+            scope.params.merge(params.filter { !ExprEnvironment.reservedVariables.contains($0.key) }) { _, new in new }
             scope.hidden = hiddenItems(members["$template"], show: params["show"])
+            scope.isHealth = scope.isHealth || uses("systemHealth", members["$template"])
         }
-        for name in (members["vars"]?.objectValue ?? [:]).keys { scope.params[name] = nil }
+        for name in (members["vars"]?.objectValue ?? [:]).keys { scope.params[name] = ComputedValue.unknown }
         return scope
     }
 
@@ -190,7 +194,7 @@ private struct SourceScan {
             if isOff(members["when"], scope) { return }
             for (key, member) in members {
                 if key == "popup", case .object = member {
-                    let popup = Popup(widget: member, hosts: scope.params["hosts"])
+                    let popup = Popup(widget: member, isHealth: scope.isHealth)
                     guard popups, !popupsSeen.contains(popup) else { continue }
                     if popupsSeen.count < ConfigExpansion.maxPopups { popupsSeen.append(popup) } else { readsAll = true }
                 } else if key == "source", inPopup, Self.isComputed(member) {
@@ -230,7 +234,7 @@ private struct SourceScan {
             computed.append(written)
             return ComputedValue.unknown
         }
-        collect(.array(computed + [opened.widget]), Scope(params: popup.hosts.map { ["hosts": $0] } ?? [:]))
+        collect(.array(computed + [opened.widget]), Scope(isHealth: popup.isHealth))
     }
 
     /// Whether a popup works the value out when it opens.
@@ -238,18 +242,25 @@ private struct SourceScan {
         value.stringValue.map(TextTemplate.hasHoles) ?? (value.objectValue?["expr"] != nil || ComputedValue.value(of: value) != nil)
     }
 
+    /// The names in a list, nil unless the config's own text settles them all.
+    private static func names(in list: AnyJSON?) -> [String]? {
+        guard case .array(let items)? = list else { return nil }
+        let names = items.filter { !isComputed($0) }.compactMap(\.stringValue)
+        return names.count == items.count ? names : nil
+    }
+
+    private func uses(_ name: String, _ templates: AnyJSON?) -> Bool {
+        templates?.arrayValue?.contains(.string(name)) == true && model.expanded.registry.lookup(name)?.builtin == true
+    }
+
     /// The items a literal `show` leaves out of the built-in presets that
     /// draw one row per item.
     private func hiddenItems(_ templates: AnyJSON?, show: AnyJSON?) -> Set<String> {
-        guard case .array(let list)? = show else { return [] }
-        let shown = Set(list.compactMap(\.stringValue))
-        func uses(_ name: String) -> Bool {
-            templates?.arrayValue?.contains(.string(name)) == true && model.expanded.registry.lookup(name)?.builtin == true
-        }
-        if uses("systemBar") {
+        guard let shown = Self.names(in: show).map(Set.init) else { return [] }
+        if uses("systemBar", templates) {
             return Set(OriginalWidgets.systemBarItems).subtracting(shown.isEmpty ? Set(OriginalWidgets.systemBarDefaultItems) : shown)
         }
-        return uses("aiUsage") || uses("aiPlan") ? Set(["claude", "codex"]).subtracting(shown) : []
+        return uses("aiUsage", templates) || uses("aiPlan", templates) ? Set(["claude", "codex"]).subtracting(shown) : []
     }
 
     /// A `when` that only asks for a template parameter, and the parameter
@@ -295,6 +306,7 @@ private struct SourceScan {
     /// False when the expression doesn't compile.
     @discardableResult
     private mutating func collect(expression: String, _ scope: Scope) -> Bool {
+        if addPresetSources(expression, scope) { return true }
         let expression = resolveNames(Self.withoutNameLists(expression), scope)
         guard case .success(let compiled) = environment.compile(expression) else { return false }
         for use in compiled.references.variables where use.name == "sources" || use.name == "history" {
@@ -306,8 +318,8 @@ private struct SourceScan {
                 if let name = call.arguments.first??.stringValue { found.insert(name) }
             case "history", "history_times":
                 add(call.arguments.first??.stringValue)
-            case "host_health":
-                addHosts(scope.params["hosts"])
+            case "host_health", "kv_legacy":
+                readsAll = true
             default:
                 break
             }
@@ -326,29 +338,53 @@ private struct SourceScan {
         var text = text
         for match in Self.parameterNames.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
             guard let whole = Range(match.range, in: text), let name = Range(match.range(at: 1), in: text),
-                  !ExprEnvironment.reservedVariables.contains(String(text[name])),
-                  case .array(let names)? = scope.params[String(text[name])] else { continue }
-            found.formUnion(names.compactMap(\.stringValue))
+                  let names = Self.names(in: scope.params[String(text[name])]) else { continue }
+            found.formUnion(names)
             text.replaceSubrange(whole, with: "(null)")
         }
         return text
     }
 
-    /// What `host_health` reads for a systemHealth's `hosts`: `system` for this
-    /// machine, `host:<name>` for one with a `url` (a host's own `source` is
-    /// found like any other). Every host when they aren't known here.
-    private mutating func addHosts(_ hosts: AnyJSON?) {
-        guard case .array(let hosts)? = hosts else {
-            found.formUnion(model.sourceNames.filter { $0.hasPrefix("host:") })
-            found.insert("system")
-            return
+    /// Adds what the presets' own `host_health` and `kv_legacy` read, by the
+    /// parameters they read it with. False for any other expression.
+    private mutating func addPresetSources(_ expression: String, _ scope: Scope) -> Bool {
+        let params = scope.params
+        switch expression {
+        case OriginalWidgets.healthRows:
+            guard let hosts = params["hosts"]?.arrayValue else { return false }
+            for host in hosts { addHost(host) }
+        case OriginalWidgets.hostDetails:
+            guard let host = params["host"] else { return false }
+            if !scope.isHealth || !Self.isComputed(host) { addHost(host) }
+        case OriginalWidgets.keyValueRows:
+            guard let items = params["items"]?.arrayValue else { return false }
+            for item in items { addSource(of: item, else: params["source"]) }
+        default:
+            return false
         }
-        for host in hosts.compactMap(\.objectValue) {
-            if host["source"]?.stringValue == OriginalWidgets.localHost {
-                found.insert("system")
-            } else if host["source"] == nil, let name = host["name"]?.stringValue {
-                found.insert("host:\(name)")
-            }
+        return true
+    }
+
+    /// `host_health(host; …)`: `system` for this machine, `host:<name>` for one
+    /// without a `source`.
+    private mutating func addHost(_ host: AnyJSON) {
+        let source = host.objectValue?["source"], name = host.objectValue?["name"]
+        if [host, source, name].contains(where: { $0.map(Self.isComputed) == true }) {
+            readsAll = true
+        } else if let source = source?.stringValue {
+            found.insert(source == OriginalWidgets.localHost ? "system" : source)
+        } else if let name = name?.stringValue {
+            found.insert("host:\(name)")
+        }
+    }
+
+    /// `kv_legacy(item; source)`.
+    private mutating func addSource(of item: AnyJSON, else source: AnyJSON?) {
+        let own = item.objectValue?["source"]
+        if [item, own, source].contains(where: { $0.map(Self.isComputed) == true }) {
+            readsAll = true
+        } else if let name = own?.stringValue ?? source?.stringValue {
+            found.insert(name)
         }
     }
 }
