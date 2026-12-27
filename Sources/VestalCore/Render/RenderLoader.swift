@@ -100,13 +100,14 @@ public final class RenderLoader {
         let left = Self.seconds(until: deadline)
         guard mode == .auto || mode == .fetch, !wanted.isEmpty, left > 0 else { return false }
         let definitions = wanted.compactMap { name in model.sources[name].map { (name, $0) } }
-        let results = SourceCommands.blocking { [fetcher, secrets] in
+        let results = SourceCommands.blocking { [fetcher, secrets, deadline, timeout] in
             await withTaskGroup(of: (String, SourceSnapshot).self) { group in
                 for (name, definition) in definitions {
                     group.addTask {
                         switch await SourceCommands.fetchOnce(definition, name: name, fetcher: fetcher, secrets: secrets, timeout: left) {
                         case .success(let result): return (name, SourceSnapshot(data: result.data, fetchedAt: Date(), info: result.info))
-                        case .failure(let error): return (name, SourceSnapshot(lastError: error.description))
+                        case .failure(let error):
+                            return (name, SourceSnapshot(lastError: Self.reason(error.description, deadline: deadline, timeout: timeout)))
                         }
                     }
                 }
@@ -141,6 +142,11 @@ public final class RenderLoader {
             }
         }
         return reasons
+    }
+
+    /// Why a fetch failed: with `error`, or because the command's time was up.
+    static func reason(_ error: String, deadline: DispatchTime, timeout: TimeInterval) -> String {
+        seconds(until: deadline) > 0 ? error : untried(left: 0, timeout: timeout)
     }
 
     static func untried(left: TimeInterval, timeout: TimeInterval) -> String {

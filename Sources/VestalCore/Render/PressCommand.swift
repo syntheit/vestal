@@ -89,7 +89,9 @@ public enum PressCommand {
                                           outcome.does = session.key(normalized, data: data, now: now).map {
                                               describe($0, session: session, popupBefore: popupBefore)
                                           }
-                                          return session.actionReads
+                                          let reads = session.actionReads
+                                          guard reads.contains("*"), let action = outcome.binding?.action else { return reads }
+                                          return reads.union(TreeReaders.reads(["action": action], model: session.model))
                                       }) {
         case .failure(let failure): return failure.output
         case .success(let prepared): notes = prepared.notes

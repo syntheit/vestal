@@ -103,13 +103,50 @@ final class RenderLoaderTests: XCTestCase {
         XCTAssertEqual(out.stderr, "")
     }
 
+    func testANameTheScanCantSeeLoads() throws {
+        for expression in [#"[\"a\"] | map(meta(.).ok)"#, #"\"a\" as $n | [meta($n).ok]"#] {
+            let config = try write("c.json", """
+                { "sources": { \(command("a", "1")), \(command("b", "2")) },
+                  "views": { "main": { "children": [{ "type": "text", "text": "{{ \(expression) }}" }] } } }
+                """)
+            XCTAssertTrue(run(["render"], config).stdout.contains(#"text "[true]""#), expression)
+        }
+        XCTAssertEqual(ran, ["a", "a"])
+    }
+
+    func testEveryRoundPressesTheKeysAnew() throws {
+        let popup = #"{ "type": "stack", "source": "b", "children": [{ "type": "text", "text": "b {{ . }}" }, { "type": "text", "source": "c", "text": "c {{ . }}" }] }"#
+        let config = try write("c.json", """
+            { "sources": { \(command("a", #"\"two\""#)), \(command("b", "2")), \(command("c", "3")) },
+              "keys": { "o": { "popup": \(popup) }, "v": { "view": "{{ $sources.a }}" } },
+              "views": { "main": { "children": [{ "type": "text", "source": "b", "text": "b" }] }, "two": { "children": [{ "type": "text", "text": "second view" }] },
+                         "empty": { "children": [] } } }
+            """)
+        let opened = run(["render", "--view", "empty", "--press", "o"], config)
+        XCTAssertTrue(opened.stdout.contains(#"text "c 3""#), opened.stdout + opened.stderr)
+        // Pressed a second time, this key closes the popup it opened.
+        let info = run(["render", "--press", "alt+i"], config)
+        XCTAssertTrue(info.stdout.contains(#"text "VESTAL""#), info.stdout + info.stderr)
+        XCTAssertEqual(ran, ["b", "c", "b"])
+        // What the action itself reads.
+        let moved = run(["render", "--view", "empty", "--press", "v"], config)
+        XCTAssertTrue(moved.stdout.contains(#"text "second view""#), moved.stdout + moved.stderr)
+        XCTAssertEqual(ran.last, "a")
+    }
+
     func testADryPressLoadsWhatItsActionReads() throws {
         let config = try write("c.json", """
-            { "sources": { "url": { "type": "file", "path": "\(try write("url.txt", "https://a.example"))", "parse": "raw" }, \(command("a", "1")) },
-              "keys": { "o": { "open": "{{ $sources.url }}" }, "c": { "copy": "{{ $sources.a }}" } }, "views": { "main": { "children": [] } } }
+            { "sources": { "claude": null, "codex": null, "system": null, "media": null, "calendar": null, "weather": null,
+                           "url": { "type": "file", "path": "\(try write("url.txt", "https://a.example"))", "parse": "raw" }, \(command("a", "1")) },
+              "keys": { "o": { "open": "{{ $sources.url }}" }, "c": { "copy": "{{ $sources.a }}" },
+                        "n": { "copy": "{{ \\"url\\" as $n | $sources[$n] }}" }, "k": { "copy": "{{ $sources | keys | length }}" } }, "views": { "main": { "children": [] } } }
             """)
         XCTAssertTrue(run(["press", "o", "--dry-run"], config).stdout.contains("does: open https://a.example"))
         XCTAssertEqual(run(["press", "c", "--dry-run"], config).stderr, "vestal: a: not loaded (a dry run runs no commands)\n")
+        // By a computed name; and asking for every name takes none.
+        XCTAssertEqual(run(["press", "n", "--dry-run"], config).stdout.components(separatedBy: "\n").dropLast().last, #"does: copy "https://a.example""#)
+        XCTAssertEqual(run(["press", "n", "--dry-run"], config).stderr, "vestal: a: not loaded (a dry run runs no commands)\n")
+        XCTAssertEqual(run(["press", "k", "--dry-run"], config).stderr, "")
         XCTAssertEqual(ran, [])
     }
 
@@ -124,8 +161,19 @@ final class RenderLoaderTests: XCTestCase {
             let out = run(command + ["--timeout", "2s"], config)
             XCTAssertEqual(out.status, 0, "\(command): \(out.stderr)")
             XCTAssertLessThan(Date().timeIntervalSince(start), 10)
-            XCTAssertTrue(out.stderr.hasPrefix("vestal: slow: timed out after "), "\(command): \(out.stderr)")
+            XCTAssertEqual(out.stderr, "vestal: slow: not loaded within 2s\n", "\(command)")
         }
+    }
+
+    func testAllRoundsShareOneDeadline() throws {
+        func slow(_ name: String) -> String { #""\#(name)": { "type": "command", "cache": false, "argv": ["sh", "-c", "sleep 1.8; echo 1"] }"# }
+        let config = try write("c.json", """
+            { "sources": { \(slow("a")), \(slow("b")) },
+              "views": { "main": { "children": [{ "type": "stack", "source": "a", "children": [{ "type": "text", "text": "a {{ . }}" }, { "type": "text", "source": "b", "text": "b {{ . }}" }] }] } } }
+            """)
+        let out = run(["render", "--timeout", "3s"], config)
+        XCTAssertTrue(out.stdout.contains(#"text "a 1""#), out.stdout)
+        XCTAssertEqual(out.stderr, "vestal: b: not loaded within 3s\n")
     }
 
     // MARK: A running instance
@@ -179,7 +227,7 @@ final class RenderLoaderTests: XCTestCase {
         XCTAssertEqual(asked.value, ["render"], "it has the data now")
 
         let slow = await ask("render", "--view", "slow", "--timeout", "1s")
-        XCTAssertTrue(slow.stderr.hasPrefix("vestal: slow: timed out after "), slow.stderr)
+        XCTAssertEqual(slow.stderr, "vestal: slow: not loaded within 1s\n")
         XCTAssertEqual(asked.value, ["render", "fetch slow", "render"])
         let offline = await ask("render", "--view", "slow", "--no-network")
         XCTAssertEqual(offline.stderr, "vestal: slow: no data yet\n")
@@ -196,6 +244,19 @@ final class RenderLoaderTests: XCTestCase {
         let out = await Task.detached { [self] in run(["eval", "length", "--source", "hn"], config, client: client) }.value
         XCTAssertEqual(out, .init(status: 0, stdout: "1\n"))
         XCTAssertEqual(asked.value, ["eval hn", "fetch hn", "eval hn"])
+    }
+
+    func testEvalSaysWhyTheInstanceHasNoData() throws {
+        let config = try write("c.json", #"{ "sources": { "hn": { "type": "command", "argv": ["hn"] } } }"#)
+        let answer = json(#"{ "ok": true, "outputs": [null], "warnings": ["hn: no data yet", "no source named \"x\""] }"#)
+        let out = run(["eval", ".", "--source", "hn"], config) { request, _ in
+            switch request.command {
+            case .eval: return IPCResponse(ok: true, data: answer, missing: ["hn"])
+            case .fetch: return IPCResponse(ok: false, error: "hn: exited with 1")
+            default: return .status(IPCStatus(pid: 1, version: "", visible: false, configPath: config))
+            }
+        }
+        XCTAssertEqual(out, .init(status: 0, stdout: "null\n", stderr: "vestal: hn: exited with 1\nvestal: no source named \"x\"\n"))
     }
 
     // MARK: Fixtures
@@ -240,6 +301,15 @@ final class RenderLoaderTests: XCTestCase {
         XCTAssertFalse(notes().contains { $0.contains("main/box") }, "\(notes())")
         XCTAssertTrue(render().stdout.contains("[main/box/"), render().stdout)
         XCTAssertEqual(ran, [])
+    }
+
+    func testAFixtureIsNamedAfterTheTemplateTheConfigUses() throws {
+        let config = try write("c.json", """
+            { "templates": { "nasPs": { "source": { "type": "dockerPs" } } },
+              "views": { "main": { "children": [{ "type": "text", "source": { "type": "nasPs" }, "text": "{{ . }}" }] } } }
+            """)
+        _ = try write("data/nasPs.txt", "from the fixture")
+        XCTAssertTrue(run(["render", "--data", dir.path + "/data"], config).stdout.contains("from the fixture"))
     }
 
     func testFixturesAreReadOnce() throws {
@@ -313,6 +383,23 @@ final class RenderLoaderTests: XCTestCase {
         let live = run(["render", "--at", "\(Int(at))", "--record", folder], config)
         XCTAssertEqual(try String(contentsOfFile: folder + "/s.history.json", encoding: .utf8), #"{"n":[1,2.5,3]}"#)
         XCTAssertEqual(run(["render", "--at", "\(Int(at))", "--data", folder], config).stdout, live.stdout)
+    }
+
+    func testASecretInAHistoryIsNotRecorded() throws {
+        let config = try write("c.json", """
+            { "secrets": { "n": { "file": "\(try write("number", "987654321"))" } },
+              "sources": { "s": { "type": "command", "argv": ["echo", "3"], "history": { "n": { "value": "." } } } },
+              "views": { "main": { "children": [{ "type": "sparkline", "source": "s", "values": "$history.s.n" }] } } }
+            """)
+        let store = HistoryStore(cache: SnapshotCache(directory: dir.path + "/cache"))
+        store.configure(source: "s", specs: ["n": HistorySpec(value: ".")], refresh: 60)
+        _ = store.append(source: "s", name: "n", value: 987_654_321, at: Date())
+        store.save("s")
+        SnapshotCache.flush()
+        let folder = dir.path + "/recorded"
+        let out = run(["render", "--record", folder], config)
+        XCTAssertTrue(out.stderr.contains("vestal: s.history.json left out: a secret could not be taken out of it\n"), out.stderr)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder), ["s.json"])
     }
 
     func testARecordingNeedsAFolderOfItsOwn() throws {

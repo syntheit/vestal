@@ -347,9 +347,12 @@ public enum SourceCommands {
                     var error = "no data yet"
                     do {
                         let response = try client(IPCRequest(.fetch, source: name, timeout: left), left + 5)
-                        if let message = response.error { error = message.hasPrefix("\(name): ") ? String(message.dropFirst(name.count + 2)) : message }
+                        if let message = response.error {
+                            error = RenderLoader.reason(message.hasPrefix("\(name): ") ? String(message.dropFirst(name.count + 2)) : message,
+                                                        deadline: deadline, timeout: timeout)
+                        }
                     } catch let failure {
-                        error = "\(failure)"
+                        error = RenderLoader.reason("\(failure)", deadline: deadline, timeout: timeout)
                     }
                     lock.withLock { errors[name] = error }
                 }

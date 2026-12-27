@@ -315,12 +315,12 @@ public final class RenderSession {
     }
 
     /// `render`, then each of `keys` pressed in order, with the sources all
-    /// of it takes: those it read that `readers` knows of too, as asking
-    /// `$sources` for every name reads them all and needs none.
+    /// of it takes: those it read. Asking `$sources` for every name reads
+    /// them all and may need none, so then it is those `readers` knows of.
     func render(data: RenderData, now: Date, pressing keys: [String], readers: TreeReaders) -> (RenderSnapshot, reads: Set<String>) {
         var snapshot = render(data: data, now: now)
         var known = readers.sources(in: view)
-        func taken(_ read: Set<String>) -> Set<String> { read.contains("*") ? known : known.intersection(read) }
+        func taken(_ read: Set<String>) -> Set<String> { read.contains("*") ? known : read }
         var reads = taken(sourcesRead)
         for key in keys {
             let effects = self.key(key, data: data, now: now)

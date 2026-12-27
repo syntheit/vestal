@@ -155,8 +155,14 @@ public enum EvalCommand {
         request.expression = options.expression
         request.template = options.template ? true : nil
         request.at = options.at?.timeIntervalSince1970
-        guard let response = SourceCommands.ask(request, timeout: 10, fetching: !options.noNetwork, client: client)?.response else { return nil }
-        if response.ok, let data = response.data { return data }
+        guard let (response, missing) = SourceCommands.ask(request, timeout: 10, fetching: !options.noNetwork, client: client) else { return nil }
+        if response.ok, let data = response.data {
+            guard case .object(var object) = data, let warnings = object["warnings"]?.arrayValue else { return data }
+            // The instance doesn't know why the fetches made for it failed.
+            let reasons = Dictionary(uniqueKeysWithValues: missing.map { ("\($0.key): no data yet", "\($0.key): \($0.value)") })
+            object["warnings"] = .array(warnings.map { $0.stringValue.flatMap { reasons[$0] }.map(AnyJSON.string) ?? $0 })
+            return .object(object)
+        }
         if response.code == IPCResponse.notFound {
             return .object(["ok": .bool(false), "error": .object([
                 "kind": .string("not-found"), "message": .string(response.error ?? "not found")])])
