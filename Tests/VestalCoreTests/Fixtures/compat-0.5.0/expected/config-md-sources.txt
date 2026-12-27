@@ -6,7 +6,7 @@ sources
   {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda"],"when":"always"}
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"inline:38c8c4dc","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"parse":"feed","refresh":"15m","type":"http","url":"https://hnrss.org/frontpage?points=100"},"name":"news","origin":"config","refresh":"15m","status":"idle","type":"http","usedBy":[],"when":"always"}
   {"definition":{"history":{"price":{"size":288,"value":".bitcoin.usd"}},"refresh":"5m","type":"http","url":"https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true"},"name":"prices","origin":"config","refresh":"5m","status":"idle","type":"http","usedBy":[],"when":"always"}

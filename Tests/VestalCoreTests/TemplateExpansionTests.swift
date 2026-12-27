@@ -285,6 +285,15 @@ final class TemplateExpansionTests: XCTestCase {
         }
     }
 
+    /// The media row reads any player unless one is named; the type `spotify` names it.
+    func testPlayersOfTheMediaWidget() {
+        for (widget, player) in [(#"{ "type": "media" }"#, "auto"), (#"{ "type": "media", "player": "mpv" }"#, "mpv"),
+                                 (#"{ "type": "spotify" }"#, "Spotify"), (#"{ "type": "spotify", "player": "auto" }"#, "auto")] {
+            let expanded = ConfigExpansion.expand(json(#"{ "widgets": { "m": \#(widget) }, "views": { "main": { "children": ["m"] } } }"#))
+            XCTAssertEqual(expanded.sources.values.filter { $0.type == "media" }.map(\.player), [[player]], widget)
+        }
+    }
+
     func testLegacyAdapterCouplings() {
         let loaded = ConfigLoader.load(path: Fixture.example("full.json").path, platform: .linux)
         XCTAssertEqual(loaded.warnings, [])

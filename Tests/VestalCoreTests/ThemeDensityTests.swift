@@ -126,6 +126,13 @@ final class ThemeDensityTests: XCTestCase {
         XCTAssertEqual(texts(try snapshot(stack, ["claude": ["a": "b"]])), ["b"])
     }
 
+    func testMediaRowWithNothingPlaying() throws {
+        for density in ["comfortable", "compact"] {
+            XCTAssertEqual(texts(try snapshot(#""w": { "type": "media", "hideWhenOff": false }"#, density: density)).first, "Nothing playing", density)
+            XCTAssertEqual(texts(try snapshot(#""w": { "type": "media", "player": "mpv", "hideWhenOff": false }"#, density: density)).first, "mpv", density)
+        }
+    }
+
     /// The items may name sources of their own.
     func testKeyValueListWithoutASourceOfItsOwn() throws {
         let list = #""w": { "type": "keyValueList", "title": "", "items": [{ "label": "A", "source": "claude", "pick": "a" }] }"#

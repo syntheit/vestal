@@ -223,7 +223,7 @@ public enum DefaultPresets {
       "media": {
         "description": "What a music player is playing, with play/pause and the output volume",
         "params": {
-          "player": { "type": "string", "default": "Spotify" },
+          "player": { "type": "string", "default": "auto", "description": "A media source player name; auto: the first one playing (Spotify, then Music; MPRIS on Linux)" },
           "hideWhenOff": { "type": "boolean", "default": true }
         },
         "widget": {
@@ -236,7 +236,7 @@ public enum DefaultPresets {
               "weight": "fill", "size": 13, "color": "good", "action": { "media": "playPause" } },
             { "type": "switch", "width": "fill", "on": "if (.state // \"off\") == \"off\" then \"off\" else \"on\" end",
               "cases": {
-                "off": { "type": "text", "text": "{{ $player }}", "lines": 1, "style": { "size": 14, "weight": "medium", "color": "subtle" } },
+                "off": { "type": "text", "text": "{{ if $player == \"auto\" then \"Nothing playing\" else $player end }}", "lines": 1, "style": { "size": 14, "weight": "medium", "color": "subtle" } },
                 "on": { "type": "row", "gap": 4, "children": [
                   { "type": "text", "text": "{{ .title }}", "lines": 1, "style": { "size": 14, "weight": "medium" } },
                   { "type": "text", "text": "— {{ .artist }}", "lines": 1, "style": { "size": 14, "color": "subtle" } }

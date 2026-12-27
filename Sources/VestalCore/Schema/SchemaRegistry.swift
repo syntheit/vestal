@@ -558,8 +558,9 @@ public enum SchemaRegistry {
                       "The privacy toggle: a command to run and the file that exists while privacy mode is on."),
         ]),
         SchemaEntityType("media", aliases: ["spotify"], "What a music player is playing, with play/pause and the output volume.", keys: [
-            SchemaKey("player", .string, default: .string("Spotify"), examples: [.string("Music")],
-                      "The player application: over AppleScript on macOS, the MPRIS player (playerctl, lowercased) on Linux."),
+            SchemaKey("player", .string, default: .string(SourceConfig.defaultPlayer), examples: [.string("Spotify")],
+                      "The player application, over AppleScript on macOS (auto: Spotify, then Music), or the MPRIS player, through playerctl "
+                      + "on Linux (auto: the first playing one)."),
             SchemaKey("hideWhenOff", .boolean, default: .bool(true), examples: [.bool(false)],
                       "Hide the row while the player is not running or has nothing loaded."),
         ]),

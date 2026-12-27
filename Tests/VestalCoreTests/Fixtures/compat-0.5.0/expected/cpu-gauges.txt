@@ -6,7 +6,7 @@ sources
   {"definition":{"days":1,"refresh":"5m","type":"calendar"},"name":"calendar","origin":"builtin","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda"],"when":"always"}
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"inline:38c8c4dc","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"history":{"cpu":{"size":120,"value":".cpu.percent"}},"refresh":"30s","type":"system","when":"always"},"name":"stats","origin":"config","refresh":"30s","status":"idle","type":"system","usedBy":["main/machine"],"when":"always"}
   {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/machine","main/media"],"when":"visible"}

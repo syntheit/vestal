@@ -485,6 +485,7 @@ struct Expander {
                 if depth >= ConfigExpansion.maxDepth {
                     return error(path, "templates nest deeper than \(ConfigExpansion.maxDepth)", code: "template-cycle")
                 }
+                if written == "spotify", template.builtin, members["player"] == nil { members["player"] = .string("Spotify") }
                 let expanded = instance(members, template, path: path)
                 return widget(expanded, path: path, depth: depth + 1, chain: chain + [type])
             }

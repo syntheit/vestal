@@ -170,7 +170,7 @@ extension DefaultPresets {
             "weight": "fill", "size": 11, "color": "good", "action": { "media": "playPause" } },
           { "type": "switch", "width": "fill", "on": "if (.state // \"off\") == \"off\" then \"off\" else \"on\" end",
             "cases": {
-              "off": { "type": "text", "text": "{{ $player }}", "lines": 1, "style": { "size": 12, "weight": "medium", "color": "subtle" } },
+              "off": { "type": "text", "text": "{{ if $player == \"auto\" then \"Nothing playing\" else $player end }}", "lines": 1, "style": { "size": 12, "weight": "medium", "color": "subtle" } },
               "on": { "type": "row", "gap": 4, "children": [
                 { "type": "text", "text": "{{ .title }}", "lines": 1, "style": { "size": 12, "weight": "medium" } },
                 { "type": "text", "text": "— {{ .artist }}", "lines": 1, "style": { "size": 12, "color": "subtle" } }

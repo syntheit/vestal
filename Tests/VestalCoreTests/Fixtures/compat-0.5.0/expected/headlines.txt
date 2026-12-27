@@ -7,7 +7,7 @@ sources
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
   {"definition":{"parse":"feed","refresh":"15m","type":"http","url":"https://hnrss.org/frontpage?points=100"},"name":"hn","origin":"config","refresh":"15m","status":"idle","type":"http","usedBy":["main/news"],"when":"always"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"inline:38c8c4dc","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"refresh":"15m","transform":"map({ id: .short_id, title, url: (if .url == \"\" then .comments_url else .url end), date: (.created_at | to_epoch), tags })","type":"http","url":"https://lobste.rs/hottest.json"},"name":"lobsters","origin":"config","refresh":"15m","status":"idle","type":"http","usedBy":["main/news"],"when":"always"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar"],"when":"visible"}

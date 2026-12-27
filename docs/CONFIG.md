@@ -747,12 +747,12 @@ Per-device mic and camera toggles at the right end (Linux, with a script that pr
 ```
 ### `media`
 
-What a music player is playing, with play/pause and the output volume. `"spotify"` is an alias of this type.
+What a music player is playing, with play/pause and the output volume. The type `"spotify"` is this one with `player` `"Spotify"`.
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `player` | string | `"Spotify"` | The player, by name, as for the [`media` source](#media): an AppleScript application on macOS, an MPRIS player through `playerctl` on Linux, matched without regard to case (`"Spotify"` finds `spotify`). The volume comes from the `system` source (CoreAudio, or `wpctl` on Linux). |
-| `hideWhenOff` | boolean | `true` | Hide the row while the player is not running or has nothing loaded. With `false` the row stays and shows the player's name. |
+| `player` | string | `"auto"` | The player, as for the [`media` source](#media): `"auto"`, the first one playing (on macOS Spotify, then Music), or its name: an AppleScript application on macOS, an MPRIS player through `playerctl` on Linux, matched without regard to case (`"Spotify"` finds `spotify`). The volume comes from the `system` source (CoreAudio, or `wpctl` on Linux). |
+| `hideWhenOff` | boolean | `true` | Hide the row while the player is not running or has nothing loaded. With `false` the row stays and shows the player's name, or `Nothing playing` for `"auto"`. |
 
 ### `agendaList`
 

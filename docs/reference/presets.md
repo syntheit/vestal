@@ -299,7 +299,7 @@ A row of this machine's stats from the `system` source. `show` lists the items l
 
 ### `media`
 
-What a music player is playing, with play/pause (click the icon) and the output volume (click to mute). `player` (default `Spotify`) and `hideWhenOff` (default `true`). Alias: `spotify`. For player names on Linux, see `vestal docs source/media`.
+What a music player is playing, with play/pause (click the icon) and the output volume (click to mute). `player` (default `auto`: on Linux the first MPRIS player that plays, a browser too; on macOS Spotify, then Music) and `hideWhenOff` (default `true`). The type `spotify` is this one with `player` `Spotify`. For player names on Linux, see `vestal docs source/media`.
 
 ### `agendaList`
 
