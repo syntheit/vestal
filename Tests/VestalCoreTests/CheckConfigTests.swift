@@ -360,7 +360,7 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(commands[0]["trigger"], .string("source \"gh\", every 5m, shown or hidden"))
         XCTAssertEqual(commands[1]["layer"], .string("user"))
         XCTAssertEqual(commands[2]["argv"], .array([.string("foyer-api"), .string("--host"), .string("https://web.example"), .string("/api/health")]))
-        XCTAssertEqual(commands[2]["trigger"], .string("widget \"systems\", host \"web\": every 10s while the dashboard is shown"))
+        XCTAssertEqual(commands[2]["trigger"], .string("widget \"systems\", host \"web\", every 10s, while the dashboard is shown"))
 
         // Without --platform, the other OS's block is listed too, tagged.
         let all = try check(["--commands", "--json", "--platform", "all", "PATH"], text).0.stdout
@@ -382,7 +382,19 @@ final class CheckConfigTests: XCTestCase {
               argv: ["no-such-program-xyz","--token","{{ $secrets.gh }}"]
 
             """), human)
-        XCTAssertEqual(try check(["--commands", "PATH"], #"{"widgets": {"systems": null}}"#).0.stdout.hasSuffix(": runs no commands\n"), true)
+        XCTAssertTrue(human.contains("""
+
+            reads 1 file
+
+            /widgets/systemBar
+              trigger: an inline source of widget "systemBar" (systemBar), every 1s, while the dashboard is shown
+              file: /tmp/p
+
+            asks or links to no addresses
+
+            """), human)
+        let none = try check(["--commands", "PATH"], #"{"views": {"main": {"children": ["clock"]}}}"#).0.stdout
+        XCTAssertTrue(none.hasSuffix(": runs no commands\n\nreads no files\n\nasks or links to no addresses\n"), none)
     }
 
     func testARunActionMustBeAnArgvList() {
@@ -434,8 +446,8 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(commands[0]["trigger"], .string("an action of key \"r\" (a click or its key)"))
         XCTAssertEqual(commands[1]["trigger"], .string("secret \"gh\", when a source first needs it after a load, and after an HTTP 401 or 403"))
         XCTAssertEqual(commands[2]["argv"], .array([.string("foyer-api"), .string("--host"), .string("https://nas.example"), .string("/api/health")]))
-        XCTAssertEqual(commands[2]["trigger"], .string("source \"nas\" (template \"foyer\"), every 5s, while the dashboard is shown"))
-        XCTAssertEqual(commands[5]["trigger"], .string("an inline source of widget \"t\", every 1m"))
+        XCTAssertEqual(commands[2]["trigger"], .string("source \"nas\" (template \"foyer\"), every 5s"))
+        XCTAssertEqual(commands[5]["trigger"], .string("an inline source of widget \"t\", every 1m, shown or hidden"))
     }
 
     // MARK: print-config --origins

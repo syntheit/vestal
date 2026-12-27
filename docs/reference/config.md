@@ -45,7 +45,7 @@ Decoding is permissive, and nothing in the config stops vestal from starting:
 
 ## A config from someone else
 
-A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists the programs it finds, without running any, but it misses some (`vestal docs cli` says which), so also read every `argv`, `command` and `run` in the file, and every source written inside a widget. Then look at its `secrets` (files, variables and commands it reads), the `path` of its `file` sources, and the `url`s they could be sent to. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
+A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists the programs it can run, the files it reads and the addresses it asks or links to, with the secrets and data that go to each, without running or asking anything. The list is what vestal can see, no proof that the config is safe (`vestal docs cli`), so also read the file: what its programs and scripts do, and every address that `can send data` or has no host. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
 
 ## Compatibility
 

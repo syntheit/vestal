@@ -10,8 +10,8 @@ import Foundation
 // players seen, `calendar` EventKit or `ics`, `audio`, `claude`'s stored
 // rate limits, the `codex` program); the
 // icon fonts found; screenshot and global-hotkey support; and every program
-// the config runs (command sources, secrets, `run` actions, adapter-made
-// hosts), found on PATH or missing. Media is asked of the running instance
+// the config runs (ConfigReach), found on PATH or missing; and whether each
+// declared secret can be read, never its value. Media is asked of the running instance
 // when there is one (on macOS the app holds the Apple Events permission);
 // otherwise Linux reads it here and macOS reports it unchecked.
 // Exit 0 (1 when the config can't be read, 2 for usage).
@@ -158,9 +158,15 @@ public enum CapabilitiesCommand {
                                  extra: ["players": mediaData?.objectValue?["players"] ?? .array([])])
 
         // calendar: EventKit, or ics.
-        let withICS = loaded.config.sources.filter { $0.value.type == "calendar" && !$0.value.readsSystemCalendar }.keys.sorted()
+        let calendars = loaded.config.sources.filter { $0.value.type == "calendar" }
+        let withICS = calendars.filter { !$0.value.readsSystemCalendar }.keys.sorted()
+        let unreadableICS = calendars.values.flatMap { $0.ics ?? [] }
+            .filter { ConfigReach.isLocal($0) && !LoadTimeText.hasHoles($0) }
+            .map { readable($0, home: home) }.filter { !$0.ok }.map(\.detail).sorted()
         let calendarCheck: Check
-        if !withICS.isEmpty {
+        if !unreadableICS.isEmpty {
+            calendarCheck = Check(false, "ics " + unreadableICS.joined(separator: "; "))
+        } else if !withICS.isEmpty {
             calendarCheck = Check(true, "ics files or URLs, CalDAV or Thunderbird on: " + withICS.joined(separator: ", "))
         } else if linux {
             calendarCheck = Check(false, "no calendar backend: set `ics` (files, a vdirsyncer directory or URLs) on the calendar source")
@@ -211,15 +217,16 @@ public enum CapabilitiesCommand {
             : fonts.joined(separator: ", "))
 
         // Programs the config runs.
-        let programs = programsRun(by: loaded)
+        let reach = ConfigReach(loaded, platform: linux ? .linux : .macos, environment: environment)
+        let programs = Dictionary(grouping: reach.programs) { $0.argv[0] }
         var programList: [AnyJSON] = []
         var missing: [String] = []
-        for (program, uses) in programs.sorted(by: { $0.key < $1.key }) {
-            let path = program.contains("{{") ? nil : found(CommandRunner.expandTilde(program, home: home))
+        for (program, entries) in programs.sorted(by: { $0.key < $1.key }) {
+            let path = found(program)
             if path == nil { missing.append(program) }
             var object: [String: AnyJSON] = [
                 "program": .string(program), "found": .bool(path != nil),
-                "usedBy": .array(uses.sorted().map(AnyJSON.string)),
+                "usedBy": .array(Set(entries.map(\.owner)).sorted().map(AnyJSON.string)),
             ]
             if let path { object["path"] = .string(path) }
             programList.append(.object(object))
@@ -236,6 +243,7 @@ public enum CapabilitiesCommand {
             "hotkey": .object(["supported": .bool(host.hotkey.ok), "detail": .string(host.hotkey.detail)]),
             "programs": .array(programList),
             "missing": .array(missing.map(AnyJSON.string)),
+            "secrets": .object(secrets(of: loaded.config, reach, environment: environment, home: home)),
         ]
         report["instance"] = .bool((try? client(IPCRequest(.status), 3))?.ok == true)
         return .object(report)
@@ -267,41 +275,47 @@ public enum CapabilitiesCommand {
         return found
     }
 
-    /// Program (argv[0] as written) → where the config runs it: command
-    /// sources (including template-made and adapter-made ones), `command`
-    /// secrets, and `run` actions anywhere in the expanded config.
-    static func programsRun(by loaded: LoadedConfig) -> [String: Set<String>] {
-        var programs: [String: Set<String>] = [:]
-        for (name, source) in loaded.expanded.sources where SourceConfig.canonicalType(source.type) == "command" {
-            // An inline source is named by a hash: say which widget reads it.
-            let user = name.hasPrefix("inline:") ? ConfigCommands.widgetsReading(name, in: loaded.expanded.top).first?.label : nil
-            if let program = source.argv?.first, !program.isEmpty { programs[program, default: []].insert(user ?? "source \(name)") }
-        }
-        for (name, source) in loaded.expanded.sources where SourceConfig.canonicalType(source.type) == "flake" {
-            let program = source.argv?.first ?? FlakeInputs.defaultArgv[0]
-            programs[program, default: []].insert("source \(name)")
-        }
-        for (name, secret) in loaded.config.secrets {
-            if let program = secret.command?.first, !program.isEmpty { programs[program, default: []].insert("secret \(name)") }
-        }
-        func visit(_ value: AnyJSON, _ path: [String]) {
-            switch value {
-            case .object(let object):
-                if case .array(let argv)? = object["run"], let program = argv.first?.stringValue, !program.isEmpty {
-                    programs[program, default: []].insert("action at /" + path.joined(separator: "/"))
-                }
-                for (key, child) in object where !key.hasPrefix("$") { visit(child, path + [key]) }
-            case .array(let items):
-                for (i, child) in items.enumerated() { visit(child, path + [String(i)]) }
-            default:
-                break
+    /// Whether each declared secret can be read, and the sources that read
+    /// it. Nothing is read or run, and no value is shown.
+    static func secrets(of config: Config, _ reach: ConfigReach, environment: [String: String], home: String) -> [String: AnyJSON] {
+        var users: [String: [String]] = [:]
+        for (name, source) in config.sources {
+            for secret in (try? LoadTimeText.secretNames(in: source)) ?? [] {
+                users[secret, default: []].append(reach.place(ofSource: name).owner)
             }
         }
-        let top = loaded.expanded.top
-        for key in ["widgets", "views", "keys", "templates"] {
-            if let value = top[key] { visit(value, [key]) }
+        var result: [String: AnyJSON] = [:]
+        for (name, secret) in config.secrets {
+            let kind: String, check: Check
+            if let file = secret.file {
+                kind = "file"
+                check = readable(file, home: home, isSecret: true)
+            } else if let variable = secret.env {
+                kind = "env"
+                let isSet = environment[variable] != nil
+                check = Check(isSet, "$\(variable) is \(isSet ? "" : "not ")set here")
+            } else {
+                kind = "command"
+                let program = secret.command?.first ?? ""
+                let path = CommandRunner.resolveExecutable(program, environment: environment)
+                check = Check(path != nil, path ?? "\(program) not found on PATH")
+            }
+            result[name] = .object(["kind": .string(kind), "ok": .bool(check.ok), "detail": .string(check.detail),
+                                    "usedBy": .array((users[name] ?? []).sorted().map(AnyJSON.string))])
         }
-        return programs
+        return result
+    }
+
+    static func readable(_ file: String, home: String, isSecret: Bool = false) -> Check {
+        let path = CommandRunner.expandTilde(file, home: home)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else { return Check(false, "\(file): no such file") }
+        guard FileManager.default.isReadableFile(atPath: path) else { return Check(false, "\(file): not readable") }
+        guard isSecret else { return Check(true, file) }
+        if isDirectory.boolValue { return Check(false, "\(file): a directory") }
+        let target = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+        let mode = ((try? FileManager.default.attributesOfItem(atPath: target))?[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        return Check(true, file + (mode & 0o077 == 0 ? "" : " (mode \(String(mode & 0o777, radix: 8)): other users may be able to read it)"))
     }
 
     // MARK: Text
@@ -338,6 +352,13 @@ public enum CapabilitiesCommand {
                 let place = object["path"]?.stringValue ?? "MISSING on PATH"
                 lines.append("  \(string(object["program"]))  \(place)  (\(uses))")
             }
+        }
+        let secrets = top["secrets"]?.objectValue ?? [:]
+        if !secrets.isEmpty { lines.append("secrets:") }
+        for (name, secret) in secrets.sorted(by: { $0.key < $1.key }) {
+            let object = secret.objectValue ?? [:]
+            let uses = object["usedBy"]?.arrayValue?.compactMap(\.stringValue).joined(separator: "; ") ?? ""
+            lines.append("  \(name)  \(mark(object["ok"] == .bool(true)))\(string(object["kind"])) \(string(object["detail"]))  (\(uses.isEmpty ? "unused" : uses))")
         }
         return lines.joined(separator: "\n") + "\n"
     }

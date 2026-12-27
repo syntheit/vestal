@@ -12,7 +12,7 @@ Vestal is a full-screen dashboard for macOS and Linux, opened with a key and dri
 4. One config serves macOS and Linux. Use the built-in sources (`system`, `media`, `calendar`, `claude`, `codex`) rather than OS commands. Put what is truly OS-specific (fonts, a command that exists on one OS, a player name) in `platform.macos` or `platform.linux`, and check both OSes: `vestal check-config --platform linux`.
 5. Validate before you claim success: `vestal check-config --json` must say `"error": 0` (exit 0, not 3), and `vestal render` must end with `diagnostics: 0`. Then look at it (`vestal screenshot`).
 6. Prefer what exists: presets (`vestal docs presets`; each ships a sample you can look at without any source: `vestal docs samples`, `vestal gallery --only <name>`), semantic colors (`good`, `warn`, `bad`, `accent`, `subtle`, `dim`), size tokens (`sm`, `lg`, `xl`). Keep changing values (rates, times) at the end of rows so the rest doesn't shift.
-7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists the programs it finds (command sources, inline or from a template too; `command` secrets; `run` actions in widgets, views, keys and templates; the privacy toggle and foyer hosts), with what triggers it and whether it is on `PATH`. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: read its commands, `secrets`, file paths and URLs before you render or install it, in the file itself: that list misses some, such as the `argv` of a `claude` or `codex` source.
+7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists every program the config can run, those of the built-in sources included, with what triggers it and whether it is on `PATH`; then the files it reads, and the addresses it asks or links to with the secrets and data each can carry. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: run that list before you render or install it, and read the file as well. The list is what vestal can see, no proof that a config is safe.
 8. Lists replace, objects merge. Your file is merged over the built-in defaults: objects merge key by key, but a list (such as `views.main.children`) replaces the default list whole, and `null` deletes a default. When you add a widget to a view, write the view's full list.
 
 ## 2. The loop
@@ -50,10 +50,14 @@ icons: ok  …/share/vestal/icons/Phosphor.ttf, …/share/vestal/icons/Phosphor-
 screenshot: no  needs a Wayland session (WAYLAND_DISPLAY is not set); `vestal render` works anywhere
 hotkey: no  not grabbed on Wayland: bind `vestal toggle` in the compositor (Hyprland: bind = , Home, exec, vestal toggle)
 programs:
-  gh  /etc/profiles/per-user/me/bin/gh  (source prs)
+  gh  /etc/profiles/per-user/me/bin/gh  (source "prs")
+  playerctl  /etc/profiles/per-user/me/bin/playerctl  (an inline source of widget "media" (media))
+  wpctl  /run/current-system/sw/bin/wpctl  (source "system")
+secrets:
+  ha  no  file ~/.config/vestal/secrets/home-assistant.token: no such file  (source "ha")
 ```
 
-`--json` gives the same as data: `sources.<type>.{backend, ok, detail}` (plus `players` for media and `null`, the `system` fields this machine can't read), `icons`, `screenshot.supported`, `hotkey.supported`, `programs[].{program, found, path, usedBy}` and `missing`. `vestal capabilities` tells you, before you write anything, whether `media` has a player (and which names work), whether the calendar has a backend, whether `wpctl` or `playerctl` is missing, and whether `vestal screenshot` can draw here. Read it first: a widget over a source that can't work here only wastes the user's screen.
+`--json` gives the same as data: `sources.<type>.{backend, ok, detail}` (plus `players` for media and `null`, the `system` fields this machine can't read), `icons`, `screenshot.supported`, `hotkey.supported`, `programs[].{program, found, path, usedBy}`, `missing` and `secrets.<name>.{kind, ok, detail, usedBy}` (never a value). `vestal capabilities` tells you, before you write anything, whether `media` has a player (and which names work), whether the calendar has a backend, whether `wpctl` or `playerctl` is missing, whether each declared secret and `ics` file can be read, and whether `vestal screenshot` can draw here. Read it first: a widget over a source that can't work here only wastes the user's screen.
 
 Without any config, the dashboard shows the defaults: `clock`, `systemBar`, `media`, `agenda`, `systems`, `weather` in view `main`, from the sources `system`, `media`, `calendar` and `weather` (`claude` and `codex` are defined too, for plan usage: `vestal docs ai-usage`).
 

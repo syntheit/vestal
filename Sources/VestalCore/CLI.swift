@@ -171,7 +171,8 @@ public enum CLI {
                                Check a config file (default: the one vestal loads;
                                - reads stdin): each finding with its JSON pointer,
                                line and a did-you-mean. --commands lists the
-                               programs it finds
+                               programs it can run, the files it reads and the
+                               addresses it asks or links to
           print-config [path|-] [--origins | --expanded | --templates]
                                Print the effective config as JSON, defaults merged
                                in; --origins shows which layer set each value,

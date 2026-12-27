@@ -282,12 +282,15 @@ public enum ConfigLoader {
             }
         }
 
-        var names = Set(user["views"]?.objectValue?.keys.map { $0 } ?? [])
-        if let block = user["platform"]?.objectValue?[platform.rawValue]?.objectValue {
-            names.formUnion(block["views"]?.objectValue?.keys.map { $0 } ?? [])
-        }
         return make(path: path, merged: merged, warnings: warnings, user: user, platform: platform,
-                    userViews: names.isEmpty ? nil : names)
+                    userViews: userViews(of: user, platform: platform))
+    }
+
+    /// The views that the user's file and its platform block name; nil for none.
+    static func userViews(of user: [String: AnyJSON], platform: ConfigPlatform) -> Set<String>? {
+        let block = user["platform"]?.objectValue?[platform.rawValue]?.objectValue
+        let names = [user, block].compactMap { $0?["views"]?.objectValue?.keys }.joined()
+        return names.isEmpty ? nil : Set(names)
     }
 
     private static func validate(_ merged: AnyJSON, user: [String: AnyJSON], platform: ConfigPlatform) -> [ConfigWarning] {
@@ -413,7 +416,7 @@ public enum ConfigLoader {
         decode(ConfigExpansion.expand(merged))
     }
 
-    private static func decode(_ expanded: ExpandedConfig) -> Config {
+    static func decode(_ expanded: ExpandedConfig) -> Config {
         let read = expanded.top.filter { Config.CodingKeys(rawValue: $0.key) != nil }
         var config = (try? JSONEncoder().encode(read)).flatMap { try? JSONDecoder().decode(Config.self, from: $0) } ?? Config()
         config.expanded = expanded

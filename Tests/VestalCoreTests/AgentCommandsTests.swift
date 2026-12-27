@@ -32,11 +32,17 @@ final class AgentCommandsTests: XCTestCase {
                        SubscribeCommand.Output(status: 1, stderr: "vestal: not running\n"))
     }
 
-    func testCapabilitiesListsBackendsAndPrograms() throws {
+    func testCapabilitiesListsBackendsProgramsAndSecrets() throws {
+        let token = try makeTemporaryDirectory().appendingPathComponent("token").path
+        try Data("s3cr3t-in-file".utf8).write(to: URL(fileURLWithPath: token))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: token)
+        let environment = ["PATH": "/usr/bin:/bin", "SET_TOKEN": "s3cr3t-in-env"]
         let config = """
             {
-              "secrets": { "gh": { "command": ["gh", "auth", "token"] } },
+              "secrets": { "gh": { "command": ["gh", "auth", "token"] }, "gone": { "file": "~/gone.token" },
+                           "open": { "file": "\(token)" }, "set": { "env": "SET_TOKEN" }, "unset": { "env": "UNSET_TOKEN" } },
               "sources": {
+                "nas": { "type": "http", "url": "https://nas.example", "headers": { "X": "{{ $secrets.gone }}" } },
                 "prs": { "type": "command", "argv": ["gh", "search", "prs"] },
                 "cal": { "type": "calendar", "ics": ["~/cal.ics"] },
                 "claude": { "type": "claude", "argv": ["no-such-claude-xyz", "-p", "/usage"] }
@@ -52,7 +58,7 @@ final class AgentCommandsTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: path) }
         let host = CapabilitiesCommand.Host(os: "linux", ui: "GTK", screenshot: .init(false, "no Wayland"),
                                             hotkey: .init(false, "bind it"), platform: SourcePlatform())
-        let output = CapabilitiesCommand.run(["--json", "--config", path], host: host, environment: ["PATH": "/usr/bin:/bin"],
+        let output = CapabilitiesCommand.run(["--json", "--config", path], host: host, environment: environment,
                                              home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
         XCTAssertEqual(output.status, 0, output.stderr)
         guard case .success(let report) = AnyJSON.parse(Data(output.stdout.utf8)), let top = report.objectValue else {
@@ -63,20 +69,30 @@ final class AgentCommandsTests: XCTestCase {
         let sources = try XCTUnwrap(top["sources"]?.objectValue)
         XCTAssertEqual(Set(sources.keys), ["system", "media", "calendar", "audio", "claude", "codex"])
         XCTAssertEqual(sources["calendar"]?.objectValue?["backend"], .string("ics"))
+        XCTAssertEqual(sources["calendar"]?.objectValue?["ok"], .bool(false))
+        XCTAssertEqual(sources["calendar"]?.objectValue?["detail"], .string("ics ~/cal.ics: no such file"))
         XCTAssertEqual(sources["claude"]?.objectValue?["ok"], .bool(false))
         XCTAssertEqual(sources["claude"]?.objectValue?["backend"], .string("claude -p /usage"))
         XCTAssertEqual(top["screenshot"]?.objectValue?["supported"], .bool(false))
         let programs = try XCTUnwrap(top["programs"]?.arrayValue).compactMap(\.objectValue)
         let byName = Dictionary(uniqueKeysWithValues: programs.map { ($0["program"]?.stringValue ?? "", $0) })
-        XCTAssertEqual(Set(byName["gh"]?["usedBy"]?.arrayValue?.compactMap(\.stringValue) ?? []), ["secret gh", "source prs"])
+        XCTAssertEqual(Set(byName["gh"]?["usedBy"]?.arrayValue?.compactMap(\.stringValue) ?? []), ["secret \"gh\"", "source \"prs\""])
         XCTAssertEqual(byName["definitely-not-a-program-xyz"]?["found"], .bool(false))
-        XCTAssertEqual(byName["definitely-not-a-program-xyz"]?["usedBy"], .array([.string("action at /widgets/t/action")]))
+        XCTAssertEqual(byName["definitely-not-a-program-xyz"]?["usedBy"], .array([.string("an action of widget \"t\"")]))
+        let secrets = try XCTUnwrap(top["secrets"]?.objectValue).mapValues { $0.objectValue ?? [:] }
+        XCTAssertEqual(secrets.filter { $0.value["ok"] == .bool(true) }.keys.filter { $0 != "gh" }.sorted(), ["open", "set"])
+        XCTAssertEqual(secrets["gone"], ["kind": .string("file"), "ok": .bool(false), "detail": .string("~/gone.token: no such file"),
+                                         "usedBy": .array([.string("source \"nas\"")])])
+        XCTAssertEqual(secrets["open"]?["detail"], .string("\(token) (mode 644: other users may be able to read it)"))
+        XCTAssertEqual(secrets["unset"]?["detail"], .string("$UNSET_TOKEN is not set here"))
+        XCTAssertFalse(output.stdout.contains("s3cr3t"), "never a value")
         XCTAssertTrue(top["missing"]?.arrayValue?.contains(.string("definitely-not-a-program-xyz")) == true)
 
-        let text = CapabilitiesCommand.run(["--config", path], host: host, environment: ["PATH": "/usr/bin:/bin"],
+        let text = CapabilitiesCommand.run(["--config", path], host: host, environment: environment,
                                            home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
         XCTAssertTrue(text.stdout.contains("\nsources:\n  system "), text.stdout)
         XCTAssertTrue(text.stdout.contains("definitely-not-a-program-xyz  MISSING on PATH"), text.stdout)
+        XCTAssertTrue(text.stdout.contains("\n  gone  no  file ~/gone.token: no such file  (source \"nas\")\n"), text.stdout)
         XCTAssertEqual(CapabilitiesCommand.run(["--nope"], host: host, client: { _, _ in throw IPCError.notRunning(path: "/x") }).status, 2)
     }
 

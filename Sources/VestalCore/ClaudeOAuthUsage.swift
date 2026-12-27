@@ -45,6 +45,7 @@ public enum ClaudeOAuthUsage {
     public static let defaultBackoff: TimeInterval = 15 * 60
     public static let backoffRange: ClosedRange<TimeInterval> = 60...(60 * 60)
     public static let keychainService = "Claude Code-credentials"
+    static let keychainArgv = ["/usr/bin/security", "find-generic-password", "-s", keychainService, "-w"]
 
     // MARK: Credentials
 
@@ -93,8 +94,7 @@ public enum ClaudeOAuthUsage {
         }
         #if os(macOS)
         if environment["CLAUDE_CONFIG_DIR"]?.isEmpty ?? true,
-           let result = try? await CommandRunner.run(["/usr/bin/security", "find-generic-password", "-s", keychainService, "-w"],
-                                                     timeout: 5, maxStdout: 64 * 1024, maxStderr: 4 * 1024),
+           let result = try? await CommandRunner.run(keychainArgv, timeout: 5, maxStdout: 64 * 1024, maxStderr: 4 * 1024),
            result.status == 0, let found = credentials(in: result.stdout), !found.isExpired(at: now) {
             return found
         }

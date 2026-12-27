@@ -109,237 +109,6 @@ public enum ConfigCommands {
 
     // MARK: check-config --commands
 
-    /// One argv the config can make vestal run.
-    public struct CommandEntry: Equatable, Sendable {
-        public var pointer: String
-        public var layer: ConfigLayer
-        /// What runs it.
-        public var trigger: String
-        /// Environment keys it adds.
-        public var environment: [String]
-        public var argv: [String]
-        /// Where argv[0] is on this machine; nil when it isn't found.
-        public var resolved: String?
-        /// Set when only the other platform's block defines it.
-        public var platform: ConfigPlatform?
-
-        public var json: AnyJSON {
-            var object: [String: AnyJSON] = [
-                "pointer": .string(pointer),
-                "layer": .string(layer.rawValue),
-                "trigger": .string(trigger),
-                "env": .array(environment.map(AnyJSON.string)),
-                "argv": .array(argv.map(AnyJSON.string)),
-                "program": .string(argv.first ?? ""),
-                "found": .bool(resolved != nil),
-            ]
-            if let resolved { object["path"] = .string(resolved) }
-            if let platform { object["platform"] = .string(platform.rawValue) }
-            return .object(object)
-        }
-    }
-
-    /// The widgets and views of an expanded config that read the source `name`, as the path of each
-    /// (`["widgets", "containers"]`) and a label for messages.
-    static func widgetsReading(_ name: String, in top: [String: AnyJSON]) -> [(segments: [String], label: String)] {
-        func reads(_ value: AnyJSON) -> Bool {
-            switch value {
-            case .object(let object): return object["source"]?.stringValue == name || object.values.contains(where: reads)
-            case .array(let items): return items.contains(where: reads)
-            default: return false
-            }
-        }
-        var found: [(segments: [String], label: String)] = []
-        for (key, noun) in [("widgets", "widget"), ("views", "view")] {
-            for (entry, value) in (top[key]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) where reads(value) {
-                found.append(([key, entry], "\(noun) \"\(entry)\""))
-            }
-        }
-        return found
-    }
-
-    /// Every argv the merged config can run on `platform`, as written (text
-    /// holes are never evaluated), in pointer order.
-    public static func commandEntries(user: [String: AnyJSON], platform: ConfigPlatform,
-                                      environment: [String: String]) -> [CommandEntry] {
-        let merged = ConfigLoader.layer(defaults: DefaultConfig.tree, user: user, platform: platform)
-        let top = merged.objectValue ?? [:]
-        var entries: [CommandEntry] = []
-        func add(_ segments: [String], _ trigger: String, _ argv: [String], env: [String] = []) {
-            let origin = ConfigDiagnostics.origin(of: segments, user: user, platform: platform)
-            entries.append(CommandEntry(
-                pointer: origin.pointer, layer: origin.layer, trigger: trigger, environment: env, argv: argv,
-                resolved: argv.first.flatMap { CommandRunner.resolveExecutable($0, environment: environment) }))
-        }
-        func strings(_ value: AnyJSON?) -> [String]? {
-            value?.arrayValue.flatMap { items in
-                let strings = items.compactMap(\.stringValue)
-                return strings.count == items.count ? strings : nil
-            }
-        }
-
-        for (name, value) in (top["sources"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-            guard let source = value.objectValue, source["type"]?.stringValue.map(SourceConfig.canonicalType) == "command",
-                  let argv = strings(source["argv"]), !argv.isEmpty else { continue }
-            let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh
-            let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
-            add(["sources", name, "argv"], "source \"\(name)\", every \(refresh), shown or hidden", argv, env: env)
-        }
-        let expanded = ConfigExpansion.expand(merged)
-        let expandedSources = expanded.top["sources"]?.objectValue ?? [:]
-        for (name, value) in (top["widgets"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-            guard let widget = value.objectValue, widget["type"]?.stringValue.map(OriginalWidgets.canonicalType) == "systemBar",
-                  let argv = strings(widget["privacy"]?.objectValue?["command"]), !argv.isEmpty else { continue }
-            add(["widgets", name, "privacy", "command"], "widget \"\(name)\": the p key or a click on the privacy item", argv)
-        }
-        // What the template of a systemHealth's provider runs for each host.
-        for (name, value) in expandedSources.sorted(by: { $0.key < $1.key }) where name.hasPrefix("host:") {
-            let host = String(name.dropFirst("host:".count))
-            guard let path = expanded.inlineSourcePaths[name], let source = value.objectValue, source["type"] == .string("command"),
-                  let argv = strings(source["argv"]), !argv.isEmpty else { continue }
-            let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh
-            let shown = source["when"]?.stringValue == "visible" ? " while the dashboard is shown" : ", shown or hidden"
-            let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
-            // Inside a template the path is not the file's: then the widget it belongs to.
-            var segments = ConfigDiagnostics.segments(of: path, in: merged)
-            if ConfigDiagnostics.value(at: segments.dropLast() + ["name"], in: merged) != .string(host) {
-                segments = Array(segments.prefix(segments.first == "views" ? 4 : 2))
-            }
-            add(segments, "\(owner(segments)), host \"\(host)\": every \(refresh)\(shown)", argv, env: env)
-        }
-        // Named sources whose type is a source template (`foyer`, the
-        // user's own) run what their expanded body says.
-        for (name, value) in expandedSources.sorted(by: { $0.key < $1.key }) {
-            guard let source = value.objectValue, source["type"]?.stringValue.map(SourceConfig.canonicalType) == "command",
-                  let argv = strings(source["argv"]), !argv.isEmpty,
-                  let raw = top["sources"]?.objectValue?[name]?.objectValue, let template = raw["type"]?.stringValue,
-                  SourceConfig.canonicalType(template) != "command" else { continue }
-            let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh
-            let shown = source["when"]?.stringValue == "visible" ? "while the dashboard is shown" : "shown or hidden"
-            let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
-            add(["sources", name, "type"], "source \"\(name)\" (template \"\(template)\"), every \(refresh), \(shown)", argv, env: env)
-        }
-        // `flake` sources run `nix`, whether named or written inline.
-        func flakeArgv(_ source: [String: AnyJSON]) -> [String]? {
-            guard source["type"]?.stringValue.map(SourceConfig.canonicalType) == "flake",
-                  let path = source["path"]?.stringValue, !path.isEmpty else { return nil }
-            return (strings(source["argv"]) ?? FlakeInputs.defaultArgv) + [path]
-        }
-        for (name, value) in (top["sources"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-            guard let source = value.objectValue, let argv = flakeArgv(source) else { continue }
-            let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh(for: "flake")
-            add(["sources", name, "path"], "source \"\(name)\", every \(refresh) while the dashboard is shown", argv)
-        }
-        // Sources the presets define inline (a widget of the preset's type
-        // runs them): the expansion names them `inline:…`.
-        var presetSources: Set<String> = []
-        func visitPresets(_ value: AnyJSON, _ segments: [String], preset: String?, owner: String) {
-            switch value {
-            case .object(let object):
-                var preset = preset
-                if let chain = object["$template"]?.arrayValue, let name = chain.last?.stringValue { preset = name }
-                if let preset, let name = object["source"]?.stringValue, name.hasPrefix("inline:"),
-                   !presetSources.contains(name), let source = expandedSources[name]?.objectValue {
-                    let type = source["type"]?.stringValue.map(SourceConfig.canonicalType)
-                    let argv = type == "command" ? strings(source["argv"]) : flakeArgv(source)
-                    // (A user's own inline source inside a preset's children is listed already.)
-                    if let argv, !argv.isEmpty, !entries.contains(where: { $0.argv == argv }) {
-                        presetSources.insert(name)
-                        let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh(for: type ?? "command")
-                        let when = source["when"]?.stringValue ?? SourceConfig.defaultWhen(for: type ?? "command")
-                        let shown = when == "visible" ? "while the dashboard is shown" : "shown or hidden"
-                        let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
-                        add(segments + ["type"], "\(owner) (preset \"\(preset)\"), every \(refresh), \(shown)", argv, env: env)
-                    }
-                }
-                for (key, child) in object where !key.hasPrefix("$") { visitPresets(child, segments, preset: preset, owner: owner) }
-            case .array(let items):
-                for child in items { visitPresets(child, segments, preset: preset, owner: owner) }
-            default:
-                break
-            }
-        }
-        func addPresetSources() {
-            let expandedTop = expanded.top
-            for (key, value) in (expandedTop["widgets"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-                visitPresets(value, ["widgets", key], preset: nil, owner: "widget \"\(key)\"")
-            }
-            for (name, view) in (expandedTop["views"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-                for (index, child) in (view.objectValue?["children"]?.arrayValue ?? []).enumerated() where child.objectValue != nil {
-                    visitPresets(child, ["views", name, "children", String(index)], preset: nil, owner: "view \"\(name)\"")
-                }
-            }
-        }
-        // Command secrets, `run` actions and inline command sources
-        // anywhere in widgets, views, keys and templates.
-        for (name, value) in (top["secrets"]?.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
-            if let argv = strings(value.objectValue?["command"]), !argv.isEmpty {
-                add(["secrets", name, "command"], "secret \"\(name)\", when a source first needs it after a load, and after an HTTP 401 or 403", argv)
-            }
-        }
-        // The built-in default of a secret some source reads and the config
-        // does not define (`gh auth token` for `github`).
-        for (name, secret) in DefaultSecrets.needed(by: expanded.sources.values).sorted(by: { $0.key < $1.key })
-        where top["secrets"]?.objectValue?[name] == nil {
-            if let argv = secret.command {
-                add(["secrets", name, "command"], "secret \"\(name)\" (built-in default), when a source first needs it after a load, and after an HTTP 401 or 403", argv)
-            }
-        }
-        func owner(_ segments: [String]) -> String {
-            guard segments.count >= 2 else { return "the config" }
-            switch segments[0] {
-            case "widgets": return "widget \"\(segments[1])\""
-            case "views": return "view \"\(segments[1])\""
-            case "keys": return "key \"\(segments[1])\""
-            case "templates": return "template \"\(segments[1])\""
-            default: return segments[0]
-            }
-        }
-        func visit(_ value: AnyJSON, _ segments: [String]) {
-            switch value {
-            case .object(let object):
-                if let argv = strings(object["run"]), !argv.isEmpty {
-                    let env = (object["env"]?.objectValue ?? [:]).keys.sorted()
-                    add(segments + ["run"], "an action of \(owner(segments)) (a click or its key)", argv, env: env)
-                }
-                if let source = object["source"]?.objectValue,
-                   source["type"]?.stringValue.map(SourceConfig.canonicalType) == "command",
-                   let argv = strings(source["argv"]), !argv.isEmpty {
-                    let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh
-                    let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
-                    add(segments + ["source", "argv"], "an inline source of \(owner(segments)), every \(refresh)", argv, env: env)
-                }
-                // A source object holds no actions: don't descend into it.
-                for (key, child) in object.sorted(by: { $0.key < $1.key }) where key != "source" || child.objectValue == nil {
-                    visit(child, segments + [key])
-                }
-            case .array(let items):
-                for (i, child) in items.enumerated() { visit(child, segments + [String(i)]) }
-            default:
-                break
-            }
-        }
-        for key in ["widgets", "views", "keys", "templates"] {
-            if let value = top[key] { visit(value, [key]) }
-        }
-        addPresetSources()
-        // The inline sources left: what popups and source templates run.
-        let readers = TreeReaders(model: RenderConfigModel(expanded: expanded))
-        for (name, source) in expanded.sources.sorted(by: { $0.key < $1.key }) where name.hasPrefix("inline:") {
-            guard let argv = source.type == "command" ? source.argv : flakeArgv(expandedSources[name]?.objectValue ?? [:]),
-                  !entries.contains(where: { $0.argv == argv }) else { continue }
-            // The widget or key it belongs to: what is below may be a template's.
-            let path = ConfigDiagnostics.segments(of: expanded.inlineSourcePaths[name] ?? "", in: expanded.tree)
-            let segments = Array(path.prefix(path.first == "views" ? 4 : 2))
-            let shown = !source.isVisibleOnly ? ", shown or hidden"
-                : readers.readers(of: name).isEmpty ? "" : ", while the dashboard is shown"
-            add(segments, "an inline source of \(owner(segments)), every \(source.refresh)\(shown)", argv, env: (source.env ?? [:]).keys.sorted())
-        }
-        return entries.enumerated().sorted {
-            ($0.element.pointer, $0.offset) < ($1.element.pointer, $1.offset)
-        }.map(\.element)
-    }
-
     private static func commands(_ input: Input, platform: ConfigPlatform, otherPlatforms: Bool, json: Bool,
                                  environment: [String: String]) -> Output {
         if input.loaded.hasErrors {
@@ -349,39 +118,36 @@ public enum ConfigCommands {
                 : Output(status: 1, stderr: lines)
         }
         let user = input.user ?? [:]
-        var entries = commandEntries(user: user, platform: platform, environment: environment)
+        var entries = ConfigReach(user: user, platform: platform, environment: environment).entries
         if otherPlatforms {
             for other in ConfigPlatform.allCases where other != platform
             && user["platform"]?.objectValue?[other.rawValue]?.objectValue != nil {
-                for var entry in commandEntries(user: user, platform: other, environment: environment)
-                where !entries.contains(where: { $0.argv == entry.argv && $0.trigger == entry.trigger }) {
+                for var entry in ConfigReach(user: user, platform: other, environment: environment).entries
+                where !entries.contains(where: { $0.subject == entry.subject && $0.trigger == entry.trigger }) {
                     entry.platform = other
                     entries.append(entry)
                 }
             }
         }
+        let programs = entries.filter(\.isProgram), files = entries.filter(\.isFile), addresses = entries.filter(\.isAddress)
         if json {
             let document = AnyJSON.object([
                 "file": input.label.map(AnyJSON.string) ?? .null,
-                "commands": .array(entries.map(\.json)),
+                "commands": .array(programs.map(\.json)),
+                "files": .array(files.map(\.json)),
+                "addresses": .array(addresses.map(\.json)),
             ])
             return Output(status: 0, stdout: document.prettyPrinted() + "\n")
         }
-        let file = input.label ?? "built-in defaults"
-        guard !entries.isEmpty else { return Output(status: 0, stdout: "\(file): runs no commands\n") }
-        var text = "\(file): \(entries.count) command\(entries.count == 1 ? "" : "s")\n"
-        for entry in entries {
-            var place = entry.pointer
-            if entry.layer == .defaults { place += " (built-in defaults)" }
-            if let platform = entry.platform { place = "[\(platform.rawValue)] " + place }
-            text += "\n\(place)\n"
-            text += "  trigger: \(entry.trigger)\n"
-            if !entry.environment.isEmpty { text += "  env: \(entry.environment.joined(separator: ", "))\n" }
-            let program = entry.argv.first ?? ""
-            text += "  program: \(program) (" + (entry.resolved.map { "found: \($0)" } ?? "not found on PATH") + ")\n"
-            text += "  argv: \(AnyJSON.array(entry.argv.map(AnyJSON.string)).compactPrinted())\n"
+        func section(_ entries: [ConfigReach.Entry], _ verb: String, _ noun: String, _ plural: String) -> String {
+            let count = entries.isEmpty ? "no \(plural)" : "\(entries.count) \(entries.count == 1 ? noun : plural)"
+            return "\(verb) \(count)\n" + entries.map { "\n" + $0.text }.joined()
         }
-        return Output(status: 0, stdout: text)
+        return Output(status: 0, stdout: "\(input.label ?? "built-in defaults"): " + [
+            section(programs, "runs", "command", "commands"),
+            section(files, "reads", "file", "files"),
+            section(addresses, "asks or links to", "address", "addresses"),
+        ].joined(separator: "\n"))
     }
 
     // MARK: print-config

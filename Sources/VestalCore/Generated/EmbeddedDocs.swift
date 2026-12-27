@@ -86,7 +86,7 @@ A key that is held down runs its action once. Only moving through the pages, `vi
 }
 ```
 
-Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one; `vestal docs cli` says what it misses.
+Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).
 
 """#,
         "agents": #"""
@@ -104,7 +104,7 @@ Vestal is a full-screen dashboard for macOS and Linux, opened with a key and dri
 4. One config serves macOS and Linux. Use the built-in sources (`system`, `media`, `calendar`, `claude`, `codex`) rather than OS commands. Put what is truly OS-specific (fonts, a command that exists on one OS, a player name) in `platform.macos` or `platform.linux`, and check both OSes: `vestal check-config --platform linux`.
 5. Validate before you claim success: `vestal check-config --json` must say `"error": 0` (exit 0, not 3), and `vestal render` must end with `diagnostics: 0`. Then look at it (`vestal screenshot`).
 6. Prefer what exists: presets (`vestal docs presets`; each ships a sample you can look at without any source: `vestal docs samples`, `vestal gallery --only <name>`), semantic colors (`good`, `warn`, `bad`, `accent`, `subtle`, `dim`), size tokens (`sm`, `lg`, `xl`). Keep changing values (rates, times) at the end of rows so the rest doesn't shift.
-7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists the programs it finds (command sources, inline or from a template too; `command` secrets; `run` actions in widgets, views, keys and templates; the privacy toggle and foyer hosts), with what triggers it and whether it is on `PATH`. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: read its commands, `secrets`, file paths and URLs before you render or install it, in the file itself: that list misses some, such as the `argv` of a `claude` or `codex` source.
+7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists every program the config can run, those of the built-in sources included, with what triggers it and whether it is on `PATH`; then the files it reads, and the addresses it asks or links to with the secrets and data each can carry. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: run that list before you render or install it, and read the file as well. The list is what vestal can see, no proof that a config is safe.
 8. Lists replace, objects merge. Your file is merged over the built-in defaults: objects merge key by key, but a list (such as `views.main.children`) replaces the default list whole, and `null` deletes a default. When you add a widget to a view, write the view's full list.
 
 ## 2. The loop
@@ -142,10 +142,14 @@ icons: ok  …/share/vestal/icons/Phosphor.ttf, …/share/vestal/icons/Phosphor-
 screenshot: no  needs a Wayland session (WAYLAND_DISPLAY is not set); `vestal render` works anywhere
 hotkey: no  not grabbed on Wayland: bind `vestal toggle` in the compositor (Hyprland: bind = , Home, exec, vestal toggle)
 programs:
-  gh  /etc/profiles/per-user/me/bin/gh  (source prs)
+  gh  /etc/profiles/per-user/me/bin/gh  (source "prs")
+  playerctl  /etc/profiles/per-user/me/bin/playerctl  (an inline source of widget "media" (media))
+  wpctl  /run/current-system/sw/bin/wpctl  (source "system")
+secrets:
+  ha  no  file ~/.config/vestal/secrets/home-assistant.token: no such file  (source "ha")
 ```
 
-`--json` gives the same as data: `sources.<type>.{backend, ok, detail}` (plus `players` for media and `null`, the `system` fields this machine can't read), `icons`, `screenshot.supported`, `hotkey.supported`, `programs[].{program, found, path, usedBy}` and `missing`. `vestal capabilities` tells you, before you write anything, whether `media` has a player (and which names work), whether the calendar has a backend, whether `wpctl` or `playerctl` is missing, and whether `vestal screenshot` can draw here. Read it first: a widget over a source that can't work here only wastes the user's screen.
+`--json` gives the same as data: `sources.<type>.{backend, ok, detail}` (plus `players` for media and `null`, the `system` fields this machine can't read), `icons`, `screenshot.supported`, `hotkey.supported`, `programs[].{program, found, path, usedBy}`, `missing` and `secrets.<name>.{kind, ok, detail, usedBy}` (never a value). `vestal capabilities` tells you, before you write anything, whether `media` has a player (and which names work), whether the calendar has a backend, whether `wpctl` or `playerctl` is missing, whether each declared secret and `ics` file can be read, and whether `vestal screenshot` can draw here. Read it first: a widget over a source that can't work here only wastes the user's screen.
 
 Without any config, the dashboard shows the defaults: `clock`, `systemBar`, `media`, `agenda`, `systems`, `weather` in view `main`, from the sources `system`, `media`, `calendar` and `weather` (`claude` and `codex` are defined too, for plan usage: `vestal docs ai-usage`).
 
@@ -1112,7 +1116,7 @@ A draft makes HTTP requests and reads files, but its `command` sources and `comm
 
 `vestal capabilities [--json] [--config <path>]`
 
-What this machine supports: the OS; for each built-in source type (`system`, `media`, `calendar`, `claude`, `codex`, and `audio`) its backend, whether it works here, and why not (for example `playerctl` missing, the players it sees, EventKit access, `ics` configured); the icon fonts found; screenshot support; whether a global hotkey works (macOS) or must be bound in the compositor (Linux); and every program the config's `command` sources, secrets and actions need, found or missing on `PATH`. Exit 0.
+What this machine supports: the OS; for each built-in source type (`system`, `media`, `calendar`, `claude`, `codex`, and `audio`) its backend, whether it works here, and why not (for example `playerctl` missing, the players it sees, EventKit access, `ics` configured); the icon fonts found; screenshot support; whether a global hotkey works (macOS) or must be bound in the compositor (Linux); every program the config can run (as `check-config --commands` lists them), found or missing on `PATH`; and for each secret whether its file can be read, its variable is set in this shell or its program is found, and the sources that use it. A secret's value is never shown. A calendar source is not `ok` when a file or directory named in its `ics` can't be read. Exit 0.
 
 `vestal sources [--json] [--config <path>]`
 
@@ -1130,7 +1134,12 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 
 - `--json`: `{"file", "status", "counts": {"error", "warning", "info"}, "diagnostics": [...]}`. Each diagnostic has `severity`, `code`, `pointer`, `layer` (`user`, `platform.macos`, `platform.linux` or `defaults`), `message`, and where they apply `suggestion` (the best) and `suggestions` (up to 3), `expected` and `found`, `line` and `column`, `exprOffset`, and `platform` (for a finding only the other OS's block causes).
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
-- `--commands`: list the programs the config can run: `command` sources (named, inline, from a source template, or made by a preset such as `containers`, in popups too), `command` secrets, `run` actions in widgets, views, global keys and templates, the `systemBar` privacy toggle and what `systemHealth` runs for its hosts. For each: where it is defined (pointer), what triggers it, the environment keys it adds, whether the program is on this machine's `PATH`, and the argv as written (text holes are never evaluated). It misses some: the program of a `claude` or `codex` source, and the privacy toggle of a widget written inside another widget or a view. So neither the list nor `runs no commands` proves that a config is safe: read the file too. Exit 0.
+- `--commands`: list what the config can run, read and contact, wherever it is written: in a source, widget, view, key, template, preset or popup. Nothing is run, read or asked for it, text is given as written (holes are never evaluated), and no secret's value is shown. Exit 0. Three lists, each entry with where it is defined (`pointer`, `layer`) and what triggers it:
+  - Programs (`commands` in the JSON): `command` and `flake` sources, `command` secrets, `run` actions, what `systemHealth` runs for its hosts, and what the built-in sources start when something can show them: `claude` and `codex`, on Linux `wpctl` (`system`) and `playerctl` (`media`), on macOS `security` (Claude Code's login). With the environment keys it adds, the argv, and whether the program is on this machine's `PATH`.
+  - Files (`files`): what `file` and `calendar` sources, `file` secrets and pictures read, what a link opens, and the file `toggleTodo` changes.
+  - Addresses (`addresses`): what `http`, `calendar`, `claude` and `flake` sources ask, and the addresses of pictures, of the `artmesh` background and of links. With the host (`null` when it is only known once the address is worked out), the secrets and environment variables that are sent there (`secrets`, `env`), and the sources whose data the address can hold (`dataFrom`, printed as `can send data from source notes`).
+
+  The lists show what vestal can see. They are no proof that a config is safe: they don't say what a listed program does, where a server redirects to, or which programs the actions `open`, `copy`, `media` and `audio` use (`xdg-open`, `wl-copy`, `playerctl` and `wpctl` on Linux). Read a config from a stranger too.
 
 Severities: error (that part won't work; the rest still runs), warning (ignored or defaulted), info (advice, such as `legacy` notes about linked widgets).
 
@@ -1243,7 +1252,7 @@ Decoding is permissive, and nothing in the config stops vestal from starting:
 
 ## A config from someone else
 
-A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists the programs it finds, without running any, but it misses some (`vestal docs cli` says which), so also read every `argv`, `command` and `run` in the file, and every source written inside a widget. Then look at its `secrets` (files, variables and commands it reads), the `path` of its `file` sources, and the `url`s they could be sent to. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
+A config is a program: it can run commands, read your files and send what it reads to any address, as you. Read one from a stranger before you use it. `vestal check-config --commands <file>` lists the programs it can run, the files it reads and the addresses it asks or links to, with the secrets and data that go to each, without running or asking anything. The list is what vestal can see, no proof that the config is safe (`vestal docs cli`), so also read the file: what its programs and scripts do, and every address that `can send data` or has no host. `vestal render --config <file>` doesn't run its commands, but does read its files and make its HTTP requests; add `--no-network` to stop those.
 
 ## Compatibility
 
@@ -3558,7 +3567,7 @@ Runs a program without a shell and reads its standard output. `argv[0]` is looke
 | `timeout` | `10s` | The command is killed after this long. |
 | `parse` | `json` | As for `http`. |
 
-A draft config (`--config` naming another file than the running instance's) never runs `command` sources by itself: `vestal fetch`, `render` and `eval` need `--allow-commands`. `vestal check-config --commands` lists the command sources it finds, with where each is defined and whether its program is on `PATH` (`vestal docs cli` says what it misses).
+A draft config (`--config` naming another file than the running instance's) never runs `command` sources by itself: `vestal fetch`, `render` and `eval` need `--allow-commands`. `vestal check-config --commands` lists the programs, files and addresses of its sources, with where each is defined (`vestal docs cli`).
 
 ### `file`
 

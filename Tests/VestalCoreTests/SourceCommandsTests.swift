@@ -221,12 +221,12 @@ final class SourceCommandsTests: XCTestCase {
         XCTAssertEqual(hosts.map(\.type), ["foyer", "http"])
         XCTAssertEqual(hosts.map(\.when), ["visible", "always"])
         XCTAssertEqual(config.sources["host:nas"]?.url, "https://nas.example/api")
-        let entries = ConfigCommands.commandEntries(user: json(text).objectValue ?? [:], platform: .linux, environment: [:])
+        let entries = ConfigReach(user: json(text).objectValue ?? [:], platform: .macos, environment: [:]).programs
         XCTAssertEqual(entries.map(\.argv), [["foyer-api", "--host", "https://box.example", "/api/health"]])
     }
 
     func testCommandsOfHostsAreListedOnce() {
-        let entries = ConfigCommands.commandEntries(user: json("""
+        let entries = ConfigReach(user: json("""
             {"templates": {
                "glx": {"params": {"url": {"type": "string"}},
                        "source": {"type": "command", "argv": ["glx", "{{ $url }}"], "env": {"TOKEN": "t", "LANG": "C"}}},
@@ -237,11 +237,11 @@ final class SourceCommandsTests: XCTestCase {
                  {"name": "box", "url": "https://box.example"}, {"name": "own", "url": "https://own.example"}]},
                "b": {"type": "systemHealth", "provider": "glx", "hosts": [{"name": "box", "url": "https://box.example"}]},
                "c": {"type": "systemHealth", "provider": "none", "hosts": [{"name": "idle", "url": "https://idle.example"}]}}}
-            """).objectValue ?? [:], platform: .linux, environment: [:])
+            """).objectValue ?? [:], platform: .macos, environment: [:]).programs
             .filter { !$0.pointer.hasPrefix("/templates/") }
         XCTAssertEqual(entries.map(\.pointer), ["/sources/host:own/argv", "/widgets/a/hosts/0/url"])
         XCTAssertEqual(entries.map(\.argv), [["own-health"], ["glx", "https://box.example"]])
-        XCTAssertEqual(entries.map(\.environment), [[], ["LANG", "TOKEN"]])
+        XCTAssertEqual(entries.map { $0.json.objectValue?["env"]?.arrayValue?.compactMap(\.stringValue) }, [[], ["LANG", "TOKEN"]])
     }
 
     func testSourcesFromTheCacheWhenNothingRuns() throws {

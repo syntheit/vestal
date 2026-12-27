@@ -146,13 +146,13 @@ final class InlineSourceTests: XCTestCase {
               "views": { "main": { "children": ["w"] } } }
             """#.utf8))?.objectValue ?? [:]
         func commands(_ user: [String: AnyJSON]) -> [String] {
-            ConfigCommands.commandEntries(user: user, platform: .linux, environment: [:])
+            ConfigReach(user: user, platform: .macos, environment: [:]).programs
                 .map { "\($0.pointer) \($0.argv[0]) \($0.argv[1]): \($0.trigger)" }.sorted()
         }
         XCTAssertEqual(commands(user), [
             "/keys/o podman ps: an inline source of key \"o\", every 15s, while the dashboard is shown",
             "/keys/o podman stats: an inline source of key \"o\", every 15s, while the dashboard is shown",
-            "/widgets/w nerdctl ps: an inline source of widget \"w\", every 15s, while the dashboard is shown",
+            "/widgets/w/action/popup/source/type nerdctl ps: an inline source of widget \"w\", every 15s, while the dashboard is shown",
         ])
         // Where nothing on screen reads it, and under names with a slash.
         func popup(_ program: String) -> String { #"{ "popup": { "type": "text", "source": { "type": "dockerPs", "program": "\#(program)" }, "text": "x" } }"# }
@@ -163,12 +163,12 @@ final class InlineSourceTests: XCTestCase {
                          "off": { "enabled": false, "children": ["clock", { "type": "text", "text": "x", "action": \#(popup("f")) }] } } }
             """#.utf8))?.objectValue ?? [:]
         XCTAssertEqual(commands(odd), [
-            "/keys/ctrl+~1 b ps: an inline source of key \"ctrl+/\", every 15s, while the dashboard is shown",
-            "/keys/~1 a ps: an inline source of key \"/\", every 15s, while the dashboard is shown",
-            "/views/main/keys/~1 e ps: an inline source of view \"main\", every 15s, while the dashboard is shown",
-            "/views/off/children/1 f ps: an inline source of view \"off\", every 15s",
-            "/widgets/unlisted c ps: an inline source of widget \"unlisted\", every 15s",
-            "/widgets/x~1y d ps: an inline source of widget \"x/y\", every 15s, while the dashboard is shown",
+            "/keys/ctrl+~1/popup/source/type b ps: an inline source of key \"ctrl+/\", every 15s, while the dashboard is shown",
+            "/keys/~1/popup/source/type a ps: an inline source of key \"/\", every 15s, while the dashboard is shown",
+            "/views/main/keys/~1/popup/source/type e ps: an inline source of view \"main\", every 15s, while the dashboard is shown",
+            "/views/off/children/1/action/popup/source/type f ps: an inline source of view \"off\", every 15s",
+            "/widgets/unlisted/action/popup/source/type c ps: an inline source of widget \"unlisted\", every 15s",
+            "/widgets/x~1y/action/popup/source/type d ps: an inline source of widget \"x/y\", every 15s, while the dashboard is shown",
         ])
     }
 

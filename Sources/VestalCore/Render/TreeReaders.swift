@@ -92,6 +92,12 @@ public struct TreeReaders: Sendable {
         views.keys.sorted().flatMap { views[$0]?[source] ?? [] } + (shared[source] ?? []).sorted()
     }
 
+    /// The sources `value` (a widget, or a part of one) can read.
+    static func reads(_ value: AnyJSON, model: RenderConfigModel) -> Set<String> {
+        var scan = SourceScan(model: model, popups: false)
+        return scan.names(in: value)
+    }
+
     /// The sources `expression` (or text with holes) names.
     static func named(in expression: String, model: RenderConfigModel) -> Set<String> {
         var scan = SourceScan(model: model, popups: false)
