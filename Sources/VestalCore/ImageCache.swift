@@ -191,16 +191,14 @@ public final class ImageCache: @unchecked Sendable {
         var refusing: (@Sendable (URL) async -> Bool)?
         if guardRedirects.get() { refusing = { target in !(await resolvedRemoteAllowed(target)) } }
         let (data, response) = try await URLSession.vestalData(for: request, limit: limit, refusing: refusing)
-        if let status = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(status) {
-            throw SourceError("HTTP \(status)")
-        }
+        if let response = response as? HTTPURLResponse, !response.isSuccess { throw SourceError("HTTP \(response.statusCode)") }
         return data
     }
 
     /// The file of a local picture, or nil when it isn't a file. A path filled
     /// in from data is held to `ImageGuard.allowedLocalFile`.
     public static func localFile(_ source: String, origin: ImageOrigin = .literal) -> String? {
-        let expanded = expandedPath(source)
+        let expanded = CommandRunner.expandTilde(source)
         switch origin {
         case .literal:
             var isDirectory: ObjCBool = false
@@ -208,10 +206,5 @@ public final class ImageCache: @unchecked Sendable {
         case .data(let prefix):
             return ImageGuard.allowedLocalFile(expanded, allowing: ImageGuard.literalDirectory(prefix))
         }
-    }
-
-    /// Surrounding space trimmed and `~` expanded.
-    public static func expandedPath(_ text: String) -> String {
-        CommandRunner.expandTilde(text.trimmingCharacters(in: .whitespaces))
     }
 }

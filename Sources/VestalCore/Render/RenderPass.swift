@@ -1368,7 +1368,7 @@ final class RenderPass {
             if loaded, let condition = backgroundCondition(spec.condition, scope: scope) { params.condition = condition }
         case "artmesh":
             if loaded, case .string(let text)? = spec.artwork.flatMap({ literalOrExpression($0, field: "artwork", scope: scope) }) {
-                params.artwork = artworkPath(text)
+                params.artwork = picturePath(text, origin: .data(literalPrefix: ""))
             }
         default:
             break
@@ -1402,22 +1402,19 @@ final class RenderPass {
         return condition
     }
 
-    /// The local file of a picture named by path or URL (a URL is fetched
-    /// once, and the background renders again when it lands, as for `image`).
-    /// Always read as filled in from data (the field is an expression).
-    private func artworkPath(_ text: String) -> String? {
+    /// The local file of a picture named by path or URL. A URL is fetched once:
+    /// nil until it lands, when `image:<key>` changes and what asked renders
+    /// again.
+    func picturePath(_ text: String, origin: ImageOrigin) -> String? {
         let source = text.trimmingCharacters(in: .whitespaces)
-        guard !source.isEmpty else { return nil }
-        if ImageCache.isRemote(source) {
-            let cache = ImageCache.shared
-            let origin = ImageOrigin.data(literalPrefix: "")
-            guard ImageGuard.allowsRemote(source, origin: origin) else { return nil }
-            if let path = cache.cachedPath(for: source, origin: origin) { return path }
-            sources.insert(ImageCache.sourcePrefix + ImageCache.key(for: source, origin: origin))
-            cache.request(source, origin: origin)
-            return nil
+        guard ImageCache.isRemote(source) else {
+            return source.isEmpty ? nil : ImageCache.localFile(source, origin: origin)
         }
-        return ImageCache.localFile(source, origin: .data(literalPrefix: ""))
+        guard ImageGuard.allowsRemote(source, origin: origin) else { return nil }
+        if let path = ImageCache.shared.cachedPath(for: source, origin: origin) { return path }
+        sources.insert(ImageCache.sourcePrefix + ImageCache.key(for: source, origin: origin))
+        ImageCache.shared.request(source, origin: origin)
+        return nil
     }
 
     // MARK: Diagnostics

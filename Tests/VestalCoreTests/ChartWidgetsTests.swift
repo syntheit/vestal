@@ -461,8 +461,6 @@ final class ChartWidgetsTests: XCTestCase {
         let dir = try makeTemporaryDirectory()
         let (isDirectory, _) = render(#"{ "type": "image", "src": "\#(dir.path)" }"#)
         XCTAssertNil(image(node(isDirectory)).path)
-        XCTAssertEqual(ImageCache.expandedPath("~/a.png"), CommandRunner.homeDirectory() + "/a.png")
-        XCTAssertEqual(ImageCache.expandedPath("/x/a.png"), "/x/a.png")
     }
 
     func testRemoteImageUsesTheCacheFile() throws {
