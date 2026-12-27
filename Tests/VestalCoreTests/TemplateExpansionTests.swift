@@ -336,7 +336,7 @@ final class TemplateExpansionTests: XCTestCase {
         let names = Set(json.objectValue?.keys.map { $0 } ?? [])
         XCTAssertTrue(names.isSuperset(of: ["section", "stat", "badge", "clock", "systemBar", "media", "agendaList",
                                             "systemHealth", "keyValueList", "weatherCard", "claudeUsage", "claudeItem",
-                                            "hostDetail", "aiUsage", "aiWindow", "foyer"]), "\(names)")
+                                            "hostDetail", "aiUsage", "aiService", "aiWindow", "foyer"]), "\(names)")
         XCTAssertEqual(json.objectValue?["section"]?.objectValue?["builtin"], .bool(true))
     }
 }

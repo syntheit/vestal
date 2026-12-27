@@ -245,35 +245,27 @@ public struct TemplateRegistry: Equatable, Sendable {
     /// The built-in presets alone.
     public static let standard = TemplateRegistry(userTemplates: nil)
 
-    static let builtinTemplates: [String: TemplateDefinition] = {
+    static let builtinTemplates = builtinTemplates(compact: false)
+    static let compactBuiltinTemplates = builtinTemplates(compact: true)
+
+    private static func builtinTemplates(compact: Bool) -> [String: TemplateDefinition] {
         var result: [String: TemplateDefinition] = [:]
-        for (name, json) in DefaultPresets.tree.objectValue ?? [:] {
+        for (name, json) in DefaultPresets.templates(compact: compact) {
             result[name] = TemplateDefinition(name: name, json: json, builtin: true)
         }
+        let faces = ClockFaces.bodies(compact: compact)
         result["clock"]?.variantParam = "face"
-        result["clock"]?.variants = ClockFaces.bodies
-        result["clock"]?.widget = ClockFaces.bodies[ClockFaces.defaultFace]
+        result["clock"]?.variants = faces
+        result["clock"]?.widget = faces[ClockFaces.defaultFace]
         result["clock"]?.params["face"]?.enumValues = ClockFaces.names.map(AnyJSON.string)
         return result
-    }()
+    }
 
-    /// `theme.density` `compact`: the same templates and parameters,
-    /// with the bodies of DefaultPresets.compactTree in place of the ones
-    /// it names.
-    static let compactBuiltinTemplates: [String: TemplateDefinition] = {
-        var result = builtinTemplates
-        for (name, body) in DefaultPresets.compactTree.objectValue ?? [:] {
-            result[name]?.widget = body
-            // The compact bodies have no variants: they draw one look.
-            result[name]?.variants = [:]
-        }
-        // Except the clock's: every face has a compact body (ClockFaceRegistryCompact.swift).
-        result["clock"]?.variants = ClockFaces.compactBodies
-        return result
-    }()
+    /// The compact bodies, by template name, of those that have one of their own.
+    static let compactBodies = compactBuiltinTemplates.compactMapValues(\.widget).filter { $0.value != builtinTemplates[$0.key]?.widget }
 
-    /// `density`: `theme.density` of the effective config; `compact` swaps
-    /// in the compact bodies, anything else keeps the standard ones.
+    /// `density`: `theme.density` of the effective config; `compact` takes
+    /// the compact bodies, anything else the standard ones.
     public init(userTemplates: AnyJSON?, density: String? = nil) {
         builtins = density == "compact" ? Self.compactBuiltinTemplates : Self.builtinTemplates
         user = [:]

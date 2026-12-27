@@ -21,12 +21,12 @@ extension DefaultPresets {
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line under the dial: none hides it (it is never there with dateWindow); anything else is the locale's full date" }
         },
         "widget": {
-          "type": "stack", "gap": 16, "align": "center",
+          "type": "stack", "gap": { "density": [16, 6] }, "align": "center",
           "children": [
-            { "type": "analog", "size": { "param": "size" }, "ticks": { "param": "ticks" }, "seconds": { "param": "seconds" },
+            { "type": "analog", "size": { "density": [{ "param": "size" }, { "expr": "if $size > 0 then $size else 120 end" }] }, "ticks": { "param": "ticks" }, "seconds": { "param": "seconds" },
               "dateWindow": { "param": "dateWindow" }, "numerals": { "param": "numerals" }, "zone": { "param": "zone" } },
             { "type": "text", "when": "$dateWindow != true and $date != \"none\"", "text": "{{ now | fmt_localized(\"EEEEMMMMdy\") }}",
-              "style": { "size": 15, "font": "rounded", "color": "subtle" } }
+              "style": { "size": { "density": [15, 11] }, "font": "rounded", "color": "subtle" } }
           ]
         }
       },
@@ -41,16 +41,16 @@ extension DefaultPresets {
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line under the tiles: none hides it" }
         },
         "widget": {
-          "type": "stack", "gap": 16, "align": "center",
+          "type": "stack", "gap": { "density": [16, 6] }, "align": "center",
           "vars": { "h12": "$hour12 == true or ($hour12 == \"auto\" and uses_12h)", "secs": "$seconds == true or $seconds == \"step\" or $seconds == \"sweep\"" },
           "children": [
-            { "type": "flip", "size": { "expr": "if $size > 0 then $size else 90 end" }, "animate": { "param": "animate" },
+            { "type": "flip", "size": { "expr": { "density": ["if $size > 0 then $size else 90 end", "if $size > 0 then $size else 60 end"] } }, "animate": { "param": "animate" },
               "text": "{{ now | fmt_time(if $h12 then \"hh:mm\" else \"HH:mm\" end) }}",
               "small": "{{ if $secs then (now | fmt_time(\"ss\")) else \"\" end }}" },
-            { "type": "row", "gap": 12, "align": "baseline", "children": [
-              { "type": "text", "when": "$date != \"none\"", "text": "{{ now | fmt_localized(\"EEEEMMMMdy\") }}", "style": { "size": 14, "weight": "medium", "color": "subtle" } },
-              { "type": "text", "when": "$h12", "text": "{{ now | fmt_time(\"a\") }}", "background": "text@0.1", "radius": 4,
-                "padding": [3, 6, 3, 6], "style": { "size": 11, "weight": "bold", "tracking": 1.1, "case": "upper" } }
+            { "type": "row", "gap": { "density": [12, 8] }, "align": "baseline", "children": [
+              { "type": "text", "when": "$date != \"none\"", "text": "{{ now | fmt_localized(\"EEEEMMMMdy\") }}", "style": { "size": { "density": [14, 11] }, "weight": "medium", "color": "subtle" } },
+              { "type": "text", "when": "$h12", "text": "{{ now | fmt_time(\"a\") }}", "background": "text@0.1", "radius": { "density": [4, 3] },
+                "padding": [{ "density": [3, 2] }, { "density": [6, 5] }, { "density": [3, 2] }, { "density": [6, 5] }], "style": { "size": { "density": [11, 9] }, "weight": "bold", "tracking": { "density": [1.1, 0.9] }, "case": "upper" } }
             ] }
           ]
         }
@@ -67,20 +67,20 @@ extension DefaultPresets {
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line under the digits: none hides it" }
         },
         "widget": {
-          "type": "stack", "gap": 18, "align": "center",
+          "type": "stack", "gap": { "density": [18, 10] }, "align": "center",
           "vars": {
             "h12": "$hour12 == true or ($hour12 == \"auto\" and uses_12h)",
             "secs": "$seconds != false",
             "hh": "now | fmt_time(if ($hour12 == true or ($hour12 == \"auto\" and uses_12h)) then \"h\" else \"HH\" end) | if length < 2 then \" \" + . else . end"
           },
           "children": [
-            { "type": "matrix", "size": { "expr": "if $size > 0 then $size else 84 end" }, "cells": { "param": "cells" }, "color": { "param": "color" },
+            { "type": "matrix", "size": { "expr": { "density": ["if $size > 0 then $size else 84 end", "if $size > 0 then $size else 56 end"] } }, "cells": { "param": "cells" }, "color": { "param": "color" },
               "text": "{{ $hh }}:{{ now | fmt_time(if $secs then \"mm:ss\" else \"mm\" end) }}" },
-            { "type": "row", "gap": 14, "align": "baseline", "children": [
+            { "type": "row", "gap": { "density": [14, 10] }, "align": "baseline", "children": [
               { "type": "text", "when": "$date != \"none\"", "text": "{{ now | fmt_localized(\"EEEMMMd\") }}",
-                "style": { "size": 13, "weight": "medium", "font": "mono", "color": "subtle", "tracking": 2.3, "case": "upper" } },
+                "style": { "size": { "density": [13, 10] }, "weight": "medium", "font": "mono", "color": "subtle", "tracking": { "density": [2.3, 1.6] }, "case": "upper" } },
               { "type": "text", "when": "$h12", "text": "{{ now | fmt_time(\"a\") }}",
-                "style": { "size": 13, "weight": "medium", "font": "mono", "color": { "param": "color" }, "tracking": 2.3, "case": "upper" } }
+                "style": { "size": { "density": [13, 10] }, "weight": "medium", "font": "mono", "color": { "param": "color" }, "tracking": { "density": [2.3, 1.6] }, "case": "upper" } }
             ] }
           ]
         }
@@ -94,7 +94,7 @@ extension DefaultPresets {
           "hour12": { "type": "any", "default": false, "description": "true, false or \"auto\" (the system's)" }
         },
         "widget": {
-          "type": "gauge", "size": { "expr": "if $size > 0 then $size else 272 end" }, "thickness": 5, "sweep": 360, "ticks": 24, "dot": true,
+          "type": "gauge", "size": { "expr": { "density": ["if $size > 0 then $size else 272 end", "if $size > 0 then $size else 120 end"] } }, "thickness": { "density": [5, 4] }, "sweep": 360, "ticks": 24, "dot": true,
           "color": "accent", "trackColor": "text@0.08", "min": 0, "max": 1,
           "vars": {
             "h12": "$hour12 == true or ($hour12 == \"auto\" and uses_12h)",
@@ -102,22 +102,23 @@ extension DefaultPresets {
             "bounds": "if $span == \"work\" then [32400, 64800] elif ($span | type) == \"array\" and ($span | length) == 2 then ($span | map(split(\":\") | (.[0] | tonumber) * 3600 + ((.[1] // \"0\") | tonumber) * 60)) else [0, 86400] end",
             "len": "[$bounds[1] - $bounds[0], 1] | max",
             "frac": "[[($t - $bounds[0]) / $len, 0] | max, 1] | min",
-            "hours": "[0, 1, 2, 3] | map((($bounds[0] + . * $len / 4) / 3600 | floor) % 24 | if $h12 then ((. % 12 | if . == 0 then 12 else . end | tostring) + (if . < 12 then \"a\" else \"p\" end)) else (tostring | if length < 2 then \"0\" + . else . end) end)"
+            "hours": { "density": ["[0, 1, 2, 3] | map((($bounds[0] + . * $len / 4) / 3600 | floor) % 24 | if $h12 then ((. % 12 | if . == 0 then 12 else . end | tostring) + (if . < 12 then \"a\" else \"p\" end)) else (tostring | if length < 2 then \"0\" + . else . end) end)", null] }
           },
           "value": "$frac",
-          "labels": ["{{ $hours[0] }}", "{{ $hours[1] }}", "{{ $hours[2] }}", "{{ $hours[3] }}"],
+          "labels": { "density": [["{{ $hours[0] }}", "{{ $hours[1] }}", "{{ $hours[2] }}", "{{ $hours[3] }}"], null] },
           "center": {
-            "type": "stack", "gap": 8, "align": "center",
+            "type": "stack", "gap": { "density": [8, 1] }, "align": "center",
             "children": [
-              { "type": "row", "gap": 6, "align": "baseline", "children": [
-                { "type": "text", "text": "{{ now | fmt_time(if $h12 then \"h:mm\" else \"HH:mm\" end) }}", "style": { "size": 58, "weight": "ultralight" } },
-                { "type": "text", "when": "$h12", "text": "{{ now | fmt_time(\"a\") }}", "style": { "size": 16, "weight": "medium", "color": "subtle" } }
+              { "type": "row", "gap": { "density": [6, 3] }, "align": "baseline", "children": [
+                { "type": "text", "text": "{{ now | fmt_time(if $h12 then \"h:mm\" else \"HH:mm\" end) }}", "style": { "size": { "density": [58, 26] }, "weight": "ultralight" } },
+                { "type": "text", "when": "$h12", "text": "{{ now | fmt_time(\"a\") }}", "style": { "size": { "density": [16, 9] }, "weight": "medium", "color": "subtle" } }
               ] },
-              { "type": "row", "gap": 4, "align": "baseline", "children": [
-                { "type": "text", "text": "{{ ($frac * 100) | floor }}%", "style": { "size": 12, "weight": "semibold" } },
-                { "type": "text", "text": "of the {{ if $span == \"day\" then \"day\" elif $span == \"work\" then \"workday\" else \"span\" end }} · {{ ($len * (1 - $frac)) | fmt_duration }} left",
-                  "style": { "size": 12, "color": "subtle" } }
-              ] }
+              { "density": [{ "type": "row", "gap": 4, "align": "baseline", "children": [
+                  { "type": "text", "text": "{{ ($frac * 100) | floor }}%", "style": { "size": 12, "weight": "semibold" } },
+                  { "type": "text", "text": "of the {{ if $span == \"day\" then \"day\" elif $span == \"work\" then \"workday\" else \"span\" end }} · {{ ($len * (1 - $frac)) | fmt_duration }} left",
+                    "style": { "size": 12, "color": "subtle" } }
+                ] },
+                { "type": "text", "text": "{{ ($len * (1 - $frac)) | fmt_duration }} left", "style": { "size": 9, "color": "subtle" } }] }
             ]
           }
         }
