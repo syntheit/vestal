@@ -225,6 +225,25 @@ final class SourceCommandsTests: XCTestCase {
         XCTAssertEqual(entries.map(\.argv), [["foyer-api", "--host", "https://box.example", "/api/health"]])
     }
 
+    func testCommandsOfHostsAreListedOnce() {
+        let entries = ConfigCommands.commandEntries(user: json("""
+            {"templates": {
+               "glx": {"params": {"url": {"type": "string"}},
+                       "source": {"type": "command", "argv": ["glx", "{{ $url }}"], "env": {"TOKEN": "t", "LANG": "C"}}},
+               "none": {"params": {"url": {"type": "string"}}, "source": {"type": "command", "argv": []}}},
+             "sources": {"host:own": {"type": "command", "argv": ["own-health"]}},
+             "widgets": {
+               "a": {"type": "systemHealth", "provider": "glx", "hosts": [
+                 {"name": "box", "url": "https://box.example"}, {"name": "own", "url": "https://own.example"}]},
+               "b": {"type": "systemHealth", "provider": "glx", "hosts": [{"name": "box", "url": "https://box.example"}]},
+               "c": {"type": "systemHealth", "provider": "none", "hosts": [{"name": "idle", "url": "https://idle.example"}]}}}
+            """).objectValue ?? [:], platform: .linux, environment: [:])
+            .filter { !$0.pointer.hasPrefix("/templates/") }
+        XCTAssertEqual(entries.map(\.pointer), ["/sources/host:own/argv", "/widgets/a/hosts/0/url"])
+        XCTAssertEqual(entries.map(\.argv), [["own-health"], ["glx", "https://box.example"]])
+        XCTAssertEqual(entries.map(\.environment), [[], ["LANG", "TOKEN"]])
+    }
+
     func testSourcesFromTheCacheWhenNothingRuns() throws {
         let (config, dir) = try makeConfig()
         let cache = SnapshotCache(directory: dir.path + "/cache")

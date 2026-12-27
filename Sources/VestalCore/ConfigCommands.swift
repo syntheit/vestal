@@ -203,11 +203,12 @@ public enum ConfigCommands {
                     guard let host = host.objectValue, host["source"] == nil, host["url"]?.stringValue != nil,
                           let hostName = host["name"]?.stringValue, top["sources"]?.objectValue?["host:\(hostName)"] == nil,
                           let source = expandedSources["host:\(hostName)"]?.objectValue, source["type"] == .string("command"),
-                          let argv = strings(source["argv"]), hosts.insert(hostName).inserted else { continue }
+                          let argv = strings(source["argv"]), !argv.isEmpty, hosts.insert(hostName).inserted else { continue }
                     let refresh = source["refresh"]?.stringValue ?? SourceConfig.defaultRefresh
                     let shown = source["when"]?.stringValue == "visible" ? " while the dashboard is shown" : ", shown or hidden"
+                    let env = (source["env"]?.objectValue ?? [:]).keys.sorted()
                     add(["widgets", name, "hosts", String(i), "url"],
-                        "widget \"\(name)\", host \"\(hostName)\": every \(refresh)\(shown)", argv)
+                        "widget \"\(name)\", host \"\(hostName)\": every \(refresh)\(shown)", argv, env: env)
                 }
             default:
                 break
