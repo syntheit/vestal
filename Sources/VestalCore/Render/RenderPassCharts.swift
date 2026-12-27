@@ -414,7 +414,7 @@ extension RenderPass {
         case .double(let d)?:
             return d.isFinite ? d : nil
         case .string(let text)?:
-            if let literal = VestalFunctions.parseISO8601(text) ?? Double(text.trimmingCharacters(in: .whitespaces)) { return literal }
+            if let literal = CivilDate.time(text) { return literal }
             return timeValue(eval(text, id: id, field: field, scope: scope).map(\.anyJSON), id: id, field: field)
         case .object?:
             return timeValue(literal(value, id: id, field: field, scope: scope), id: id, field: field)

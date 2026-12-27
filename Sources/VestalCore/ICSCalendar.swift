@@ -383,7 +383,7 @@ private struct ICSSeed {
     init(wall: Int) {
         day = floorDiv(wall, 86_400)
         second = floorMod(wall, 86_400)
-        (year, month, dayOfMonth) = ICSCivil.date(day)
+        (year, month, dayOfMonth) = CivilDate.date(day)
     }
 }
 
@@ -502,33 +502,33 @@ private struct ICSRule {
             let day = seed.day + step * interval
             return (day, matchesDaily(day) ? [day] : [])
         case .weekly:
-            let first = seed.day - floorMod(ICSCivil.weekday(seed.day) - weekStart, 7) + 7 * step * interval
-            let wanted = byDay.isEmpty ? [ICSCivil.weekday(seed.day)] : byDay.map(\.weekday)
+            let first = seed.day - floorMod(CivilDate.weekday(seed.day) - weekStart, 7) + 7 * step * interval
+            let wanted = byDay.isEmpty ? [CivilDate.weekday(seed.day)] : byDay.map(\.weekday)
             let days = (first..<first + 7).filter { day in
-                wanted.contains(ICSCivil.weekday(day)) && (byMonth.isEmpty || byMonth.contains(ICSCivil.date(day).month))
+                wanted.contains(CivilDate.weekday(day)) && (byMonth.isEmpty || byMonth.contains(CivilDate.date(day).month))
             }
             return (first, days)
         case .monthly:
             let index = seed.year * 12 + seed.month - 1 + step * interval
             let year = floorDiv(index, 12)
             let month = index - year * 12 + 1
-            let first = ICSCivil.days(year, month, 1)
+            let first = CivilDate.days(year, month, 1)
             guard byMonth.isEmpty || byMonth.contains(month) else { return (first, []) }
             return (first, monthDays(year, month, defaultDay: seed.dayOfMonth, scope: nil))
         case .yearly:
             let year = seed.year + step * interval
-            return (ICSCivil.days(year, 1, 1), yearDays(year, seed))
+            return (CivilDate.days(year, 1, 1), yearDays(year, seed))
         }
     }
 
     func matchesDaily(_ day: Int) -> Bool {
-        let (year, month, dayOfMonth) = ICSCivil.date(day)
+        let (year, month, dayOfMonth) = CivilDate.date(day)
         if !byMonth.isEmpty, !byMonth.contains(month) { return false }
         if !byMonthDay.isEmpty {
-            let length = ICSCivil.daysInMonth(year, month)
+            let length = CivilDate.daysInMonth(year, month)
             guard byMonthDay.contains(where: { $0 == dayOfMonth || $0 == dayOfMonth - length - 1 }) else { return false }
         }
-        if !byDay.isEmpty, !byDay.contains(where: { $0.weekday == ICSCivil.weekday(day) }) { return false }
+        if !byDay.isEmpty, !byDay.contains(where: { $0.weekday == CivilDate.weekday(day) }) { return false }
         return true
     }
 
@@ -539,21 +539,21 @@ private struct ICSRule {
         if !byMonth.isEmpty {
             return byMonth.flatMap { monthDays(year, $0, defaultDay: seed.dayOfMonth, scope: nil) }
         }
-        let wholeYear = (ICSCivil.days(year, 1, 1), ICSCivil.days(year, 12, 31))
+        let wholeYear = (CivilDate.days(year, 1, 1), CivilDate.days(year, 12, 31))
         if !byMonthDay.isEmpty {
             return (1...12).flatMap { monthDays(year, $0, defaultDay: seed.dayOfMonth, scope: wholeYear) }
         }
         if !byDay.isEmpty { return expandByDay(from: wholeYear.0, through: wholeYear.1) }
-        guard seed.dayOfMonth <= ICSCivil.daysInMonth(year, seed.month) else { return [] }
-        return [ICSCivil.days(year, seed.month, seed.dayOfMonth)]
+        guard seed.dayOfMonth <= CivilDate.daysInMonth(year, seed.month) else { return [] }
+        return [CivilDate.days(year, seed.month, seed.dayOfMonth)]
     }
 
     /// The rule's days in one month: BYMONTHDAY (limited by BYDAY), else
     /// BYDAY, else DTSTART's day of the month. Days the month does not have
     /// (the 31st of April, February 30th) are skipped, not moved.
     func monthDays(_ year: Int, _ month: Int, defaultDay: Int, scope: (Int, Int)?) -> [Int] {
-        let first = ICSCivil.days(year, month, 1)
-        let length = ICSCivil.daysInMonth(year, month)
+        let first = CivilDate.days(year, month, 1)
+        let length = CivilDate.daysInMonth(year, month)
         if !byMonthDay.isEmpty {
             let numbers = Set(byMonthDay.map { $0 > 0 ? $0 : length + 1 + $0 }.filter { $0 >= 1 && $0 <= length })
             let days = numbers.sorted().map { first + $0 - 1 }
@@ -569,7 +569,7 @@ private struct ICSRule {
     func expandByDay(from: Int, through: Int) -> [Int] {
         var days = Set<Int>()
         for entry in byDay {
-            let firstMatch = from + floorMod(entry.weekday - ICSCivil.weekday(from), 7)
+            let firstMatch = from + floorMod(entry.weekday - CivilDate.weekday(from), 7)
             let all = Array(stride(from: firstMatch, through: through, by: 7))
             if entry.ordinal == 0 {
                 days.formUnion(all)
@@ -583,7 +583,7 @@ private struct ICSRule {
     }
 
     func matchesByDay(_ day: Int, from: Int, through: Int) -> Bool {
-        let weekday = ICSCivil.weekday(day)
+        let weekday = CivilDate.weekday(day)
         return byDay.contains { entry in
             guard entry.weekday == weekday else { return false }
             if entry.ordinal > 0 { return (day - from) / 7 + 1 == entry.ordinal }
@@ -693,7 +693,7 @@ private struct ICSVTimeZone {
                 observance.rule = rule
                 if let count = rule.count { observance.lastYear = observance.seed.year + count - 1 }
                 if let until = rule.until {
-                    observance.lastYear = min(observance.lastYear ?? .max, ICSCivil.date(until.day).year)
+                    observance.lastYear = min(observance.lastYear ?? .max, CivilDate.date(until.day).year)
                 }
             }
             for property in child.all("RDATE") {
@@ -717,7 +717,7 @@ private struct ICSVTimeZone {
         for observance in observances {
             for onset in observance.onsets { consider(onset, observance.to) }
             guard let rule = observance.rule else { continue }
-            let year = ICSCivil.date(floorDiv(utc + observance.from, 86_400)).year
+            let year = CivilDate.date(floorDiv(utc + observance.from, 86_400)).year
             let years = Set([year - 1, year].map { min($0, observance.lastYear ?? .max) })
             for candidate in years.sorted() where candidate >= observance.seed.year {
                 for day in rule.period(candidate - observance.seed.year, observance.seed).days {
@@ -767,9 +767,9 @@ private struct ICSTime {
             return n
         }
         guard bytes.count >= 8, let year = number(0..<4), let month = number(4..<6), let day = number(6..<8),
-              (1...12).contains(month), day >= 1, day <= ICSCivil.daysInMonth(year, month)
+              (1...12).contains(month), day >= 1, day <= CivilDate.daysInMonth(year, month)
         else { return nil }
-        let days = ICSCivil.days(year, month, day)
+        let days = CivilDate.days(year, month, day)
         if bytes.count == 8 {
             self.wall = days * 86_400
             self.isDate = true
@@ -789,54 +789,6 @@ private struct ICSTime {
     func utc(floatingIn fallback: ICSZone) -> Int {
         (zone ?? fallback).utc(fromWall: wall)
     }
-}
-
-/// Proleptic Gregorian dates as days since 1970-01-01 (Howard Hinnant's
-/// civil-from-days algorithms).
-private enum ICSCivil {
-    static func days(_ year: Int, _ month: Int, _ day: Int) -> Int {
-        let y = month <= 2 ? year - 1 : year
-        let era = floorDiv(y, 400)
-        let yearOfEra = y - era * 400
-        let dayOfYear = (153 * ((month + 9) % 12) + 2) / 5 + day - 1
-        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
-        return era * 146_097 + dayOfEra - 719_468
-    }
-
-    static func date(_ days: Int) -> (year: Int, month: Int, day: Int) {
-        let z = days + 719_468
-        let era = floorDiv(z, 146_097)
-        let dayOfEra = z - era * 146_097
-        let yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
-        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-        let mp = (5 * dayOfYear + 2) / 153
-        let day = dayOfYear - (153 * mp + 2) / 5 + 1
-        let month = mp < 10 ? mp + 3 : mp - 9
-        let year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0)
-        return (year, month, day)
-    }
-
-    /// 0 is Sunday; 1970-01-01 was a Thursday.
-    static func weekday(_ days: Int) -> Int {
-        floorMod(days + 4, 7)
-    }
-
-    static func daysInMonth(_ year: Int, _ month: Int) -> Int {
-        switch month {
-        case 2: return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28
-        case 4, 6, 9, 11: return 30
-        default: return 31
-        }
-    }
-}
-
-private func floorDiv(_ a: Int, _ b: Int) -> Int {
-    let q = a / b
-    return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q
-}
-
-private func floorMod(_ a: Int, _ b: Int) -> Int {
-    a - floorDiv(a, b) * b
 }
 
 // MARK: - Parsing

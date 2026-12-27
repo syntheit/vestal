@@ -213,8 +213,7 @@ public enum VestalFunctions {
             switch input {
             case .number: return input
             case .string(let s):
-                if let d = Double(s.trimmingCharacters(in: .whitespaces)) { return .number(d) }
-                return parseISO8601(s).map(JQValue.number) ?? .null
+                return CivilDate.time(s).map(JQValue.number) ?? .null
             default: return .null
             }
         },
@@ -338,15 +337,14 @@ public enum VestalFunctions {
         return try text(value, name)
     }
 
-    /// Epoch seconds from a number, a numeric string or ISO 8601; nil for null.
+    /// Epoch seconds from a number, a numeric string, ISO 8601 or RFC 822; nil for null.
     static func time(_ value: JQValue, _ name: String) throws -> Double? {
         switch value {
         case .null: return nil
         case .number(let d): return d
         case .string(let s):
-            if let d = Double(s.trimmingCharacters(in: .whitespaces)) { return d }
-            if let t = parseISO8601(s) { return t }
-            throw JQError.runtime("\(name): \"\(s)\" is not a time (epoch seconds or ISO 8601)")
+            if let t = CivilDate.time(s) { return t }
+            throw JQError.runtime("\(name): \"\(s)\" is not a time (epoch seconds, ISO 8601 or RFC 822)")
         default:
             throw JQError.runtime("\(name): \(value.typeName) (\(value.jsonText())) is not a time")
         }
@@ -534,94 +532,6 @@ public enum VestalFunctions {
             i += 1
         }
         return out
-    }
-
-    // MARK: ISO 8601
-
-    /// `YYYY-MM-DD`, or that plus `THH:MM[:SS[.fff]]` (or a space for the
-    /// `T`) and `Z`, `±HH:MM`, `±HHMM` or `±HH`; without an offset, UTC.
-    /// Parsed by hand: corelibs' ISO8601DateFormatter traps without zoneinfo.
-    static func parseISO8601(_ text: String) -> Double? {
-        let s = Array(text.trimmingCharacters(in: .whitespaces).utf8)
-        var i = 0
-        func digits(_ count: Int) -> Int? {
-            guard i + count <= s.count else { return nil }
-            var v = 0
-            for k in 0..<count {
-                let c = s[i + k]
-                guard c >= 48, c <= 57 else { return nil }
-                v = v * 10 + Int(c - 48)
-            }
-            i += count
-            return v
-        }
-        func take(_ c: UInt8) -> Bool {
-            guard i < s.count, s[i] == c else { return false }
-            i += 1
-            return true
-        }
-        guard let year = digits(4), take(45), let month = digits(2), take(45), let day = digits(2),
-              (1...12).contains(month), (1...daysIn(month: month, year: year)).contains(day) else { return nil }
-        var seconds = 0.0
-        var offset = 0
-        if i < s.count {
-            guard take(84) || take(116) || take(32) else { return nil }   // T, t or space
-            guard let hour = digits(2), take(58), let minute = digits(2), hour <= 23, minute <= 59 else { return nil }
-            var second = 0.0
-            if take(58) {
-                guard let whole = digits(2), whole <= 60 else { return nil }
-                second = Double(whole)
-                if take(46) || take(44) {
-                    var fraction = 0.0, scale = 0.1, any = false
-                    while i < s.count, s[i] >= 48, s[i] <= 57 {
-                        fraction += Double(s[i] - 48) * scale
-                        scale /= 10
-                        i += 1
-                        any = true
-                    }
-                    guard any else { return nil }
-                    second += fraction
-                }
-            }
-            seconds = Double(hour * 3600 + minute * 60) + second
-            if take(90) || take(122) {             // Z
-            } else if i < s.count, s[i] == 43 || s[i] == 45 {   // + or -
-                let sign = s[i] == 45 ? -1 : 1
-                i += 1
-                guard let oh = digits(2), oh <= 23 else { return nil }
-                var om = 0
-                if take(58) {
-                    guard let m = digits(2) else { return nil }
-                    om = m
-                } else if i < s.count {
-                    guard let m = digits(2) else { return nil }
-                    om = m
-                }
-                guard om <= 59 else { return nil }
-                offset = sign * (oh * 3600 + om * 60)
-            }
-            guard i == s.count else { return nil }
-        }
-        return Double(daysFromCivil(year: year, month: month, day: day)) * 86400 + seconds - Double(offset)
-    }
-
-    private static func daysIn(month: Int, year: Int) -> Int {
-        switch month {
-        case 2: return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28
-        case 4, 6, 9, 11: return 30
-        default: return 31
-        }
-    }
-
-    /// Days since 1970-01-01 (Howard Hinnant's algorithm).
-    private static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yoe = y - era * 400
-        let mp = (month + 9) % 12
-        let doy = (153 * mp + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146097 + doe - 719468
     }
 
     // MARK: Data
