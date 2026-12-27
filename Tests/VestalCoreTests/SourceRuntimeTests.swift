@@ -9,7 +9,7 @@ import XCTest
 /// A config whose main view shows a system bar (so `system` has a reader),
 /// with `sources` added over the given ones.
 private func configWithBar(_ sources: [String: SourceConfig], secrets: [String: SecretConfig] = [:]) -> Config {
-    var config = loadConfig(#"{"widgets": {"bar": {"type": "systemBar", "show": ["uptime"]}}, "views": {"main": {"order": ["bar"]}}}"#,
+    var config = loadConfig(#"{"widgets": {"bar": {"type": "systemBar", "show": ["uptime"]}}, "views": {"main": {"children": ["bar"]}}}"#,
                             sources: sources)
     config.secrets = secrets
     return config
@@ -119,7 +119,7 @@ final class SourceRuntimeTests: XCTestCase {
         let config = loadConfig("""
             {"sources": {"system": {"type": "system", "refresh": "5m"}},
              "widgets": {"bar": {"type": "systemBar", "show": ["uptime"]}, "clock": {"type": "clock"}},
-             "views": {"main": {"order": ["bar"]}, "other": {"order": ["clock"]}}}
+             "views": {"main": {"children": ["bar"]}, "other": {"children": ["clock"]}}}
             """)
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         fetcher.reply("system", .hold)

@@ -41,7 +41,7 @@ public struct ConfigWarning: Equatable, Sendable, CustomStringConvertible {
     }
 
     public var kind: Kind
-    /// Where, as a JSON path (`widgets.agenda.maxEvents`, `views.main.order[2]`);
+    /// Where, as a JSON path (`widgets.agenda.maxEvents`, `views.main.children[2]`);
     /// empty for the file as a whole.
     public var path: String
     public var message: String
@@ -259,7 +259,7 @@ public enum ConfigLoader {
 
         var warnings = ConfigValidator.validatePlatformBlock(user["platform"])
         let merged = layer(defaults: DefaultConfig.tree, user: user, platform: platform)
-        warnings += ConfigValidator.validate(merged, platform: platform)
+        warnings += validate(merged, user: user, platform: platform)
 
         // The other platform's block never reaches this machine's config,
         // but it is the same file: report its problems too, tagged.
@@ -267,7 +267,7 @@ public enum ConfigLoader {
             guard user["platform"]?.objectValue?[other.rawValue]?.objectValue != nil else { continue }
             let seen = Set(warnings.map(\.description))
             let otherMerged = layer(defaults: DefaultConfig.tree, user: user, platform: other)
-            for var warning in ConfigValidator.validate(otherMerged, platform: other) {
+            for var warning in validate(otherMerged, user: user, platform: other) {
                 // One this OS reports too is left out, unless the other
                 // block itself sets the value: then it is its own finding,
                 // in that block.
@@ -286,7 +286,28 @@ public enum ConfigLoader {
         if let block = user["platform"]?.objectValue?[platform.rawValue]?.objectValue {
             names.formUnion(block["views"]?.objectValue?.keys.map { $0 } ?? [])
         }
-        return make(path: path, merged: merged, warnings: warnings, userViews: names.isEmpty ? nil : names)
+        return make(path: path, merged: merged, warnings: warnings, user: user, platform: platform,
+                    userViews: names.isEmpty ? nil : names)
+    }
+
+    private static func validate(_ merged: AnyJSON, user: [String: AnyJSON], platform: ConfigPlatform) -> [ConfigWarning] {
+        ConfigValidator.validate(merged, platform: platform).map { asWritten($0, merged, user: user, platform: platform) }
+    }
+
+    /// A finding in a view's list, named after the key the list is written
+    /// under. A key in an `order` or in the defaults' own list that names no
+    /// widget (one the config deletes, say) is no error.
+    private static func asWritten(_ warning: ConfigWarning, _ merged: AnyJSON, user: [String: AnyJSON],
+                                  platform: ConfigPlatform) -> ConfigWarning {
+        let segments = ConfigDiagnostics.segments(of: warning.path, in: merged)
+        guard segments.count > 2, segments[0] == "views", segments[2] == "children" else { return warning }
+        let origin = ConfigDiagnostics.origin(of: segments, user: user, platform: platform)
+        let list = "views.\(segments[1])."
+        let isOrder = origin.pointer.contains(JSONPositions.pointer(["views", segments[1], "order"]))
+        var warning = warning
+        if isOrder { warning.path = list + "order" + warning.path.dropFirst((list + "children").count) }
+        if isOrder || origin.layer == .defaults, segments.count == 4, warning.code == "unknown-widget" { warning.severity = nil }
+        return warning
     }
 
     private static func failed(path: String?, _ warning: ConfigWarning) -> LoadedConfig {
@@ -295,14 +316,14 @@ public enum ConfigLoader {
 
     /// The loaded config for a merged tree: decoded, and expanded
     /// (templates, legacy adapter), with the expansion's findings.
-    static func make(path: String?, merged: AnyJSON, warnings: [ConfigWarning],
-                     userViews: Set<String>? = nil) -> LoadedConfig {
+    static func make(path: String?, merged: AnyJSON, warnings: [ConfigWarning], user: [String: AnyJSON] = [:],
+                     platform: ConfigPlatform = .current, userViews: Set<String>? = nil) -> LoadedConfig {
         var expanded = ConfigExpansion.expand(merged)
         expanded.userViews = userViews
         let config = decode(expanded)
         // A top-level widget of a legacy type is checked by the validator, with
         // the original messages and severities; the expansion's findings about the
-        // same instance would repeat them.
+        // same instance would repeat them, except those about its source.
         let v03 = Set(SchemaRegistry.widgetTypes.flatMap { [$0.name] + $0.aliases })
         // So is one without a type (the validator reports the missing type).
         let legacyWidgets = (merged.objectValue?["widgets"]?.objectValue ?? [:]).compactMap { key, value -> String? in
@@ -310,13 +331,18 @@ public enum ConfigLoader {
             return v03.contains(type) ? key : nil
         }
         let expansionWarnings = expanded.warnings.filter { warning in
-            !legacyWidgets.contains { key in
+            expanded.sourceWarnings.contains(warning) || !legacyWidgets.contains { key in
                 let base = "widgets.\(key)"
                 return warning.path == base || warning.path.hasPrefix(base + ".") || warning.path.hasPrefix(base + "[")
             }
         }
         // Info findings (a hotkey on Linux) are notes, never warnings.
-        let all = warnings + expansionWarnings
+        var all = warnings
+        for warning in expansionWarnings.map({ asWritten($0, merged, user: user, platform: platform) })
+        where !all.contains(where: { $0.platform == nil && $0.path == warning.path && $0.severity == warning.severity
+            && warning.message.hasPrefix($0.message) }) {
+            all.append(warning)
+        }
         return LoadedConfig(path: path, config: config, merged: merged, warnings: all.filter { $0.severity != .info },
                             notes: expanded.notes + all.filter { $0.severity == .info }, expanded: expanded)
     }
@@ -324,16 +350,38 @@ public enum ConfigLoader {
     // MARK: Layering
 
     /// defaults ⊕ (user without `platform`) ⊕ user.platform[platform]. The
-    /// result never contains a `platform` key.
+    /// result never contains a `platform` key, and a view's list is its
+    /// `children`: `order`, the older name, gives it unless a layer of the user
+    /// wrote `children`. Then the `order` stays, and the validator says so.
     public static func layer(defaults: AnyJSON, user: [String: AnyJSON], platform: ConfigPlatform) -> AnyJSON {
         var base = user
         let block = base.removeValue(forKey: "platform")
-        var merged = merge(defaults, .object(base))
+        // As an `order`, the default list gives way to either name, and
+        // `children: null` brings it back.
+        var merged = mapViews(defaults) { _, view in view["order"] = view.removeValue(forKey: "children") }
+        merged = merge(merged, .object(base))
         if var overlay = block?.objectValue?[platform.rawValue]?.objectValue {
             overlay["platform"] = nil   // blocks don't nest
             merged = merge(merged, .object(overlay))
         }
-        return merged
+        return mapViews(merged) { name, view in
+            if view["children"] == nil {
+                view["children"] = view.removeValue(forKey: "order")
+            } else if view["order"] == defaults.objectValue?["views"]?.objectValue?[name]?.objectValue?["children"] {
+                view["order"] = nil
+            }
+        }
+    }
+
+    private static func mapViews(_ config: AnyJSON, _ change: (String, inout [String: AnyJSON]) -> Void) -> AnyJSON {
+        guard case .object(var top) = config, case .object(var views)? = top["views"] else { return config }
+        for (name, value) in views {
+            guard case .object(var view) = value else { continue }
+            change(name, &view)
+            views[name] = .object(view)
+        }
+        top["views"] = .object(views)
+        return .object(top)
     }
 
     /// Deep merge: objects merge key by key, recursively; arrays and scalars

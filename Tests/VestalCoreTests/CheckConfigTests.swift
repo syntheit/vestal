@@ -80,13 +80,16 @@ final class CheckConfigTests: XCTestCase {
     }
 
     func testFindingsInTheDefaultsLayer() {
-        // Deleting a default widget leaves the default order naming it.
+        // Deleting a default widget leaves the default list naming it.
         let deleted = diagnose(#"{"widgets": {"media": null}}"#, platform: .macos)
-        XCTAssertEqual(deleted.map(\.pointer), ["/views/main/order/2"])
+        XCTAssertEqual(deleted.map(\.pointer), ["/views/main/children/2"])
         XCTAssertEqual(deleted.map(\.layer), [.defaults])
         XCTAssertNil(deleted[0].line, "no position outside the user's file")
         XCTAssertEqual(deleted[0].code, "unknown-widget")
-        XCTAssertEqual(deleted[0].hint, "at /views/main/order/2 (in the built-in defaults)")
+        XCTAssertEqual(deleted[0].hint, "at /views/main/children/2 (in the built-in defaults)")
+        let restored = diagnose(#"{"widgets": {"media": null}, "views": {"main": {"children": null}}}"#, platform: .macos)
+        XCTAssertEqual(restored, deleted, "the default list, brought back")
+        XCTAssertEqual(deleted.map(\.severity), [.warning])
 
         // A key the user deleted is theirs, at the null.
         let views = diagnose("{\n  \"views\": null\n}", platform: .macos)
@@ -118,6 +121,61 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(ConfigDiagnostics.segments(of: "a.b.c[0]", in: tree), ["a.b", "c", "0"])
         XCTAssertEqual(ConfigDiagnostics.segments(of: "a.x", in: tree), ["a", "x"])
         XCTAssertEqual(ConfigDiagnostics.segments(of: "missing.q[3].r", in: tree), ["missing", "q", "3", "r"])
+    }
+
+    /// What is wrong in a view's list is reported where the file has it.
+    func testAWrongEntryInAnOrder() {
+        let text = """
+        {"views": {"main": {"order": ["clock", "agnda"]}, "two": {"children": ["clok"]}},
+         "platform": {"linux": {"views": {
+           "main": {"order": [{"type": "text", "text": "x", "colr": "red"}, "wether"]}}}}}
+        """
+        let linux = diagnose(text, platform: .linux)
+        XCTAssertEqual(linux.map(\.pointer), ["/platform/linux/views/main/order/0/colr", "/platform/linux/views/main/order/1", "/views/two/children/0"])
+        XCTAssertEqual(linux.map(\.line), [3, 3, 1])
+        XCTAssertEqual(linux.map(\.warning.path), ["views.main.order[0].colr", "views.main.order[1]", "views.two.children[0]"])
+        XCTAssertEqual(linux.last?.severity, .error)
+        let mac = diagnose(text, platform: .macos).filter { $0.warning.platform == nil }
+        XCTAssertEqual(mac.map(\.pointer), ["/views/main/order/1", "/views/two/children/0"])
+        XCTAssertEqual(mac.map(\.severity), [.warning, .error], "an old config's wrong key is no error")
+
+        // What only the expansion finds is named alike, and nothing twice.
+        for list in ["order", "children"] {
+            let found = diagnose(#"""
+                {"templates": {"t": {"params": {"a": {"type": "string", "required": true}}, "widget": {"type": "text", "text": "x"}}},
+                 "views": {"main": {"\#(list)": ["clock", 3, {"type": "t"}]}}}
+                """#, platform: .linux)
+            XCTAssertEqual(found.map(\.pointer), ["/views/main/\(list)/1", "/views/main/\(list)/2"])
+            XCTAssertEqual(found.map(\.warning.path), ["views.main.\(list)[1]", "views.main.\(list)[2]"])
+            XCTAssertEqual(found.map(\.severity), [.error, .error])
+        }
+        let text2 = diagnose(#"{"views": {"main": {"children": "clock"}}}"#, platform: .linux)
+        XCTAssertEqual(text2.map(\.pointer), ["/views/main/children"])
+        XCTAssertEqual(text2.map(\.severity), [.warning])
+        XCTAssertEqual(text2.first?.message, "expected a list, found a string")
+    }
+
+    /// Whatever the widget's type, also in a popup it opens.
+    func testAnInlineSourceTemplatesParameters() {
+        for type in ["agendaList", "text"] {
+            for (before, after, pointer) in [("", "", "/widgets/w/source"),
+                                             (#""action": {"popup": {"type": "text", "text": "x", "#, "}}", "/widgets/w/action/popup/source")] {
+                func check(_ source: String) -> [ConfigDiagnostic] {
+                    diagnose(#"""
+                        {"templates": {"rss": {"params": {"url": {"type": "string", "required": true}}, "source": {"type": "http", "url": {"param": "url"}}}},
+                         "widgets": {"w": {"type": "\#(type)", "text": "x", \#(before)"source": \#(source)\#(after)}},
+                         "views": {"main": {"children": ["w"]}}}
+                        """#, platform: .linux).filter { $0.pointer.hasPrefix(pointer) }
+                }
+                let missing = check(#"{"type": "rss"}"#)
+                XCTAssertEqual(missing.map(\.message), [#"rss needs "url""#], pointer)
+                XCTAssertEqual(missing.map(\.severity), [.error])
+                XCTAssertEqual(missing.map(\.line), [2])
+                let unknown = check(#"{"type": "rss", "url": "https://a.example", "foo": 1}"#)
+                XCTAssertEqual(unknown.map(\.pointer), [pointer + "/foo"])
+                XCTAssertEqual(unknown.map(\.severity), [.warning])
+            }
+        }
     }
 
     // MARK: Codes, suggestions, expected and found

@@ -173,14 +173,6 @@ final class RenderPass {
         }
         if let line, spec.layout == "stack" {
             nodes.insert(line, at: 0)
-        } else if spec.usesOrder, let first = children.first, first.node == nil, !nodes.isEmpty {
-            // legacy views (`order`): only the first *listed* entry gets no
-            // space before it; when it is hidden, the next one keeps its space.
-            // A zero-size first node holds that place.
-            var holder = RenderNode(id: "\(view)/^", .spacer(.init()))
-            holder.height = .points(0)
-            holder.width = .points(0)
-            nodes.insert(holder, at: 0)
         }
         var node: RenderNode
         switch spec.layout {
@@ -275,6 +267,10 @@ final class RenderPass {
             default:
                 // An inline source that isn't usable (a preset's optional
                 // file source left without a path): never loaded.
+                if ConfigExpansion.isComputed(source: source) {
+                    report(id: id, field: "source", severity: "error", code: "unknown-source",
+                           message: "an inline source can't use a value that is computed when it is drawn or its popup opens")
+                }
                 scope.source = nil
                 scope.dot = .null
                 scope.vars["data"] = .null

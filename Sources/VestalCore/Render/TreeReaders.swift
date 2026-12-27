@@ -120,9 +120,8 @@ private struct SourceScan {
         var widget: AnyJSON
         var hosts: AnyJSON?
     }
-    /// Popups may open each other, and a template may make a new one at every
-    /// step: each is scanned once, and past these limits any source counts.
-    private static let maxPopups = 500, maxClicks = 8
+    /// Each is scanned once, and past the limits of `ConfigExpansion` any
+    /// source counts.
     private var popupsSeen: [Popup] = []
     private var inPopup = false
     var found: Set<String> = []
@@ -147,7 +146,7 @@ private struct SourceScan {
         collect(value, Scope())
         inPopup = true
         var scanned = 0
-        for _ in 0..<Self.maxClicks {
+        for _ in 0..<ConfigExpansion.maxClicks {
             let next = popupsSeen[scanned...]
             scanned = popupsSeen.count
             for popup in next { collect(popup) }
@@ -170,7 +169,7 @@ private struct SourceScan {
                 if key == "popup", case .object = member {
                     let popup = Popup(widget: member, hosts: scope.params["hosts"])
                     guard popups, !popupsSeen.contains(popup) else { continue }
-                    if popupsSeen.count < Self.maxPopups { popupsSeen.append(popup) } else { readsAll = true }
+                    if popupsSeen.count < ConfigExpansion.maxPopups { popupsSeen.append(popup) } else { readsAll = true }
                 } else if key == "source", inPopup, Self.isComputed(member) {
                     readsAll = true
                 } else if key == "source", case .string(let name) = member {
@@ -193,18 +192,20 @@ private struct SourceScan {
         }
     }
 
-    /// A popup is expanded when it opens, so here too.
+    /// A popup is expanded when it opens, so here too, as it was when the
+    /// config loaded. What works its values out reads sources of its own.
     private mutating func collect(_ popup: Popup) {
-        var expander = Expander(registry: model.expanded.registry, raw: model.widgets)
-        let widget = expander.widget(popup.widget, path: "popup", depth: 0, chain: [])
-        let named = ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": widget])]))
-        collect(named.objectValue?["widgets"]?.objectValue?["popup"] ?? .null,
-                Scope(params: popup.hosts.map { ["hosts": $0] } ?? [:]))
+        var computed: [AnyJSON] = []
+        let opened = ConfigExpansion.popup(popup.widget, registry: model.expanded.registry, widgets: model.widgets) { _, written in
+            computed.append(written)
+            return ComputedValue.unknown
+        }
+        collect(.array(computed + [opened.widget]), Scope(params: popup.hosts.map { ["hosts": $0] } ?? [:]))
     }
 
     /// Whether a popup works the value out when it opens.
     private static func isComputed(_ value: AnyJSON) -> Bool {
-        value.stringValue.map(TextTemplate.hasHoles) ?? (value.objectValue?["expr"] != nil)
+        value.stringValue.map(TextTemplate.hasHoles) ?? (value.objectValue?["expr"] != nil || ComputedValue.value(of: value) != nil)
     }
 
     /// The items a literal `show` leaves out of the built-in presets that

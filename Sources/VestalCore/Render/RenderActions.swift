@@ -308,23 +308,13 @@ extension RenderSession {
     /// Also the code its templates were given.
     private func expandPopup(_ widget: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope)
         -> (widget: [String: AnyJSON], code: Set<String>) {
-        var resolved: [String: AnyJSON] = [:]
-        let template = widget["type"]?.stringValue.flatMap { model.expanded.registry.lookup($0) }
-        for (key, value) in widget {
-            if case .object(let members) = value, members.count == 1, case .string(let expression)? = members["expr"] {
-                resolved[key] = ComputedValue.mark(pass.eval(expression, id: "popup", field: key, scope: scope)?.anyJSON ?? .null)
-            } else if case .string(let text) = value, let param = template?.params[key], param.isData,
-                      TextTemplate.hasHoles(text) {
-                resolved[key] = ComputedValue.mark(.string(pass.renderText(text, id: "popup", field: key, scope: scope)))
-            } else {
-                resolved[key] = value
+        let popup = ConfigExpansion.popup(.object(widget), registry: model.expanded.registry, widgets: model.widgets) { key, written in
+            if case .string(let text) = written {
+                return ComputedValue.mark(.string(pass.renderText(text, id: "popup", field: key, scope: scope)))
             }
+            let expression = written.objectValue?["expr"]?.stringValue ?? ""
+            return ComputedValue.mark(pass.eval(expression, id: "popup", field: key, scope: scope)?.anyJSON ?? .null)
         }
-        var expander = Expander(registry: model.expanded.registry, raw: model.widgets)
-        let expanded = expander.widget(.object(resolved), path: "popup", depth: 0, chain: [])
-        let sealed = AnyJSON.object(ComputedValue.seal(expanded.objectValue ?? [:]))
-        let popup = ConfigExpansion.extractInlineSources(.object(["widgets": .object(["popup": sealed])]))
-            .objectValue?["widgets"]?.objectValue?["popup"]?.objectValue ?? [:]
-        return (popup, expander.code)
+        return (ComputedValue.seal(popup.widget.objectValue ?? [:]), popup.expander.code)
     }
 }

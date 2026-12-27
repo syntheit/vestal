@@ -108,20 +108,21 @@ final class ConfigValidatorTests: XCTestCase {
         }
         """)
         XCTAssertEqual(found.map(\.path), [
-            "views.main.order[1]", "views.main.order[2]",
             "widgets.agenda.source", "widgets.fx.items[0].source", "widgets.fx.items[1]",
             "widgets.systems.hosts[0].source", "widgets.weather.source",
+            "views.main.order[1]", "views.main.order[2]",
         ])
         XCTAssertEqual(found.map(\.kind), [
-            .missingReference, .invalidValue,
             .missingReference, .missingReference, .missingKey,
             .missingReference, .missingReference,
+            .missingReference, .invalidValue,
         ])
     }
 
-    func testDeletingADefaultWidgetFlagsTheOrder() {
+    func testDeletingADefaultWidgetFlagsTheList() {
         let found = warnings(#"{"widgets": {"media": null}}"#)
-        XCTAssertEqual(found.map(\.description), ["views.main.order[2]: no widget named \"media\""])
+        XCTAssertEqual(found.map(\.description), ["views.main.children[2]: no widget named \"media\""])
+        XCTAssertEqual(found.map(\.severity), [nil], "a warning")
         XCTAssertEqual(warnings(#"{"widgets": {"media": null}, "views": {"main": {"order": ["clock"]}}}"#), [])
     }
 

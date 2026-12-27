@@ -206,9 +206,6 @@ public struct ViewSpec: Equatable, Sendable {
     public var maxWidth: Double
     /// Widget keys (strings) or inline widgets, expanded.
     public var children: [AnyJSON]
-    /// Written with the original `order` (not `children`): only the first *listed*
-    /// entry gets no space before it.
-    public var usesOrder: Bool
     public var keys: [String: AnyJSON]
 
     /// `density`: `theme.density`; `compact` halves the default `gap`.
@@ -229,13 +226,7 @@ public struct ViewSpec: Equatable, Sendable {
             padding = [p, p, p, p]
         }
         maxWidth = TextStyle.size(json["maxWidth"]) ?? 680
-        if case .array(let children)? = json["children"] {
-            self.children = children
-            usesOrder = false
-        } else {
-            children = json["order"]?.arrayValue ?? []
-            usesOrder = true
-        }
+        children = json["children"]?.arrayValue ?? []
         keys = json["keys"]?.objectValue ?? [:]
     }
 }

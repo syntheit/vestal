@@ -211,6 +211,17 @@ final class FetchDemandTests: XCTestCase {
     }
 
     @MainActor
+    func testAPopupsOwnSources() async {
+        for popup in [#"{ "type": "text", "text": "x", "source": { "type": "command", "argv": ["a"] } }"#, #"{ "type": "card", "program": "a" }"#] {
+            await check("""
+                { "templates": { "card": { "params": { "program": { "type": "string" } },
+                    "widget": { "type": "text", "text": "x", "source": { "type": "command", "argv": [{ "param": "program" }] } } } },
+                  "keys": { "o": { "popup": \(popup) } }, "views": { "main": { "children": ["clock"] } } }
+                """, shown: ["a"])
+        }
+    }
+
+    @MainActor
     func testAPopupsComputedSourceMayBeAnySource() async {
         for from in [#""{{ .which }}""#, #"{ "expr": ".which" }"#] {
             // check-config takes both for a wrong name, but the popup draws.

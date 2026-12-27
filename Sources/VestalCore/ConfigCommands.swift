@@ -330,6 +330,18 @@ public enum ConfigCommands {
             if let value = top[key] { visit(value, [key]) }
         }
         addPresetSources()
+        // The inline sources left: what popups and source templates run.
+        let readers = TreeReaders(model: RenderConfigModel(expanded: expanded))
+        for (name, source) in expanded.sources.sorted(by: { $0.key < $1.key }) where name.hasPrefix("inline:") {
+            guard let argv = source.type == "command" ? source.argv : flakeArgv(expandedSources[name]?.objectValue ?? [:]),
+                  !entries.contains(where: { $0.argv == argv }) else { continue }
+            // The widget or key it belongs to: what is below may be a template's.
+            let path = ConfigDiagnostics.segments(of: expanded.inlineSourcePaths[name] ?? "", in: expanded.tree)
+            let segments = Array(path.prefix(path.first == "views" ? 4 : 2))
+            let shown = !source.isVisibleOnly ? ", shown or hidden"
+                : readers.readers(of: name).isEmpty ? "" : ", while the dashboard is shown"
+            add(segments, "an inline source of \(owner(segments)), every \(source.refresh)\(shown)", argv, env: (source.env ?? [:]).keys.sorted())
+        }
         return entries.enumerated().sorted {
             ($0.element.pointer, $0.offset) < ($1.element.pointer, $1.offset)
         }.map(\.element)

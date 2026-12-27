@@ -758,15 +758,15 @@
           },
           "default": {
             "main": {
-              "layout": "stack",
-              "order": [
+              "children": [
                 "clock",
                 "systemBar",
                 "media",
                 "agenda",
                 "systems",
                 "weather"
-              ]
+              ],
+              "layout": "stack"
             }
           },
           "description": "Named views. The dashboard opens on defaultView; pages and keys move to the others.",
@@ -7549,7 +7549,7 @@
         },
         "order": {
           "default": [],
-          "description": "Widget keys, top to bottom. Each key may appear once. The older name for children: only the first listed entry gets no space before it.",
+          "description": "The older name for children.",
           "examples": [
             [
               "clock",
@@ -47624,15 +47624,15 @@
       },
       "default": {
         "main": {
-          "layout": "stack",
-          "order": [
+          "children": [
             "clock",
             "systemBar",
             "media",
             "agenda",
             "systems",
             "weather"
-          ]
+          ],
+          "layout": "stack"
         }
       },
       "description": "Named views. The dashboard opens on defaultView; pages and keys move to the others.",

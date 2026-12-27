@@ -751,20 +751,6 @@ private struct Walker {
             let path = "views.\(name)"
             guard let view = object(entry, path, "view ignored") else { continue }
             checkKeys(view, keys("view"), path, for: "views")
-            // With children, order is ignored (the defaults' main view has
-            // one that survives a user view written with children).
-            let hasChildren = view["children"] != nil && view["children"] != .null
-            if !hasChildren, let order = strings(view["order"], "\(path).order") {
-                var seen = Set<String>()
-                for (i, key) in order.enumerated() {
-                    if !widgetNames.contains(key) {
-                        add(.missingReference, "\(path).order[\(i)]", "no widget named \"\(key)\"",
-                            code: "unknown-widget", suggestions: DidYouMean.suggestions(for: key, among: Array(widgetNames)))
-                    } else if !seen.insert(key).inserted {
-                        add(.invalidValue, "\(path).order[\(i)]", "\"\(key)\" is listed twice")
-                    }
-                }
-            }
             oneOf(view["layout"], "\(path).layout", OriginalWidgets.viewLayouts)
             v04.view(name, view)
         }
