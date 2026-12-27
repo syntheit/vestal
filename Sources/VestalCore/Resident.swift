@@ -362,6 +362,14 @@ public final class Resident {
         surface?.hide()
     }
 
+    /// While the display sleeps, a dashboard left open fetches as if it were
+    /// hidden. It stays shown: the window, an open popup and the engine don't
+    /// change, and a `hide` or `show` meanwhile works as usual.
+    public func setPaused(_ paused: Bool) {
+        guard isVisible, !stopped else { return }
+        runtime.setVisible(!paused)
+    }
+
     // MARK: Pinch
 
     /// A pinch in progress that this resident accepted: together opens a

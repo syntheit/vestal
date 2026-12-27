@@ -42,6 +42,34 @@ final class ResidentTests: XCTestCase {
     }
 
     @MainActor
+    func testNothingIsFetchedWhileTheDisplaySleeps() async {
+        let (resident, surface, runtime) = make()
+        resident.start(hidden: true)
+        resident.setPaused(false)
+        XCTAssertFalse(runtime.isVisible, "a display that wakes doesn't start a hidden dashboard")
+
+        resident.show()
+        resident.setPaused(true)
+        XCTAssertFalse(runtime.isVisible)
+        XCTAssertTrue(resident.isVisible)
+        XCTAssertTrue(resident.engine.isVisible, "keys and an open popup stay")
+        resident.setPaused(false)
+        XCTAssertTrue(runtime.isVisible)
+        XCTAssertEqual(surface.calls, ["show"])
+
+        resident.setPaused(true)
+        resident.hide()
+        resident.setPaused(false)
+        XCTAssertFalse(runtime.isVisible, "hidden meanwhile")
+
+        resident.show()
+        resident.setPaused(true)
+        resident.hide()
+        resident.show()
+        XCTAssertTrue(runtime.isVisible, "shown again meanwhile")
+    }
+
+    @MainActor
     func testScreenshotWithoutARendererIsUnsupported() async {
         let (resident, surface, _) = make()
         defer { withExtendedLifetime(surface) {} }

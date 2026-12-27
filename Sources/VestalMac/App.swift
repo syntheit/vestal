@@ -161,6 +161,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
             server.checkSocket()
             MainActor.assumeIsolated { runtime?.startDueJobs() }
         }
+        for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
+            _ = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: name, object: nil, queue: .main
+            ) { [weak resident = app.resident] _ in
+                MainActor.assumeIsolated { resident?.setPaused(asleep) }
+            }
+        }
 
         let store = attach(app.resident.engine)
         buildDashboard(in: window, store: store)
