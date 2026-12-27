@@ -219,8 +219,8 @@ public enum SchemaRegistry {
                       examples: [.int(20)],
                       "Frames a second of the aurora or a library background. Lower is cheaper."),
             SchemaKey("backgroundResolution", .number, since: "0.4", examples: [.double(0.5)],
-                      "The share of the screen's pixels a library background renders at, 0.1 to 1; it is scaled up to fit. "
-                      + "Default: per background, from 0.25 (mesh, plasma) to 0.9 (grain)."),
+                      "The share of the screen's pixels a library background, and on Linux the aurora, renders at, 0.1 to 1; it is "
+                      + "scaled up to fit. Default: per background, from 0.25 (mesh, plasma) to 0.9 (grain)."),
             SchemaKey("palettes", .map(.shape("palette")), since: "0.4",
                       examples: [.object(["ember": .object(["extends": .string("tokyo-night"), "colors": .object(["accent": .string("#ff9e64")])])])],
                       "User palettes: name → extends and colors."),

@@ -26,10 +26,11 @@ public enum Backgrounds {
     /// `theme.backgroundResolution`: the share of the screen's pixels.
     public static let resolutionRange = 0.1...1.0
 
-    /// The render scale each background looks right at.
+    /// The render scale each background looks right at (macOS draws the aurora
+    /// at full size).
     public static let resolutions: [String: Double] = [
-        "mesh": 0.25, "artmesh": 0.25, "plasma": 0.25, "load": 0.35, "sky": 0.5, "rain": 0.45, "topo": 0.6,
-        "flow": 0.6, "weather": 0.7, "stars": 0.8, "grain": 0.9,
+        "aurora": 0.35, "mesh": 0.25, "artmesh": 0.25, "plasma": 0.25, "load": 0.35, "sky": 0.5, "rain": 0.45,
+        "topo": 0.6, "flow": 0.6, "weather": 0.7, "stars": 0.8, "grain": 0.9,
     ]
 
     public static func defaultResolution(_ name: String) -> Double { resolutions[name] ?? 0.5 }

@@ -7,7 +7,7 @@
 | `palette` | `tokyo-night` | A built-in palette or a key of `palettes`. |
 | `background` | `aurora` | `aurora` (animated, over the blurred desktop), `blur` (the blurred desktop), `none` (the palette's `bg`), or a background of the library ([below](#backgrounds)) as a name or an object `{ "type": ..., ... }`. A UI that can't draw the aurora draws `blur`. |
 | `backgroundFPS` | `30` | Frames a second of the aurora or a library background, 1 to 60. |
-| `backgroundResolution` | per background | The share of the screen's pixels a library background renders at, 0.1 to 1, scaled up to fit. The default is in the table below. |
+| `backgroundResolution` | per background | The share of the screen's pixels a library background, and on Linux the aurora, renders at, 0.1 to 1, scaled up to fit. The default is in the table below; the aurora's is `0.35`. |
 | `dim` | Linux `0.5`, macOS none | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `aurora` and `blur`. About `0.75` to `0.85` hides busy windows behind the dashboard. macOS by default keeps the material's own tint; set, it adds `bg` over it. On Linux it lies over vestal's own blur (`backdrop` `self`), or over the compositor's (`compositor`), where it is the knob for how much shows through: Hyprland can't set blur strength per layer, and below its `ignore_alpha` (0.3 by default) it blurs only behind the aurora's ribbons, not the tint (check-config warns). Over a bright desktop that is not enough to read by, so without `dim` vestal also darkens its own blur (`backdrop` `self`) to at most 30% brightness, unless the palette is light. Clamped to 0 to 1. |
 | `backdrop` | Linux `self` | Linux only (macOS ignores it). `self`: vestal captures the output it is about to cover right before it shows and blurs it itself, heavily, under `bg` at `dim` (the window is opaque). `compositor`: a translucent window over the compositor's blur. `none`: translucent, no blur. Without screen capture (`ext-image-copy-capture-v1` or `wlr-screencopy-unstable-v1`) a show falls back to `compositor`. |
 | `blur` | `48` | Linux, `backdrop` `self`: the blur radius in points, 0 to 200. |
@@ -77,7 +77,7 @@ Fonts are also the usual reason for a `platform` block:
 
 ## Backgrounds
 
-`theme.background` takes `aurora`, `blur`, `none` and these, drawn over the blurred desktop (`theme.dim` tints it as for the aurora). Each is a fragment shader (`Resources/shaders`, the same on macOS and Linux) rendered at a reduced resolution and scaled up. None draws while the dashboard is hidden: the frame loop stops, so the cost is zero. With reduced motion on (macOS "Reduce motion", GTK animations off) a library background draws one still frame.
+`theme.background` takes `aurora`, `blur`, `none` and these, drawn over the blurred desktop (`theme.dim` tints it as for the aurora). Each is a fragment shader (`Resources/shaders`, the same on macOS and Linux) rendered at a reduced resolution and scaled up. None draws while the dashboard is hidden: the frame loop stops, so the cost is zero. With reduced motion on (macOS "Reduce motion", GTK animations off) the background is one still frame; the aurora on macOS still moves.
 
 | Name | Feel | Cost | Resolution | Parameters |
 |---|---|---|---|---|
