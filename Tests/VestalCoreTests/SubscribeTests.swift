@@ -492,17 +492,28 @@ final class SubscribeTests: XCTestCase {
         XCTAssertEqual(Self.text(next, "main/f"), "2")
     }
 
+    /// Compared with the last snapshot sent, not with the new model: a patch
+    /// just over half of that snapshot is under half of the model it makes.
     @MainActor
-    func testAPatchOverHalfASnapshotIsSentAsASnapshot() async {
+    func testAPatchOverHalfTheLastSnapshotIsSentAsASnapshot() async throws {
         let live = await start(n: "1", shown: true)
+        live.hub.coalesceInterval = 0
         let (_, lines) = live.subscribe()
-        let before = lines.value.count
-        let long = String(repeating: "x", count: 20_000)
+        func types() -> [AnyJSON?] { lines.value.map { json($0).objectValue?["type"] } }
+        let first = types()
+        XCTAssertEqual(first.filter { $0 == .string("snapshot") }.count, 1)
+        for n in 2...21 {
+            await live.set("\(n)")
+            await waitUntil("n=\(n)") { lines.value.last?.contains("\"n=\(n)\"") == true }
+        }
+        XCTAssertEqual(types(), first + Array(repeating: .string("patch"), count: 20))
+
+        let size = try XCTUnwrap(lines.value.first { $0.contains(#""type":"snapshot""#) }).utf8.count
+        let long = String(repeating: "x", count: size / 2)
         await live.set("\"\(long)\"")
-        await waitUntil("the change") { lines.value.count > before }
-        XCTAssertEqual(lines.value.count, before + 1)
-        let sent = lines.value.last ?? ""
-        XCTAssertTrue(sent.contains(long) && sent.contains(#""type":"snapshot""#) && sent.contains(#""seq":2,"#), "\(sent.prefix(200))")
+        await waitUntil("the change") { lines.value.last?.contains(long) == true }
+        XCTAssertEqual(types(), first + Array(repeating: .string("patch"), count: 20) + [.string("snapshot")])
+        XCTAssertTrue(lines.value.last?.contains(#""seq":22,"#) == true)
     }
 
     @MainActor

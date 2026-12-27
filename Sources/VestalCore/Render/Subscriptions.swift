@@ -17,8 +17,8 @@ import Foundation
 //
 // `seq` counts per connection. Patches are coalesced to at most one per
 // client per 50 ms (a later `replace` of the same node or an ancestor
-// supersedes an earlier one), and a patch bigger than half a snapshot goes
-// out as a snapshot. While the dashboard is hidden nothing is evaluated and
+// supersedes an earlier one), and a patch bigger than half the last snapshot
+// goes out as a snapshot. While the dashboard is hidden nothing is evaluated and
 // nothing is sent but `visibility`, unless a subscriber asked for
 // `whileHidden` (the engine then keeps evaluating, with `visible: false`).
 // On show every subscriber gets a fresh snapshot, then `visibility`.
@@ -60,8 +60,6 @@ public final class SubscriptionHub {
     /// `ui` subscribers, oldest first: the last is the primary UI.
     private var uis: [Int] = []
     private var nextID = 0
-    /// The size of the engine's current snapshot when encoded, by its seq.
-    private var snapshotSize: (seq: Int, bytes: Int)?
 
     public init() {}
 
@@ -270,6 +268,7 @@ public final class SubscriptionHub {
         message.seq = subscriber.seq
         guard let data = try? RenderJSON.encoder.encode(message) else { return }
         subscriber.hasModel = true
+        subscriber.snapshotBytes = data.count
         send(data, to: subscriber)
     }
 
@@ -297,21 +296,14 @@ public final class SubscriptionHub {
         let ops = subscriber.pending.map { RenderDowngrade.op($0, toMinor: subscriber.minor) }
         let patch = RenderPatch(seq: subscriber.seq + 1, base: subscriber.seq, ops: ops)
         guard let data = try? RenderJSON.encoder.encode(patch) else { return }
-        // A patch bigger than half a snapshot: send the snapshot instead.
-        if let snapshot = engine?.snapshot, data.count * 2 > encodedSize(of: snapshot) {
+        // A patch bigger than half the last snapshot: send a snapshot instead.
+        if let snapshot = engine?.snapshot, data.count * 2 > subscriber.snapshotBytes {
             return sendSnapshot(snapshot, to: subscriber)
         }
         subscriber.pending = []
         subscriber.seq += 1
         subscriber.lastPatch = ProcessInfo.processInfo.systemUptime
         send(data, to: subscriber)
-    }
-
-    private func encodedSize(of snapshot: RenderSnapshot) -> Int {
-        if let cached = snapshotSize, cached.seq == snapshot.seq { return cached.bytes }
-        let bytes = (try? RenderJSON.encoder.encode(snapshot).count) ?? Int.max
-        snapshotSize = (snapshot.seq, bytes)
-        return bytes
     }
 
     private func send(_ line: String, to subscriber: Subscriber) {
@@ -345,6 +337,8 @@ public final class SubscriptionHub {
         var seq = 0
         /// A snapshot was sent and the client follows the engine's model.
         var hasModel = false
+        /// The size of the last snapshot sent.
+        var snapshotBytes = 0
         var pending: [RenderPatchOp] = []
         /// By the system's uptime, which a clock change leaves alone.
         var lastPatch: TimeInterval?
