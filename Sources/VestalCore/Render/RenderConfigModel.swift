@@ -269,6 +269,8 @@ public final class RenderData: ExprData {
     public let problems: [String: ExprError]
 
     private(set) var reads: Set<String> = []
+    /// Whether `failures` was asked: any source can change its answer, and it reads none.
+    private(set) var asksFailures = false
     /// How often `meta` was asked (`$meta` moves with the clock: its age).
     private(set) var metaReads = 0
 
@@ -298,9 +300,8 @@ public final class RenderData: ExprData {
         return histories[source]?[name] ?? []
     }
 
-    /// Any change of any source can change the answer, but none is read.
     public func failures() -> [SourceFailure] {
-        reads.insert("*")
+        asksFailures = true
         return Set(metas.keys).union(problems.keys).compactMap { name in
             let meta = metas[name]?.objectValue
             guard let error = problems[name]?.message ?? meta?["error"]?.stringValue else { return nil }
@@ -308,7 +309,10 @@ public final class RenderData: ExprData {
         }
     }
 
-    func resetReads() { reads = [] }
+    func resetReads() {
+        reads = []
+        asksFailures = false
+    }
 
     /// Those of `names` that the config defines and that have no data.
     func missing(_ names: Set<String>) -> [String] {

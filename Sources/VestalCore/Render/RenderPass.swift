@@ -47,6 +47,8 @@ struct RenderedChild {
     var keys: [KeyCandidate] = []
     /// Sources it read; "*" means any.
     var sources: Set<String> = []
+    /// Whether it lists the failing sources: every change of a source counts.
+    var asksFailures = false
     var usesNow = false
     /// Whether it read `$boundKey`.
     var readsBoundKey = false
@@ -54,7 +56,7 @@ struct RenderedChild {
     var memo: [RenderPass.MemoEntry] = []
 
     func dependsOn(_ changed: Set<String>) -> Bool {
-        sources.contains("*") || !sources.isDisjoint(with: changed)
+        asksFailures || sources.contains("*") || !sources.isDisjoint(with: changed)
     }
 }
 
@@ -242,7 +244,8 @@ final class RenderPass {
 
     private func finish(_ node: RenderNode?) -> RenderedChild {
         RenderedChild(node: node, diagnostics: diagnostics, actions: actions, keys: keys,
-                      sources: sources.union(data.reads), usesNow: usesNow, readsBoundKey: readsBoundKey, memo: recorded)
+                      sources: sources.union(data.reads), asksFailures: data.asksFailures, usesNow: usesNow,
+                      readsBoundKey: readsBoundKey, memo: recorded)
     }
 
     // MARK: Widgets

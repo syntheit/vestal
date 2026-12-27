@@ -6,18 +6,22 @@ import XCTest
 final class ProblemsTests: XCTestCase {
     private func load(_ text: String) -> LoadedConfig { ConfigLoader.load(data: Data(text.utf8), platform: .linux, otherPlatforms: false) }
 
-    /// A session of `config` whose sources `errors` failed; `ages` are those
-    /// that still have data, with its age in seconds.
-    private func render(_ config: String, errors: [String: String], ages: [String: Double] = [:], view: String? = nil,
-                        press: String? = nil) -> (session: RenderSession, snapshot: RenderSnapshot, rows: [String]) {
-        let model = RenderConfigModel(loaded: load(config))
+    private func data(_ model: RenderConfigModel, errors: [String: String], ages: [String: Double] = [:]) -> RenderData {
         let now = FixtureRender.at
         let inputs = model.sourceNames.map { name -> RenderSourceInput in
             let state = SourceSnapshot(data: nil, fetchedAt: ages[name].map { now.addingTimeInterval(-$0) }, lastError: errors[name])
             return RenderSourceInput(name: name, definition: model.sources[name], data: nil,
                                      meta: SourceMeta(name: name, snapshot: state, refresh: 60, now: now).json)
         }
-        let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
+        return RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
+    }
+
+    /// A session of `config` whose sources `errors` failed; `ages` are those
+    /// that still have data, with its age in seconds.
+    private func render(_ config: String, errors: [String: String], ages: [String: Double] = [:], view: String? = nil,
+                        press: String? = nil) -> (session: RenderSession, snapshot: RenderSnapshot, rows: [String]) {
+        let model = RenderConfigModel(loaded: load(config)), now = FixtureRender.at
+        let data = self.data(model, errors: errors, ages: ages)
         let session = RenderSession(model: model, view: view)
         var snapshot = session.render(data: data, now: now)
         if let press {
@@ -75,16 +79,19 @@ final class ProblemsTests: XCTestCase {
         let data = RenderTransformCache().data(for: [input], environment: model.environment, names: model.sourceNames)
         let result = EvalCommand.evaluate("problems[] | [.name, .label, .error, .age]", template: false, source: nil, model: model, data: data, now: Date())
         XCTAssertEqual(result.objectValue?["outputs"]?.canonicalText(), #"[["weather","weather","transform: odd",null]]"#)
+        XCTAssertNil(result.objectValue?["warnings"])
     }
 
     /// Any source can change the list, and it is still no reader of one.
     func testItFollowsEverySourceAndReadsNone() {
         let model = RenderConfigModel(loaded: load(#"{ "views": { "main": { "children": ["sourceProblems"] } } }"#))
         XCTAssertEqual(TreeReaders(model: model).sources(in: "main"), [])
-        XCTAssertEqual(TreeReaders.named(in: "problems", model: model), [])
+        XCTAssertEqual(EvalCommand.names("problems", source: nil, model: model), [])
         let session = render(#"{ "views": { "main": { "children": ["sourceProblems"] }, "two": { "children": ["weather"] } } }"#, errors: [:]).session
-        XCTAssertEqual(session.sourcesRead, ["*"])
+        XCTAssertEqual(session.sourcesRead, [])
         XCTAssertFalse(session.usesNow, "with nothing wrong the clock stands still")
+        let next = session.render(data: data(session.model, errors: ["weather": "HTTP 503"]), now: FixtureRender.at, changed: ["weather"])
+        XCTAssertNotNil(next.root.node(withId: "main/sourceProblems"))
     }
 
     func testTheRestIsCounted() {
