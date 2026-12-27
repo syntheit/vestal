@@ -43,12 +43,12 @@ Input: clicks on `action` nodes send `invoke`; keys (in the key grammar) go as `
 | `renderer/dom.js` | Node DOM, reconciled by node id. |
 | `renderer/draw.js` | SVG for `bar`, `ring`, `spark`, `divider`, `bars`, `stackedBar`, `heatmap`, `timeline`, `analog`, `moon`, `matrix`. |
 | `renderer/clock.js` | The clock faces: analog (SVG, hands turned by a driver that runs only while the mount is on screen, every face on the page from one shared timer), flip (DOM tiles folded with the Web Animations API), the ring's ticks, labels and dot. The pure arithmetic mirrors `ClockFaces.swift`. |
-| `renderer/backgrounds.js` | Shared WebGL2 context and frame loop, aurora, shader loader. |
+| `renderer/backgrounds.js` | Shared WebGL2 context and frame loop, shader loader. |
 | `renderer/pages.js`, `patch.js`, `color.js` | Paging and swipe, patches, palette. |
 
 ## Backgrounds
 
-`aurora` is built in (a port of `AuroraView.metal`). Any other name loads `<assets.shaders><name>.glsl` (default `Resources/shaders/`) and falls back to the aurora when the file is missing or does not compile. `blur` draws the palette `bg` (over a blurred `wallpaper` at `theme.dim` when one is given), `none` is transparent. Shader files are GLSL ES 3.00 fragment bodies: without a `#version` line they get a prelude (`uv`, `o`, `uRes`, `uTime`, `uP`, `hash`, `vnoise`, `fbm`, `hsv2rgb`); with one they are used as is. The library backgrounds (`mesh`, `topo`, `rain`, `sky`, ...) are the exception: they load `common.glsl` plus their body and use `resolution`, `time`, `p` and `c0` to `c3` (from `theme.backgroundParams` when the snapshot's own background is drawn; else the built-in colors, 55% load and rain; `backgroundFPS` and `backgroundResolution` are ignored). Surfaces pause when off screen, when set still, and under `prefers-reduced-motion`, and the one requestAnimationFrame loop stops while none moves.
+Every background, `aurora` included, loads `common.glsl` and `<name>.glsl` from `assets.shaders` (default `Resources/shaders/`), so a page must serve both files; when one is missing or does not compile, a still gradient is drawn. `blur` draws the palette `bg` (over a blurred `wallpaper` at `theme.dim` when one is given), `none` is transparent. A shader file defines `vec4 background()` (GLSL ES 3.00, premultiplied alpha) and uses what `common.glsl` declares: `uv`, `resolution`, `time`, the helpers, and `p` and `c0` to `c3` (from `theme.backgroundParams` when the snapshot's own background is drawn; else the built-in colors, 55% load and rain; `backgroundFPS` and `backgroundResolution` are ignored). Surfaces pause when off screen, when set still, and under `prefers-reduced-motion`, and the one requestAnimationFrame loop stops while none moves.
 
 ## Gallery
 
