@@ -91,10 +91,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     private let server: IPCServer
 
     private var window: NSWindow?
+    /// The desktop's blur behind the dashboard.
+    private let blur = NSVisualEffectView()
     /// The dashboard, faded in and out over the blur (or the solid color).
     private var hosting: NSView?
-    /// The render model as the views observe it; kept across reloads, the
-    /// engine sends it a fresh snapshot.
+    /// The render model as the views observe it.
     private var store: RenderStore?
     /// Two-finger swipes between pages.
     private var swipes: PageSwipeController?
@@ -107,9 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     /// doesn't take away a dashboard that was shown again meanwhile.
     private var fade = 0
     /// True while a hide's fade-out is in flight, until its completion runs
-    /// (or a `show()` cancels it). A reload in that window must not draw
-    /// the new content at full alpha, or the stale completion's abrupt
-    /// `orderOut` would undo the fade.
+    /// (or a `show()` cancels it).
     private var isHiding = false
 
     init(loaded: LoadedConfig, hidden: Bool, server: IPCServer) {
@@ -163,8 +162,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
             MainActor.assumeIsolated { runtime?.startDueJobs() }
         }
 
-        attach(app.resident.engine)
-        buildDashboard(loaded)
+        let store = attach(app.resident.engine)
+        buildDashboard(in: window, store: store)
+        apply(loaded)
         installKeyMonitor()
         app.start(hidden: startHidden)
     }
@@ -270,9 +270,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         })
     }
 
-    /// A reload: the dashboard is built again from the new config, in place.
+    /// The start and every reload: the blur, or for `theme.background:
+    /// "none"` the palette's `bg`. The rest of a config comes with the
+    /// engine's model.
     func apply(_ loaded: LoadedConfig) {
-        buildDashboard(loaded)
+        let solid = loaded.config.theme.background == "none"
+        blur.isHidden = solid
+        let palette = RenderPalette(theme: loaded.expanded.top["theme"])
+        window?.backgroundColor = solid ? NSColor(RenderStyle(RenderTheme(colors: palette.colors)).color("bg")) : .clear
     }
 
     func quit() {
@@ -281,44 +286,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
 
     // MARK: Building
 
-    /// The window's content for `loaded`: the blur (or the palette's color
-    /// for `theme.background: "none"`) and the dashboard over it.
-    private func buildDashboard(_ loaded: LoadedConfig) {
-        guard let window else { return }
-        let style = loaded.config.theme.backgroundStyle
-        guard let store else { return }
-        let content = RenderDashboardView(store: store, aurora: style == .aurora)
-
-        let frame = NSRect(origin: .zero, size: window.frame.size)
-        let background: NSView
-        if style == .solid {
-            background = NSView(frame: frame)
-            background.appearance = NSAppearance(named: .darkAqua)
-            let palette = RenderPalette(theme: loaded.expanded.top["theme"])
-            window.backgroundColor = NSColor(RenderStyle(RenderTheme(colors: palette.colors)).color("bg"))
-        } else {
-            let visual = NSVisualEffectView(frame: frame)
-            visual.material = .hudWindow
-            visual.blendingMode = .behindWindow
-            visual.state = .active
-            visual.appearance = NSAppearance(named: .darkAqua)
-            background = visual
-            window.backgroundColor = .clear
+    /// The window's content, made once: the dashboard over the blur, hidden
+    /// until `show` fades it in.
+    private func buildDashboard(in window: NSWindow, store: RenderStore) {
+        blur.material = .hudWindow
+        blur.blendingMode = .behindWindow
+        blur.state = .active
+        let hosting = NSHostingView(rootView: RenderDashboardView(store: store))
+        hosting.alphaValue = 0
+        let content = NSView(frame: NSRect(origin: .zero, size: window.frame.size))
+        content.appearance = NSAppearance(named: .darkAqua)
+        for view in [blur, hosting] as [NSView] {
+            view.frame = content.bounds
+            view.autoresizingMask = [.width, .height]
+            content.addSubview(view)
         }
-        background.autoresizingMask = [.width, .height]
-
-        let hosting = NSHostingView(rootView: content)
-        hosting.frame = background.bounds
-        hosting.autoresizingMask = [.width, .height]
-        // Hidden until `show` fades it in; a reload while shown keeps it
-        // shown. Mid-fade-out (isHiding), the window still reports visible
-        // but is on its way down, so the new view starts hidden too: the
-        // fade-out's completion still runs and takes the window away, but
-        // never has to undo a full-alpha view it never faded.
-        hosting.alphaValue = (window.isVisible && !isHiding) ? 1 : 0
-        background.addSubview(hosting)
-
-        window.contentView = background
+        window.contentView = content
         self.hosting = hosting
     }
 
@@ -328,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     /// clipboard effects onto the pasteboard. The window's visibility stays
     /// the resident's (it calls `show`/`hide`); the engine's `visibility`
     /// message only tells a pending show that its first frame is ready.
-    private func attach(_ engine: RenderEngine) {
+    private func attach(_ engine: RenderEngine) -> RenderStore {
         let store = RenderStore { [weak engine] input in engine?.handle(input) }
         self.store = store
         let swipes = PageSwipeController(store: store)
@@ -367,6 +350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
                 NSLog("%@", "[vestal] \(level): \(text)")
             }
         }
+        return store
     }
 
     // MARK: Keys
@@ -385,8 +369,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     // MARK: Helpers
 
     /// The Metal aurora and the library backgrounds draw only while the
-    /// window is on screen. A view made later (a reload) starts in the right
-    /// state by itself (`PacedMTKView.viewDidMoveToWindow`).
+    /// window is on screen. A view made later (a reload names another one)
+    /// starts in the right state by itself (`PacedMTKView.viewDidMoveToWindow`).
     private func setAuroraPaused(_ paused: Bool) {
         // Drawn clock faces run their hands and folds only while shown.
         RenderPulse.shared.running = !paused

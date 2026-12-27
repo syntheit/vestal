@@ -209,10 +209,11 @@ public enum RenderBench {
         }
     }
 
-    /// The dashboard as the app hosts it, with no window.
+    /// The model as the app hosts it, with no window and no background.
     @MainActor
     static func host(_ store: RenderStore, collector: FrameCollector?, width: Double, height: Double) -> NSView {
-        let view = NSHostingView(rootView: RenderDashboardView(store: store, aurora: false)
+        let view = NSHostingView(rootView: RenderStageView(store: store)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .environment(\.renderFrames, collector))
         view.frame = NSRect(x: 0, y: 0, width: width, height: height)
         flush(view)

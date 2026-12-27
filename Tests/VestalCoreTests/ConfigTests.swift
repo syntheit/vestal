@@ -74,15 +74,6 @@ final class ConfigTests: XCTestCase {
         XCTAssertFalse(LocalHost.shortName.contains("."))
     }
 
-    // MARK: Theme
-
-    func testBackgrounds() {
-        XCTAssertEqual(ThemeConfig(background: "aurora").backgroundStyle, .aurora)
-        XCTAssertEqual(ThemeConfig(background: "blur").backgroundStyle, .blur)
-        XCTAssertEqual(ThemeConfig(background: "none").backgroundStyle, .solid)
-        XCTAssertEqual(ThemeConfig(background: "video").backgroundStyle, .aurora)
-    }
-
     // MARK: AnyJSON
 
     func testAnyJSONDecodesEachScalarKind() throws {
