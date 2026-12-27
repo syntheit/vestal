@@ -7,9 +7,9 @@ import VestalCore
 // The render model's window content, over whatever background the host
 // draws (the aurora and blur in the app, the palette's `bg` offscreen): the
 // view's root node, and while a popup is open the scrim and the popup's card.
-// The card is the original's: black under an ultra-thick dark material, radius 14, a
-// white 10% stroke and a shadow. A click on the scrim is Esc, which the core
-// turns into closing the popup.
+// The card is the palette's `bg`, radius 14, with a 10% `text` stroke and a
+// shadow. A click on the scrim is Esc, which the core turns into closing the
+// popup.
 
 public struct RenderStageView: View {
     @ObservedObject var store: RenderStore
@@ -48,7 +48,7 @@ public struct RenderStageView: View {
                 RenderNodeView(handle: popup.handle, parentAxis: nil)
                     // Content stays inside the rounded card, as on Linux.
                     .clipShape(RoundedRectangle(cornerRadius: PopupCard.radius))
-                    .background(PopupCard())
+                    .background(PopupCard(style: store.style))
                     .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
                     // A click inside the card that hits nothing is not Esc.
                     .contentShape(Rectangle())
@@ -77,19 +77,15 @@ public struct RenderStageView: View {
     }
 }
 
-/// The popup card's chrome, as the original SystemDetailView draws it.
+/// The popup card's chrome.
 struct PopupCard: View {
     static let radius: CGFloat = 14
+    let style: RenderStyle
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: Self.radius).fill(.black)
-            RoundedRectangle(cornerRadius: Self.radius)
-                .fill(.ultraThickMaterial)
-                .environment(\.colorScheme, .dark)
-            RoundedRectangle(cornerRadius: Self.radius)
-                .stroke(Color.white.opacity(0.10), lineWidth: 1)
-        }
+        RoundedRectangle(cornerRadius: Self.radius)
+            .fill(style.color("bg"))
+            .stroke(style.color("text@0.1"), lineWidth: 1)
     }
 }
 #endif

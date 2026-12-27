@@ -82,4 +82,4 @@ programs.vestal.settings = {
 
 ## Popups
 
-One popup at a time, opened by a `popup` action (`vestal docs actions`). The UI draws it centered over a `scrim` backdrop, in a card (`bg`, radius 14, a thin white border). Escape or a click on the backdrop closes it. Its content is an ordinary widget tree and updates live; its node ids start with `popup/`, so don't name a view `popup` (check-config warns).
+One popup at a time, opened by a `popup` action (`vestal docs actions`). The UI draws it centered over a `scrim` backdrop, in a card (`bg`, radius 14, a thin border of `text` at 10%). Escape or a click on the backdrop closes it. Its content is an ordinary widget tree and updates live; its node ids start with `popup/`, so don't name a view `popup` (check-config warns).

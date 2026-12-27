@@ -198,3 +198,4 @@
 - `networkRates`: the caption says how long the history really is, from `samples` (`last 3m`). `minutes` changed only the caption and is now ignored.
 - The small notes of several presets (`copy link`, `last 5 weeks`, the market state and others) are half a point larger: size `sm`, no longer 10.5.
 - Starters: the index row of `markets` fits its column, with prices like `17,261.89`; the later pages of `developer`, `agentops` and `homelab` have the space between sections that the first ones have.
+- macOS and website: a popup's card has the palette's `bg`, as on Linux and in the docs, instead of always being nearly black. Its thin border takes the `text` color everywhere.

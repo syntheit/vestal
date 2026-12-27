@@ -314,9 +314,8 @@ final class ScrimView: NodeView {
     }
 }
 
-/// The popup's card: a solid `bg` card, radius 14, a 10% white stroke and a
-/// soft shadow (the original SystemDetailView chrome), holding the popup's
-/// node at the popup's width.
+/// The popup's card: a solid `bg` card, radius 14, a stroke of 10% `text`
+/// and a soft shadow, holding the popup's node at the popup's width.
 final class CardView: NodeView {
     static let radius = 14.0
     let popupWidth: Double
@@ -355,7 +354,7 @@ final class CardView: NodeView {
         snapshotChildren(snapshot)
         gtk_snapshot_pop(snapshot)
         var widths: [Float] = [1, 1, 1, 1]
-        let stroke = RGBA(r: 1, g: 1, b: 1, a: 0.10).gdk
+        let stroke = context.theme.color("text@0.1").gdk
         var colors = [stroke, stroke, stroke, stroke]
         gtk_snapshot_append_border(snapshot, &rounded, &widths, &colors)
     }
