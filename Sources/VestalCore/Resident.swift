@@ -201,12 +201,7 @@ public final class Resident {
 
     // MARK: Commands
 
-    /// Answers a command from the CLI.
-    public func handle(_ command: IPCCommand, reply: @escaping IPCReply) {
-        handle(IPCRequest(command), reply: reply)
-    }
-
-    /// Answers a request from the CLI, arguments included.
+    /// Answers a request from the CLI.
     public func handle(_ request: IPCRequest, reply: @escaping IPCReply) {
         switch request.command {
         case .show:
@@ -582,7 +577,7 @@ public final class ResidentInbox {
     /// that come in before the app is up wait in `shared`; the handler runs
     /// on the main queue.
     public nonisolated static func takeSocket(hidden: Bool) -> IPCServer {
-        let server = IPCServer.forRequests(queue: .main) { request, reply in
+        let server = IPCServer { request, reply in
             MainActor.assumeIsolated { shared.deliver(request, reply: reply) }
         }
         // `subscribe` streams the render model of the engine the app attaches
@@ -594,10 +589,6 @@ public final class ResidentInbox {
         case .run: return server
         case .exit(let output): CLI.emit(output)
         }
-    }
-
-    public func deliver(_ command: IPCCommand, reply: @escaping IPCReply) {
-        deliver(IPCRequest(command), reply: reply)
     }
 
     public func deliver(_ request: IPCRequest, reply: @escaping IPCReply) {

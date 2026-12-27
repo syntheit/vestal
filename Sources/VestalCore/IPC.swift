@@ -626,11 +626,9 @@ public enum IPC {
 
 // MARK: - Server
 
-/// Called with each command and a `reply` to answer it. `reply` may be called
+/// Called with each request and a `reply` to answer it. `reply` may be called
 /// from any thread, later than the handler returns; only the first call counts.
 public typealias IPCReply = @Sendable (IPCResponse) -> Void
-public typealias IPCHandler = (IPCCommand, @escaping IPCReply) -> Void
-/// Like `IPCHandler`, with the request's arguments.
 public typealias IPCRequestHandler = (IPCRequest, @escaping IPCReply) -> Void
 
 /// Listens on the socket and hands each command to `handler` on `queue`.
@@ -707,31 +705,14 @@ public final class IPCServer: @unchecked Sendable {
     ///   - maintenanceInterval: how often the socket and lock files are
     ///     checked (and restored if they went missing) and their timestamps
     ///     refreshed.
-    public convenience init(
+    public init(
         paths: [String] = IPC.candidateSocketPaths(),
         queue: DispatchQueue = .main,
         ioTimeout: TimeInterval = 2,
         replyTimeout: TimeInterval = 4,
         maxRequestLength: Int = 16_384,
         maintenanceInterval: TimeInterval = 60,
-        handler: @escaping IPCHandler
-    ) {
-        self.init(paths: paths, queue: queue, ioTimeout: ioTimeout, replyTimeout: replyTimeout,
-                  maxRequestLength: maxRequestLength, maintenanceInterval: maintenanceInterval,
-                  requestHandler: { request, reply in handler(request.command, reply) })
-    }
-
-    /// The same, with a handler that sees the request's arguments. Every
-    /// parameter is spelled out, so a trailing closure never makes a call
-    /// to the initializer above ambiguous.
-    public init(
-        paths: [String],
-        queue: DispatchQueue,
-        ioTimeout: TimeInterval,
-        replyTimeout: TimeInterval,
-        maxRequestLength: Int,
-        maintenanceInterval: TimeInterval,
-        requestHandler handler: @escaping IPCRequestHandler
+        handler: @escaping IPCRequestHandler
     ) {
         self.paths = paths.isEmpty ? [IPC.defaultSocketPath()] : paths
         self.path = self.paths[0]
@@ -741,37 +722,6 @@ public final class IPCServer: @unchecked Sendable {
         self.maxRequestLength = max(1, maxRequestLength)
         self.maintenanceInterval = IPC.clampTimeout(maintenanceInterval, minimum: 0.05, fallback: 60)
         self.handler = handler
-    }
-
-    /// `init(paths:...requestHandler:)` with the defaults of the command
-    /// initializer: a server whose handler sees the request's arguments.
-    public static func forRequests(
-        paths: [String] = IPC.candidateSocketPaths(),
-        queue: DispatchQueue = .main,
-        ioTimeout: TimeInterval = 2,
-        replyTimeout: TimeInterval = 4,
-        maxRequestLength: Int = 16_384,
-        maintenanceInterval: TimeInterval = 60,
-        handler: @escaping IPCRequestHandler
-    ) -> IPCServer {
-        IPCServer(paths: paths, queue: queue, ioTimeout: ioTimeout, replyTimeout: replyTimeout,
-                  maxRequestLength: maxRequestLength, maintenanceInterval: maintenanceInterval,
-                  requestHandler: handler)
-    }
-
-    /// Listens on `path` only.
-    public convenience init(
-        path: String,
-        queue: DispatchQueue = .main,
-        ioTimeout: TimeInterval = 2,
-        replyTimeout: TimeInterval = 4,
-        maxRequestLength: Int = 16_384,
-        maintenanceInterval: TimeInterval = 60,
-        handler: @escaping IPCHandler
-    ) {
-        self.init(paths: [path], queue: queue, ioTimeout: ioTimeout, replyTimeout: replyTimeout,
-                  maxRequestLength: maxRequestLength, maintenanceInterval: maintenanceInterval,
-                  handler: handler)
     }
 
     /// Called on the handler queue if another instance of ours has taken the
@@ -1655,11 +1605,6 @@ public enum IPCClient {
             retried.message = retried.message.map { "\($0); \(note)" } ?? note
         }
         return retried
-    }
-
-    /// Sends `command` to the instance on `path` only.
-    public static func send(_ command: IPCCommand, path: String, timeout: TimeInterval = 5) throws -> IPCResponse {
-        try send(command, paths: [path], timeout: timeout)
     }
 
     /// Whether a server of ours accepts connections on one of `paths`. It

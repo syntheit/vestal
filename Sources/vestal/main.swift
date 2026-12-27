@@ -240,11 +240,8 @@ case .command(.subscribe(let arguments)):
 case .command(.capabilities(let arguments)):
     emit(CapabilitiesCommand.run(arguments, host: capabilitiesHost, client: { try IPCClient.send($0, timeout: $1) }))
 
-case .command(.send(let request)):
-    emit(CLI.send(request, client: { try IPCClient.send($0) }, startService: startService, launch: launchInstance))
-
-case .command(.statusJSON):
-    emit(CLI.send(IPCRequest(.status), json: true, client: { try IPCClient.send($0) }, launch: launchInstance))
+case .command(.send(let request, let json)):
+    emit(CLI.send(request, json: json, client: { try IPCClient.send($0) }, startService: startService, launch: launchInstance))
 
 case .command(.start(let hidden, let headlessFlag)):
     let headless = headlessFlag || ["1", "true", "yes"].contains(ProcessInfo.processInfo.environment["VESTAL_HEADLESS"]?.lowercased() ?? "")

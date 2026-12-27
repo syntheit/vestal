@@ -29,14 +29,14 @@ final class ResidentTests: XCTestCase {
         let (resident, surface, runtime) = make()
         resident.start(hidden: true)
         let replies = Locked<[IPCResponse]>([])
-        resident.handle(.toggle, reply: { replies.append($0) })
+        resident.handle(IPCRequest(.toggle), reply: { replies.append($0) })
         XCTAssertTrue(resident.isVisible)
         XCTAssertTrue(runtime.isVisible)
-        resident.handle(.toggle, reply: { replies.append($0) })
+        resident.handle(IPCRequest(.toggle), reply: { replies.append($0) })
         XCTAssertFalse(resident.isVisible)
         XCTAssertFalse(runtime.isVisible, "nothing polls while hidden")
-        resident.handle(.show, reply: { replies.append($0) })
-        resident.handle(.hide, reply: { replies.append($0) })
+        resident.handle(IPCRequest(.show), reply: { replies.append($0) })
+        resident.handle(IPCRequest(.hide), reply: { replies.append($0) })
         XCTAssertEqual(surface.calls, ["show", "hide", "show", "hide"])
         XCTAssertEqual(replies.value, [.ok, .ok, .ok, .ok])
     }
@@ -86,7 +86,7 @@ final class ResidentTests: XCTestCase {
         let (resident, surface, _) = make()
         resident.start(hidden: true)
         let replies = Locked<[IPCResponse]>([])
-        resident.handle(.quit) { response in
+        resident.handle(IPCRequest(.quit)) { response in
             replies.append(response)
             // Called on the main thread, inside handle().
             MainActor.assumeIsolated { XCTAssertEqual(surface.calls, [], "the reply goes out before the app ends") }
@@ -117,7 +117,7 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(status.sources.map(\.type), ["command", "command", "http"])
 
         let replies = Locked<[IPCResponse]>([])
-        resident.handle(.status, reply: { replies.append($0) })
+        resident.handle(IPCRequest(.status), reply: { replies.append($0) })
         XCTAssertEqual(replies.value.first?.status?.configPath, "/c.json")
     }
 
@@ -509,7 +509,7 @@ final class ResidentTests: XCTestCase {
         resident.shutdown()
         XCTAssertTrue(watcher.stopped)
         XCTAssertEqual(hotkeys.registered.last, .some(nil), "the hotkey is released")
-        resident.handle(.toggle) { _ in }
+        resident.handle(IPCRequest(.toggle)) { _ in }
         watcher.change()
         XCTAssertEqual(resident.reload(), .failure("vestal is quitting"))
         await settle()
@@ -523,8 +523,8 @@ final class ResidentTests: XCTestCase {
     func testTheInboxHoldsCommandsUntilTheAppIsUp() async {
         let inbox = ResidentInbox()
         let replies = Locked<[IPCResponse]>([])
-        inbox.deliver(.show, reply: { replies.append($0) })
-        inbox.deliver(.status, reply: { replies.append($0) })
+        inbox.deliver(IPCRequest(.show), reply: { replies.append($0) })
+        inbox.deliver(IPCRequest(.status), reply: { replies.append($0) })
         XCTAssertEqual(replies.value, [])
         let (resident, surface, _) = make()
         resident.start(hidden: true)
@@ -532,7 +532,7 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(surface.calls, ["show"])
         XCTAssertEqual(replies.value.count, 2)
         XCTAssertEqual(replies.value.last?.status?.visible, true, "in order: shown, then asked")
-        inbox.deliver(.hide, reply: { replies.append($0) })
+        inbox.deliver(IPCRequest(.hide), reply: { replies.append($0) })
         XCTAssertEqual(surface.calls, ["show", "hide"])
     }
 
@@ -550,7 +550,7 @@ final class ResidentTests: XCTestCase {
 
         let first = ConfigLoader.load(path: configFile)
         let (resident, surface, _) = make(first, load: { ConfigLoader.load(path: configFile) })
-        let server = IPCServer(path: path, queue: .main) { command, reply in
+        let server = IPCServer(paths: [path], queue: .main) { command, reply in
             MainActor.assumeIsolated { resident.handle(command, reply: reply) }
         }
         defer { server.stop() }
@@ -569,9 +569,9 @@ final class ResidentTests: XCTestCase {
 
         // A second instance finds this one: bare vestal shows it, daemon
         // (same build) leaves it alone.
-        let second = IPCServer(path: path, queue: .main) { _, reply in reply(.failure("wrong server")) }
+        let second = IPCServer(paths: [path], queue: .main) { _, reply in reply(.failure("wrong server")) }
         let daemon = await runOffMain {
-            CLI.claim(hidden: true, start: { try second.start() }, client: { try IPCClient.send($0, path: path) })
+            CLI.claim(hidden: true, start: { try second.start() }, client: { try IPCClient.send($0, paths: [path]) })
         }
         let pid = ProcessInfo.processInfo.processIdentifier
         XCTAssertEqual(daemon, .exit(CLI.Output(status: 0, stderr: "vestal: already running (pid \(pid))\n")))
@@ -581,7 +581,7 @@ final class ResidentTests: XCTestCase {
         XCTAssertFalse(reload.ok)
         XCTAssertEqual(resident.loaded, first)
 
-        let hidden = await runOffMain { CLI.send(IPCRequest(.hide), client: { try IPCClient.send($0.command, path: path) }, launch: {}) }
+        let hidden = await runOffMain { CLI.send(IPCRequest(.hide), client: { try IPCClient.send($0.command, paths: [path]) }, launch: {}) }
         XCTAssertEqual(hidden, CLI.Output(status: 0))
         XCTAssertFalse(resident.isVisible)
 
@@ -644,7 +644,7 @@ final class ResidentTests: XCTestCase {
     private func send(_ command: IPCCommand, _ path: String) async throws -> IPCResponse {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global().async {
-                continuation.resume(with: Result { try IPCClient.send(command, path: path) })
+                continuation.resume(with: Result { try IPCClient.send(command, paths: [path]) })
             }
         }
     }

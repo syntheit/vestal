@@ -44,10 +44,8 @@ public enum CLI {
         /// Start the resident app: shown (bare `vestal`) or hidden (`daemon`);
         /// `headless` (`--headless`) without a UI even where there is one.
         case start(hidden: Bool, headless: Bool = false)
-        /// A request for the running instance.
-        case send(IPCRequest)
-        /// `status --json`.
-        case statusJSON
+        /// A request for the running instance; `json` prints a status as JSON.
+        case send(IPCRequest, json: Bool = false)
         case version
         case help
         case checkConfig([String])
@@ -133,7 +131,7 @@ public enum CLI {
         case "show" where !rest.isEmpty, "toggle" where !rest.isEmpty:
             guard rest.count == 1, !rest[0].hasPrefix("-") else { return .usageError("'\(name)' takes one view at most") }
             return .command(.send(IPCRequest(IPCCommand(rawValue: name)!, view: rest[0])))
-        case "status" where rest == ["--json"]: return .command(.statusJSON)
+        case "status" where rest == ["--json"]: return .command(.send(IPCRequest(.status), json: true))
         default:
             guard let ipc = IPCCommand(rawValue: name) else { return .usageError("unknown command '\(name)'") }
             command = .send(IPCRequest(ipc))

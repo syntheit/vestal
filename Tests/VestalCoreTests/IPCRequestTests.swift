@@ -80,35 +80,20 @@ final class IPCRequestTests: XCTestCase {
         XCTAssertEqual(calls, 1)
     }
 
-    /// Over a real socket: bare words from an old client reach a handler
-    /// written for requests, and a JSON request reaches a handler written
-    /// for bare commands as its command.
     func testOverTheSocket() throws {
         let queue = DispatchQueue(label: "vestal.tests.ipc-request")
         let dir = try makeSocketDirectory()
 
         let seen = Locked<[IPCRequest]>([])
-        let server = IPCServer(paths: [dir + "/a.sock"], queue: queue, ioTimeout: 2, replyTimeout: 5,
-                               maxRequestLength: 256, maintenanceInterval: 60, requestHandler: { request, reply in
+        let server = IPCServer(paths: [dir + "/a.sock"], queue: queue) { request, reply in
             seen.append(request)
             reply(.ok)
-        })
+        }
         try server.start()
         addTeardownBlock { server.stop() }
         // A v0.3 client writes "show\n", which is what `send(.show)` writes.
-        XCTAssertEqual(try IPCClient.send(.show, path: dir + "/a.sock"), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [dir + "/a.sock"]), .ok)
         XCTAssertEqual(try IPCClient.send(IPCRequest(.toggle, view: "focus"), paths: [dir + "/a.sock"]), .ok)
         XCTAssertEqual(seen.value, [IPCRequest(.show), IPCRequest(.toggle, view: "focus")])
-
-        let commands = Locked<[IPCRequest]>([])
-        let old = IPCServer(path: dir + "/b.sock", queue: queue) { command, reply in
-            commands.append(IPCRequest(command))
-            reply(.ok)
-        }
-        try old.start()
-        addTeardownBlock { old.stop() }
-        XCTAssertEqual(try IPCClient.send(IPCRequest(.show, view: "focus"), paths: [dir + "/b.sock"]), .ok)
-        XCTAssertEqual(try IPCClient.send(IPCRequest(.hide), paths: [dir + "/b.sock"]).ok, true)
-        XCTAssertEqual(commands.value, [IPCRequest(.show), IPCRequest(.hide)])
     }
 }

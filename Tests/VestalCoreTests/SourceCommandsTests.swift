@@ -33,14 +33,14 @@ final class IPCFetchRequestTests: XCTestCase {
     func testTheServerHandsOverTheArguments() throws {
         let path = try makeSocketPath()
         let queue = DispatchQueue(label: "test.handler")
-        let server = IPCServer.forRequests(paths: [path], queue: queue) { request, reply in
+        let server = IPCServer(paths: [path], queue: queue) { request, reply in
             reply(IPCResponse(ok: true, data: .string(request.source ?? "none")))
         }
         try server.start()
         addTeardownBlock { server.stop() }
         let fetched = try IPCClient.send(IPCRequest(.fetch, source: "weather"), paths: [path])
         XCTAssertEqual(fetched.data, .string("weather"))
-        let bare = try IPCClient.send(.status, path: path)
+        let bare = try IPCClient.send(.status, paths: [path])
         XCTAssertEqual(bare.data, .string("none"), "a bare word is a request without arguments")
     }
 }
