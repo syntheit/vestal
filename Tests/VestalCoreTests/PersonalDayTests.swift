@@ -525,6 +525,48 @@ final class PersonalDayPresetTests: XCTestCase {
         XCTAssertEqual(timeline?.ticks.first?.label.replacingOccurrences(of: "\u{202F}", with: " "), "4 PM")
     }
 
+    /// The strip on the days the clocks change, at a few times: where it starts and ends.
+    func testDayTimelineOnTheDaysTheClocksChange() throws {
+        let config = #"{"widgets": {"d": {"type": "dayTimeline", "source": "calendar"}}, "views": {"main": {"children": ["d"]}}}"#
+        let cases: [(zone: String, now: String, from: String)] = [
+            ("America/New_York", "2026-11-01T01:30:00-05:00", "2026-11-01T00:00:00-04:00"),
+            ("America/New_York", "2026-11-01T15:20:00-05:00", "2026-11-01T12:00:00-05:00"),
+            ("America/New_York", "2026-11-01T22:00:00-05:00", "2026-11-01T14:00:00-05:00"),
+            ("America/New_York", "2026-03-08T03:30:00-04:00", "2026-03-08T00:00:00-05:00"),
+            ("America/New_York", "2026-03-08T15:20:00-04:00", "2026-03-08T12:00:00-04:00"),
+            ("America/New_York", "2026-03-08T22:00:00-04:00", "2026-03-08T14:00:00-04:00"),
+            ("Europe/Berlin", "2026-10-25T02:30:00+01:00", "2026-10-25T00:00:00+02:00"),
+            ("Europe/Berlin", "2026-10-25T22:00:00+01:00", "2026-10-25T14:00:00+01:00"),
+            ("Europe/Berlin", "2026-03-29T03:30:00+02:00", "2026-03-29T00:00:00+01:00"),
+            ("Europe/Berlin", "2026-03-29T22:00:00+02:00", "2026-03-29T14:00:00+02:00"),
+        ]
+        func epoch(_ text: String) throws -> Double {
+            try XCTUnwrap(ISO8601DateFormatter().date(from: text)).timeIntervalSince1970
+        }
+        for (zone, now, from) in cases {
+            let now = try epoch(now), from = try epoch(from), name = "\(zone) \(now)"
+            let result = try render(config, ["calendar": #"[{"title": "x", "start": \#(from), "end": \#(from + 36_000), "allDay": false, "calendar": "Work"}]"#],
+                                    at: Date(timeIntervalSince1970: now), zone: zone)
+            var strip: RenderNode.Timeline?
+            result.snapshot.root.walk { if case .timeline(let t) = $0.content { strip = t } }
+            XCTAssertEqual(strip?.items.map(\.start), [0], name)
+            XCTAssertEqual(strip?.items.map(\.end), [1], name)
+            XCTAssertEqual(try XCTUnwrap(strip?.now, name), (now - from) / 36_000, accuracy: 1e-4, name)
+        }
+    }
+
+    /// Only today's events count, also when midnight had another offset.
+    func testDayTimelineCountsFromMidnightWhenTheClocksChange() throws {
+        let config = #"{"widgets": {"d": {"type": "dayTimeline", "source": "calendar"}}, "views": {"main": {"children": ["d"]}}}"#
+        // 7 March 23:15 to 23:45, 8 March 00:15 to 00:45 and 23:15 to 23:45, 9 March 00:15 to 00:45 in New York.
+        let events = [1_772_943_300, 1_772_946_900, 1_773_026_100, 1_773_029_700].map {
+            #"{"title": "x", "start": \#($0), "end": \#($0 + 1800), "allDay": false, "calendar": "Work"}"#
+        }
+        let result = try render(config, ["calendar": "[\(events.joined(separator: ", "))]"],
+                                at: Date(timeIntervalSince1970: 1_772_985_600), zone: "America/New_York")
+        XCTAssertTrue(result.texts.contains("2 events"), "\(result.texts)")
+    }
+
     // MARK: nextMeeting
 
     func testNextMeetingShowsTheCountdownAndTheLink() throws {
