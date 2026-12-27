@@ -658,6 +658,9 @@ struct JSONTextParser<Value: ParsedJSON> {
 // MARK: - Conversions
 
 extension JQValue {
+    // AnyJSON is for config, schema and protocol; JQValue for sources' data
+    // and what expressions make of it.
+
     /// From vestal's config JSON tree. AnyJSON objects are unordered, so
     /// their keys come out sorted.
     public init(_ json: AnyJSON) {
@@ -668,11 +671,13 @@ extension JQValue {
         case .double(let d): self = .number(d)
         case .string(let s): self = .string(s)
         case .array(let a): self = .array(a.map(JQValue.init))
-        case .object(let o):
-            var obj = JQObject()
-            for k in o.keys.sorted(by: jqStringLess) { obj[k] = JQValue(o[k]!) }
-            self = .object(obj)
+        case .object(let o): self.init(keys: o.keys) { JQValue(o[$0]!) }
         }
+    }
+
+    /// An object with `keys`, sorted.
+    init(keys: some Sequence<String>, _ member: (String) -> JQValue) {
+        self = .object(JQObject(keys.sorted(by: jqStringLess).map { ($0, member($0)) }))
     }
 
     /// To vestal's config JSON tree. Integral numbers become `.int`.

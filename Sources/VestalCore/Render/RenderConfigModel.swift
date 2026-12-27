@@ -320,26 +320,12 @@ public final class RenderData: ExprData {
     }
 
     /// `$sources`: every defined source, null when it has no data.
-    lazy var sourcesValue: JQValue = {
-        var object: [String: AnyJSON] = [:]
-        for name in names { object[name] = .null }
-        var value = JQValue(AnyJSON.object(object))
-        guard case .object(var members) = value else { return value }
-        for (name, data) in sources { members[name] = data }
-        value = .object(members)
-        return value
-    }()
+    lazy var sourcesValue = JQValue(keys: names.union(sources.keys)) { sources[$0] ?? .null }
 
     /// `$history`: source → name → values, oldest first.
-    lazy var historyValue: JQValue = {
-        var object: [String: AnyJSON] = [:]
-        for (source, series) in histories {
-            var inner: [String: AnyJSON] = [:]
-            for (name, samples) in series { inner[name] = .array(samples.map { .double($0.value) }) }
-            object[source] = .object(inner)
-        }
-        return JQValue(AnyJSON.object(object))
-    }()
+    lazy var historyValue = JQValue(keys: histories.keys) { source in
+        JQValue(keys: histories[source]!.keys) { .array(histories[source]![$0]!.map { .number($0.value) }) }
+    }
 }
 
 /// One source's raw state, for building `RenderData`.
