@@ -117,7 +117,7 @@ Units are logical points (macOS points, Wayland logical pixels).
 5. The root is centered on the screen both ways, `min(maxWidth, window width)` wide.
 6. A fit text is as wide as its line, capped by the offer; it wraps unless `lines` is 1. `baseline` lines up the first baselines of text children.
 7. Hidden widgets have no node.
-8. Nothing scrolls. When the root is taller than the window, its padding above and below gives way first, in proportion, down to 16 points each (44 below while page dots are drawn). If that isn't enough, the whole root is drawn smaller, at the window's height over its own and at least 0.7, centered across. Only what is still too tall is clipped at the bottom. A root whose `height` is `"fill"` counts as tall as its content here. Popups don't shrink, and the macOS UI doesn't yet: it clips.
+8. Nothing scrolls. When the root is taller than the window, its padding above and below gives way first, in proportion, down to 16 points each (44 below while page dots are drawn, which clears them down to a scale of 0.8). If that isn't enough, the whole root is drawn smaller, at the window's height over its own and at least 0.7, centered across. Only what is still too tall is clipped at the bottom. A root whose `height` is `"fill"` counts as tall as its content here. Popups don't shrink, and the macOS UI doesn't yet: it clips.
 
 Fonts differ between OSes, so layouts match in structure, not to the pixel. The core can't measure text, so overflow is found by the renderer: `vestal screenshot --frames` writes every node's frame with `clipped` and `truncated` flags.
 

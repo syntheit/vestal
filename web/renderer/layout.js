@@ -499,8 +499,9 @@ export class Layout {
   /**
    * The root's frame on a stage: `min(maxWidth, stage width)` wide, centered.
    * Taller than the stage, its `padding` above and below gives way first, down
-   * to 16 (44 above the page dots); then all of it is drawn at `scale`, 0.7 at
-   * least; what is still too tall is cut at the bottom.
+   * to 16 (44 above the page dots, which clears them down to a scale of 0.8);
+   * then all of it is drawn at `scale`, 0.7 at least; what is still too tall is
+   * cut at the bottom.
    */
   rootFrame(root, stageW, stageH, dots = false) {
     const w = clampW(root, isNum(root.width) ? root.width : stageW);

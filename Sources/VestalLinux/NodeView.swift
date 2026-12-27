@@ -206,6 +206,8 @@ class NodeView {
             g_object_unref(UnsafeMutableRawPointer(iconLayout))
             self.iconLayout = nil
         }
+        // GTK doesn't draw a widget again that only moves.
+        if on != hinted { gtk_widget_queue_draw(label ?? widget) }
         hinted = on
         for child in children { child.setHinting(on) }
     }

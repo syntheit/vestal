@@ -243,8 +243,9 @@ final class StageView: NodeView {
 
     /// The view's root: `min(maxWidth, width)` wide, centered. Taller than the
     /// window, its padding above and below gives way first, down to 16 (44
-    /// above the page dots); then all of it is scaled down, to 0.7 at least;
-    /// what is still too tall is cut at the bottom (layout rule 8).
+    /// above the page dots, which clears them down to a scale of 0.8); then
+    /// all of it is scaled down, to 0.7 at least; what is still too tall is
+    /// cut at the bottom (layout rule 8).
     private func placeRoot(_ root: NodeView, width: Double, height: Double) {
         let w: Double
         switch root.node.width {
