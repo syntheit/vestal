@@ -191,16 +191,12 @@ final class LoadTimeTextTests: XCTestCase {
 
 final class SourceExpressionsTests: XCTestCase {
     func testTransformAndNumber() throws {
-        let expressions = SourceExpressions()
-        let data: AnyJSON = .object(["a": .array([.int(1), .int(2)]), "x": .string("12.5"), "s": .string("n/a")])
-        XCTAssertEqual(try expressions.transform(".a | map(. * 2)", data), .array([.int(2), .int(4)]))
-        XCTAssertEqual(expressions.number(".x", data), 12.5)
-        XCTAssertEqual(expressions.number(".a[1]", data), 2)
-        XCTAssertNil(expressions.number(".s", data))
-        XCTAssertNil(expressions.number(".a | rond", data))
-        XCTAssertThrowsError(try expressions.transform(".s | tonumber", data)) { error in
-            XCTAssertTrue("\(error)".contains("transform:"), "\(error)")
-        }
+        let environment = ExprEnvironment(userFunctions: ["double": ". * 2"])
+        let data = try JQValue.parse(#"{"a": [1, 2], "x": "12.5", "s": "n/a", "inf": "inf"}"#)
+        XCTAssertEqual(try environment.transform(".a | map(double)", data).get(), [2, 4])
+        XCTAssertEqual(environment.number(".x", data), 12.5)
+        XCTAssertEqual(environment.number(".a[1] | double", data), 4)
+        for none in [".s", ".inf", ".a", ".a | rond"] { XCTAssertNil(environment.number(none, data), none) }
     }
 
     /// A transform that never ends stops at the limit once per change of
@@ -211,7 +207,7 @@ final class SourceExpressionsTests: XCTestCase {
         func render(_ data: String) -> (problem: ExprError?, cpu: Double) {
             let input = RenderSourceInput(name: "s", definition: source, data: Data(data.utf8), meta: nil)
             let start = Self.cpuTime()
-            let problem = cache.data(for: [input], environment: .standard, names: ["s"]).problems["s"]
+            let problem = cache.data(for: [input], names: ["s"]).problems["s"]
             return (problem, Self.cpuTime() - start)
         }
         let first = render("1")
@@ -232,11 +228,6 @@ final class SourceExpressionsTests: XCTestCase {
         var t = timespec()
         clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)
         return Double(t.tv_sec) + Double(t.tv_nsec) / 1e9
-    }
-
-    func testUserFunctionsInTransforms() throws {
-        let expressions = SourceExpressions(environment: ExprEnvironment(userFunctions: ["double": ". * 2"]))
-        XCTAssertEqual(try expressions.transform(".n | double", .object(["n": .int(4)])), .int(8))
     }
 }
 

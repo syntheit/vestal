@@ -27,7 +27,7 @@ final class BackgroundTests: XCTestCase {
         if let source, let json {
             inputs = [RenderSourceInput(name: source, definition: nil, data: Data(json.utf8), meta: nil)]
         }
-        let data = RenderTransformCache().data(for: inputs, environment: m.environment, names: m.sourceNames)
+        let data = RenderTransformCache(environment: m.environment).data(for: inputs, names: m.sourceNames)
         return session.render(data: data, now: Date(timeIntervalSince1970: 1_790_528_602)).theme
     }
 

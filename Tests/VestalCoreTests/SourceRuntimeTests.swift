@@ -419,6 +419,30 @@ final class SourceRuntimeTests: XCTestCase {
         XCTAssertEqual(restarted.histories.values(source: "btc", name: "price"), [64000.5, 65000], "persisted")
     }
 
+    /// `now` tells the evaluations of a transform apart.
+    @MainActor
+    func testAHistoryAndTheDashboardShareOneTransformPerChange() async throws {
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        var source = http("https://a.example", refresh: "5m")
+        source.transform = "{n, at: now}"
+        source.history = ["at": HistorySpec(value: ".at")]
+        let runtime = AppRuntime(config: configWithBar(["a": source]), fetcher: fetcher, cache: nil, now: { clock.now })
+        func fetch(_ data: String) async -> (sampled: Double?, drawn: Double?) {
+            clock.advance(300)
+            fetcher.reply("https://a.example", .data(data))
+            _ = await runtime.fetchNow("a")
+            let inputs = RenderSources.inputs(runtime: runtime, names: ["a"], definitions: [:])
+            let drawn = runtime.values.data(for: inputs, names: ["a"]).sources["a"]
+            return (runtime.histories.values(source: "a", name: "at").last, drawn?.objectValue?["at"]?.numberValue)
+        }
+        let first = await fetch(#"{"n": 1}"#), same = await fetch(#"{"n": 1}"#), changed = await fetch(#"{"n": 2}"#)
+        XCTAssertNotNil(first.sampled)
+        XCTAssertEqual(first.sampled, first.drawn)
+        XCTAssertEqual(same.drawn, first.drawn)
+        XCTAssertEqual(changed.sampled, changed.drawn)
+        XCTAssertNotEqual(changed.drawn, first.drawn)
+    }
+
     /// A fast source's file is written twice a minute, and has every sample
     /// after a hide, a reload and a quit.
     @MainActor

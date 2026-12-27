@@ -63,7 +63,7 @@ Every source (named, built-in, inline and the `host:<name>` of a `systemHealth` 
 
 `vestal fetch <name> [--config <path>] [--raw] [--shape] [--json] [--cached] [--local] [--timeout <duration>] [--allow-commands] [--no-network]`
 
-Fetches a source now and prints its data, after `transform`, as pretty JSON with sorted keys. It asks the running instance when there is one; `--local` fetches in this process (a draft always does). `--raw`: the data before `transform`. `--cached`: the last data, without fetching; the cache is kept by source name, so it may come from an older definition or another config. `--shape`: an outline of every path with its type and a sample value (`--shape --json`: `[{"path", "types", "nullable", "count", "sample"}]`). Exit 1 when the fetch fails (the error, with secrets scrubbed, on stderr), 4 for an unknown source.
+Fetches a source now and prints its data, after `transform`, as pretty JSON with sorted keys and whole numbers above 2^53 rounded, as widgets see them. It asks the running instance when there is one; `--local` fetches in this process (a draft always does). `--raw`: the data before `transform`, with whole numbers exact. `--cached`: the last data, without fetching; the cache is kept by source name, so it may come from an older definition or another config. `--shape`: an outline of every path with its type and a sample value (`--shape --json`: `[{"path", "types", "nullable", "count", "sample"}]`). Exit 1 when the fetch fails (the error, with secrets scrubbed, on stderr), 4 for an unknown source.
 
 ## Writing a config
 

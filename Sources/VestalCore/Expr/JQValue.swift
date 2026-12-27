@@ -658,6 +658,9 @@ struct JSONTextParser<Value: ParsedJSON> {
 // MARK: - Conversions
 
 extension JQValue {
+    // AnyJSON is for config, schema and protocol; JQValue for sources' data
+    // and what expressions make of it.
+
     /// From vestal's config JSON tree. AnyJSON objects are unordered, so
     /// their keys come out sorted.
     public init(_ json: AnyJSON) {
@@ -668,21 +671,24 @@ extension JQValue {
         case .double(let d): self = .number(d)
         case .string(let s): self = .string(s)
         case .array(let a): self = .array(a.map(JQValue.init))
-        case .object(let o):
-            var obj = JQObject()
-            for k in o.keys.sorted(by: jqStringLess) { obj[k] = JQValue(o[k]!) }
-            self = .object(obj)
+        case .object(let o): self.init(keys: o.keys) { JQValue(o[$0]!) }
         }
     }
 
-    /// To vestal's config JSON tree. Integral numbers become `.int`.
+    /// An object with `keys`, sorted.
+    init(keys: some Sequence<String>, _ member: (String) -> JQValue) {
+        self = .object(JQObject(keys.sorted(by: jqStringLess).map { ($0, member($0)) }))
+    }
+
+    /// To vestal's config JSON tree. Integral numbers become `.int`, above 2^53
+    /// with the digits jq prints.
     public var anyJSON: AnyJSON {
         switch self {
         case .null: return .null
         case .bool(let b): return .bool(b)
         case .number(let d):
-            if d == d.rounded(.towardZero), abs(d) < 9.0e15 { return .int(Int(d)) }
-            return .double(d)
+            guard d == d.rounded(.towardZero) else { return .double(d) }
+            return (abs(d) < 9.0e15 ? Int(d) : Int(Self.formatNumber(d))).map(AnyJSON.int) ?? .double(d)
         case .string(let s): return .string(s)
         case .array(let a): return .array(a.map(\.anyJSON))
         case .object(let o):

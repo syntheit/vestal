@@ -32,7 +32,7 @@ import Foundation
 // Before a fetch, the source's load-time text is evaluated (SecretStore),
 // again with fresh secrets if the server refuses the first ones;
 // every error is scrubbed of secret values. After a successful fetch its
-// histories are sampled (HistoryStore, through SourceExpressions).
+// histories are sampled (HistoryStore) from the data as widgets see it.
 //
 // Updates are pushed: `observe` callbacks run on the main actor after every
 // snapshot change. Nothing polls. Portable: the platform layer injects its
@@ -132,8 +132,8 @@ public final class AppRuntime {
 
     private let fetcher: SourceFetcher
     private let cache: SnapshotCache?
-    /// With the config's `functions`, renewed on every `apply`.
-    private var expressions: SourceExpressions
+    /// The sources' data as widgets see it, renewed on every `apply`.
+    public private(set) var values: RenderTransformCache
     private var secrets: SecretStore
     /// Makes a secret store for a config (tests pass their own).
     private let makeSecrets: (Config) -> SecretStore
@@ -171,7 +171,7 @@ public final class AppRuntime {
         self.cache = cache
         self.config = config
         readers = TreeReaders(config: config)
-        expressions = SourceExpressions(config: config)
+        values = RenderTransformCache(environment: .forConfig(config))
         self.makeSecrets = secrets
         self.secrets = secrets(config)
         self.now = now
@@ -304,7 +304,7 @@ public final class AppRuntime {
         let oldSecrets = secrets
         secrets = makeSecrets(config)
         secrets.follow(oldSecrets)
-        expressions = SourceExpressions(config: config)
+        values = RenderTransformCache(environment: .forConfig(config))
         var changed: [String] = []
         for key in jobs.keys where config.sources[key] == nil {
             cancel(key)
@@ -505,18 +505,18 @@ public final class AppRuntime {
     }
 
     private func fetching(_ source: SourceConfig, name: String) -> @Sendable () async -> Outcome {
-        let fetcher = self.fetcher, secrets = self.secrets, expressions = self.expressions
-        return { await Self.fetch(source, name: name, fetcher: fetcher, secrets: secrets, expressions: expressions) }
+        let fetcher = self.fetcher, secrets = self.secrets, values = self.values
+        return { await Self.fetch(source, name: name, fetcher: fetcher, secrets: secrets, values: values) }
     }
 
     /// Off the main actor: load-time text, the fetch and the history values.
     nonisolated private static func fetch(
-        _ source: SourceConfig, name: String, fetcher: SourceFetcher, secrets: SecretStore, expressions: SourceExpressions
+        _ source: SourceConfig, name: String, fetcher: SourceFetcher, secrets: SecretStore, values: RenderTransformCache
     ) async -> Outcome {
         do {
             let result = try await secrets.fetch(source, name: name, with: fetcher)
             return .fetched(result.data, info: result.info.map(secrets.scrub),
-                            samples: samples(result.data, source: source, expressions: expressions), refused: result.refused)
+                            samples: samples(result.data, source: source, name: name, values: values), refused: result.refused)
         } catch {
             return .failed(secrets.scrub(describe(error)), retryAfter: (error as? SourceError)?.retryAfter)
         }
@@ -524,12 +524,11 @@ public final class AppRuntime {
 
     /// Each history's value for freshly fetched data (after `transform`).
     nonisolated private static func samples(
-        _ data: Data, source: SourceConfig, expressions: SourceExpressions
+        _ data: Data, source: SourceConfig, name: String, values: RenderTransformCache
     ) -> [String: Double] {
         guard let histories = source.history, !histories.isEmpty,
-              let json = try? SourceData.transformed(data, source: source, expressions: expressions)
-        else { return [:] }
-        return histories.compactMapValues { expressions.number($0.value, json) }
+              case .success(let value) = values.value(name, data, source) else { return [:] }
+        return histories.compactMapValues { values.environment.number($0.value, value) }
     }
 
     /// A scheduled run ended.

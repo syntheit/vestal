@@ -41,7 +41,7 @@ final class DevWidgetsTests: XCTestCase {
     }
 
     private func transformed(_ json: AnyJSON, by source: SourceConfig) throws -> AnyJSON {
-        try SourceData.transformed(json.canonicalData(), source: source)
+        try SourceData.value(json.canonicalData(), source).get().anyJSON
     }
 
     private func isGraphQL(_ source: SourceConfig) -> Bool { source.url == "https://api.github.com/graphql" }
@@ -374,19 +374,13 @@ final class DevWidgetsTests: XCTestCase {
         let counted = AnyJSON.array(days.map { .string("     10 \($0)") })
         // Only the steps are limited, so a slow machine passes too.
         let environment = ExprEnvironment(transformLimits: JQLimits(maxSteps: ExprEnvironment.transformLimits.maxSteps, maxDuration: nil))
-        let model = RenderConfigModel(loaded: loaded)
         for lines in [dates, counted] {
             let data = lines.canonicalData()
-            let fetched = try SourceData.transformed(data, source: source, expressions: SourceExpressions(environment: environment))
+            let fetched = try SourceData.value(data, source, environment).get().anyJSON
             let counts = try XCTUnwrap(fetched.objectValue?["days"]?.objectValue)
             XCTAssertEqual(counts.count, 200)
             XCTAssertTrue(counts.values.allSatisfy { $0 == .int(10) })
             XCTAssertEqual(counts["20723"], .int(10))
-
-            let input = RenderSourceInput(name: source.inlineName, definition: source, data: data, meta: nil)
-            let rendered = RenderTransformCache().data(for: [input], environment: environment, names: model.sourceNames)
-            XCTAssertEqual(rendered.problems, [:])
-            XCTAssertEqual(rendered.sources[source.inlineName]?.anyJSON, fetched)
         }
     }
 
