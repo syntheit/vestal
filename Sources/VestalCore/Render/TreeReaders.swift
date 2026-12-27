@@ -200,8 +200,13 @@ private struct SourceScan {
                 } else if key == "view", case .string(let name) = member {
                     opened.formUnion(TextTemplate.hasHoles(name) ? Set(model.views.keys) : [name])
                     collect(member, scope)
-                } else if key == "cases", case .object(let cases) = member {
+                } else if key == "vars" || key == "$params", case .object(let values) = member {
                     // Their names are the user's, whatever they look like.
+                    // Only a preset's `source` parameter names a source.
+                    if key == "$params", let name = values["source"]?.stringValue { found.insert(name) }
+                    for value in values.values { collect(value, scope) }
+                } else if key == "cases", case .object(let cases) = member {
+                    // So are these.
                     let hidden = members["on"]?.stringValue == "." ? scope.hidden : []
                     for (name, widget) in cases where !hidden.contains(name) { collect(widget, scope) }
                 } else {
@@ -261,14 +266,20 @@ private struct SourceScan {
 
     // MARK: Expressions
 
+    // Both only on one line, since a comment ends with it, and only where
+    // nothing shares the pipe: `$sources | keys, .x` and
+    // `"x", $also[] | $sources[.]` give other data too.
+
     /// `$sources | keys`: the names, not the data.
-    private static let nameList = try! NSRegularExpression(pattern: #"\$sources\s*\|\s*keys(_unsorted)?\b"#)
+    private static let nameList = try! NSRegularExpression(
+        pattern: #"\$sources[ \t]*\|[ \t]*keys(_unsorted)?(?=[ \t]*([|)\];]|\z))"#)
     /// `$also[] | $sources[.]`: names a parameter holds.
     private static let parameterNames = try! NSRegularExpression(
-        pattern: #"\$([A-Za-z_]\w*)\[\]\s*\|\s*\$sources\[\s*\.\s*\]"#)
+        pattern: #"(?<=\A|[|(\[;])[ \t]*\$([A-Za-z_]\w*)\[\][ \t]*\|[ \t]*\$sources\[[ \t]*\.[ \t]*\]"#)
 
+    /// Not in an expression that defines functions: `keys` may be its own.
     static func withoutNameLists(_ text: String) -> String {
-        guard text.contains("$sources") else { return text }
+        guard text.contains("$sources"), text.range(of: #"\bdef\b"#, options: .regularExpression) == nil else { return text }
         return nameList.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "(null)")
     }
 
@@ -315,6 +326,7 @@ private struct SourceScan {
         var text = text
         for match in Self.parameterNames.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
             guard let whole = Range(match.range, in: text), let name = Range(match.range(at: 1), in: text),
+                  !ExprEnvironment.reservedVariables.contains(String(text[name])),
                   case .array(let names)? = scope.params[String(text[name])] else { continue }
             found.formUnion(names.compactMap(\.stringValue))
             text.replaceSubrange(whole, with: "(null)")

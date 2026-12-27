@@ -241,8 +241,8 @@ public struct ConfigReach {
             var address = Address(text)
             let sent = SourceConfig(type: "http", url: text, method: source.method, headers: source.headers,
                                     body: source.method == "POST" ? source.body : nil)
-            address.secrets = ((try? LoadTimeText.names(of: "secrets", in: sent)) ?? []).sorted()
-            address.environment = ((try? LoadTimeText.names(of: "env", in: sent)) ?? [])
+            address.secrets = LoadTimeText.names(of: "secrets", in: sent).sorted()
+            address.environment = LoadTimeText.names(of: "env", in: sent)
                 .union(address.secrets.compactMap { config.secrets[$0]?.env }).sorted()
             add(.address(address), at: at(field), owner, when)
         }
@@ -345,7 +345,7 @@ public struct ConfigReach {
         }
         // Popups are expanded as they open, each once. A template can make new
         // ones without end, so only so many values are looked at.
-        var opened: [Popup] = []
+        var opened: Set<Popup> = []
         var left = Self.maxPopupValues
         while !popups.isEmpty {
             let next = popups
@@ -354,14 +354,13 @@ public struct ConfigReach {
                 var computed: [AnyJSON] = []
                 let popup = Popup(widget: expand(popup: written, &computed), place: place,
                                   reads: computed.isEmpty ? [] : reads(computed.flatMap(Self.expressions), scopes))
-                guard !opened.contains(popup) else { continue }
+                guard opened.insert(popup).inserted else { continue }
                 left -= Self.size(popup.widget)
                 guard left > 0 else {
                     let pointer = ConfigDiagnostics.origin(of: place, user: user, platform: platform).pointer
                     if !incomplete.contains(pointer) { incomplete.append(pointer) }
                     continue
                 }
-                opened.append(popup)
                 walk(popup.widget, at: place, popup.reads.map { ["source": .string($0)] })
             }
         }
@@ -380,7 +379,7 @@ public struct ConfigReach {
 
     /// A popup, expanded: it sees nothing of the widget that opens it but the
     /// values worked out at the click, which read the sources `reads`.
-    private struct Popup: Equatable {
+    private struct Popup: Hashable {
         var widget: AnyJSON
         var place: [String]
         var reads: [String]
@@ -506,7 +505,8 @@ public struct ConfigReach {
         TreeReaders.reads(expressions, in: scopes, model: model).sorted()
     }
 
-    /// `text` with the template parameters that `scopes` settle filled in.
+    /// `text` with the holes that only name a template parameter filled in,
+    /// where `scopes` settle it. Any other hole may depend on data or the time.
     private static func bindParameters(_ text: String, _ scopes: [Scope]) -> String {
         var params: Scope = [:]
         for scope in scopes {
@@ -517,10 +517,19 @@ public struct ConfigReach {
             for name in (scope["vars"]?.objectValue ?? [:]).keys { params[name] = nil }
         }
         // Where a `vars` hides `$params`, or a name an expression always has.
-        guard params["params"] != nil else { return text }
-        params = params.filter { $0.key == "params" || !ExprEnvironment.reservedVariables.contains($0.key) }
-        let bound = ConfigExpansion.bindParameters(.object(["url": .string(text)]), params).objectValue?["url"]?.stringValue
-        return (bound ?? text).replacingOccurrences(of: "{{{{", with: "{{")
+        guard let all = params["params"], case .success(let template) = TextTemplate.parse(text) else { return text }
+        let reserved = ExprEnvironment.reservedVariables.union(["ENV", "__loc__"])
+        return template.parts.map { part in
+            switch part {
+            case .literal(let literal): return literal
+            case .hole(let expression, _):
+                let isName = expression.range(of: #"^\$(params\.)?[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil
+                let path = expression.dropFirst().split(separator: ".").map(String.init)
+                guard isName, let value = path.count == 2 ? all.objectValue?[path[1]] : reserved.contains(path[0]) ? nil : params[path[0]],
+                      !ComputedValue.isIn(value), !ComputedValue.isExpression(value) else { return "{{ \(expression) }}" }
+                return TextTemplate.stringify(JQValue(value))
+            }
+        }.joined()
     }
 
     /// A text field as written, an `{"expr"}` as a hole.

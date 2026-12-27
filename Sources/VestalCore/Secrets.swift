@@ -29,14 +29,23 @@ public enum LoadTimeText {
 
     /// The names of the secrets that `source` reads.
     public static func secretNames(in source: SourceConfig) throws -> Set<String> {
-        try names(of: "secrets", in: source)
-    }
-
-    /// The members of `$secrets` or `$env` that `source` reads.
-    static func names(of variable: String, in source: SourceConfig) throws -> Set<String> {
         var names = Set<String>()
         _ = try source.mapLoadTimeText { text in
             for case .hole(_, let compiled) in try parts(of: text) {
+                names.formUnion(compiled.references.variables.filter { $0.name == "secrets" }.compactMap(\.path.first))
+            }
+            return text
+        }
+        return names
+    }
+
+    /// The members of `$secrets` or `$env` that `source` names, also next to a
+    /// template's parameters that aren't filled in.
+    static func names(of variable: String, in source: SourceConfig) -> Set<String> {
+        var names = Set<String>()
+        _ = source.mapLoadTimeText { text in
+            for hole in (try? TextTemplate.parse(text).get().holes) ?? [] {
+                guard case .success(let compiled) = ExprEnvironment.standard.compile(hole.expression) else { continue }
                 names.formUnion(compiled.references.variables.filter { $0.name == variable }.compactMap(\.path.first))
             }
             return text
