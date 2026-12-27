@@ -200,7 +200,7 @@ public enum DefaultPresets {
       "keyValueList": {
         "description": "Labeled values picked from JSON sources. New configs: use keyValue.",
         "params": {
-          "source": { "type": "string", "description": "The items' default source" },
+          "source": { "type": "string", "default": "", "description": "The items' default source" },
           "items": { "type": "array", "required": true, "description": "The items: label, source, match, pick, picks, format" },
           "title": { "type": "text", "default": "{{ $widget | capitalize }}" }
         },
@@ -291,7 +291,7 @@ public enum DefaultPresets {
         "description": "Current weather and sun times from a JSON source",
         "params": {
           "source": { "type": "source", "required": true },
-          "fields": { "type": "object", "required": true, "description": "Legacy paths: location, region, condition, temp, sunrise, sunset" },
+          "fields": { "type": "object", "default": \#(DefaultConfig.weatherFields), "description": "Legacy paths: location, region, condition, temp, sunrise, sunset. Default: those of wttr.in's JSON; given ones are not filled up from it" },
           "units": { "type": "string", "default": "metric", "enum": ["metric", "imperial"] },
           "title": { "type": "text", "default": "Weather" }
         },
@@ -325,8 +325,8 @@ public enum DefaultPresets {
       "systemBar": {
         "description": "A row of system stats, with the privacy toggle at the right end",
         "params": {
-          "show": { "type": "array", "default": [], "description": "uptime, disk, battery, claudeUsage, codexUsage, network, privacy; empty shows every item but codexUsage" },
-          "privacy": { "type": "object", "description": "{command: [argv], stateFile: path}" },
+          "show": { "type": "array", "default": [], "description": "uptime, disk, battery, cpu, memory, temperature, claudeUsage, codexUsage, network, privacy; empty shows uptime, disk, battery, claudeUsage, network and privacy" },
+          "privacy": { "type": "object", "default": {}, "description": "{command: [argv], stateFile: path}" },
           "claudeSource": { "type": "source", "default": "claude", "description": "What the claudeUsage item reads" },
           "codexSource": { "type": "source", "default": "codex", "description": "What the codexUsage item reads" },
           "privacyKey": { "type": "string", "description": "The privacy toggle's key" },
@@ -335,7 +335,7 @@ public enum DefaultPresets {
         "widget": {
           "type": "row", "gap": 16, "height": 24, "width": "fill", "spaceBefore": 28,
           "source": "system", "loading": "show",
-          "vars": { "items": "(if ($show | length) == 0 then [\"uptime\", \"disk\", \"battery\", \"claudeUsage\", \"network\", \"privacy\"] else $show end) | map(select(. == \"uptime\" or . == \"disk\" or . == \"battery\" or . == \"claudeUsage\" or . == \"codexUsage\" or . == \"network\" or . == \"privacy\")) | uniq_by(.)" },
+          "vars": { "items": "(if ($show | length) == 0 then [\"uptime\", \"disk\", \"battery\", \"claudeUsage\", \"network\", \"privacy\"] else $show end) | uniq_by(.)" },
           "children": [
             {
               "type": "list", "direction": "row", "gap": 16,
@@ -361,13 +361,25 @@ public enum DefaultPresets {
                     "text": "{{ if .charging then \"charging\" else (.remaining / 60 | floor | if . >= 60 then \"\\(. / 60 | floor)h \\(. % 60)m\" else \"\\(.)m\" end) end }}",
                     "style": { "size": 11, "color": "dim" } }
                 ] },
+                "cpu": { "type": "row", "gap": 5, "input": "$data", "children": [
+                  { "type": "icon", "name": "cpu", "size": 10, "color": "dim" },
+                  { "type": "text", "text": "{{ if .cpu.percent == null then \"–\" else \"\\(.cpu.percent | round)%\" end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                ] },
+                "memory": { "type": "row", "gap": 5, "input": "$data", "children": [
+                  { "type": "icon", "name": "memory", "size": 10, "color": "dim" },
+                  { "type": "text", "text": "{{ if .memory.percent == null then \"–\" else \"\\(.memory.percent | round)%\" end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                ] },
+                "temperature": { "type": "row", "gap": 5, "input": "$data", "when": ".temperature.cpu != null", "children": [
+                  { "type": "icon", "name": "thermometer-simple", "size": 10, "color": "dim" },
+                  { "type": "text", "text": "{{ .temperature.cpu | round }}°", "style": { "size": 12, "font": "mono", "color": { "expr": "if .temperature.cpu >= 80 then \"bad\" else \"subtle\" end" } } }
+                ] },
                 "claudeUsage": { "type": "claudeItem", "source": { "param": "claudeSource" }, "loading": "show" },
                 "codexUsage": { "type": "claudeItem", "icon": "terminal-window", "source": { "param": "codexSource" }, "loading": "show" },
                 "network": { "type": "row", "gap": 5, "input": "$data", "children": [
                   { "type": "icon", "name": "arrow-down", "size": 9, "color": "dim" },
-                  { "type": "text", "text": "{{ .network.rx // 0 | fmt_rate }}", "style": { "size": 12, "font": "mono", "color": "subtle" } },
+                  { "type": "text", "text": "{{ if .network.rx == null then \"–\" else (.network.rx | fmt_rate) end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } },
                   { "type": "icon", "name": "arrow-up", "size": 9, "color": "dim" },
-                  { "type": "text", "text": "{{ .network.tx // 0 | fmt_rate }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                  { "type": "text", "text": "{{ if .network.tx == null then \"–\" else (.network.tx | fmt_rate) end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
                 ] }
               } }
             },

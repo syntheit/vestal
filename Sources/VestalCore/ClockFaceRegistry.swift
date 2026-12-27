@@ -148,7 +148,7 @@ public enum ClockFaces {
       "type": "stack", "gap": 4, "align": "center", "spaceBefore": 0,
       "vars": \(vars(seconds: true)),
       "children": [
-        \(text(clockText(ampm: true), size: "56", weight: "ultralight", font: "display, mono")),
+        \(text(clockText(ampm: true), size: sized(56), weight: "ultralight", font: "display, mono")),
         \(text(fullDate, size: "15", font: "rounded", color: "subtle", when: "$dm != \"none\"")),
         \(world(direction: "row", gap: 16, spaceBefore: 10, row: """
         { "type": "row", "gap": 4, "children": [

@@ -327,7 +327,7 @@ public enum SchemaRegistry {
             SchemaKey("source", .string, examples: [.string("local"), .string("health")],
                       "local: this machine, read in-process. Any other value names a source whose JSON is a foyer /api/health payload."),
             SchemaKey("key", .string, examples: [.string("w")],
-                      "Shortcut letter, a to z; p and i are reserved. Default: the first free letter of the name."),
+                      "Shortcut key, such as a letter. Default: the first free letter of the name, never p or i."),
             SchemaKey("interval", .duration, default: .string(OriginalWidgets.healthInterval), examples: [.string("10s")],
                       "How often a url host is polled while the dashboard is shown."),
         ]),
@@ -365,7 +365,7 @@ public enum SchemaRegistry {
             SchemaKey("sell", .string, examples: [.string("venta")], "Path of the sell value."),
         ]),
         SchemaShape("weatherFields", "Paths into the weather source (legacy paths, never jq).", keys: ["location", "region", "condition", "temp", "sunrise", "sunset"].map { field in
-            SchemaKey(field, .string, examples: [.string(weatherExamples[field] ?? ".x")], weatherDescriptions[field] ?? field)
+            SchemaKey(field, .string, examples: [weatherFields?.objectValue?[field] ?? .string(".x")], weatherDescriptions[field] ?? field)
         }),
     ] + v04Shapes
 
@@ -551,8 +551,8 @@ public enum SchemaRegistry {
         SchemaEntityType("systemBar", "A row of system stats.", keys: [
             SchemaKey("show", .list(.oneOf(OriginalWidgets.systemBarItems)), default: .array(OriginalWidgets.systemBarDefaultItems.map(AnyJSON.string)),
                       examples: [.array([.string("uptime"), .string("battery"), .string("network")])],
-                      "Items, left to right. privacy is always drawn at the right end. Absent or empty shows every item but "
-                      + "codexUsage (it runs `codex app-server`)."),
+                      "Items, left to right. privacy is always drawn at the right end. Absent or empty shows uptime, disk, battery, "
+                      + "claudeUsage, network and privacy."),
             SchemaKey("privacy", .shape("privacy"),
                       examples: [.object(["command": .array([.string("~/bin/toggle-privacy")]), "stateFile": .string("~/.cache/privacy-mode")])],
                       "The privacy toggle: a command to run and the file that exists while privacy mode is on."),
@@ -589,9 +589,9 @@ public enum SchemaRegistry {
         ]),
         SchemaEntityType("weatherCard", "Current weather from a JSON source; the fields are paths, so any weather API works.", keys: [
             SchemaKey("source", .string, required: true, examples: [.string("weather")], "A JSON source (http or command)."),
-            SchemaKey("fields", .shape("weatherFields"), required: true,
+            SchemaKey("fields", .shape("weatherFields"), default: weatherFields,
                       examples: [.object(["temp": .string(".current_condition[0].temp_C")])],
-                      "Paths of the values to show."),
+                      "Paths of the values to show. Default: those of wttr.in's JSON. Given ones stand alone: a value without a path is not shown."),
             SchemaKey("units", .oneOf(OriginalWidgets.unitSystems), default: .string("metric"), examples: [.string("imperial")],
                       "Only picks the °C or °F suffix: point fields.temp at the matching value yourself."),
             title("Weather"),
@@ -612,14 +612,7 @@ public enum SchemaRegistry {
         DefaultConfig.tree.objectValue?[key]
     }
 
-    private static let weatherExamples = [
-        "location": ".nearest_area[0].areaName[0].value",
-        "region": ".nearest_area[0].region[0].value",
-        "condition": ".current_condition[0].weatherDesc[0].value",
-        "temp": ".current_condition[0].temp_C",
-        "sunrise": ".weather[0].astronomy[0].sunrise",
-        "sunset": ".weather[0].astronomy[0].sunset",
-    ]
+    private static let weatherFields = defaults("widgets")?.objectValue?["weather"]?.objectValue?["fields"]
 
     private static let weatherDescriptions = [
         "location": "The place name, shown as location, region.",

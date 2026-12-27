@@ -5,13 +5,12 @@ import Foundation
 // `theme.density` `compact`: every face of ClockFaces.registry again, at
 // about two thirds of its size, with the date and up to three world clocks
 // on one line under (or, for stacked, beside) the time. They take the same
-// parameters and variables as the standard faces; `mono` is the compact
-// preset's own body (DefaultConfigPresetsCompact.swift) and is not repeated here.
+// parameters and variables as the standard faces.
 // The drawn faces name the compact bodies of clockAnalog, clockFlip,
 // clockMatrix and clockRing, which are about 120 points across.
 
 extension ClockFaces {
-    /// Face name → compact widget body, parsed. No `mono`.
+    /// Face name → compact widget body, parsed.
     public static let compactBodies: [String: AnyJSON] = {
         var result: [String: AnyJSON] = [:]
         for (name, body) in compactSources {
@@ -21,14 +20,14 @@ extension ClockFaces {
     }()
 
     static let compactSources: [String: String] = [
-        "thin": compactThin, "stacked": compactStacked, "serif": compactSerif, "condensed": compactCondensed,
+        "mono": compactMono, "thin": compactThin, "stacked": compactStacked, "serif": compactSerif, "condensed": compactCondensed,
         "rounded": compactRounded, "breathe": compactBreathe, "analog": compactAnalog, "flip": compactFlip, "ring": compactRing, "matrix": compactMatrix,
     ]
 
     // MARK: Pieces
 
     /// The world clocks as a row, shown when `when` holds.
-    private static func compactWorlds(_ when: String, size: Int, labelFont: String, timeFont: String, upper: Bool = false,
+    private static func compactWorlds(_ when: String, size: Int, labelFont: String?, timeFont: String, upper: Bool = false,
                                       labelColor: String = "dim", tracking: String? = nil) -> String {
         let label = text("{{ .label }}", size: "\(size)", weight: "semibold", font: labelFont, color: labelColor, tracking: tracking,
                          textCase: upper ? "upper" : nil)
@@ -43,13 +42,13 @@ extension ClockFaces {
 
     /// The date and the world clocks (three or fewer) on one line; more
     /// than three on a second.
-    private static func compactFooter(date: String, spaceBefore: Int, size: Int, labelFont: String, timeFont: String,
+    private static func compactFooter(date: String, spaceBefore: Int? = nil, size: Int, labelFont: String? = nil, timeFont: String,
                                       upper: Bool = false, tracking: String? = nil) -> String {
         func worlds(_ when: String) -> String {
             compactWorlds(when, size: size, labelFont: labelFont, timeFont: timeFont, upper: upper, tracking: tracking)
         }
         return """
-        { "type": "row", "gap": 16, "align": "baseline", "spaceBefore": \(spaceBefore),
+        { "type": "row", "gap": 16, "align": "baseline"\(spaceBefore.map { ", \"spaceBefore\": \($0)" } ?? ""),
           "when": "$dm != \\"none\\" or ($clocks | length) > 0",
           "children": [ \(date), \(worlds("$clocks | length > 0 and length <= 3")) ] },
         \(worlds("$clocks | length > 3"))
@@ -57,6 +56,18 @@ extension ClockFaces {
     }
 
     // MARK: Text faces
+
+    static let compactMono = """
+    {
+      "type": "stack", "gap": 2, "align": "center", "spaceBefore": 0,
+      "vars": \(vars(seconds: true)),
+      "children": [
+        \(text(clockText(ampm: true), size: sized(38), weight: "ultralight", font: "display, mono")),
+        \(compactFooter(date: text(fullDate, size: "13", font: "rounded", color: "subtle", when: "$dm != \"none\""),
+                        size: 11, timeFont: "mono"))
+      ]
+    }
+    """
 
     static let compactThin = """
     {

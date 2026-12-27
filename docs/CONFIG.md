@@ -34,7 +34,7 @@ After merging, templates are expanded (the built-in presets and your own, see [T
 Decoding is permissive:
 
 - Unknown keys are ignored.
-- A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows every item, and `"children": "clock"` on `views.main` shows an empty dashboard.
+- A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows its default items, and `"children": "clock"` on `views.main` shows an empty dashboard.
 - A count below 1 (`maxEvents`, `days`) is treated as absent too.
 - An entry that cannot be used is dropped by itself: a source or widget without a `type`, a host without a `name` (only a local host may omit it), a world clock without `label` or `tz`, an item without `label`.
 - A widget that can't be drawn (an unknown type, a template missing a required parameter, an expression that doesn't compile) is left out; the rest of the dashboard draws.
@@ -715,7 +715,7 @@ A row of system stats, from the `system` source.
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `show` | list of strings | every item | Items, left to right in this order: `"uptime"`, `"disk"` (used and total space of the first of the `system` source's `disks`), `"battery"`, `"claudeUsage"` (see [claudeUsage](#claudeusage)), `"codexUsage"` (the same for Codex, from the [`codex` source](#codex)), `"network"` (download and upload rates). `"privacy"` is always drawn at the right end, wherever it is in the list. Unknown and repeated items are skipped. Absent or empty shows every item but `"codexUsage"`, which runs `codex app-server` and so is only drawn when listed. |
+| `show` | list of strings | see below | Items, left to right in this order: `"uptime"`, `"disk"` (used and total space of the first of the `system` source's `disks`), `"battery"`, `"cpu"`, `"memory"` (percentages), `"temperature"` (of the CPU; hidden without a sensor), `"claudeUsage"` (see [claudeUsage](#claudeusage)), `"codexUsage"` (the same for Codex, from the [`codex` source](#codex)), `"network"` (download and upload rates). `"privacy"` is always drawn at the right end, wherever it is in the list. Unknown and repeated items are skipped. Absent or empty shows `uptime`, `disk`, `battery`, `claudeUsage`, `network` and `privacy`. |
 | `privacy` | object | none | `command` (list of strings): run to toggle privacy mode, with the same rules as a [command source](#command)'s `argv`. `stateFile` (string): the file that exists while privacy mode is on; a leading `~/` expands. The privacy item, and its `p` key, only work when both are set. `p` toggles the first system bar in the default view that shows the item. |
 | `claudeSource` | source | `"claude"` | What the `claudeUsage` item reads. |
 | `codexSource` | source | `"codex"` | What the `codexUsage` item reads. |
@@ -782,7 +782,7 @@ A host:
 | `name` | string | required, except for a local host | Display name. A local host without one is named after the machine's short hostname (`swift` for `swift.local`), so one config serves every machine. |
 | `url` | string | none | The host's base URL for the provider, such as `"https://box.example.com"`. |
 | `source` | string | none | `"local"`: this machine (the `system` source). Its popup lists the root volume on macOS, and every disk-backed file system on Linux. Any other value names a source whose JSON is a foyer `/api/health` payload, used instead of `url`. |
-| `key` | string | first free letter of the name | Shortcut letter, `a` to `z`. `p` and `i` are reserved. Hosts with a usable `key` get it first (the first host naming a letter keeps it); then every other host, in dashboard order, gets the first free letter of its name. |
+| `key` | string | first free letter of the name | Shortcut key, such as a letter. Hosts with a `key` get it first (the first host naming a key keeps it, a second one gets none); then every host without one, in dashboard order, gets the first free letter of its name, never `p` or `i`. `check-config` warns about a key that can't work, and about `p` when a system bar's privacy toggle has it. |
 | `interval` | duration | `"5s"` | How often a `url` host's health is polled, counted from the end of the previous poll. Only while the dashboard is visible. The last good result is kept on disk (as `host:<name>.json` next to the sources') and shown at startup if it is less than 30 minutes old. A `source` host follows its source's `refresh`. |
 
 A host needs `url` or `source`. A host name listed twice, in one widget or two, shows the first entry's data and opens the first entry's popup.
@@ -817,7 +817,7 @@ Current weather from a JSON source. The fields are paths, so any weather API wor
 | Key | Type | Default | |
 |---|---|---|---|
 | `source` | string | required | A JSON source (`http` or `command`). |
-| `fields` | object of paths | required | Any of `location`, `region` (shown as `location, region`), `condition`, `temp`, `sunrise`, `sunset`, as dot paths. Sun times may read `06:15 AM` or `06:15`. |
+| `fields` | object of paths | those of wttr.in | Any of `location`, `region` (shown as `location, region`), `condition`, `temp`, `sunrise`, `sunset`, as dot paths. The ones you give stand alone: a value without a path is not shown. (The `weather` widget of the [defaults](#built-in-defaults) has all six, and yours is merged over it.) Sun times may read `06:15 AM` or `06:15`. |
 | `units` | string | `"metric"` | `"metric"` or `"imperial"`. This only picks the `°C` or `°F` suffix: point `fields.temp` at the matching value yourself (`.current_condition[0].temp_F` for wttr.in). |
 | `title` | string | `"Weather"` | Section title. |
 

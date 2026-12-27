@@ -29,22 +29,6 @@ extension DefaultPresets {
         ]
       },
 
-      "clock": {
-        "type": "stack", "gap": 2, "align": "center", "spaceBefore": 0,
-        "vars": {
-          "h12": "if $hour12 == \"auto\" then uses_12h else $hour12 end",
-          "clocks": "$worldClocks | map(select(.label != null and .tz != null and .tz != $tz and (.tz | tz_valid))) | uniq_by(.label)"
-        },
-        "children": [
-          { "type": "text", "text": "{{ now | fmt_time(if $h12 then \"h:mm:ss a\" else \"HH:mm:ss\" end) }}", "style": { "size": 38, "weight": "ultralight", "font": "mono" } },
-          { "type": "row", "gap": 16, "align": "baseline", "children": [
-            { "type": "text", "text": "{{ now | fmt_localized(\"EEEEMMMMdy\") }}", "style": { "size": 13, "font": "rounded", "color": "subtle" } },
-            @WORLDCLOCKS($clocks | length > 0 and length <= 3)@
-          ] },
-          @WORLDCLOCKS($clocks | length > 3)@
-        ]
-      },
-
       "clockAnalog": {
         "type": "stack", "gap": 6, "align": "center",
         "children": [
@@ -255,7 +239,7 @@ extension DefaultPresets {
       "systemBar": {
         "type": "row", "gap": 14, "height": 18, "width": "fill", "spaceBefore": 16,
         "source": "system", "loading": "show",
-        "vars": { "items": "(if ($show | length) == 0 then [\"uptime\", \"disk\", \"battery\", \"claudeUsage\", \"network\", \"privacy\"] else $show end) | map(select(. == \"uptime\" or . == \"disk\" or . == \"battery\" or . == \"claudeUsage\" or . == \"codexUsage\" or . == \"network\" or . == \"privacy\")) | uniq_by(.)" },
+        "vars": { "items": "(if ($show | length) == 0 then [\"uptime\", \"disk\", \"battery\", \"claudeUsage\", \"network\", \"privacy\"] else $show end) | uniq_by(.)" },
         "children": [
           {
             "type": "list", "direction": "row", "gap": 14,
@@ -281,13 +265,25 @@ extension DefaultPresets {
                   "text": "{{ if .charging then \"charging\" else (.remaining / 60 | floor | if . >= 60 then \"\\(. / 60 | floor)h \\(. % 60)m\" else \"\\(.)m\" end) end }}",
                   "style": { "size": 10, "color": "dim" } }
               ] },
+              "cpu": { "type": "row", "gap": 4, "input": "$data", "children": [
+                { "type": "icon", "name": "cpu", "size": 9, "color": "dim" },
+                { "type": "text", "text": "{{ if .cpu.percent == null then \"–\" else \"\\(.cpu.percent | round)%\" end }}", "style": { "size": 11, "font": "mono", "color": "subtle" } }
+              ] },
+              "memory": { "type": "row", "gap": 4, "input": "$data", "children": [
+                { "type": "icon", "name": "memory", "size": 9, "color": "dim" },
+                { "type": "text", "text": "{{ if .memory.percent == null then \"–\" else \"\\(.memory.percent | round)%\" end }}", "style": { "size": 11, "font": "mono", "color": "subtle" } }
+              ] },
+              "temperature": { "type": "row", "gap": 4, "input": "$data", "when": ".temperature.cpu != null", "children": [
+                { "type": "icon", "name": "thermometer-simple", "size": 9, "color": "dim" },
+                { "type": "text", "text": "{{ .temperature.cpu | round }}°", "style": { "size": 11, "font": "mono", "color": { "expr": "if .temperature.cpu >= 80 then \"bad\" else \"subtle\" end" } } }
+              ] },
               "claudeUsage": { "type": "claudeItem", "source": { "param": "claudeSource" }, "loading": "show" },
               "codexUsage": { "type": "claudeItem", "icon": "terminal-window", "source": { "param": "codexSource" }, "loading": "show" },
               "network": { "type": "row", "gap": 4, "input": "$data", "children": [
                 { "type": "icon", "name": "arrow-down", "size": 8, "color": "dim" },
-                { "type": "text", "text": "{{ .network.rx // 0 | fmt_rate }}", "style": { "size": 11, "font": "mono", "color": "subtle" } },
+                { "type": "text", "text": "{{ if .network.rx == null then \"–\" else (.network.rx | fmt_rate) end }}", "style": { "size": 11, "font": "mono", "color": "subtle" } },
                 { "type": "icon", "name": "arrow-up", "size": 8, "color": "dim" },
-                { "type": "text", "text": "{{ .network.tx // 0 | fmt_rate }}", "style": { "size": 11, "font": "mono", "color": "subtle" } }
+                { "type": "text", "text": "{{ if .network.tx == null then \"–\" else (.network.tx | fmt_rate) end }}", "style": { "size": 11, "font": "mono", "color": "subtle" } }
               ] }
             } }
           },
@@ -307,7 +303,8 @@ extension DefaultPresets {
                 "name": { "expr": "if .exists then \"video-camera-slash\" else \"video-camera\" end" },
                 "color": { "expr": "if .exists then \"good\" else \"bad\" end" } }
             ]
-          }
+          },
+          { "param": "trailing" }
         ]
       },
 
@@ -340,34 +337,11 @@ extension DefaultPresets {
     }
     """#
 
-    /// The world clocks in a row, shown when `when` holds.
-    static func worldClocks(_ when: String) -> String {
-        #"""
-        {
-          "type": "list", "direction": "row", "gap": 12, "align": "baseline", "when": "\#(when)",
-          "items": "$clocks", "rowId": ".label",
-          "row": { "type": "row", "gap": 4, "align": "baseline", "children": [
-            { "type": "text", "text": "{{ .label }}", "style": { "size": 11, "weight": "semibold", "color": "dim" } },
-            { "type": "text", "text": "{{ now | fmt_time(if $h12 then \"h:mm a\" else \"HH:mm\" end; $item.tz) }}", "style": { "size": 11, "font": "mono", "color": "subtle" } }
-          ] }
-        }
-        """#
-    }
-
-    /// `compactJSON` with the `@WORLDCLOCKS(when)@` shorthand written out.
-    static let expandedCompactJSON: String = {
-        var text = compactJSON
-        while let start = text.range(of: "@WORLDCLOCKS("),
-              let end = text.range(of: ")@", range: start.upperBound..<text.endIndex) {
-            text.replaceSubrange(start.lowerBound..<end.upperBound,
-                                 with: worldClocks(String(text[start.upperBound..<end.lowerBound])))
-        }
-        return text
-    }()
-
-    /// `compactJSON` as JSON.
+    /// `compactJSON` as JSON, with the clock's default face
+    /// (ClockFaceRegistryCompact.swift).
     public static let compactTree: AnyJSON = {
-        guard case .success(let tree) = AnyJSON.parse(Data(expandedCompactJSON.utf8)) else { return .object([:]) }
-        return tree
+        guard case .success(.object(var tree)) = AnyJSON.parse(Data(compactJSON.utf8)) else { return .object([:]) }
+        tree["clock"] = ClockFaces.compactBodies[ClockFaces.defaultFace]
+        return .object(tree)
     }()
 }

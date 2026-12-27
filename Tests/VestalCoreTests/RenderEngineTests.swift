@@ -615,7 +615,7 @@ final class RenderEngineTests: XCTestCase {
     func testSystemBarItems() {
         let s = render("""
             { "sources": { "system": { "type": "system" } },
-              "widgets": { "bar": { "type": "systemBar", "show": ["privacy", "network", "cpu", "network", "uptime"],
+              "widgets": { "bar": { "type": "systemBar", "show": ["privacy", "network", "fan", "network", "uptime"],
                                     "privacy": { "command": ["t"], "stateFile": "/s" } } },
               "views": { "main": { "children": ["bar"] } } }
             """, sources: ["system": #"{"uptime": 3600, "network": {"rx": 1, "tx": 2}}"#])

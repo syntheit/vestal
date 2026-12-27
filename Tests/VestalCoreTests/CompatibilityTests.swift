@@ -45,6 +45,38 @@ final class CompatibilityTests: XCTestCase {
         }
     }
 
+    /// The weather cards of the starters and the defaults, which took the
+    /// paths of their `fields` from each file in 0.5.0, under what users write
+    /// over them.
+    func testWeatherFieldsOverStartersAndDefaults() throws {
+        let configs = Self.fixtures.appendingPathComponent("configs")
+        let card = #""mine": { "type": "weatherCard", "source": "weather", "fields": { "temp": ".current_condition[0].temp_F" } }"#
+        let changes: [(widgets: String, texts: [String])] = [
+            (#""weather": { "units": "imperial", "fields": { "temp": ".current_condition[0].temp_F" } }"#, ["64°F", "7:16", "19:24"]),
+            (#""weather": { "fields": { "sunrise": null, "sunset": null } }"#, ["18°C"]),
+            (card, ["18°C", "7:16", "19:24", "64°C"]),
+        ]
+        for starter in ["agentops", "default", "focus", "markets", "media", nil] {
+            let old = configs.appendingPathComponent(starter.map { "starter-\($0).json" } ?? "config-md-builtin-defaults.json")
+            let new = starter.map { Fixture.repository("Resources/starters/\($0)/config.json") }
+            for change in changes {
+                let settings = json(#"{ "widgets": { \#(change.widgets) }, "views": { "main": { "children": ["weather", "mine"] } } }"#)
+                func cards(_ base: AnyJSON) throws -> [RenderNode] {
+                    let loaded = ConfigLoader.load(data: Self.settingsMerged(base, settings).canonicalData(), platform: .linux, otherPlatforms: false)
+                    let root = try FixtureRender(loaded, data: Self.fixtures.appendingPathComponent("data/shared"), view: "main", allowErrors: true).render().root
+                    return ["main/weather", "main/mine"].compactMap(root.node(withId:))
+                }
+                let now = try cards(new.map { try AnyJSON.parse(Data(contentsOf: $0)).get() } ?? json(#"{ "version": 1 }"#))
+                XCTAssertEqual(now, try cards(AnyJSON.parse(Data(contentsOf: old)).get()), "\(starter ?? "defaults") \(change.widgets)")
+                var texts: [String] = []
+                for card in now {
+                    card.walk { if case .text(let text) = $0.content, text.text.first?.isNumber == true { texts.append(text.text) } }
+                }
+                XCTAssertEqual(texts, change.texts, "\(starter ?? "defaults") \(change.widgets)")
+            }
+        }
+    }
+
     /// What vestal prints for one config.
     private struct Vestal {
         var check: (_ platform: String) throws -> AnyJSON

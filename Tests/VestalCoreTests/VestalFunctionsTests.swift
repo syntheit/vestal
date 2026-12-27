@@ -420,12 +420,13 @@ final class VestalFunctionsTests: XCTestCase {
 
     func testWeatherLegacyOnEveryKind() throws {
         let paths = ["int", "whole", "frac", "neg", "negfrac", "text", "word", "empty", "yes", "nothing", "big", "list", "map", "missing"]
-        XCTAssertEqual(try texts(paths.map { "weather_legacy({temp: \"\($0)\"}; \"metric\") | .temp" }, Self.mixed),
+        XCTAssertEqual(try texts(paths.map { "weather_legacy({temp: \"\($0)\"}; \"metric\") | .temp // \"\"" }, Self.mixed),
                        ["\"147°C\"", "\"1180°C\"", "\"5.4321°C\"", "\"-3°C\"", "\"-0.126°C\"", "\"12.7°C\"", "\"n/a°C\"",
                         "\"\"", "\"\"", "\"\"", "\"1e+21°C\"", "\"\"", "\"\"", "\"\""])
-        XCTAssertEqual(try texts(["weather_legacy({temp: 1, sunrise: \"int\"}; null) | [.temp, .sunrise]"], Self.mixed), ["[\"\",null]"])
-        let empty: JQValue = ["location": "", "condition": "", "temp": "", "sunrise": .null, "sunset": .null]
-        XCTAssertEqual(try one("{}, [1] | weather_legacy({}; \"metric\")"), empty)
+        XCTAssertEqual(try texts(["weather_legacy({temp: 1, sunrise: \"int\"}; null)"], Self.mixed), ["null"])
+        // Nothing found: the card is hidden. Sun times alone are something.
+        XCTAssertEqual(try texts(["{} | weather_legacy({}; \"metric\")", "[1] | weather_legacy({}; \"metric\")"]), ["null", "null"])
+        XCTAssertEqual(try texts(["{a: \"06:15 AM\"} | weather_legacy({sunrise: \"a\"}; \"metric\") | .sunrise"]), ["\"6:15\""])
         XCTAssertEqual(try texts(["\"text\" | weather_legacy({}; \"metric\")", "3 | weather_legacy({}; \"metric\")"]), ["null", "null"])
     }
 

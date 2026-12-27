@@ -250,9 +250,8 @@ public struct TemplateRegistry: Equatable, Sendable {
         for (name, json) in DefaultPresets.tree.objectValue ?? [:] {
             result[name] = TemplateDefinition(name: name, json: json, builtin: true)
         }
-        // The clock's faces: `mono` is the body above; the others replace it.
         result["clock"]?.variantParam = "face"
-        result["clock"]?.variants = ClockFaces.bodies.filter { $0.key != ClockFaces.defaultFace }
+        result["clock"]?.variants = ClockFaces.bodies
         result["clock"]?.widget = ClockFaces.bodies[ClockFaces.defaultFace]
         result["clock"]?.params["face"]?.enumValues = ClockFaces.names.map(AnyJSON.string)
         return result

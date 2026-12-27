@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// `theme.density`: `comfortable` (the default) keeps the presets as
@@ -43,6 +43,73 @@ final class ThemeDensityTests: XCTestCase {
             }
         }
         for name in compact.keys { XCTAssertNotNil(standard.builtins[name], "\(name) is a built-in template") }
+    }
+
+    /// Both bodies of a preset, and of each clock face, use the same parameters.
+    func testBothDensitiesReadTheSameParameters() throws {
+        // What the compact look leaves out on purpose.
+        let left: [String: Set<String>] = [
+            "keyValueList": ["title"], "systemHealth": ["title"], "weatherCard": ["title"], "rounded": ["worldStyle"],
+        ]
+        func references(_ json: AnyJSON) -> Set<String> {
+            switch json {
+            case .array(let items): return items.reduce(into: []) { $0.formUnion(references($1)) }
+            case .object(let members):
+                if members.count == 1, let name = members["param"]?.stringValue { return [String(name.prefix { $0 != "." })] }
+                return members.values.reduce(into: []) { $0.formUnion(references($1)) }
+            default: return []
+            }
+        }
+        let builtins = TemplateRegistry.standard.builtins
+        func parameters(_ body: AnyJSON, _ template: String) -> Set<String> {
+            references(body).union(builtins[template]!.params.keys.filter { TemplateDefinition.reads($0, in: body, popups: true) })
+        }
+        for (name, body) in DefaultPresets.compactTree.objectValue ?? [:] {
+            let standard = try XCTUnwrap(builtins[name]?.widget)
+            XCTAssertEqual(parameters(body, name), parameters(standard, name).subtracting(left[name] ?? []), name)
+        }
+        for (face, body) in ClockFaces.compactBodies {
+            let standard = try XCTUnwrap(ClockFaces.bodies[face])
+            XCTAssertEqual(parameters(body, "clock"), parameters(standard, "clock").subtracting(left[face] ?? []), face)
+        }
+    }
+
+    /// `seconds`, `date`, `hour12` and `size` change every face that
+    /// presets.md says reads them, at both densities.
+    func testClockParametersAtBothDensities() throws {
+        let ignored: [String: Set<String>] = ["stacked": ["seconds"], "analog": ["hour12"], "ring": ["seconds", "date"]]
+        for density in ["comfortable", "compact"] {
+            for face in ClockFaces.names {
+                func clock(_ parameter: String, _ value: String) throws -> RenderNode {
+                    try snapshot(#""w": { "type": "clock", "face": "\#(face)", "\#(parameter)": \#(value) }"#, density: density).root
+                }
+                for (parameter, one, other) in [("seconds", "false", "true"), ("date", #""none""#, #""full""#),
+                                                ("hour12", "false", "true"), ("size", "50", "90")] {
+                    let same = try clock(parameter, one) == clock(parameter, other)
+                    XCTAssertEqual(same, ignored[face]?.contains(parameter) == true, "\(density) \(face) \(parameter)")
+                }
+            }
+        }
+        let widget = #""w": { "type": "clock", "seconds": false, "date": "none", "size": 90 }"#
+        XCTAssertEqual(texts(try snapshot(widget)), ["14:03"])
+        XCTAssertEqual(texts(try snapshot(widget, density: "comfortable")), ["14:03"])
+    }
+
+    func testCompactSystemBarKeepsTrailingWidgets() throws {
+        let bar = #""w": { "type": "systemBar", "show": ["cpu", "memory", "temperature"], "trailing": [{ "type": "text", "text": "mic" }] }"#
+        let system = try JQValue.parse(#"{"cpu": {"percent": 6.6}, "memory": {"percent": 40.2}, "temperature": {"cpu": 81}}"#)
+        for density in ["comfortable", "compact"] {
+            XCTAssertEqual(texts(try snapshot(bar, ["system": system], density: density)), ["7%", "40%", "81°", "mic"], density)
+            XCTAssertEqual(texts(try snapshot(bar, density: density)), ["–", "–", "mic"], density)
+        }
+    }
+
+    /// The items may name sources of their own.
+    func testKeyValueListWithoutASourceOfItsOwn() throws {
+        let list = #""w": { "type": "keyValueList", "title": "", "items": [{ "label": "A", "source": "claude", "pick": "a" }] }"#
+        for density in ["comfortable", "compact"] {
+            XCTAssertEqual(texts(try snapshot(list, ["claude": ["a": 3]], density: density)).suffix(2), ["A", "3"], density)
+        }
     }
 
     func testComfortableIsTheDefault() throws {
@@ -93,7 +160,7 @@ final class ThemeDensityTests: XCTestCase {
     private func snapshot(_ widgets: String, _ sources: [String: JQValue] = [:], density: String = "compact") throws -> RenderSnapshot {
         let model = RenderConfigModel(expanded: ConfigExpansion.expand(json("""
             { "theme": { "density": "\(density)" }, "widgets": { \(widgets) },
-              "sources": { "claude": { "type": "claude" }, "codex": { "type": "codex" } },
+              "sources": { "claude": { "type": "claude" }, "codex": { "type": "codex" }, "system": { "type": "system" } },
               "views": { "main": { "children": ["w"] } } }
             """)))
         let session = RenderSession(model: model)
@@ -194,7 +261,7 @@ final class ThemeDensityTests: XCTestCase {
 
     /// Every clock face has a compact body, and each renders on its own.
     func testCompactClockDrawsEveryFace() throws {
-        XCTAssertEqual(Set(ClockFaces.compactBodies.keys), Set(ClockFaces.names).subtracting([ClockFaces.defaultFace]))
+        XCTAssertEqual(Set(ClockFaces.compactBodies.keys), Set(ClockFaces.names))
         var seen: [String: String] = [:]
         for face in ClockFaces.names {
             let text = """

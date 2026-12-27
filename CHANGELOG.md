@@ -184,3 +184,9 @@
 - An empty render says why: each source without data is named on stderr, with the reason. With `--data` that is the missing file, and a folder that doesn't exist is an error (exit 1; it used to render without data).
 - New: `vestal render --record <dir>` writes the live data as fixtures for `--data`, into a new folder only you can open, with the config's secrets taken out.
 - A fixture of an inline source can be named after its source template: `dockerPs.txt` and `dockerStats.txt` for the `containers` preset. A `/` in a source's name is `_` in its fixture's.
+- `keyValueList` draws when only its items name a source, as the docs said. It used to vanish.
+- `systemBar`: with `theme.density` `"compact"` the `trailing` widgets show, and their keys work; they used to be dropped. `show` also takes `cpu`, `memory` and `temperature`. A bar without `show` and `privacy` renders without an error in the diagnostics, and the network rates read `–` until they are known, not `0B`.
+- The `mono` clock (the default face) takes `size`, and in `"compact"` density also `seconds`, `date` and the clock font of a `theme.typeface`, as the other faces do. So the clock of the `developer` starter is now in Inter Tight.
+- `weatherCard` needs no `fields` with a wttr.in source. A card with `fields` shows what it did. When none of the paths leads to anything, the card is hidden instead of a heading over nothing.
+- `check-config` no longer says that a `systemHealth` host with the key `i` or `p`, or one that isn't a letter, gets another key: it never did. It warns about names that aren't keys, and about `p` when a system bar's privacy toggle has it.
+- Starters: `agentops`, `default`, `focus`, `markets` and `media` no longer repeat the `fields` of the built-in `weather` widget. They draw the same, also with your own `fields` over them.

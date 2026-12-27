@@ -265,7 +265,7 @@ The local time (size 56, ultralight, mono), the date, and `worldClocks` under th
 
 | `face` | Looks like | Own family (point size) | Parameters it reads |
 |---|---|---|---|
-| `mono` | Today's clock: time with seconds, the date, world clocks. The default. | the `mono` role (56) | `seconds`, `date`, `hour12` |
+| `mono` | Today's clock: time with seconds, the date, world clocks. The default. | the `mono` role (56) | `seconds`, `date`, `size`, `hour12` |
 | `thin` | Hairline hours and minutes, the date in spaced capitals. | Inter Tight 100 (168) | `seconds`, `date`, `size`, `hour12` |
 | `stacked` | Hours over minutes, the minutes in `minutesColor`; weekday, date, a seconds bar and a column of world clocks beside. | Space Grotesk 300 (128) | `minutesColor`, `secondsBar`, `date`, `size`, `hour12` |
 | `serif` | A magazine time; `date: "words"` writes the date out; world cities set like a byline. | Instrument Serif (136) | `date`, `seconds`, `size`, `hour12` |
@@ -295,7 +295,7 @@ The drawn faces (`analog`, `flip`, `ring`, `matrix`) are the same `face` paramet
 
 ### `systemBar`
 
-A row of this machine's stats from the `system` source. `show` lists the items left to right: `uptime`, `disk`, `battery`, `claudeUsage`, `codexUsage`, `network`, `privacy` (absent or empty: all but codexUsage; `privacy` only shows when it is configured). `privacy` is `{"command": [argv], "stateFile": "path"}`: a microphone and camera toggle drawn at the right end, green while the state file exists, which runs the command on click (and on `p`, in the default view). `claudeSource` and `codexSource` name the sources of the Claude and Codex usage items. `trailing` is a list of extra widgets drawn at the right end after the privacy toggle, such as per-device mic and camera toggles with their own `source`, `action` and `key`.
+A row of this machine's stats from the `system` source. `show` lists the items left to right: `uptime`, `disk`, `battery`, `cpu`, `memory`, `temperature` (of the CPU; hidden without a sensor), `claudeUsage`, `codexUsage`, `network`, `privacy` (absent or empty: `uptime`, `disk`, `battery`, `claudeUsage`, `network` and `privacy`; `privacy` only shows when it is configured). `privacy` is `{"command": [argv], "stateFile": "path"}`: a microphone and camera toggle drawn at the right end, green while the state file exists, which runs the command on click (and on `p`, in the default view). `claudeSource` and `codexSource` name the sources of the Claude and Codex usage items. `trailing` is a list of extra widgets drawn at the right end after the privacy toggle, such as per-device mic and camera toggles with their own `source`, `action` and `key`.
 
 ### `media`
 
@@ -307,7 +307,7 @@ The next `maxEvents` (5) events of `source` (a `calendar` source, or any source 
 
 ### `systemHealth`
 
-Hosts under `title` (`Systems`), each a row with CPU and RAM bars, temperature and uptime. `hosts`: `{"name", "url"}` for a remote host polled through `provider` (default `foyer`), `{"source": "local"}` for this machine, or `{"name", "source": "<a source>"}` whose data is a foyer health payload. Each row gets a key (the first free letter of its name, or `key`) that opens the host's detail popup (`hostDetail`), as does a click. An offline host shows a red dot.
+Hosts under `title` (`Systems`), each a row with CPU and RAM bars, temperature and uptime. `hosts`: `{"name", "url"}` for a remote host polled through `provider` (default `foyer`), `{"source": "local"}` for this machine, or `{"name", "source": "<a source>"}` whose data is a foyer health payload. Each row gets a key (`key`, or the first free letter of its name, never `p` or `i`) that opens the host's detail popup (`hostDetail`), as does a click. An offline host shows a red dot.
 
 ### `keyValueList`
 
@@ -315,7 +315,7 @@ Labeled values picked out of JSON sources with dot paths: `items` of `{label, so
 
 ### `weatherCard`
 
-Current weather from `source` with dot paths in `fields` (`location`, `region`, `condition`, `temp`, `sunrise`, `sunset`); `units` (`metric` or `imperial`) picks the °C or °F suffix.
+Current weather from `source` with dot paths in `fields` (`location`, `region`, `condition`, `temp`, `sunrise`, `sunset`). Without `fields` it reads the JSON of wttr.in; with them it shows those you give and no others. Hidden when none of the paths leads to anything. `units` (`metric` or `imperial`) only picks the °C or °F suffix.
 
 ### `claudeUsage`
 

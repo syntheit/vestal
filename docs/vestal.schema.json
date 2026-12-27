@@ -252,7 +252,7 @@
           "x-vestal-since": "0.3"
         },
         "key": {
-          "description": "Shortcut letter, a to z; p and i are reserved. Default: the first free letter of the name.",
+          "description": "Shortcut key, such as a letter. Default: the first free letter of the name, never p or i.",
           "examples": [
             "w"
           ],
@@ -34561,7 +34561,7 @@
               "type": "null"
             }
           ],
-          "description": "Paths of the values to show.",
+          "description": "Paths of the values to show. Default: those of wttr.in's JSON. Given ones stand alone: a value without a path is not shown.",
           "examples": [
             {
               "temp": ".current_condition[0].temp_C"
@@ -43368,7 +43368,7 @@
             "network",
             "privacy"
           ],
-          "description": "Items, left to right. privacy is always drawn at the right end. Absent or empty shows every item but codexUsage (it runs `codex app-server`).",
+          "description": "Items, left to right. privacy is always drawn at the right end. Absent or empty shows uptime, disk, battery, claudeUsage, network and privacy.",
           "examples": [
             [
               "uptime",
@@ -43381,6 +43381,9 @@
               "uptime",
               "disk",
               "battery",
+              "cpu",
+              "memory",
+              "temperature",
               "claudeUsage",
               "codexUsage",
               "network",
@@ -49152,7 +49155,15 @@
               "type": "null"
             }
           ],
-          "description": "Paths of the values to show.",
+          "default": {
+            "condition": ".current_condition[0].weatherDesc[0].value",
+            "location": ".nearest_area[0].areaName[0].value",
+            "region": ".nearest_area[0].region[0].value",
+            "sunrise": ".weather[0].astronomy[0].sunrise",
+            "sunset": ".weather[0].astronomy[0].sunset",
+            "temp": ".current_condition[0].temp_C"
+          },
+          "description": "Paths of the values to show. Default: those of wttr.in's JSON. Given ones stand alone: a value without a path is not shown.",
           "examples": [
             {
               "temp": ".current_condition[0].temp_C"

@@ -63,7 +63,7 @@ final class PickingTests: XCTestCase {
     func testSunTimes() throws {
         for (raw, expected) in [("07:16 AM", "7:16"), ("07:24 PM", "19:24"), ("12:05 AM", "0:05"), ("12:30 PM", "12:30"),
                                 ("06:44:45", "6:44"), ("No sunrise", .null), ("", .null)] as [(String, JQValue)] {
-            XCTAssertEqual(try weather(["s": .string(raw)], ["sunrise": ".s"])["sunrise"], expected, raw)
+            XCTAssertEqual(try weather(["s": .string(raw), "t": 1], ["temp": ".t", "sunrise": ".s"])["sunrise"], expected, raw)
         }
     }
 }

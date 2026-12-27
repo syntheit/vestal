@@ -620,19 +620,19 @@ struct V04Checker {
     ]).union((1...20).map { "f\($0)" })
     static let modifiers: Set<String> = ["cmd", "super", "command", "ctrl", "control", "alt", "opt", "option", "shift"]
 
-    mutating func keyName(_ key: String, path: String, allowAuto: Bool) {
+    mutating func keyName(_ key: String, path: String, allowAuto: Bool, severity: ConfigDiagnostic.Severity = .error) {
         if allowAuto && key == "auto" { return }
         let parts = key.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         let last = parts.last ?? ""
         let validLast = Self.namedKeys.contains(last) || (last.count == 1 && last.unicodeScalars.first.map { $0.value > 0x20 } == true)
         guard validLast, parts.dropLast().allSatisfy({ Self.modifiers.contains($0) }) else {
             add(.invalidValue, path, "\"\(key)\" is not a key (a letter, digit, tab, space, enter, left, f5, ... "
-                + "with cmd, ctrl, alt and shift joined by +)", code: "invalid-key", severity: .error, found: key)
+                + "with cmd, ctrl, alt and shift joined by +)", code: "invalid-key", severity: severity, found: key)
             return
         }
         if RenderKeyMap.reserved.contains(RenderKeyMap.normalize(key)) {
             add(.invalidValue, path, "\"\(key)\" is reserved (escape closes or hides, alt+i shows the info popup)",
-                code: "key-conflict", severity: .error, found: key)
+                code: "key-conflict", severity: severity, found: key)
         }
     }
 

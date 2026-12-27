@@ -150,7 +150,7 @@ final class TemplateExpansionTests: XCTestCase {
         let e = expand("""
             { "widgets": { "c": { "type": "clock", "worldClocks": "NYC", "zone": "x" },
                            "w": { "type": "weatherCard", "source": "weather", "units": "kelvin", "fields": {} },
-                           "a": { "type": "weatherCard", "source": "weather" } } }
+                           "a": { "type": "weatherCard" } } }
             """)
         XCTAssertTrue(e.warnings.isEmpty, "\(e.warnings)")
         XCTAssertEqual(widget(e, "c")["type"], .string("stack"))
