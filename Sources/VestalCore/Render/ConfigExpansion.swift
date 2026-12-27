@@ -80,11 +80,10 @@ public enum ConfigExpansion {
         if case .object(var views) = top["views"] {
             for name in views.keys.sorted() {
                 guard case .object(var view) = views[name] else { continue }
-                for field in ["children", "order"] {
-                    guard case .array(let entries) = view[field] else { continue }
-                    view[field] = .array(entries.enumerated().map { index, entry in
+                if case .array(let entries) = view["children"] {
+                    view["children"] = .array(entries.enumerated().map { index, entry in
                         if case .string = entry { return entry }
-                        return expander.widget(entry, path: "views.\(name).\(field)[\(index)]", depth: 0, chain: [])
+                        return expander.widget(entry, path: "views.\(name).children[\(index)]", depth: 0, chain: [])
                     })
                 }
                 views[name] = .object(view)
@@ -742,8 +741,7 @@ public enum LegacyAdapter {
         //    privacy item shows.
         let defaultView = top["defaultView"]?.stringValue ?? "main"
         let view = top["views"]?.objectValue?[defaultView]?.objectValue ?? [:]
-        let order = (view["children"] ?? view["order"])?.arrayValue?.compactMap(\.stringValue) ?? []
-        for key in order {
+        for key in view["children"]?.arrayValue?.compactMap(\.stringValue) ?? [] {
             guard let widget = widgets[key], type(widget) == "systemBar", case .object(var bar) = widget,
                   privacyShows(bar) else { continue }
             if bar["privacyKey"] == nil {

@@ -80,13 +80,13 @@ final class CheckConfigTests: XCTestCase {
     }
 
     func testFindingsInTheDefaultsLayer() {
-        // Deleting a default widget leaves the default order naming it.
+        // Deleting a default widget leaves the default list naming it.
         let deleted = diagnose(#"{"widgets": {"media": null}}"#, platform: .macos)
-        XCTAssertEqual(deleted.map(\.pointer), ["/views/main/order/2"])
+        XCTAssertEqual(deleted.map(\.pointer), ["/views/main/children/2"])
         XCTAssertEqual(deleted.map(\.layer), [.defaults])
         XCTAssertNil(deleted[0].line, "no position outside the user's file")
         XCTAssertEqual(deleted[0].code, "unknown-widget")
-        XCTAssertEqual(deleted[0].hint, "at /views/main/order/2 (in the built-in defaults)")
+        XCTAssertEqual(deleted[0].hint, "at /views/main/children/2 (in the built-in defaults)")
 
         // A key the user deleted is theirs, at the null.
         let views = diagnose("{\n  \"views\": null\n}", platform: .macos)
@@ -118,6 +118,23 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(ConfigDiagnostics.segments(of: "a.b.c[0]", in: tree), ["a.b", "c", "0"])
         XCTAssertEqual(ConfigDiagnostics.segments(of: "a.x", in: tree), ["a", "x"])
         XCTAssertEqual(ConfigDiagnostics.segments(of: "missing.q[3].r", in: tree), ["missing", "q", "3", "r"])
+    }
+
+    /// What is wrong in a view's list is reported where the file has it.
+    func testAWrongEntryInAnOrder() {
+        let text = """
+        {"views": {"main": {"order": ["clock", "agnda"]}, "two": {"children": ["clok"]}},
+         "platform": {"linux": {"views": {
+           "main": {"order": [{"type": "text", "text": "x", "colr": "red"}, "wether"]}}}}}
+        """
+        let linux = diagnose(text, platform: .linux)
+        XCTAssertEqual(linux.map(\.pointer), ["/platform/linux/views/main/order/0/colr", "/platform/linux/views/main/order/1", "/views/two/children/0"])
+        XCTAssertEqual(linux.map(\.line), [3, 3, 1])
+        XCTAssertEqual(linux.map(\.warning.path), ["views.main.order[0].colr", "views.main.order[1]", "views.two.children[0]"])
+        XCTAssertEqual(linux.last?.severity, .error)
+        let mac = diagnose(text, platform: .macos).filter { $0.warning.platform == nil }
+        XCTAssertEqual(mac.map(\.pointer), ["/views/main/order/1", "/views/two/children/0"])
+        XCTAssertEqual(mac.map(\.severity), [.warning, .error], "an old config's wrong key is no error")
     }
 
     // MARK: Codes, suggestions, expected and found

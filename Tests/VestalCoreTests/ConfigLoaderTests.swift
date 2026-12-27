@@ -252,6 +252,35 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(AnyJSON.lineAndColumn(ofOffset: 99, in: data).column, 2)
     }
 
+    // MARK: A view's list
+
+    /// `order`, the older name of a view's `children`, over the layers.
+    func testAViewsListInEveryLayer() {
+        let defaults: [AnyJSON] = ["clock", "systemBar", "media", "agenda", "systems", "weather"].map(AnyJSON.string)
+        func check(_ main: String, linux: String? = nil, _ expected: [AnyJSON]?, warning: String? = nil, line: UInt = #line) {
+            let block = linux.map { #", "platform": { "linux": { "views": { "main": \#($0) } } }"# } ?? ""
+            let loaded = ConfigLoader.load(data: Data(#"{ "views": { "main": \#(main) }\#(block) }"#.utf8), platform: .linux)
+            let view = loaded.merged.objectValue?["views"]?.objectValue?["main"]?.objectValue
+            XCTAssertEqual(view?["children"]?.arrayValue, expected, line: line)
+            XCTAssertEqual(loaded.warnings.map(\.path), warning.map { [$0] } ?? [], line: line)
+            if warning == nil { XCTAssertNil(view?["order"], line: line) }
+        }
+        let clock = #"["clock"]"#, media = #"["media"]"#
+        check("{}", defaults)
+        check(#"{ "order": \#(clock) }"#, [.string("clock")])
+        check(#"{ "children": \#(clock) }"#, [.string("clock")])
+        check(#"{ "children": null }"#, defaults)
+        check(#"{ "order": null }"#, nil)
+        check(#"{ "children": \#(clock), "order": null }"#, [.string("clock")])
+        check(#"{ "children": null, "order": \#(clock) }"#, [.string("clock")])
+        check(#"{ "children": \#(clock), "order": \#(media) }"#, [.string("clock")], warning: "views.main.order")
+        // A platform block: alone, over an `order`, and against `children`.
+        check("{}", linux: #"{ "order": \#(media) }"#, [.string("media")])
+        check(#"{ "order": \#(clock) }"#, linux: #"{ "order": \#(media) }"#, [.string("media")])
+        check(#"{ "children": \#(clock) }"#, linux: #"{ "order": \#(media) }"#, [.string("clock")], warning: "views.main.order")
+        check(#"{ "children": \#(clock) }"#, linux: #"{ "children": \#(media) }"#, [.string("media")])
+    }
+
     // MARK: Defaults and the example
 
     func testDefaultsParseAndValidateWithoutWarnings() {

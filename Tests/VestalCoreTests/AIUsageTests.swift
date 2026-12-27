@@ -356,7 +356,7 @@ final class AIUsageTests: XCTestCase {
         let clock = FakeClock(), fetcher = FakeFetcher()
         let config = loadConfig("""
             {"sources": {"codex": {"type": "codex"}}, "widgets": {"bar": {"type": "systemBar", "show": ["codexUsage"]}},
-             "views": {"main": {"order": ["bar"]}}}
+             "views": {"main": {"children": ["bar"]}}}
             """)
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: { clock.now })
         runtime.start()

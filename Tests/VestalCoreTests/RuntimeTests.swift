@@ -308,7 +308,7 @@ final class RuntimeTests: XCTestCase {
                  {"name": "box", "url": "https://box.example", "interval": "7s"},
                  {"name": "nas", "url": "https://nas.example", "source": "health"}]},
                "hidden": {"type": "systemHealth", "hosts": [{"name": "off", "url": "https://off.example"}]}},
-             "views": {"main": {"order": ["systems"]}}}
+             "views": {"main": {"children": ["systems"]}}}
             """, sources: ["health": SourceConfig(type: "command", argv: ["health-json"])])
         let runtime = AppRuntime(config: config, fetcher: fetcher, cache: nil, now: fixedNow)
         XCTAssertNotNil(runtime.snapshot("host:box"))
@@ -333,7 +333,7 @@ final class RuntimeTests: XCTestCase {
             {"widgets": {
                "a": {"type": "systemHealth", "hosts": [{"name": "box", "url": "https://box.example"}]},
                "b": {"type": "systemHealth", "hosts": [{"name": "box", "url": "https://other.example"}]}},
-             "views": {"main": {"order": ["a", "b"]}}}
+             "views": {"main": {"children": ["a", "b"]}}}
             """)
         let runtime = AppRuntime(config: config, fetcher: FakeFetcher(), cache: nil, now: fixedNow)
         XCTAssertEqual(runtime.source("host:box")?.argv, ["foyer-api", "--host", "https://box.example", "/api/health"])

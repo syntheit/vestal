@@ -240,7 +240,7 @@ func loadConfig(_ text: String = "{}", sources: [String: SourceConfig] = [:]) ->
 func runtimeConfig(sources: [String: SourceConfig] = [:], hosts: String = "[]", provider: String = "foyer") -> Config {
     loadConfig("""
         {"widgets": {"systems": {"type": "systemHealth", "hosts": \(hosts), "provider": "\(provider)"}},
-         "views": {"main": {"order": ["systems"]}}}
+         "views": {"main": {"children": ["systems"]}}}
         """, sources: sources)
 }
 

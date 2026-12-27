@@ -461,16 +461,16 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(text(node(loaded, "main/w"))?.text, "1 1 ")
     }
 
-    func testOrderViewsKeepTheFirstEntrysSpace() {
+    func testAnOrderDrawsAsChildren() {
         let config = """
             { "widgets": { "a": { "type": "text", "text": "a", "when": "false" }, "b": { "type": "text", "text": "b", "spaceBefore": 28 } },
               "views": { "main": { "VIEWKEY": ["a", "b"] } } }
             """
-        let order = render(config.replacingOccurrences(of: "VIEWKEY", with: "order"))
-        XCTAssertEqual(order.root.children.map(\.id), ["main/^", "main/b"])
-        XCTAssertEqual(order.root.children.first?.height, .points(0))
-        let children = render(config.replacingOccurrences(of: "VIEWKEY", with: "children"))
-        XCTAssertEqual(children.root.children.map(\.id), ["main/b"])
+        for key in ["order", "children"] {
+            let loaded = ConfigLoader.load(data: Data(config.replacingOccurrences(of: "VIEWKEY", with: key).utf8))
+            let m = RenderConfigModel(loaded: loaded)
+            XCTAssertEqual(session(m).render(data: data(m, [:]), now: Self.now).root.children.map(\.id), ["main/b"], key)
+        }
     }
 
     func testCompileAndRuntimeErrors() {

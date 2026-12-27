@@ -23,7 +23,7 @@ The effective config is built from three layers, each merged over the previous o
 Merging works on the JSON:
 
 - Objects merge key by key, recursively. `{"theme": {"background": "blur"}}` changes the background and keeps the default palette. `sources`, `widgets`, `views`, `templates`, `functions`, `secrets` and `keys` are objects, so they merge by name.
-- Lists and plain values replace what the lower layer had. Lists are never concatenated: to add a widget to a view, write the view's whole `children` (or `order`) list.
+- Lists and plain values replace what the lower layer had. Lists are never concatenated: to add a widget to a view, write the view's whole `children` list.
 - An explicit `null` deletes the key. `{"widgets": {"media": null}}` removes the default media widget. The default `views.main.order` still names it (a key that names no widget shows nothing), so also list the view's widgets yourself.
 - Inside an object a layer adds, `null` members are dropped. Inside lists, `null` stays (a `match` value can be `null`).
 - A value of a different kind replaces the old one, for example an object over a string.
@@ -34,7 +34,7 @@ After merging, templates are expanded (the built-in presets and your own, see [T
 Decoding is permissive:
 
 - Unknown keys are ignored.
-- A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows every item, and `"order": "clock"` on `views.main` shows an empty dashboard.
+- A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows every item, and `"children": "clock"` on `views.main` shows an empty dashboard.
 - A count below 1 (`maxEvents`, `days`) is treated as absent too.
 - An entry that cannot be used is dropped by itself: a source or widget without a `type`, a host without a `name` (only a local host may omit it), a world clock without `label` or `tz`, an item without `label`.
 - A widget that can't be drawn (an unknown type, a template missing a required parameter, an expression that doesn't compile) is left out; the rest of the dashboard draws.
@@ -564,7 +564,7 @@ Templates are expanded once, when the config loads:
 | Key | Type | Default | |
 |---|---|---|---|
 | `children` | list | `[]` | Widget keys or inline widgets. |
-| `order` | list of strings | `[]` | An older name for `children` (keys only). When both are set, `children` wins. See [Older configs](#older-configs) for the one difference. |
+| `order` | list | none | The older name for `children`. When your config sets both, `children` wins and check-config warns. |
 | `title` | text | the name, capitalized | Shown by UIs that list views. |
 | `key` | string | none | A key that switches to this view while the dashboard is shown (a global binding). |
 | `layout` | string | `"stack"` | The root container: `"stack"` (top to bottom), `"row"` or `"grid"`. |
@@ -1028,7 +1028,7 @@ Five widgets for a home server or a few machines, each reading a data pack (a bu
 
 ## Older configs
 
-Configs written for older versions, 0.3 and 0.4 included, keep working: `version` stays `1`, and every name that shipped keeps its meaning. Looks may change with a note in the changelog ([Compatibility](reference/config.md#compatibility)). A few things keep their old behavior on purpose. A view written with `order` keeps its spacing rule: only the first listed entry gets no space before it, so when that entry is hidden the second keeps its `spaceBefore`. `pick`, `picks` and `weatherCard`'s `fields` use dot paths, not jq. The adapter reports the widget links it applies as `info` findings with code `legacy`. The system bar's uptime still reads `0h 12m` within an hour of boot (`fmt_uptime_long`); only `fmt_duration` says `12m`. `vestal print-config --expanded` shows the current form of any older widget.
+Configs written for older versions, 0.3 and 0.4 included, keep working: `version` stays `1`, and every name that shipped keeps its meaning. Looks may change with a note in the changelog ([Compatibility](reference/config.md#compatibility)). A few things keep their old behavior on purpose. `pick`, `picks` and `weatherCard`'s `fields` use dot paths, not jq. The adapter reports the widget links it applies as `info` findings with code `legacy`. The system bar's uptime still reads `0h 12m` within an hour of boot (`fmt_uptime_long`); only `fmt_duration` says `12m`. `vestal print-config --expanded` shows the current form of any older widget.
 
 ## Built-in defaults
 
@@ -1072,7 +1072,7 @@ The bottom layer (`Sources/VestalCore/DefaultConfig.swift`): a generic dashboard
   },
   "views": {
     "main": {
-      "order": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
+      "children": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
       "layout": "stack"
     }
   }
@@ -1144,7 +1144,7 @@ Every original widget type, and the plan-usage row, merged over the defaults abo
   },
   "views": {
     "main": {
-      "order": ["clock", "systemBar", "usage", "media", "agenda", "systems", "fx", "weather"]
+      "children": ["clock", "systemBar", "usage", "media", "agenda", "systems", "fx", "weather"]
     }
   },
   "platform": {

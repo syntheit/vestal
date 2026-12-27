@@ -187,11 +187,20 @@ public enum ConfigDiagnostics {
             (.user, .object(base)),
             (.defaults, DefaultConfig.tree),
         ]
+        // A view's `children` may be written as `order` (ConfigLoader.layer),
+        // and a null leaves the list below it.
+        var segments = segments
+        let isList = segments.count > 2 && segments[0] == "views" && segments[2] == "children"
+        func written(_ key: String) -> Bool {
+            layers.contains { $0 != .defaults && $1.flatMap { value(at: ["views", segments[1], key], in: $0) } ?? .null != .null }
+        }
+        if isList, !written("children"), written("order") { segments[2] = "order" }
+
         var owner = ConfigLayer.user
         search: for depth in segments.indices {
             let prefix = Array(segments[...depth])
             for (layer, tree) in layers {
-                guard let tree, let value = value(at: prefix, in: tree) else { continue }
+                guard let tree, let value = value(at: prefix, in: tree), !(isList && depth == 2 && value == .null) else { continue }
                 owner = layer
                 if value.objectValue == nil { break search }
                 continue search

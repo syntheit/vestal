@@ -59,7 +59,7 @@ final class ResidentSourceTests: XCTestCase {
         let json = """
         {"sources": {"notes": {"type": "file", "path": "/notes.json", "transform": ".items"}},
          "widgets": {"bar": {"type": "systemBar", "show": ["uptime"]}},
-         "views": {"main": {"order": ["bar"]}}}
+         "views": {"main": {"children": ["bar"]}}}
         """
         let loaded = ConfigLoader.load(data: Data(json.utf8))
         let fetcher = FakeFetcher()
@@ -362,7 +362,7 @@ final class SourceValidationTests: XCTestCase {
         XCTAssertEqual(warnings("""
         {"widgets": {"agenda": {"type": "agendaList", "source": {"type": "file", "path": "~/events.json"}},
                      "fx": {"type": "keyValueList", "source": {"type": "calendar"}, "items": []}},
-         "views": {"main": {"order": ["agenda", "fx"]}}}
+         "views": {"main": {"children": ["agenda", "fx"]}}}
         """), ["widgets.fx.source: the inline source is a calendar source; this widget reads JSON"])
     }
 }

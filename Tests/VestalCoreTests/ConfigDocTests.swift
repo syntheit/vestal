@@ -50,7 +50,7 @@ final class ConfigDocTests: XCTestCase {
         for platform in ConfigPlatform.allCases {
             let loaded = ConfigLoader.load(data: Data(block.utf8), platform: platform)
             XCTAssertEqual(loaded.warnings, [], "\(platform)")
-            XCTAssertEqual(loaded.merged.objectValue?["views"]?.objectValue?["main"]?.objectValue?["order"]?.arrayValue?.count, 8)
+            XCTAssertEqual(loaded.merged.objectValue?["views"]?.objectValue?["main"]?.objectValue?["children"]?.arrayValue?.count, 8)
         }
     }
 }

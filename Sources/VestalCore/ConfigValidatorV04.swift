@@ -194,11 +194,7 @@ struct V04Checker {
 
     mutating func view(_ name: String, _ view: [String: AnyJSON]) {
         let path = "views.\(name)"
-        // Both set, unless the order is the built-in defaults' (a user view
-        // with children over the default main view).
-        let defaultOrder = DefaultConfig.tree.objectValue?["views"]?.objectValue?[name]?.objectValue?["order"]
-        if view["children"] != nil && view["children"] != .null && view["order"] != nil && view["order"] != .null
-            && view["order"] != defaultOrder {
+        if view["order"] != nil {
             add(.invalidValue, "\(path).order", "both children and order are set; children wins", severity: .warning)
         }
         if case .array(let children)? = view["children"] {
@@ -216,6 +212,8 @@ struct V04Checker {
                     widget(child, path: childPath, scope: Self.baseScope)
                 }
             }
+        } else if let children = view["children"] {
+            add(.wrongType, "\(path).children", "expected a list, found \(children.kindDescription)", severity: .warning)
         }
         switch view["enabled"] {
         case nil, .null?, .bool?:

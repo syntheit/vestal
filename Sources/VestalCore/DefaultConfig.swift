@@ -50,7 +50,7 @@ public enum DefaultConfig {
       },
       "views": {
         "main": {
-          "order": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
+          "children": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
           "layout": "stack"
         }
       }

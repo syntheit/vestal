@@ -280,8 +280,7 @@ public enum SchemaRegistry {
         SchemaShape("view", "A view: the widgets it shows, top to bottom.", keys: [
             SchemaKey("order", .list(.string), default: .array([]),
                       examples: [.array([.string("clock"), .string("systemBar"), .string("agenda")])],
-                      "Widget keys, top to bottom. Each key may appear once. The older name for children: only the first "
-                      + "listed entry gets no space before it."),
+                      "The older name for children."),
             SchemaKey("layout", .oneOf(OriginalWidgets.viewLayouts), default: .string("stack"), examples: [.string("stack")],
                       "The root container: stack (top to bottom), row or grid."),
             SchemaKey("children", .list(.any), default: .array([]), since: "0.4",
