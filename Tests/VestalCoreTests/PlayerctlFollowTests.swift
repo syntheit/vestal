@@ -574,12 +574,12 @@ final class PlayerctlFollowTests: XCTestCase {
     }
 }
 
-/// A FakeFetcher that also records `followMedia`.
+/// A FakeFetcher that also records the `player` lists of `follow`.
 private final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
     let inner: FakeFetcher
     private let lock = NSLock()
     private var recorded: [[[String]]] = []
-    private var callback: (@Sendable () -> Void)?
+    private var callback: (@Sendable (String) -> Void)?
 
     init(inner: FakeFetcher) {
         self.inner = inner
@@ -595,7 +595,7 @@ private final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
         lock.lock()
         let callback = self.callback
         lock.unlock()
-        callback?()
+        callback?("media")
     }
 
     /// Like PlayerctlBackend, a canceled read finds no player.
@@ -607,9 +607,9 @@ private final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
         }
     }
 
-    func followMedia(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {
+    func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void) {
         lock.lock()
-        recorded.append(wanted)
+        recorded.append(sources.map { $0.player ?? [] })
         callback = changed
         lock.unlock()
     }

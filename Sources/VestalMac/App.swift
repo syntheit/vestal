@@ -137,15 +137,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
                 audio: MacPlatform.audio),
             surface: self, hotkeys: CarbonHotkeys(), gestures: MultitouchGestures())
         self.app = app
-        // Spotify and Music say when they change: the `media` sources read
-        // it at once while the dashboard is shown, instead of at their next
-        // poll (which answers from it too, without asking the player).
-        (MacPlatform.sources.media as? AppleScriptBackend)?.listen { [weak runtime = app.runtime] _ in
-            guard let runtime, runtime.isVisible else { return }
-            for key in runtime.keys where runtime.source(key)?.type == "media" {
-                Task { _ = await runtime.fetchNow(key) }
-            }
-        }
 
         let window = NSWindow(
             contentRect: Self.screenWithMouse()?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900),

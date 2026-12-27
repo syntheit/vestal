@@ -10,3 +10,4 @@ CI compiles the macOS app, runs its tests and compares pictures with the base of
 - [ ] Time zone: with vestal running and hidden, change the zone in System Settings and show the dashboard. The digital clock and an `analog` one both have the new time.
 - [ ] Held keys: with `"keys": { "o": { "run": ["say", "one"] }, "p": { "run": ["say", "two"], "repeat": true } }` hold `o`, then `p`. The first speaks once, the second over and over. Holding tab still moves through the pages.
 - [ ] Pictures: an `image` widget with a phone photo taken upright, once as `cover` and once as `contain`, 300 wide and 120 high. It stands upright, sharp and undistorted, and `cover` stays inside its box.
+- [ ] Player changes: with a Spotify or Music widget shown, pause and skip in the player: the widget changes at once. Hide the dashboard, skip a track, show it: the new track is there. `vestal sources` gives a `media` source that nothing reads no new age.

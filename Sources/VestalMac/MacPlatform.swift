@@ -195,10 +195,10 @@ final class AppleScriptMedia: MediaProvider {
 /// ask the user where it is). `players` lists the running ones of Spotify
 /// and Music.
 ///
-/// Once the app calls `listen`, Spotify's and Music's own notifications
+/// From the first `follow` on, Spotify's and Music's own notifications
 /// keep what each said (`MediaHeard`), and a read is answered from that
 /// while it holds: a playing track is asked again every half minute for its
-/// position, a paused one not at all. Without `listen` (the command line),
+/// position, a paused one not at all. Without `follow` (the command line),
 /// every read asks the player.
 final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
     /// The notifications and the player each one speaks for.
@@ -212,7 +212,7 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
     /// What each player said last, by lowercased name; only while listening.
     private var heard: [String: MediaHeard] = [:]
     private var listening = false
-    private var observers: [NSObjectProtocol] = []
+    private var changed: (@Sendable () -> Void)?
 
     func read(_ wanted: [String]) async -> MediaReading {
         let players = MediaScript.autoPlayers.filter(SystemBridge.isRunning)
@@ -244,11 +244,13 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
         return MediaReading(player: player, playing: answer ?? .off, players: players)
     }
 
-    /// Starts keeping what Spotify and Music say; `changed` runs (on the
-    /// main thread) after each of their notifications.
-    func listen(_ changed: @escaping @MainActor (String) -> Void) {
+    /// The first list starts keeping what Spotify and Music say. An empty one
+    /// only silences `changed`, so the next show is answered from memory.
+    /// Call on the main thread.
+    func follow(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {
         let first = withLock { () -> Bool in
-            if listening { return false }
+            self.changed = wanted.isEmpty ? nil : changed
+            if listening || wanted.isEmpty { return false }
             listening = true
             return true
         }
@@ -256,17 +258,17 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
         RunningApps.watch()
         let center = DistributedNotificationCenter.default()
         for (name, player) in Self.notices {
-            observers.append(center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] note in
+            _ = center.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] note in
                 guard let self else { return }
                 let notice = Self.notice(note.userInfo)
                 let key = player.lowercased()
-                let changedNow = self.withLock { () -> Bool in
-                    guard let new = MediaHeard.hearing(notice, previous: self.heard[key], at: Date()) else { return false }
+                let changed = self.withLock { () -> (@Sendable () -> Void)? in
+                    guard let new = MediaHeard.hearing(notice, previous: self.heard[key], at: Date()) else { return nil }
                     self.heard[key] = new
-                    return true
+                    return self.changed
                 }
-                if changedNow { MainActor.assumeIsolated { changed(player) } }
-            })
+                changed?()
+            }
         }
     }
 
