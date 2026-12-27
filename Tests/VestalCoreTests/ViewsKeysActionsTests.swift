@@ -588,6 +588,76 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("diagnostic") { h.engine.snapshot?.diagnostics.contains { $0.code == "action-failed" } == true }
     }
 
+    @MainActor
+    func testAFailedActionStaysOnTopUntilALaterOneWorks() async throws {
+        let todo = try makeTemporaryDirectory().appendingPathComponent("todo.md")
+        try Data("- [ ] a\n".utf8).write(to: todo)
+        let h = Harness(config: """
+            { "version": 1,
+              "keys": { "x": { "run": ["bad"] }, "y": [ { "run": ["bad"] }, { "open": "https://a.example", "hide": false } ],
+                        "z": { "open": "https://a.example", "hide": false },
+                        "t": { "toggleTodo": "\(todo.path)", "line": "1", "match": "a", "hash": "\(TodoChecklist.hash(Data("- [ ] a\n".utf8)))" } },
+              "widgets": { "w": { "type": "text", "text": "w" } }, "views": { "main": { "children": ["w"] } } }
+            """)
+        h.commandResult = CommandResult(status: 1, stdout: Data(), stderr: Data("no disk\n".utf8))
+        h.resident.start(hidden: false)
+        await waitUntil("shown") { h.text("main/w") == "w" }
+        let opening = Locked(true)
+        h.runner.launch = { _ in
+            while opening.value { try await Task.sleep(nanoseconds: 2_000_000) }
+            return nil
+        }
+        for (keys, later) in [(["z", "x"], "z"), (["y"], "t")] {
+            opening.mutate { $0 = true }
+            for key in keys { h.engine.key(key) }
+            await waitUntil("the reason") { h.text("main/^notice") == "bad exited with status 1: no disk" }
+            // The link of an earlier key or of the same one opens after that,
+            // and after a key that does nothing.
+            h.engine.key("q")
+            await settle()
+            opening.mutate { $0 = false }
+            await settle()
+            XCTAssertEqual(h.engine.snapshot?.root.children.map(\.id), ["main/^notice", "main/w"], "\(keys)")
+            XCTAssertEqual(h.engine.snapshot?.diagnostics.map(\.code), ["action-failed"])
+            h.engine.key(later)
+            await waitUntil("a success of \(later)") { h.text("main/^notice") == nil }
+            XCTAssertEqual(h.engine.snapshot?.diagnostics, [])
+        }
+        h.engine.key("x")
+        await waitUntil("the reason again") { h.text("main/^notice") != nil }
+        h.resident.hide()
+        h.resident.show()
+        await waitUntil("gone after a hide") { h.engine.isVisible && h.text("main/^notice") == nil }
+    }
+
+    @MainActor
+    func testALinkThatFailsAfterTheHideIsReportedAtTheNextShow() async {
+        // A refused one fails in the same turn as the hide.
+        for action in [#"{ "open": "https://a.example" }"#, #"{ "open": "{{ \"file:///x\" }}", "hide": true }"#] {
+            let h = Harness(config: """
+                { "version": 1, "keys": { "o": \(action) },
+                  "widgets": { "w": { "type": "text", "text": "w" } }, "views": { "main": { "children": ["w"] } } }
+                """)
+            h.log.launchResult = CommandResult(status: 3, stdout: Data(), stderr: Data())
+            h.resident.start(hidden: false)
+            await waitUntil("shown") { h.text("main/w") == "w" }
+            h.engine.key("o")
+            await waitUntil("hidden, then failed") { !h.engine.isVisible && !h.effects.isEmpty }
+            h.resident.show()
+            await waitUntil("the reason") { h.text("main/^notice") != nil }
+            // The same reason again, while that one is on screen.
+            h.engine.key("o")
+            await waitUntil("failed again") { !h.engine.isVisible && h.effects.count == 2 }
+            h.updates = []
+            h.resident.show()
+            await waitUntil("shown again") { h.updates.contains { if case .snapshot = $0 { return true } else { return false } } }
+            XCTAssertNotNil(h.text("main/^notice"), action)
+            h.resident.hide()
+            h.resident.show()
+            await waitUntil("seen once") { h.text("main/^notice") == nil }
+        }
+    }
+
     /// The effects of the `run` actions so far, held by the caller.
     @MainActor
     private func runs(_ recorder: Recorder) -> [RenderActionEffect] {
@@ -650,11 +720,11 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("the second, on top") { h.text("main/flag") == "2" }
         let effects = runs(recorder)
         XCTAssertEqual(effects.count, 2)
-        h.engine.actionFinished(effects[0], error: nil)
+        h.engine.actionFinished(effects[0], click: 1, error: nil)
         _ = await h.runtime.fetchNow("t")
         await settle()
         XCTAssertEqual(h.text("main/flag"), "2", "the second still runs")
-        h.engine.actionFinished(effects[1], error: nil)
+        h.engine.actionFinished(effects[1], click: 2, error: nil)
         await settle()
         XCTAssertEqual(h.text("main/flag"), "2", "until the next fetch")
         _ = await h.runtime.fetchNow("t")
@@ -687,7 +757,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         _ = await h.runtime.fetchNow("m")
         await settle()
         XCTAssertEqual(h.text("main/w"), "playing T LIKED", "the run has not ended")
-        for effect in runs(recorder) { h.engine.actionFinished(effect, error: nil) }
+        for effect in runs(recorder) { h.engine.actionFinished(effect, click: h.engine.click, error: nil) }
         _ = await h.runtime.fetchNow("m")
         await waitUntil("the real title") { h.text("main/w") == "playing T" }
     }

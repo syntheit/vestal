@@ -112,8 +112,23 @@ public final class RenderEngine {
     private var announce = false
     /// Sources whose data an optimistic action replaced.
     private var optimistic: [String: Replacement] = [:]
-    /// Actions that failed lately (`run`), shown in `diagnostics`.
-    private var failures: [RenderDiagnostic] = []
+    /// Why the config file is not in effect; nil when it is.
+    public var configProblem: String? {
+        didSet { if configProblem != oldValue { schedule() } }
+    }
+    /// Actions that failed: until the dashboard hides after showing them, or
+    /// an action of a later click succeeds. Of one click's actions, one that
+    /// works doesn't hide that another failed.
+    private var failures: [Failure] = []
+    /// The number of the click or key whose actions `perform` starts, for
+    /// `actionFinished`.
+    public private(set) var click = 0
+    /// What the line at the top of the view (the last one) and
+    /// `diagnostics` report.
+    var notices: [RenderDiagnostic] {
+        let config = configProblem.map { RenderDiagnostic(field: "config", severity: "error", code: "config-not-loaded", message: $0) }
+        return (config.map { [$0] } ?? []) + failures.map(\.diagnostic)
+    }
     public var now: () -> Date = Date.init
 
     public init(runtime: AppRuntime, loaded: LoadedConfig, view: String? = nil) {
@@ -189,7 +204,7 @@ public final class RenderEngine {
                 tick?.cancel()
                 tick = nil
             }
-            failures = []
+            failures.removeAll(where: \.shown)
             queue.async { [worker] in worker.session.closePopup() }
             send(.visibility(visible: false, view: currentView))
         }
@@ -311,6 +326,7 @@ public final class RenderEngine {
     }
 
     private func perform(_ effects: [RenderActionEffect]) {
+        click += 1
         for effect in effects {
             switch effect {
             case .changed:
@@ -412,26 +428,41 @@ public final class RenderEngine {
         return .object(object)
     }
 
-    /// From the actions handler: a command started by a `run` action
-    /// ended (`error` says why it failed). When it was the source's last one,
-    /// its optimistic data stays only until the next fetch. A failure is
-    /// logged, goes to `diagnostics` and to the UI as a `notify` effect.
-    public func actionFinished(_ effect: RenderActionEffect, error: String?) {
+    private final class Failure: Sendable {
+        let click: Int
+        let diagnostic: RenderDiagnostic
+        @MainActor var shown = false
+
+        init(click: Int, diagnostic: RenderDiagnostic) {
+            self.click = click
+            self.diagnostic = diagnostic
+        }
+    }
+
+    /// From the actions handler: an action of `click` ended (`error` says why
+    /// it failed). When it was the source's last `run`, its optimistic data
+    /// stays only until the next fetch. A failure is logged, shown (`notices`)
+    /// and sent to the UI as a `notify` effect.
+    public func actionFinished(_ effect: RenderActionEffect, click: Int, error: String?) {
         if case .run(_, _, _, _, let optimistic, let source) = effect, optimistic != nil, let source {
             self.optimistic[source]?.runs -= 1
             self.optimistic[source]?.since = runtime.lastStart
         }
-        guard let raw = error else { return }
+        guard let raw = error else {
+            if failures.contains(where: { $0.click < click }) {
+                failures.removeAll { $0.click < click }
+                schedule()
+            }
+            return
+        }
         let scrubbed = runtime.scrub(raw)
         let error = scrubbed.count > 300 ? scrubbed.prefix(300) + "..." : scrubbed
         vestalLog("action: \(error)")
-        failures.append(RenderDiagnostic(id: nil, field: "action", severity: "error", code: "action-failed", message: error))
+        failures.append(Failure(click: click, diagnostic: RenderDiagnostic(
+            id: nil, field: "action", severity: "error", code: "action-failed", message: error)))
         if failures.count > 5 { failures.removeFirst(failures.count - 5) }
         send(.effect(.notify(level: "error", text: error)))
-        if isVisible {
-            fullPending = true
-            schedule()
-        }
+        schedule()
     }
 
     /// For action handlers: the player a `media` source reads now (the
@@ -489,11 +520,12 @@ public final class RenderEngine {
         fullPending = false
         tickPending = false
         evaluating = true
-        let inputs = collectInputs()
+        let inputs = collectInputs(), notices = self.notices, failures = self.failures
         let now = self.now()
         let generation = self.generation, revision = showRevision
         queue.async { [worker, weak self] in
             if full { worker.followSystem() }
+            worker.session.notices = notices
             let data = worker.data(inputs)
             let next = worker.session.render(data: data, now: now, changed: full ? nil : changed, tick: isTick)
             let usesNow = worker.session.usesNow
@@ -506,6 +538,7 @@ public final class RenderEngine {
                     // The session leaves a view that is no longer enabled.
                     if self.showRevision == revision { self.currentView = next.view }
                     self.publish(next, full: full || moved, usesNow: usesNow)
+                    if self.isVisible { for failure in failures { failure.shown = true } }
                 }
                 self.evaluating = false
                 if self.scheduled { self.evaluate() }
@@ -517,7 +550,6 @@ public final class RenderEngine {
         guard isEvaluating else { return }
         var next = fresh
         next.visible = isVisible
-        next.diagnostics += failures
         if full || snapshot?.view != next.view {
             // A show, a resync or a view change: the whole model.
             seq += 1
@@ -709,10 +741,14 @@ public final class RenderActionRunner: RenderActionHandler {
     }
 
     public func perform(_ effect: RenderActionEffect, engine: RenderEngine) {
+        let click = engine.click
+        let finished: @MainActor (String?) -> Void = { [weak engine] in
+            engine?.actionFinished(effect, click: click, error: $0)
+        }
         switch effect {
         case .run(let argv, let env, let timeout, let refreshAfter, _, _):
             guard let name = argv.first, !name.isEmpty else {
-                engine.actionFinished(effect, error: "run: empty command")
+                finished("run: empty command")
                 return
             }
             let run = runCommand
@@ -726,7 +762,7 @@ public final class RenderActionRunner: RenderActionHandler {
                 } catch {
                     failure = "\(name): \(error)"
                 }
-                engine?.actionFinished(effect, error: failure)
+                finished(failure)
                 engine?.refresh(refreshAfter)
             }
         case .open(let target):
@@ -738,29 +774,28 @@ public final class RenderActionRunner: RenderActionHandler {
             let argv = ["xdg-open", operand]
             #endif
             let launch = self.launch
-            Task { @MainActor [weak engine] in
+            Task { @MainActor in
                 do {
-                    if let failure = try await launch(argv)?.failure(of: "\(argv[0]) \(target)") {
-                        engine?.actionFinished(effect, error: failure)
-                    }
+                    let failure = try await launch(argv)?.failure(of: "\(argv[0]) \(target)")
+                    finished(failure)
                 } catch {
-                    engine?.actionFinished(effect, error: "\(argv[0]): \(error)")
+                    finished("\(argv[0]): \(error)")
                 }
             }
         case .openRefused(let target):
             let shown = target.count > 80 ? String(target.prefix(80)) + "..." : target
-            engine.actionFinished(effect, error: "open: refused \(AnyJSON.string(shown).canonicalText()), data-derived targets may only be http, https or mailto links")
+            finished("open: refused \(AnyJSON.string(shown).canonicalText()), data-derived targets may only be http, https or mailto links")
         case .copy(let text):
             #if os(Linux)
             // wl-copy forks to serve the clipboard; the text is an argument.
             let run = runCommand
-            Task { @MainActor [weak engine] in
+            Task { @MainActor in
                 do { _ = try await run(["wl-copy", "--", text], 5, [:]) } catch {
-                    engine?.actionFinished(effect, error: "copy: \(error)")
+                    finished("copy: \(error)")
                 }
             }
             #else
-            engine.actionFinished(effect, error: "copy: no UI to put the text on the clipboard")
+            finished("copy: no UI to put the text on the clipboard")
             #endif
         case .refresh(let names):
             engine.refresh(names)
@@ -771,7 +806,7 @@ public final class RenderActionRunner: RenderActionHandler {
             case "playPause": provider.playPause()
             case "next": provider.next()
             case "previous": provider.previous()
-            default: engine.actionFinished(effect, error: "media: unknown command \"\(command)\"")
+            default: finished("media: unknown command \"\(command)\"")
             }
         case .audio(let command, _):
             guard let audio else { return }
@@ -779,11 +814,11 @@ public final class RenderActionRunner: RenderActionHandler {
             case "toggleMute": audio.toggleMute()
             case "volumeUp": audio.volumeUp()
             case "volumeDown": audio.volumeDown()
-            default: engine.actionFinished(effect, error: "audio: unknown command \"\(command)\"")
+            default: finished("audio: unknown command \"\(command)\"")
             }
         case .timer(let command, let source):
             guard TimerStore.commands.contains(command) else {
-                engine.actionFinished(effect, error: "timer: unknown command \"\(command)\"")
+                finished("timer: unknown command \"\(command)\"")
                 return
             }
             TimerStore.shared.apply(command, settings: engine.timerSettings(source: source), at: engine.now())
@@ -799,7 +834,7 @@ public final class RenderActionRunner: RenderActionHandler {
                         return "\(error)"
                     }
                 }.value
-                if let failure { engine?.actionFinished(effect, error: failure) }
+                finished(failure)
                 // The list reads the file again, ticked or not.
                 if let source { engine?.refresh([source]) }
             }

@@ -129,6 +129,11 @@ public struct LoadedConfig: Equatable, Sendable {
     /// The file couldn't be read or parsed; the defaults are in effect.
     public var hasErrors: Bool { warnings.contains { $0.isError } }
 
+    /// Why, with the file's path.
+    var problems: String {
+        "\(path ?? "the config"): " + warnings.filter(\.isError).map(\.description).joined(separator: "; ")
+    }
+
     /// The warnings as a running vestal reports them (its log, `status`).
     public var runtimeWarnings: [String] {
         warnings.map { $0.isError ? "\($0); using the built-in defaults" : $0.description }

@@ -23,7 +23,8 @@ import Foundation
 // A reload reads and merges the file again, hands the runtime the new
 // sources (unchanged ones keep their data), registers the hotkey again if it
 // changed and rebuilds the dashboard. A file that can't be read or parsed
-// changes nothing: the running config stays and `vestal status` says why.
+// changes nothing: the running config stays, and a line at the top of the
+// dashboard and `vestal status` say why.
 // Deleting the file (with no $VESTAL_CONFIG) goes back to the built-in
 // defaults, as a start without it would; a link whose target is missing is a
 // file that can't be read.
@@ -160,6 +161,7 @@ public final class Resident {
         self.watchedPath = watchedPath
         self.stats = stats
         engine = RenderEngine(runtime: runtime, loaded: loaded)
+        if loaded.hasErrors { engine.configProblem = "\(loaded.problems); using the built-in defaults" }
         engine.actions = actions ?? RenderActionRunner()
         engine.onHide = { [weak self] in self?.hide() }
     }
@@ -259,9 +261,11 @@ public final class Resident {
         let model = RenderConfigModel(loaded: loaded)
         if let view, model.views[view] == nil { return nil }
         let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
+        let notices = engine.notices
         return await Task.detached {
             let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
             let session = RenderSession(model: model, view: view)
+            session.notices = notices
             var snapshot = session.render(data: data, now: now)
             for key in press where session.key(key, data: data, now: now).contains(.changed) {
                 snapshot = session.render(data: data, now: now)
@@ -447,13 +451,14 @@ public final class Resident {
         let fresh = load()
         if fresh.hasErrors {
             // The loader falls back to the defaults; a reload keeps what runs.
-            let problems = fresh.warnings.filter(\.isError).map(\.description).joined(separator: "; ")
-            let file = fresh.path ?? "the config"
-            reloadProblem = "reload: \(file): \(problems); the previous config stays in effect"
-            vestalLog(reloadProblem ?? "")
-            return .failure("\(file): \(problems); the previous config stays in effect")
+            let problem = "\(fresh.problems); the previous config stays in effect"
+            reloadProblem = "reload: \(problem)"
+            engine.configProblem = problem
+            vestalLog("reload: \(problem)")
+            return .failure(problem)
         }
         reloadProblem = nil
+        engine.configProblem = nil
         guard fresh != loaded else {
             // Nothing changed, but the secrets may have, and a previously
             // refused hotkey still deserves another try (the other app may
