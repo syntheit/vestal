@@ -349,15 +349,23 @@ public final class SecretStore: @unchecked Sendable {
         return urls.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1?...")
     }
 
-    /// `source` with its load-time text evaluated.
-    public func resolve(_ source: SourceConfig) async throws -> SourceConfig {
-        try fill(source, with: try await values(for: source))
-    }
-
     /// Fetches `source` with its load-time text evaluated. If the server
     /// refuses the request (HTTP 401 or 403), the secrets it sent are read
-    /// again, and when one has changed the fetch runs once more.
+    /// again, and when one has changed the fetch runs once more. Neither the
+    /// result's `info` nor the error holds a secret.
     func fetch(_ source: SourceConfig, name: String = "", with fetcher: SourceFetcher) async throws -> FetchResult {
+        do {
+            var result = try await send(source, name: name, with: fetcher)
+            result.info = result.info.map(scrub)
+            return result
+        } catch {
+            var error = error as? SourceError ?? SourceError(AppRuntime.describe(error))
+            error.description = scrub(error.description)
+            throw error
+        }
+    }
+
+    private func send(_ source: SourceConfig, name: String, with fetcher: SourceFetcher) async throws -> FetchResult {
         let sent = try await values(for: source)
         let first: Result<FetchResult, Error>
         do {

@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The homelab presets (containers, tailnet, uptimeMonitors, backups,
@@ -292,8 +292,7 @@ final class HomelabTests: XCTestCase {
         """#
         let pack = try source(definition, secrets: #"{"aria":{"env":"ARIA_TOKEN"}}"#)
         let store = SecretStore(["aria": SecretConfig(env: "ARIA_TOKEN")], environment: ["ARIA_TOKEN": "s3cret"])
-        let resolved = try await store.resolve(pack)
-        _ = try await LiveFetcher().fetch(resolved)
+        _ = try await store.fetch(pack, with: LiveFetcher())
         let sent = try XCTUnwrap(server.requests.first)
         XCTAssertEqual(sent.method, "POST")
         XCTAssertEqual(sent.contentType, "application/json")
