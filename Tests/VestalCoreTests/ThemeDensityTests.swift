@@ -104,6 +104,28 @@ final class ThemeDensityTests: XCTestCase {
         }
     }
 
+    /// A section is hidden with its children, and keeps its ids and its title otherwise.
+    func testSectionHidesWithItsChildren() throws {
+        let hidden = #"{ "type": "text", "source": "claude", "text": "{{ .a }}" }"#
+        for density in ["comfortable", "compact"] {
+            func section(_ rest: String, _ sources: [String: JQValue] = [:]) throws -> RenderNode {
+                try snapshot(#""w": { "type": "section", "title": "Plan" \#(rest) }"#, sources, density: density).root
+            }
+            XCTAssertEqual(try section(#", "children": [\#(hidden), \#(hidden)]"#).children.count, 0, density)
+            XCTAssertEqual(try section(#", "children": [{ "type": "section", "title": "In", "children": [\#(hidden)] }]"#).children.count, 0, density)
+            XCTAssertEqual(try section("").node(withId: "main/w/0") != nil, true, density)
+            let one = try section(#", "children": [\#(hidden), { "type": "text", "text": "b" }]"#)
+            XCTAssertEqual(one.node(withId: "main/w")?.children.map(\.id), ["main/w/0", "main/w/2"], density)
+            let loaded = try section(#", "children": [\#(hidden)]"#, ["claude": ["a": "b"]])
+            XCTAssertEqual(loaded.node(withId: "main/w")?.children.map(\.id), ["main/w/0", "main/w/1"], density)
+        }
+        // The heading itself may be hidden, or have an id.
+        let stack = #""w": { "type": "stack", "hideEmpty": true, "children": [{ "type": "text", "id": "h", "text": "h", "when": "\#("$sources.system != null")" }, \#(hidden)] }"#
+        XCTAssertEqual(try snapshot(stack).root.children.count, 0)
+        XCTAssertEqual(try snapshot(stack, ["system": ["a": 1]]).root.children.count, 0)
+        XCTAssertEqual(texts(try snapshot(stack, ["claude": ["a": "b"]])), ["b"])
+    }
+
     /// The items may name sources of their own.
     func testKeyValueListWithoutASourceOfItsOwn() throws {
         let list = #""w": { "type": "keyValueList", "title": "", "items": [{ "label": "A", "source": "claude", "pick": "a" }] }"#

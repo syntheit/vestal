@@ -2109,7 +2109,7 @@ A preset can't be edited in place: a template of your own with a preset's name i
 
 ### `section`
 
-A titled block: the title in upper case (size 11, bold, `dim`, tracking 1.5) followed by a thin rule, then `children`. It fills the width.
+A titled block: the title in upper case (size 11, bold, `dim`, tracking 1.5) followed by a thin rule, then `children`. It fills the width. When none of its children is drawn, because their data has not arrived for example, the title is hidden too; a `section` written without `children` is a title by itself.
 
 ```json
 { "type": "section", "title": "Disks", "source": "system", "children": [
@@ -2498,7 +2498,7 @@ Under Home Manager: `programs.vestal.settings.sources.forecast = { type = "openM
 
 ### `aiPlan`
 
-Claude and Codex plan windows, one full-width bar each: the label (`5 hours`, `Week`, and a `<model> week` for each of Claude's per-model windows), the percentage and when it resets (`resets 19:20` within a day, else `resets Wed`). The weekly bars carry a white tick where usage would be at an even pace through the week: the elapsed share of the window, found from `resetsAt` (the windows are 5 hours and 7 days long). A bar turns red from 90%. A plan badge follows the service's name when known: Codex says its plan; Claude's usage endpoint doesn't, so set `claudePlan`. A service with no data yet is left out. See `vestal docs ai-usage`.
+Claude and Codex plan windows, one full-width bar each: the label (`5 hours`, `Week`, and a `<model> week` for each of Claude's per-model windows), the percentage and when it resets (`resets 19:20` within a day, else `resets Wed`). The weekly bars carry a white tick where usage would be at an even pace through the week: the elapsed share of the window, found from `resetsAt` (the windows are 5 hours and 7 days long). A bar turns red from 90%. A plan badge follows the service's name when known: Codex says its plan; Claude's usage endpoint doesn't, so set `claudePlan`. A service with no data yet is left out; without any, so is the line about the tick. See `vestal docs ai-usage`.
 
 | Parameter | Default | |
 |---|---|---|
@@ -4540,7 +4540,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 ### `stack`
 
-Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`).
+Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`). `hideEmpty: true` is for a stack whose first child is a heading: the stack is hidden when none of its other children is drawn. A heading written without other children stays.
 
 ```json
 { "type": "stack", "gap": 4, "align": "center", "children": [

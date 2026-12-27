@@ -34747,6 +34747,25 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "hideEmpty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "For a stack whose first child is a heading: hide it when no other child is drawn. A heading written alone stays.",
+          "examples": [
+            true
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "hideWhenOff": {
           "description": "Hide the row while the player is not running or has nothing loaded.",
           "examples": [
@@ -38701,7 +38720,7 @@
     },
     "widget.section": {
       "additionalProperties": false,
-      "description": "A titled block: upper-case header with a rule, then the children",
+      "description": "A titled block: upper-case header with a rule, then the children. Hidden when none of them is drawn",
       "properties": {
         "action": {
           "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
@@ -40475,6 +40494,26 @@
           "examples": [
             24,
             "fill"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "hideEmpty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": false,
+          "description": "For a stack whose first child is a heading: hide it when no other child is drawn. A heading written alone stays.",
+          "examples": [
+            true
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"

@@ -21,7 +21,7 @@ extension DefaultPresets {
     public static let compactJSON = #"""
     {
       "section": {
-        "type": "stack", "gap": { "param": "gap" }, "align": "start", "width": "fill",
+        "type": "stack", "gap": { "param": "gap" }, "align": "start", "width": "fill", "hideEmpty": true,
         "children": [
           { "type": "text", "text": { "param": "title" },
             "style": { "size": 9, "weight": "semibold", "color": "dim", "tracking": 1.2, "case": "upper" } },

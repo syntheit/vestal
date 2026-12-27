@@ -250,6 +250,7 @@ extension DefaultPresets {
         },
         "widget": {
           "type": "stack", "gap": 12, "width": "fill",
+          "when": "$show | any((if . == \"claude\" then $claudeSource elif . == \"codex\" then $codexSource else null end) | if type == \"string\" then meta(.).loaded else . != null end)",
           "children": [
             { "type": "list", "gap": 12, "width": "fill", "rowId": ".",
               "items": "$show | map(select(. == \"claude\" or . == \"codex\")) | uniq_by(.)",

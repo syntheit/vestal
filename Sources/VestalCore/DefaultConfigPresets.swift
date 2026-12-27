@@ -18,14 +18,14 @@ public enum DefaultPresets {
     public static let json = #"""
     {
       "section": {
-        "description": "A titled block: upper-case header with a rule, then the children",
+        "description": "A titled block: upper-case header with a rule, then the children. Hidden when none of them is drawn",
         "params": {
           "title": { "type": "text", "default": "" },
           "children": { "type": "widgets", "default": [] },
           "gap": { "type": "number", "default": 8 }
         },
         "widget": {
-          "type": "stack", "gap": { "param": "gap" }, "align": "start", "width": "fill",
+          "type": "stack", "gap": { "param": "gap" }, "align": "start", "width": "fill", "hideEmpty": true,
           "children": [
             { "type": "row", "gap": 8, "width": "fill", "children": [
               { "type": "text", "text": { "param": "title" }, "style": { "size": 11, "weight": "bold", "color": "dim", "tracking": 1.5, "case": "upper" } },

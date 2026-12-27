@@ -463,7 +463,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 
 | Type | Main fields (defaults) | |
 |---|---|---|
-| `stack` | `children`, `gap` (8), `align` (`start`; `center`, `end`, `stretch`), `justify` (`start`; `center`, `end`, `between`) | Children top to bottom. |
+| `stack` | `children`, `gap` (8), `align` (`start`; `center`, `end`, `stretch`), `justify` (`start`; `center`, `end`, `between`), `hideEmpty` (`false`) | Children top to bottom. `hideEmpty`: the first child is a heading, and the stack is hidden when no other child is drawn. |
 | `row` | as `stack`; `align` defaults to `center` and also takes `baseline` | Children left to right. |
 | `grid` | `children`, `columns` (2: a count, or a list of `{width: number \| "fill" \| "fit", align}`), `gap` (12), `rowGap` (`gap`) | Children row by row in aligned columns. |
 | `list` | `items` (expr, or a JSON array), `filter`, `sortBy` (expr), `reverse`, `limit`, `row` (a widget; `.` is the item), `rowId` (expr, default the index), `direction` (`column`; `row`, `grid`), `columns` (2), `gap` (8), `empty` (text or widget; default hide) | An array as rows. Give `rowId` a real id (`.url`, `.id`) so a refresh redraws only the rows that changed. |
@@ -498,7 +498,7 @@ Formats (`format` on `text`, `stat`, `keyValue` items and table columns) are sho
 
 | Type | Parameters (defaults) | |
 |---|---|---|
-| `section` | `title` (text), `children` (widgets), `gap` (8) | A titled block: the upper-case header with a rule, then the children. Width `fill`. |
+| `section` | `title` (text), `children` (widgets), `gap` (8) | A titled block: the upper-case header with a rule, then the children. Hidden when none of them is drawn; without `children` the title stays. Width `fill`. |
 | `stat` | `label`, `value` (expr, required), `format`, `prefix`, `suffix`, `delta` (expr), `deltaFormat` (`fixed:2`), `deltaSuffix` (`%`), `trend` (`up-good`; `up-bad`, `none`), `size` (`md`; `sm`, `lg`), `color` (`text`) | A big value with a label over it and an optional delta (`▲`/`▼`, colored by `trend`). |
 | `badge` | `text`, `icon`, `color` (`accent`) | A small pill: 10-point semibold text in `color` on `color` at 15%. |
 
