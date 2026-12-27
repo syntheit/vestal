@@ -51,16 +51,19 @@
     },
     "reviews": {
       "type": "reviewQueue",
-      "limit": 5
+      "limit": 5,
+      "numberKeys": false
     },
     "reviewsAll": {
       "type": "reviewQueue",
-      "limit": 9
+      "limit": 9,
+      "numberKeys": false
     },
     "mine": {
       "type": "reviewQueue",
       "search": "is:pr is:open author:@me archived:false",
-      "limit": 6
+      "limit": 6,
+      "numberKeys": false
     },
     "ci": {
       "type": "ciStatus",

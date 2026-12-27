@@ -78,6 +78,23 @@ final class StarterTests: XCTestCase {
         }
     }
 
+    /// A page's key opens it from every page, whatever the widgets there bind.
+    func testEveryPageKeyWorksOnEveryPage() throws {
+        let samples = SampleTests.library.samples
+        for starter in loaded().starters {
+            let sample = try XCTUnwrap(samples.first { $0.name == "starter-" + starter.id }, starter.id)
+            for page in starter.pages {
+                let render = try FixtureRender(sample, view: page.name)
+                _ = render.render()
+                for info in render.session.viewInfos {
+                    guard let key = info.key else { continue }
+                    XCTAssertEqual(render.session.binding(for: key)?.action, .object(["view": .string(info.name)]),
+                                   "\(starter.id)/\(page.name): \(key)")
+                }
+            }
+        }
+    }
+
     // MARK: vestal init
 
     func run(_ arguments: [String], environment: [String: String] = [:], home: String = "/nonexistent",
