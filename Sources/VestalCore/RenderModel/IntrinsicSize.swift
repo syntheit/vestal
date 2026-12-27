@@ -2,7 +2,7 @@ import Foundation
 
 extension RenderNode {
     /// The natural size of a node's content, without padding.
-    public enum IntrinsicSize: Equatable {
+    public enum IntrinsicSize: Equatable, Sendable {
         /// The type doesn't fix it: ask the content (texts and containers).
         case measured
         case fixed(width: Double, height: Double)
@@ -10,9 +10,9 @@ extension RenderNode {
         case square(Double)
     }
 
-    /// The content's natural size in every UI. The core gives most charts a
-    /// size of their own; theirs here are for models that don't. A spacer's
-    /// `min` counts along the axis of the stack it is in.
+    /// The content's natural size in every UI. The core usually sets a chart's
+    /// width and height; the chart sizes here are for models that leave them
+    /// out. A spacer's `min` counts along the axis of the stack it is in.
     public func intrinsicSize(parentAxis: RenderAxis?) -> IntrinsicSize {
         switch content {
         case .stack, .grid, .text, .unknown: return .measured
