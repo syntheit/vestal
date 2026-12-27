@@ -186,18 +186,17 @@ extension RenderTheme {
     /// `dim` set or a light palette.
     public var backdropCap: Double {
         func luma(_ name: String) -> Double {
-            let c = channels(name)
-            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+            let c = color(name)
+            return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
         }
         let bg = luma("bg")
         return dim != nil || bg >= luma("text") ? 1 : max(0.30, bg)
     }
 
-    /// Red, green, blue and alpha of a palette color, 0...1.
-    private func channels(_ name: String) -> [Double] {
-        let hex = colors[name].flatMap(RenderPalette.hex) ?? Self.tokyoNight[name]!
-        let value = UInt64(hex.dropFirst(), radix: 16) ?? 0xff
-        return [24, 16, 8, 0].map { Double((value >> $0) & 0xff) / 255 }
+    /// A node color: a palette name, hex, or either with `@alpha`. An
+    /// unknown name draws as `text`, as check-config promises.
+    public func color(_ spec: String) -> RGBA {
+        RGBA(spec, palette: colors) ?? RGBA(spec, palette: Self.tokyoNight) ?? (spec == "text" ? .white : color("text"))
     }
 
     /// `theme.dim` from the config: a number clamped to 0...1 (check-config
@@ -230,9 +229,9 @@ extension RenderTheme {
     /// lays the tint itself), the window is clear: the capture, tint and
     /// aurora are one opaque layer that fades in over the desktop.
     public func linuxWindowCSS(selfBackdrop: Bool) -> String {
-        let bg = channels("bg")
-        let alpha = selfBackdrop ? 0 : bg[3] * windowAlpha(defaultDim: Self.linuxDim)
-        return "window.vestal { background-color: \(Format.cssRGBA(red: bg[0], green: bg[1], blue: bg[2], alpha: alpha)); }"
+        let bg = color("bg")
+        let alpha = selfBackdrop ? 0 : bg.a * windowAlpha(defaultDim: Self.linuxDim)
+        return "window.vestal { background-color: \(Format.cssRGBA(red: bg.r, green: bg.g, blue: bg.b, alpha: alpha)); }"
     }
 }
 

@@ -751,7 +751,7 @@ final class RenderPass {
         }
         bar.color = barColor
         bar.trackColor = w["trackColor"].flatMap { color($0, id: id, field: "trackColor", scope: s, value: nil) }
-            ?? model.palette.hexValue(barColor).map { RenderPalette.withAlpha($0, 0.15) }
+            ?? model.palette.rgba(barColor)?.withAlpha(0.15).hex
         var barNode = RenderNode(id: "\(id)/1", .bar(bar))
         barNode.width = length(w["width"], id: id, field: "width", scope: s) ?? .fill
         barNode.height = length(w["height"], id: id, field: "height", scope: s) ?? .points(6 * scope.style.scale)
@@ -810,7 +810,7 @@ final class RenderPass {
             thickness: (number(w["thickness"], id: id, field: "thickness", scope: s) ?? 6) * scope.style.scale,
             color: ringColor,
             trackColor: w["trackColor"].flatMap { color($0, id: id, field: "trackColor", scope: s, value: nil) }
-                ?? model.palette.hexValue(ringColor).map { RenderPalette.withAlpha($0, 0.15) },
+                ?? model.palette.rgba(ringColor)?.withAlpha(0.15).hex,
             center: center)
         // A widget of its own in the middle (a time and a line under it).
         if case .object(let widget)? = w["center"] {

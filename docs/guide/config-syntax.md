@@ -117,7 +117,7 @@ Anywhere a color goes:
 | Form | Example |
 |---|---|
 | A palette name | `"accent"`, `"good"`, `"warn"`, `"bad"`, `"subtle"`, `"dim"`, `"blue"`, `"purple"` |
-| Hex, optionally with alpha | `"#7aa1f7"`, `"#7aa1f780"` |
+| Hex, optionally with alpha | `"#7aa1f7"`, `"#7aa1f780"`, `"#fff"`, `"#fff8"` |
 | A color at an opacity | `"accent@0.15"` |
 | Thresholds | `{"steps": [[0, "good"], [70, "warn"], [90, "bad"]]}`: the last step at or under the value |
 | An expression | `{"expr": "if .ok then \"good\" else \"bad\" end"}` |

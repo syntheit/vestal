@@ -244,7 +244,7 @@ private struct Walker {
                         wrongType(entry, "\(path).colors[\(i)]", expected: "a string", "ignored")
                         continue
                     }
-                    if v04.palette.hexValue(text) == nil {
+                    if v04.palette.resolve(text) == nil {
                         add(.invalidValue, "\(path).colors[\(i)]", "unknown color \"\(text)\"; ignored", code: "unknown-color", found: text)
                     }
                 }

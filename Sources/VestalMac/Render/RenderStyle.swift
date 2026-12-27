@@ -10,35 +10,7 @@ import VestalCore
 // the system font's designs (or `theme.fonts`), and the icon mode. The GTK
 // UI's ThemeState does the same for Pango.
 
-/// An sRGB color with alpha, parsed from the model's `#rrggbbaa`.
-struct RenderRGBA: Equatable {
-    var r: Double, g: Double, b: Double, a: Double
-
-    static let white = RenderRGBA(r: 1, g: 1, b: 1, a: 1)
-
-    init(r: Double, g: Double, b: Double, a: Double) {
-        self.r = r
-        self.g = g
-        self.b = b
-        self.a = a
-    }
-
-    /// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
-    init?(hex: String) {
-        guard hex.hasPrefix("#") else { return nil }
-        var digits = Array(hex.dropFirst())
-        if digits.count == 3 || digits.count == 4 { digits = digits.flatMap { [$0, $0] } }
-        guard digits.count == 6 || digits.count == 8,
-              let value = UInt64(String(digits), radix: 16) else { return nil }
-        let bytes = digits.count == 8 ? value : (value << 8) | 0xff
-        r = Double((bytes >> 24) & 0xff) / 255
-        g = Double((bytes >> 16) & 0xff) / 255
-        b = Double((bytes >> 8) & 0xff) / 255
-        a = Double(bytes & 0xff) / 255
-    }
-
-    func withAlpha(_ factor: Double) -> RenderRGBA { RenderRGBA(r: r, g: g, b: b, a: a * factor) }
-
+extension RGBA {
     var color: Color { Color(.sRGB, red: r, green: g, blue: b, opacity: a) }
 }
 
@@ -54,44 +26,28 @@ enum RenderIconMode: String {
 struct RenderStyle {
     let theme: RenderTheme
     let iconMode: RenderIconMode
-    private let palette: [String: RenderRGBA]
+    private let palette: [String: RGBA]
 
     init(_ theme: RenderTheme, iconMode: RenderIconMode? = nil) {
         self.theme = theme
         self.iconMode = iconMode ?? theme.icons.mode.flatMap(RenderIconMode.init(rawValue:)) ?? .native
-        // Every palette name, resolved once (a name may name another).
-        var palette: [String: RenderRGBA] = [:]
-        for name in Set(theme.colors.keys).union(RenderTheme.tokyoNight.keys) {
-            if let c = Self.resolve(name, theme: theme, depth: 0) { palette[name] = c }
-        }
-        self.palette = palette
+        // Every palette name, resolved once.
+        let names = Set(theme.colors.keys).union(RenderTheme.tokyoNight.keys)
+        palette = Dictionary(uniqueKeysWithValues: names.map { ($0, theme.color($0)) })
     }
 
     static let `default` = RenderStyle(RenderTheme())
 
     // MARK: Colors
 
-    /// A node color: a palette name, `#hex`, or either with `@alpha`. An
-    /// unknown name draws as `text`, as check-config promises.
-    func rgba(_ spec: String?, default fallback: String = "text") -> RenderRGBA {
+    /// `RenderTheme.color`, with the palette's names looked up once.
+    func rgba(_ spec: String?, default fallback: String = "text") -> RGBA {
         let spec = spec ?? fallback
-        if let hit = palette[spec] { return hit }
-        return Self.resolve(spec, theme: theme, depth: 0) ?? palette["text"] ?? .white
+        return palette[spec] ?? theme.color(spec)
     }
 
     func color(_ spec: String?, default fallback: String = "text") -> Color {
         rgba(spec, default: fallback).color
-    }
-
-    private static func resolve(_ spec: String, theme: RenderTheme, depth: Int) -> RenderRGBA? {
-        guard depth < 8 else { return nil }
-        if let at = spec.lastIndex(of: "@"), let factor = Double(spec[spec.index(after: at)...]) {
-            return resolve(String(spec[..<at]), theme: theme, depth: depth + 1)?.withAlpha(factor)
-        }
-        if spec.hasPrefix("#") { return RenderRGBA(hex: spec) }
-        if let value = theme.colors[spec] { return resolve(value, theme: theme, depth: depth + 1) }
-        if let value = RenderTheme.tokyoNight[spec] { return RenderRGBA(hex: value) }
-        return nil
     }
 
     // MARK: Fonts
