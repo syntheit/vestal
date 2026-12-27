@@ -60,7 +60,7 @@ Nothing in the config stops vestal from starting. `vestal check-config` reports 
 
 ## Checking a config
 
-- `vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]` checks `path` (`-` reads stdin), or the file vestal would load: layers merged, templates expanded. Each finding has a severity (`error`: that part won't work; `warning`: ignored or defaulted; `info`: advice), a code, a JSON pointer into the file it belongs to, its line and column, and a did-you-mean where one fits. Expressions are compiled, so a typo in jq is reported with its position. `--json` prints the same as data (`counts`, `diagnostics`). `--commands` lists the programs the config can run (some are missing, see `vestal docs cli`), where each is defined and whether it is on `PATH`. Exit status: 0 when the file is used (warnings and infos allowed), 1 when it cannot be read or parsed (vestal would run on the built-in defaults), 2 for bad usage, 3 when there are errors (or warnings, with `--strict`).
+- `vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]` checks `path` (`-` reads stdin), or the file vestal would load: layers merged, templates expanded. Each finding has a severity (`error`: that part won't work; `warning`: ignored or defaulted; `info`: advice), a code, a JSON pointer into the file it belongs to, its line and column, and a did-you-mean where one fits. Expressions are compiled, so a typo in jq is reported with its position. `--json` prints the same as data (`counts`, `diagnostics`). `--commands` lists the programs the config can run, the files it reads and the addresses it asks or links to, each with where it is defined (`vestal docs cli`). Exit status: 0 when the file is used (warnings and infos allowed), 1 when it cannot be read or parsed (vestal would run on the built-in defaults), 2 for bad usage, 3 when there are errors (or warnings, with `--strict`).
 - `vestal print-config [path|-]` prints the effective config: all three layers merged, as pretty JSON with sorted keys. `--origins` prints each value with the layer that set it, `--expanded` the config after template expansion and the legacy adapter, `--templates` every template, built-ins included.
 - `vestal render`, `vestal eval`, `vestal explain`, `vestal sources` and `vestal fetch` show what a config does with real data. `vestal docs cli` describes them.
 
@@ -660,7 +660,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 | `toggleTodo` | text: the markdown file; `line`, `match`, `hash` | Ticks one open task of a [`checklist` file source](#file) off, `[ ]` to `[x]`: one byte of the file changes, and only if the file is still what was read (size and SHA-256 compared) and the line is still that task. Written through a temporary file and a rename. See `vestal docs actions`. | no |
 | `hide` | `true` | Hide the dashboard. | |
 
-Every action also takes `hide: true` or `false` to override the last column. `vestal check-config --commands` lists the `run` argv it finds; `vestal docs cli` says what it misses.
+Every action also takes `hide: true` or `false` to override the last column. `vestal check-config --commands` lists the `run` argvs and what the links open.
 
 ```json
 {

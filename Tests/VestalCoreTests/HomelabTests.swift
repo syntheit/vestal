@@ -572,7 +572,7 @@ final class HomelabTests: XCTestCase {
         let report = try XCTUnwrap(json(output.stdout).objectValue)
         XCTAssertEqual(report["missing"], .array([.string("vestal-no-such-docker")]))
         let program = try XCTUnwrap(report["programs"]?.arrayValue?.first?.objectValue)
-        XCTAssertEqual(program["usedBy"], .array([.string("widget \"c\"")]), "the widget, not the source's hash")
+        XCTAssertEqual(program["usedBy"], .array([.string("an inline source of widget \"c\" (containers)")]), "the widget, not the source's hash")
         // And with nothing fetched, nothing is drawn.
         let directory = try makeTemporaryDirectory()
         let picture = RenderCommands.render(["--config", path.path, "--data", directory.path, "--format", "text"],

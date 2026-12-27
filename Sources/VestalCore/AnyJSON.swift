@@ -6,7 +6,7 @@ import Foundation
 // layer and only then decoded into `Config` (see ConfigLoader). Encoding
 // round-trips losslessly.
 
-public enum AnyJSON: Codable, Equatable, Sendable {
+public enum AnyJSON: Codable, Hashable, Sendable {
     case string(String)
     case int(Int)
     case double(Double)

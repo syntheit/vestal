@@ -186,7 +186,7 @@ final class DevWidgetsTests: XCTestCase {
             let text = #"{ "version": 1, "sources": { "s": { "type": "http", "url": "https://a.example", \#(field) } } }"#
             XCTAssertNotNil(ConfigLoader.load(data: Data(text.utf8)).config.secrets["github"], field)
             let user = try XCTUnwrap(Self.object(Data(text.utf8)))
-            let entries = ConfigCommands.commandEntries(user: user, platform: .linux, environment: ["PATH": "/nonexistent"])
+            let entries = ConfigReach(user: user, platform: .macos, environment: ["PATH": "/nonexistent"]).programs
             XCTAssertEqual(entries.map(\.argv), [["gh", "auth", "token"]], field)
         }
     }
@@ -213,7 +213,7 @@ final class DevWidgetsTests: XCTestCase {
           "flake": { "type": "flakeInputs", "path": "~/config", "behind": true } },
           "views": { "main": { "children": ["reviews", "commits", "flake"] } } }
         """#.utf8)))
-        let entries = ConfigCommands.commandEntries(user: user, platform: .linux, environment: ["PATH": "/nonexistent"])
+        let entries = ConfigReach(user: user, platform: .macos, environment: ["PATH": "/nonexistent"]).programs
         let programs = entries.map { $0.argv.first ?? "" }
         XCTAssertEqual(programs.sorted(), ["gh", "nix", "sh"])
         let nix = try XCTUnwrap(entries.first { $0.argv.first == "nix" })

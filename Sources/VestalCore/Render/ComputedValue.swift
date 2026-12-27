@@ -17,7 +17,7 @@ import Foundation
 // pass takes for nothing.
 
 enum ComputedValue {
-    private static let key = "$computed"
+    static let key = "$computed"
 
     /// Stands for a value that is computed only when the popup opens.
     static let unknown = mark(.object(["expr": .string("null")]))

@@ -79,4 +79,4 @@ A key that is held down runs its action once. Only moving through the pages, `vi
 }
 ```
 
-Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one; `vestal docs cli` says what it misses.
+Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).

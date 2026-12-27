@@ -101,6 +101,32 @@ extension HTTPURLResponse {
     var isSuccess: Bool { (200..<300).contains(statusCode) }
 }
 
+extension SourceConfig {
+    /// The program a fetch runs: `argv`, or the type's own. Nil for a type
+    /// that runs none, and for `claude` when only the API is asked.
+    var program: [String]? {
+        switch type {
+        case "command": return argv
+        case "claude": return backend == "api" ? nil : argv ?? ClaudeUsage.defaultArgv
+        case "codex": return argv ?? CodexRateLimits.defaultArgv
+        case "flake": return (argv ?? FlakeInputs.defaultArgv) + [path ?? ""]
+        default: return nil
+        }
+    }
+
+    /// What a built-in type starts besides: the volume and the players on Linux
+    /// (LinuxCommandProviders; `playerctl`'s arguments vary), and the keychain
+    /// that may hold Claude Code's login on macOS (ClaudeOAuthUsage).
+    func helper(on platform: ConfigPlatform) -> [String]? {
+        switch (platform, type) {
+        case (.linux, "system"): return ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]
+        case (.linux, "media"): return ["playerctl"]
+        case (.macos, "claude") where backend != "cli": return ClaudeOAuthUsage.keychainArgv
+        default: return nil
+        }
+    }
+}
+
 /// What the platform gives the built-in source types. Missing pieces make
 /// their sources report unknown values rather than fail.
 public struct SourcePlatform: Sendable {
@@ -221,7 +247,7 @@ public struct LiveFetcher: SourceFetcher {
             if source.argv != nil, source.backend != "api", !allowCommands {
                 throw SourceError("not loaded (draft: pass --allow-commands)")
             }
-            let argv = source.argv ?? ClaudeUsage.defaultArgv
+            let argv = source.program ?? []
             let directory = SnapshotCache.platformDirectory(home: home)
             let moment = now()
             let data = try await ClaudeOAuthUsage.fetch(
@@ -231,7 +257,7 @@ public struct LiveFetcher: SourceFetcher {
         case "codex":
             // A draft may not pick the program; plain `codex app-server` is fine.
             if source.argv != nil, !allowCommands { throw SourceError("not loaded (draft: pass --allow-commands)") }
-            return FetchResult(data: try await CodexRateLimits.fetch(argv: source.argv ?? CodexRateLimits.defaultArgv,
+            return FetchResult(data: try await CodexRateLimits.fetch(argv: source.program ?? [],
                                                                      now: now()).canonicalData())
         case "astro":
             // Computed here, offline; "today" is the local calendar day.
@@ -342,7 +368,7 @@ public struct LiveFetcher: SourceFetcher {
     private func readFlake(_ source: SourceConfig) async throws -> FetchResult {
         guard allowCommands else { throw SourceError("not loaded (draft: pass --allow-commands)") }
         let path = source.path ?? ""
-        let argv = (source.argv ?? FlakeInputs.defaultArgv) + [path]
+        let argv = source.program ?? []
         let result = try await CommandRunner.run(argv, timeout: source.timeoutSeconds,
                                                  maxStdout: Self.maxBytes, maxStderr: Self.maxStderr)
         if let failure = result.failure(of: argv[0]) { throw SourceError(failure) }

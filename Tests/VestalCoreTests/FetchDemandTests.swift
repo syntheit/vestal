@@ -294,6 +294,29 @@ final class FetchDemandTests: XCTestCase {
             """, shown: ["host:nas"])
     }
 
+    /// The presets that read sources by the names in their parameters.
+    @MainActor
+    func testHealthAndKeyValueListsFetchOnlyWhatTheyName() async {
+        for density in ["comfortable", "compact"] {
+            let more = #""theme": { "density": "\#(density)" },"#
+            await check(reading: ["a", "b"], #"{ "type": "keyValueList", "source": "a", "items": [{ "label": "x", "pick": "x" }, { "label": "y", "pick": "y", "source": "b" }] }"#, more: more)
+            await check(reading: ["b"], #"{ "type": "keyValueList", "items": [{ "label": "y", "pick": "y", "source": "b" }] }"#, more: more)
+            await check(reading: ["a"], #"{ "type": "systemHealth", "hosts": [{ "name": "x", "source": "a" }] }"#, more: more)
+        }
+        await check(reading: ["a"], #"{ "type": "text", "text": "x", "action": { "popup": { "type": "hostDetail", "host": { "name": "x", "source": "a" } } } }"#)
+    }
+
+    /// An item of `show` that is known only when the popup opens may be any.
+    func testAnItemWorkedOutInAPopupHidesNone() {
+        for item in [#"{ "expr": "\"claude\"" }"#, #""{{ \"claude\" }}""#] {
+            let loaded = ConfigLoader.load(data: Data(#"""
+                { "templates": { "t": { "params": { "q": { "type": "string" } }, "widget": { "type": "aiUsage", "show": ["codex", { "param": "q" }] } } },
+                  "keys": { "o": { "popup": { "type": "t", "q": \#(item) } } }, "views": { "main": { "children": ["clock"] } } }
+                """#.utf8))
+            XCTAssertTrue(TreeReaders(config: loaded.config).sources(in: "main").isSuperset(of: ["claude", "codex"]), item)
+        }
+    }
+
     /// `vestal render` loads what a popup reads only when keys are pressed.
     func testRenderLoadsAPopupsSourceWithPress() throws {
         let directory = try makeTemporaryDirectory(), config = directory.appendingPathComponent("config.json")

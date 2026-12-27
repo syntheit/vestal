@@ -221,9 +221,9 @@ final class NestedPresetTests: XCTestCase {
         }
         XCTAssertEqual(loaded.config.sources["host:own"]?.type, "http", "the config's own source stays")
         // Whoever asks what the config runs is told of each.
-        let listed = ConfigCommands.commandEntries(user: json(config).objectValue ?? [:], platform: .linux, environment: [:])
+        let listed = ConfigReach(user: json(config).objectValue ?? [:], platform: .linux, environment: [:]).programs
             .filter { $0.argv.first == "foyer-api" }
-        XCTAssertEqual(listed.map(\.pointer), ["/keys/o/popup/hosts/0/url", "/views/main/children/2", "/views/main/children/3",
+        XCTAssertEqual(listed.map(\.pointer), ["/keys/o/popup/hosts/0/url", "/views/main/children/2/type", "/views/main/children/3/type",
                                                "/widgets/box/children/0/hosts/0/url", "/widgets/named/hosts/0/url"])
     }
 

@@ -503,6 +503,11 @@ public enum OriginalWidgets {
     static let localHost = "local"
     static let healthProvider = "foyer"
     static let healthInterval = "5s"
+    // The expressions of the presets that read sources their parameters name.
+    // `SourceScan` knows them by their text.
+    static let healthRows = "$hosts | map(select(.name != null)) | uniq_by(.name) | map(. + host_health(.; $provider)) | map(select(.seen))"
+    static let hostDetails = "host_health($host; $provider)"
+    static let keyValueRows = "$items | map(kv_legacy(.; $source)) | map(select(. != null))"
     /// A view's `layout`.
     static let viewLayouts = ["stack", "row", "grid"]
 }

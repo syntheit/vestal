@@ -39,6 +39,20 @@ public enum LoadTimeText {
         return names
     }
 
+    /// The members of `$secrets` or `$env` that `source` names, also next to a
+    /// template's parameters that aren't filled in.
+    static func names(of variable: String, in source: SourceConfig) -> Set<String> {
+        var names = Set<String>()
+        _ = source.mapLoadTimeText { text in
+            for hole in (try? TextTemplate.parse(text).get().holes) ?? [] {
+                guard case .success(let compiled) = ExprEnvironment.standard.compile(hole.expression) else { continue }
+                names.formUnion(compiled.references.variables.filter { $0.name == variable }.compactMap(\.path.first))
+            }
+            return text
+        }
+        return names
+    }
+
     /// The definitions in `secrets` of those that `source` reads.
     static func definitions(for source: SourceConfig, in secrets: [String: SecretConfig]) -> [String: SecretConfig] {
         let names = (try? secretNames(in: source)) ?? []
