@@ -81,25 +81,13 @@ public enum LinuxProc {
         return Int64(fields[2])
     }
 
-    /// Used RAM and compressed memory as percentages of MemTotal.
+    /// Used RAM and MemTotal, in bytes.
     ///
     /// Used is MemTotal - MemAvailable, the kernel's estimate of what could
     /// be handed out without swapping (free pages plus reclaimable cache).
     /// That is the closest match to the macOS figure, total minus free,
     /// speculative and inactive pages. Kernels older than 3.14 lack
     /// MemAvailable; there it is MemFree + Buffers + Cached.
-    ///
-    /// Compressed (macOS: the compressor's pages) is the RAM holding
-    /// compressed pages: zswap's pool (meminfo "Zswap") plus `zramBytes`,
-    /// the zram devices' mem_used_total.
-    public static func memory(meminfo: [String: Int64], zramBytes: Int64 = 0) -> MemoryInfo? {
-        guard let bytes = memoryBytes(meminfo: meminfo) else { return nil }
-        let total = bytes.total
-        let compressed = min(total, max(0, (meminfo["Zswap"] ?? 0) + zramBytes))
-        return MemoryInfo(ramPercent: Int(bytes.used * 100 / total), pressurePercent: Int(compressed * 100 / total))
-    }
-
-    /// Used RAM (as `memory` counts it) and MemTotal, in bytes.
     public static func memoryBytes(meminfo: [String: Int64]) -> MemoryBytes? {
         guard let total = meminfo["MemTotal"], total > 0 else { return nil }
         let available = meminfo["MemAvailable"]

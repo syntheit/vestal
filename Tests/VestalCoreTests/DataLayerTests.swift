@@ -438,21 +438,20 @@ final class CachePrivacyTests: XCTestCase {
 /// A provider with fixed values; `nil` fields fall back to the protocol's
 /// defaults (unknown).
 struct FixedStats: SystemStatsProvider {
-    var bytes: MemoryBytes? = MemoryBytes(used: 6, total: 10)
+    var bytes: MemoryBytes? = MemoryBytes(used: 61, total: 100)
     var psi: Double? = 1.5
     var batteryInfo: BatteryInfo? = BatteryInfo(percent: 81, charging: false, acPower: false, timeRemaining: 245)
     var temperatureValue = 54
 
     func cpuPercent() -> Int { 12 }
-    func memory() -> MemoryInfo { MemoryInfo(ramPercent: 61, pressurePercent: 12) }
     func temperature() -> Int { temperatureValue }
     func battery() -> BatteryInfo? { batteryInfo }
-    func networkRate() -> NetworkRate { NetworkRate(bytesIn: 100, bytesOut: 10) }
-    func disk() -> DiskUsage? { DiskUsage(totalBytes: 1000, freeBytes: 264) }
+    func disks(_ mountpoints: [String]) -> [MountUsage] { [MountUsage(mountpoint: "/", totalBytes: 1000, freeBytes: 264)] }
     func uptime() -> TimeInterval { 273_600.7 }
     func loadAverage() -> [Double]? { [1.214, 1.43, 1.5] }
-    func cpuCores() -> Int? { 10 }
+    func cpuCoreLoads() -> [CoreLoad]? { [CoreLoad(percent: 20, kind: "performance"), CoreLoad(percent: 4)] }
     func memoryBytes() -> MemoryBytes? { bytes }
+    func memoryParts() -> MemoryParts? { MemoryParts(app: 30, wired: 19, compressed: 12, cached: 9, free: 30) }
     func memoryPSI() -> Double? { psi }
     func interfaceRates(_ names: [String]?) -> [InterfaceRate]? {
         [InterfaceRate(name: "en0", bytesIn: 12345, bytesOut: 678), InterfaceRate(name: "en1", bytesIn: 5, bytesOut: 2)]
@@ -482,16 +481,20 @@ final class BuiltinShapeTests: XCTestCase {
             "audio", "audio.muted", "audio.volume", "battery", "battery.ac", "battery.charging", "battery.cycles",
             "battery.health", "battery.percent", "battery.power", "battery.remaining", "battery.temperature", "cpu",
             "cpu.cores", "cpu.load", "cpu.perCore", "cpu.percent", "disks", "gpu", "host", "memory",
-            "memory.compressed", "memory.parts", "memory.percent", "memory.pressure", "memory.psi", "memory.state",
+            "memory.compressed", "memory.parts", "memory.parts.app", "memory.parts.cached", "memory.parts.compressed",
+            "memory.parts.free", "memory.parts.wired", "memory.percent", "memory.pressure", "memory.psi", "memory.state",
             "memory.swap", "memory.total", "memory.used", "network", "network.interfaces", "network.rx",
             "network.today", "network.tx", "os", "processes", "services", "temperature", "temperature.cpu", "uptime",
         ])
         let expected: AnyJSON = .object([
             "host": .string("atlas"), "os": .string("macos"), "uptime": .int(273_600),
-            "cpu": .object(["percent": .int(12), "cores": .int(10), "load": .array([.double(1.21), .double(1.43), .double(1.5)]),
-                            "perCore": .null]),
+            "cpu": .object(["percent": .int(12), "cores": .int(2), "load": .array([.double(1.21), .double(1.43), .double(1.5)]),
+                            "perCore": .array([.object(["percent": .int(20), "kind": .string("performance")]),
+                                               .object(["percent": .int(4), "kind": .null])])]),
             "memory": .object(["percent": .int(61), "pressure": .int(12), "compressed": .int(12), "psi": .null,
-                               "used": .int(6), "total": .int(10), "parts": .null, "swap": .null, "state": .null]),
+                               "used": .int(61), "total": .int(100),
+                               "parts": .object(["app": .int(30), "wired": .int(19), "compressed": .int(12), "cached": .int(9), "free": .int(30)]),
+                               "swap": .null, "state": .null]),
             "temperature": .object(["cpu": .int(54)]),
             "battery": .object(["percent": .int(81), "charging": .bool(false), "ac": .bool(false), "remaining": .int(14_700),
                                  "power": .null, "health": .null, "cycles": .null, "temperature": .null]),

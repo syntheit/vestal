@@ -265,11 +265,8 @@ final class SystemDetailTests: XCTestCase {
     struct DetailStats: SystemStatsProvider {
         var counted = ProcessCalls()
         func cpuPercent() -> Int { 1 }
-        func memory() -> MemoryInfo { MemoryInfo(ramPercent: 1, pressurePercent: 0) }
         func temperature() -> Int { 0 }
         func battery() -> BatteryInfo? { BatteryInfo(percent: 80, charging: false, acPower: false, timeRemaining: 60) }
-        func networkRate() -> NetworkRate { NetworkRate(bytesIn: 0, bytesOut: 0) }
-        func disk() -> DiskUsage? { nil }
         func uptime() -> TimeInterval { 1 }
         func cpuCoreLoads() -> [CoreLoad]? { [CoreLoad(percent: 40, kind: "performance"), CoreLoad(percent: 5)] }
         func memoryParts() -> MemoryParts? { MemoryParts(app: 4, wired: 3, compressed: 1, cached: 2, free: 10) }

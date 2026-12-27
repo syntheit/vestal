@@ -113,10 +113,7 @@ public final class LinuxSystemStats: SystemStatsProvider {
     private let clock: () -> TimeInterval
     private let fileSystemUsage: (String) -> DiskUsage?
     private var lastCPU: CPUTicks?
-    private var lastNetwork: (time: TimeInterval, bytesIn: Int64, bytesOut: Int64)?
-    /// `interfaceRates`' previous reading, every interface's counters by
-    /// name; separate from `networkRate`'s, so each is a rate since its own
-    /// previous call.
+    /// Every interface's counters by name.
     private var lastInterfaces: (time: TimeInterval, counters: [String: NetworkCounters])?
     private var lastCores: [Int: CPUTicks] = [:]
     private var coreKinds: [Int: String]?
@@ -161,11 +158,6 @@ public final class LinuxSystemStats: SystemStatsProvider {
         return now.percent(since: lastCPU)
     }
 
-    public func memory() -> MemoryInfo {
-        let reading = current
-        return LinuxProc.memory(meminfo: reading.meminfo, zramBytes: reading.zramBytes) ?? MemoryInfo(ramPercent: 0, pressurePercent: 0)
-    }
-
     /// 0 if unknown, as the protocol says. Only the chips and zones that
     /// `LinuxProc.cpuTemperature` would consider are read, and once a chip's
     /// sensor is found, that one alone for as long as it works.
@@ -206,22 +198,6 @@ public final class LinuxSystemStats: SystemStatsProvider {
         LinuxProc.battery(supplies: current.supplies)
     }
 
-    public func networkRate() -> NetworkRate {
-        guard let selected = networkCounters(nil)?.values else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let bytesIn = selected.reduce(0) { $0 + $1.bytesIn }, bytesOut = selected.reduce(0) { $0 + $1.bytesOut }
-        let now = clock()
-        defer { lastNetwork = (now, bytesIn, bytesOut) }
-        // First call: no rate yet (as on macOS).
-        guard let previous = lastNetwork else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let elapsed = now - previous.time
-        guard elapsed > 0.1 else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        return NetworkRate(
-            bytesIn: max(0, Int64(Double(bytesIn - previous.bytesIn) / elapsed)),
-            bytesOut: max(0, Int64(Double(bytesOut - previous.bytesOut) / elapsed)))
-    }
-
-    public func disk() -> DiskUsage? { fileSystemUsage("/") }
-
     /// The disk-backed file systems (`LinuxProc.storageMounts`) and their
     /// sizes; "/" first.
     public func mounts() -> [MountUsage] {
@@ -231,10 +207,7 @@ public final class LinuxSystemStats: SystemStatsProvider {
                 MountUsage(mountpoint: mount.mountpoint, totalBytes: $0.totalBytes, freeBytes: $0.freeBytes)
             }
         }
-        if usages.isEmpty, let root = disk() {
-            return [MountUsage(mountpoint: "/", totalBytes: root.totalBytes, freeBytes: root.freeBytes)]
-        }
-        return usages
+        return usages.isEmpty ? disks(["/"]) : usages
     }
 
     public func uptime() -> TimeInterval {
@@ -245,11 +218,6 @@ public final class LinuxSystemStats: SystemStatsProvider {
 
     public func loadAverage() -> [Double]? {
         files.read("/proc/loadavg").flatMap(LinuxProc.loadavg)
-    }
-
-    public func cpuCores() -> Int? {
-        let cores = current.cpu.cores.count
-        return cores > 0 ? cores : nil
     }
 
     public func memoryBytes() -> MemoryBytes? {

@@ -39,16 +39,9 @@ final class MacSystemStats: SystemStatsProvider {
         return now.percent(since: lastTicks)
     }
 
-    func memory() -> MemoryInfo { SystemBridge.getMemory() }
     func temperature() -> Int { SystemBridge.getTemp() }
     func battery() -> BatteryInfo? { SystemBridge.getBattery() }
 
-    func networkRate() -> NetworkRate {
-        let rates = interfaceRates(nil) ?? []
-        return NetworkRate(bytesIn: rates.reduce(0) { $0 + $1.bytesIn }, bytesOut: rates.reduce(0) { $0 + $1.bytesOut })
-    }
-
-    func disk() -> DiskUsage? { SystemBridge.getDisk() }
     func uptime() -> TimeInterval { SystemBridge.getUptime() }
 
     // What the `system` source adds
@@ -56,7 +49,7 @@ final class MacSystemStats: SystemStatsProvider {
     private var lastInterfaces: (time: TimeInterval, totals: [String: NetworkCounters])?
 
     func loadAverage() -> [Double]? { SystemBridge.getLoadAverage() }
-    func memoryBytes() -> MemoryBytes? { SystemBridge.getMemoryDetail()?.bytes }
+    func memoryBytes() -> MemoryBytes? { SystemBridge.getMemoryBytes() }
 
     func disks(_ mountpoints: [String]) -> [MountUsage] {
         var seen = Set<String>()
