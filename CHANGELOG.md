@@ -195,3 +195,6 @@
 - A long event title is cut on one line in `agendaList` and in the `minimal` and `focus` starters, instead of pushing the time left out of the dashboard; so are a long place and condition in `weatherCard`.
 - Starters: `default` and `minimal` read two days of the calendar, so in the evening they show tomorrow. The title of the agenda in `default` is `Agenda`, no longer `Today`.
 - `media`: `player` is `auto` when not given, as in `nowPlaying`, so the default dashboard shows whatever plays: on Linux any MPRIS player, a browser too, on macOS Spotify, then Music. macOS may ask once whether Vestal may control Music. It used to follow Spotify only; for that, `"player": "Spotify"`. A widget of type `spotify` still does.
+- `networkRates`: the caption says how long the history really is, from `samples` (`last 3m`). `minutes` changed only the caption and is now ignored.
+- The small notes of several presets (`copy link`, `last 5 weeks`, the market state and others) are half a point larger: size `sm`, no longer 10.5.
+- Starters: the index row of `markets` fits its column, with prices like `17,261.89`; the later pages of `developer`, `agentops` and `homelab` have the space between sections that the first ones have.

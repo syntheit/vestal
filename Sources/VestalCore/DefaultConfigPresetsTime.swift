@@ -123,7 +123,7 @@ extension DefaultPresets {
                 { "type": "moon", "phase": ".phase", "size": 22 },
                 { "type": "stack", "gap": 2, "children": [
                   { "type": "text", "text": "{{ .name }}", "style": { "size": 12 } },
-                  { "type": "text", "style": { "size": 10.5, "font": "mono", "color": "dim" },
+                  { "type": "text", "style": { "size": "sm", "font": "mono", "color": "dim" },
                     "text": "{{ .illumination | round }}% · {{ if .daysToFull <= .daysToNew then \"full in \" + (.daysToFull | ceil | tostring) else \"new in \" + (.daysToNew | ceil | tostring) end }}d" }
                 ] }
               ] }
@@ -259,7 +259,7 @@ extension DefaultPresets {
                 "codex": { "type": "aiPlanService", "name": "Codex", "color": "teal", "plan": { "param": "codexPlan" }, "hour12": { "param": "hour12" }, "source": { "param": "codexSource" } }
               } }
             },
-            { "type": "text", "when": "$hint", "text": "White tick: where usage would be at an even pace through the week.", "style": { "size": 10.5, "color": "dim" } }
+            { "type": "text", "when": "$hint", "text": "White tick: where usage would be at an even pace through the week.", "style": { "size": "sm", "color": "dim" } }
           ]
         }
       }

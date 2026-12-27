@@ -90,8 +90,8 @@
           "value": ".[0].last",
           "delta": ".[0].change",
           "trend": "up-good",
-          "size": "lg",
-          "format": "decimal"
+          "size": "md",
+          "format": "thousands:2"
         },
         {
           "type": "stat",
@@ -100,8 +100,8 @@
           "value": ".[1].last",
           "delta": ".[1].change",
           "trend": "up-good",
-          "size": "lg",
-          "format": "decimal"
+          "size": "md",
+          "format": "thousands:2"
         },
         {
           "type": "stat",
@@ -110,8 +110,8 @@
           "value": ".[2].last",
           "delta": ".[2].change",
           "trend": "up-bad",
-          "size": "lg",
-          "format": "decimal"
+          "size": "md",
+          "format": "thousands:2"
         }
       ]
     },

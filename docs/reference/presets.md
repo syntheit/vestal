@@ -99,20 +99,19 @@ programs.vestal.settings = {
 
 ### `networkRates`
 
-Download and upload: the rate with its unit (`4.8 MB/s`) and a sparkline of the last `minutes` minutes (a sample every 3 seconds, kept across restarts), then a line with today's totals (`today 18.2 GB down, 1.4 GB up`), the interface's name when the source names exactly one `interfaces`, and the history's length. The histories record on the source, which samples only while the dashboard is shown.
+Download and upload: the rate with its unit (`4.8 MB/s`) and a sparkline of the last `samples` (one every 3 seconds, kept across restarts), then a line with today's totals (`today 18.2 GB down, 1.4 GB up`), the interface's name when the source names exactly one `interfaces`, and the history's length (`last 3m`, right for a source that refreshes at least every 3 seconds, as `system` does). The histories record on the source, which samples only while the dashboard is shown.
 
 | Parameter | Default | |
 |---|---|---|
 | `source` | `system` | |
-| `minutes` | `3` | Only the label: the history's length is `samples`. |
-| `samples` | `60` | Samples kept per sparkline, at most 10000 (20 per minute). |
+| `samples` | `60` | Samples kept per sparkline, at most 10000 (20 per minute). `minutes`, which only changed the label, is accepted and ignored. |
 
 ```json
 { "type": "networkRates" }
 ```
 
 ```nix
-programs.vestal.settings.views.main.children = [ { type = "networkRates"; minutes = 10; samples = 200; } ];
+programs.vestal.settings.views.main.children = [ { type = "networkRates"; samples = 200; } ];
 ```
 
 ### `topProcesses`
@@ -261,7 +260,7 @@ These are the original widget types, kept as presets.
 
 The local time (size 56, ultralight, mono), the date, and `worldClocks` under them: `[{"label": "NYC", "tz": "America/New_York"}]`. A world clock in the local zone, or with an unknown zone, is skipped. Times are 24-hour on every system (`13:46:38`); `hour12: true` shows `1:46:38 PM`, and `hour12: "auto"` follows the system's 12 or 24 hour setting (macOS: the user's time format; Linux: `LC_ALL`, `LC_TIME` or `LANG`). The date follows the locale.
 
-`face` picks the look. The text faces (`mono` through `breathe`) are built from `text`, `row`, `stack`, `list`, `progress` and `icon`, shows the world clocks, and sets its time in the `display` font role (`vestal docs styling`): the theme's `display` family (a `typeface` or `theme.fonts.display`) when it sets one, else the face's own, which ships with vestal. `theme.density: "compact"` draws every face, about two thirds the size (flip on smaller tiles, analog and ring about 120 points across), with the date and up to three world clocks on one line; `worldStyle: "chips"` draws a plain row there.
+`face` picks the look. The text faces (`mono` through `breathe`) are built from `text`, `row`, `stack`, `list`, `progress` and `icon`. Each shows the world clocks and sets its time in the `display` font role (`vestal docs styling`): the theme's `display` family (a `typeface` or `theme.fonts.display`) when it sets one, else the face's own, which ships with vestal. `theme.density: "compact"` draws every face, about two thirds the size (flip on smaller tiles, analog and ring about 120 points across), with the date and up to three world clocks on one line; `worldStyle: "chips"` draws a plain row there.
 
 | `face` | Looks like | Own family (point size) | Parameters it reads |
 |---|---|---|---|

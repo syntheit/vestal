@@ -66,7 +66,7 @@ render --view ops
                   {"color":"teal","height":8,"id":"ops/1/1/0/@codex/=codex/1/@Week/1/1","radius":3,"tick":0.3055555555555556,"tickColor":"#ffffff8c","tickOverhang":3,"trackColor":"#73d6c233","type":"bar","value":0.34,"width":"fill"}
                 {"font":"mono","id":"ops/1/1/0/@codex/=codex/1/@Week/2","size":11,"text":"34%","textAlign":"end","type":"text","width":36}
                 {"color":"dim","font":"mono","id":"ops/1/1/0/@codex/=codex/1/@Week/3","lines":1,"size":10,"text":"resets Fri","type":"text","width":92}
-        {"color":"dim","id":"ops/1/1/1","size":10.5,"text":"White tick: where usage would be at an even pace through the week.","type":"text"}
+        {"color":"dim","id":"ops/1/1/1","size":11,"text":"White tick: where usage would be at an even pace through the week.","type":"text"}
     {"gap":8,"id":"ops/2","type":"stack","width":"fill"}
       {"color":"dim","id":"ops/2/0","size":9,"text":"AGENTS","tracking":1.2,"type":"text","weight":600}
       {"gap":9,"id":"ops/2/1","type":"stack","width":"fill"}

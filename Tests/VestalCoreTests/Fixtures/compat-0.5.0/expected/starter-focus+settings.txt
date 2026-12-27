@@ -54,7 +54,7 @@ render --view focus
         {"color":"dim","id":"focus/2/0/0","size":11,"text":"TODAY","tracking":1.5,"type":"text","weight":700}
         {"id":"focus/2/0/1","type":"divider","width":"fill"}
       {"gap":8,"id":"focus/2/1","type":"stack","width":"fill"}
-        {"color":"dim","font":"mono","id":"focus/2/1/0","lines":1,"size":10.5,"text":"~/notes/todo.md · ## Today","type":"text"}
+        {"color":"dim","font":"mono","id":"focus/2/1/0","lines":1,"size":11,"text":"~/notes/todo.md · ## Today","type":"text"}
         {"gap":8,"id":"focus/2/1/2","type":"stack","width":"fill"}
           {"action":true,"align":"center","axis":"h","gap":10,"id":"focus/2/1/2/@5/=open","type":"stack","width":"fill"}
             {"color":"subtle","glyph":"","id":"focus/2/1/2/@5/=open/0","name":"circle","type":"icon"}
@@ -74,7 +74,7 @@ render --view focus
           {"align":"center","axis":"h","gap":10,"id":"focus/2/1/2/@9/=done","type":"stack","width":"fill"}
             {"color":"good","glyph":"","id":"focus/2/1/2/@9/=done/0","name":"check-circle","type":"icon"}
             {"color":"dim","id":"focus/2/1/2/@9/=done/1","lines":1,"text":"Back up the photo library","type":"text","width":"fill"}
-        {"color":"dim","id":"focus/2/1/3","size":10.5,"text":"3 open · press a letter to tick it off","type":"text"}
+        {"color":"dim","id":"focus/2/1/3","size":11,"text":"3 open · press a letter to tick it off","type":"text"}
     {"gap":8,"id":"focus/3","type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":8,"id":"focus/3/0","type":"stack","width":"fill"}
         {"color":"dim","id":"focus/3/0/0","size":11,"text":"HABITS","tracking":1.5,"type":"text","weight":700}
@@ -237,7 +237,7 @@ render --view focus
               {"background":"track","height":12,"id":"focus/3/1/0/@Practice piano/1/@33","radius":2,"type":"spacer","width":8}
               {"border":{"color":"#ff9e6499","width":1},"height":12,"id":"focus/3/1/0/@Practice piano/1/@34","radius":2,"type":"spacer","width":8}
             {"color":"dim","font":"mono","id":"focus/3/1/0/@Practice piano/2","size":11,"text":"0d","textAlign":"end","type":"text","width":30}
-        {"color":"dim","id":"focus/3/1/1","size":10.5,"text":"last 5 weeks · outline is today","type":"text"}
+        {"color":"dim","id":"focus/3/1/1","size":11,"text":"last 5 weeks · outline is today","type":"text"}
 render --view main
   {"diagnostics":[],"minor":3,"pages":{"index":1,"indicator":"dots","items":[{"key":"1","name":"focus","title":"Focus"},{"key":"2","name":"main","title":"Main"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"grain","backgroundParams":{},"colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Geist Mono","mono":"Geist Mono","rounded":"Geist","sans":"Geist"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"key":"1","name":"focus","title":"Focus"},{"key":"2","name":"main","title":"Main"},{"key":"o","name":"old","title":"Old"}],"visible":true}
   {"align":"center","gap":24,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}

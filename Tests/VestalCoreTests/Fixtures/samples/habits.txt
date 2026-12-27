@@ -157,5 +157,5 @@ stack v gap=24 align=center w=fill maxWidth=680 [main]
           spacer w=8 h=12 [main/habits/0/@Practice piano/1/@33]
           spacer w=8 h=12 [main/habits/0/@Practice piano/1/@34]
         text "0d" size=11 font=mono color=dim align=end w=30 [main/habits/0/@Practice piano/2]
-    text "last 5 weeks · outline is today" size=10.5 color=dim [main/habits/1]
+    text "last 5 weeks · outline is today" size=11 color=dim [main/habits/1]
 diagnostics: 0

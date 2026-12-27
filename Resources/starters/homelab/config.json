@@ -189,7 +189,8 @@
           ]
         }
       ],
-      "maxWidth": 1080
+      "maxWidth": 1080,
+      "gap": 22
     },
     "network": {
       "key": "3",
@@ -217,7 +218,8 @@
           ]
         }
       ],
-      "maxWidth": 1080
+      "maxWidth": 1080,
+      "gap": 22
     }
   }
 }

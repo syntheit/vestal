@@ -31,5 +31,5 @@ stack v gap=24 align=center w=fill maxWidth=680 [main]
         spark points=78 color=bad w=fill h=18 [main/watchlist/1/@UMBR/1]
         text "27.44" font=mono lines=1 align=end w=70 [main/watchlist/1/@UMBR/2]
         text "-2.70%" size=12 font=mono color=bad lines=1 align=end w=58 [main/watchlist/1/@UMBR/3]
-    text "market closed · last quote 20:00 · may be delayed 15 min" size=10.5 font=mono color=dim [main/watchlist/2]
+    text "market closed · last quote 20:00 · may be delayed 15 min" size=11 font=mono color=dim [main/watchlist/2]
 diagnostics: 0

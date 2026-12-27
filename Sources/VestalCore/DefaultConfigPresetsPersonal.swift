@@ -96,7 +96,7 @@ extension DefaultPresets {
                 "children": [
                   { "type": "text", "text": "{{ $copyKey }}", "background": "track", "radius": 4, "padding": [1, 5, 1, 5],
                     "style": { "size": 10, "weight": "medium", "color": "dim", "case": "upper" } },
-                  { "type": "text", "text": "copy link", "style": { "size": 10.5, "color": "dim" } }
+                  { "type": "text", "text": "copy link", "style": { "size": "sm", "color": "dim" } }
                 ] }
             ] }
           ]
@@ -183,7 +183,7 @@ extension DefaultPresets {
           },
           "children": [
             { "type": "text", "text": "{{ $path }}{{ if ($section | length) > 0 then \" · ## \" + $section else \"\" end }}", "lines": 1,
-              "style": { "size": 10.5, "font": "mono", "color": "dim" } },
+              "style": { "size": "sm", "font": "mono", "color": "dim" } },
             { "type": "text", "when": ". == null and $meta.error != null", "text": "{{ $meta.error }}", "lines": 1, "style": { "size": 11, "color": "bad" } },
             { "type": "list", "when": ". != null", "gap": 8, "width": "fill", "items": "$rows", "rowId": ".line",
               "row": { "type": "switch", "on": "if .done then \"done\" else \"open\" end", "cases": {
@@ -202,7 +202,7 @@ extension DefaultPresets {
                 ] }
               } } },
             { "type": "text", "when": ". != null", "text": "{{ if $open == 0 then \"all done\" else \"\\($open) open · press a letter to tick it off\" end }}",
-              "style": { "size": 10.5, "color": "dim" } }
+              "style": { "size": "sm", "color": "dim" } }
           ]
         }
       },
@@ -245,7 +245,7 @@ extension DefaultPresets {
                     "style": { "size": 11, "font": "mono", "color": { "expr": "if $streak > 0 then $tint else \"dim\" end" } } }
                 ]
               } },
-            { "type": "text", "text": "last {{ $weeks }} week{{ if $weeks == 1 then \"\" else \"s\" end }} · outline is today", "style": { "size": 10.5, "color": "dim" } }
+            { "type": "text", "text": "last {{ $weeks }} week{{ if $weeks == 1 then \"\" else \"s\" end }} · outline is today", "style": { "size": "sm", "color": "dim" } }
           ]
         }
       }

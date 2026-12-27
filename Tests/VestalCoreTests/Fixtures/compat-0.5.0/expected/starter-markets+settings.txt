@@ -78,7 +78,7 @@ render --view markets
             {"color":"bad","height":18,"id":"markets/2/1/1/@UMBR/1","type":"spark","values":[28.16,28.18,28.21,28.25,28.21,28.27,28.27,28.29,28.32,28.37,28.33,28.3,28.32,28.32,28.35,28.32,28.37,28.29,28.32,28.29,28.21,28.23,28.15,28.11,28.07,28.01,27.96,27.89,27.93,27.86,27.8,27.73,27.78,27.77,27.81,27.87,27.86,27.83,27.81,27.76,27.77,27.82,27.81,27.84,27.89,27.92,27.94,27.93,27.87,27.84,27.88,27.86,27.88,27.83,27.84,27.79,27.82,27.85,27.77,27.79,27.72,27.77,27.72,27.66,27.7,27.71,27.63,27.62,27.65,27.6,27.62,27.58,27.56,27.54,27.47,27.44,27.44,27.44],"width":"fill"}
             {"font":"mono","id":"markets/2/1/1/@UMBR/2","lines":1,"text":"27.44","textAlign":"end","type":"text","width":70}
             {"color":"bad","font":"mono","id":"markets/2/1/1/@UMBR/3","lines":1,"size":12,"text":"-2.70%","textAlign":"end","type":"text","width":58}
-        {"color":"dim","font":"mono","id":"markets/2/1/2","size":10.5,"text":"market closed · last quote 20:00 · may be delayed 15 min","type":"text"}
+        {"color":"dim","font":"mono","id":"markets/2/1/2","size":11,"text":"market closed · last quote 20:00 · may be delayed 15 min","type":"text"}
     {"gap":8,"id":"markets/3","type":"stack","width":"fill"}
       {"color":"dim","id":"markets/3/0","size":9,"text":"CRYPTO","tracking":1.2,"type":"text","weight":600}
       {"gap":10,"id":"markets/3/1","type":"stack","width":"fill"}

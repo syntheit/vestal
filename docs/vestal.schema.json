@@ -14857,7 +14857,7 @@
         },
         "face": {
           "default": "mono",
-          "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix",
+          "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix. A theme.typeface, or theme.fonts.display, replaces the font of its own that a face has",
           "examples": [
             "mono"
           ],
@@ -32577,14 +32577,9 @@
           "x-vestal-since": "0.4"
         },
         "minutes": {
-          "default": 3,
-          "description": "Minutes of history in the sparklines (a sample every 3 seconds)",
+          "description": "Ignored (no longer used): the history is `samples` long",
           "examples": [
-            3
-          ],
-          "type": [
-            "number",
-            "null"
+            "x"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -34524,7 +34519,7 @@
           "x-vestal-since": "0.4"
         },
         "face": {
-          "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix",
+          "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix. A theme.typeface, or theme.fonts.display, replaces the font of its own that a face has",
           "examples": [
             "mono"
           ],
@@ -35318,13 +35313,9 @@
           "x-vestal-since": "0.4"
         },
         "minutes": {
-          "description": "Minutes of history in the sparklines (a sample every 3 seconds)",
+          "description": "Ignored (no longer used): the history is `samples` long",
           "examples": [
-            3
-          ],
-          "type": [
-            "number",
-            "null"
+            "x"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"

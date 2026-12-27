@@ -165,7 +165,7 @@ render --view main
           {"gap":2,"id":"main/backups/0/@Photos to nas/1","type":"stack","width":"fill"}
             {"align":"baseline","axis":"h","gap":8,"id":"main/backups/0/@Photos to nas/1/0","type":"stack"}
               {"id":"main/backups/0/@Photos to nas/1/0/0","text":"Photos to nas","type":"text","weight":500}
-              {"color":"dim","font":"mono","id":"main/backups/0/@Photos to nas/1/0/1","size":10.5,"text":"borg","type":"text"}
+              {"color":"dim","font":"mono","id":"main/backups/0/@Photos to nas/1/0/1","size":11,"text":"borg","type":"text"}
             {"color":"bad","id":"main/backups/0/@Photos to nas/1/1","lines":1,"size":11,"text":"failed 26h ago · lock held by pid 4410","type":"text"}
           {"color":"dim","font":"mono","id":"main/backups/0/@Photos to nas/2","size":11,"text":"next 17:18","type":"text"}
         {"align":"center","axis":"h","gap":10,"id":"main/backups/0/@Postgres dump","type":"stack","width":"fill"}
@@ -173,14 +173,14 @@ render --view main
           {"gap":2,"id":"main/backups/0/@Postgres dump/1","type":"stack","width":"fill"}
             {"align":"baseline","axis":"h","gap":8,"id":"main/backups/0/@Postgres dump/1/0","type":"stack"}
               {"id":"main/backups/0/@Postgres dump/1/0/0","text":"Postgres dump","type":"text","weight":500}
-              {"color":"dim","font":"mono","id":"main/backups/0/@Postgres dump/1/0/1","size":10.5,"text":"cron","type":"text"}
+              {"color":"dim","font":"mono","id":"main/backups/0/@Postgres dump/1/0/1","size":11,"text":"cron","type":"text"}
             {"color":"warn","id":"main/backups/0/@Postgres dump/1/1","lines":1,"size":11,"text":"2d ago · late by 1d","type":"text"}
         {"align":"center","axis":"h","gap":10,"id":"main/backups/0/@Home to B2","type":"stack","width":"fill"}
           {"color":"good","glyph":"","id":"main/backups/0/@Home to B2/0","name":"check-circle","type":"icon","width":16}
           {"gap":2,"id":"main/backups/0/@Home to B2/1","type":"stack","width":"fill"}
             {"align":"baseline","axis":"h","gap":8,"id":"main/backups/0/@Home to B2/1/0","type":"stack"}
               {"id":"main/backups/0/@Home to B2/1/0/0","text":"Home to B2","type":"text","weight":500}
-              {"color":"dim","font":"mono","id":"main/backups/0/@Home to B2/1/0/1","size":10.5,"text":"restic","type":"text"}
+              {"color":"dim","font":"mono","id":"main/backups/0/@Home to B2/1/0/1","size":11,"text":"restic","type":"text"}
             {"color":"subtle","id":"main/backups/0/@Home to B2/1/1","lines":1,"size":11,"text":"3h ago · 1.2T","type":"text"}
           {"color":"dim","font":"mono","id":"main/backups/0/@Home to B2/2","size":11,"text":"next 02:00","type":"text"}
         {"align":"center","axis":"h","gap":10,"id":"main/backups/0/@Time Machine","type":"stack","width":"fill"}
@@ -188,7 +188,7 @@ render --view main
           {"gap":2,"id":"main/backups/0/@Time Machine/1","type":"stack","width":"fill"}
             {"align":"baseline","axis":"h","gap":8,"id":"main/backups/0/@Time Machine/1/0","type":"stack"}
               {"id":"main/backups/0/@Time Machine/1/0/0","text":"Time Machine","type":"text","weight":500}
-              {"color":"dim","font":"mono","id":"main/backups/0/@Time Machine/1/0/1","size":10.5,"text":"local","type":"text"}
+              {"color":"dim","font":"mono","id":"main/backups/0/@Time Machine/1/0/1","size":11,"text":"local","type":"text"}
             {"color":"subtle","id":"main/backups/0/@Time Machine/1/1","lines":1,"size":11,"text":"48 min ago · 640 GB free","type":"text"}
           {"color":"dim","font":"mono","id":"main/backups/0/@Time Machine/2","size":11,"text":"hourly","type":"text"}
     {"gap":10,"id":"main/transfers","type":"stack","width":"fill"}
