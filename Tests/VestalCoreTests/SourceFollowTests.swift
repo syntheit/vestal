@@ -23,7 +23,7 @@ final class SourceFollowTests: XCTestCase {
             {"sources": {"shown": {"type": "media", "player": "shown"}, "other": {"type": "media", "player": "other"}},
              "widgets": {"a": {"type": "text", "source": "shown", "text": "{{ .title }}"},
                          "b": {"type": "text", "source": "other", "text": "{{ .title }}"}},
-             "views": {"main": {"children": ["a"]}, "second": {"key": "2", "children": ["b"]}}}
+             "views": {"main": {"children": ["a", "agenda"]}, "second": {"key": "2", "children": ["b"]}}}
             """)
         defer { runtime.shutdown() }
         XCTAssertEqual(media.followed, [])
@@ -34,6 +34,7 @@ final class SourceFollowTests: XCTestCase {
         await waitUntil { media.reads.count == 2 }
         await settle()
         XCTAssertEqual(media.reads, [["shown"], ["shown"]], "neither the other view's nor the built-in one")
+        XCTAssertEqual(calendar.requests.count, 1)
 
         runtime.setView("second")
         XCTAssertEqual(media.followed, [["other"]])

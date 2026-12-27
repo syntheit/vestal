@@ -400,7 +400,7 @@ public final class AppRuntime {
     /// Something changed what is due. A runtime that isn't started does
     /// nothing on its own.
     private func replan() {
-        // First, so what the reads now started hear can be kept.
+        // Follow first: a backend keeps a read's answer only while it follows.
         syncFollow()
         if started { startDueJobs() }
     }
