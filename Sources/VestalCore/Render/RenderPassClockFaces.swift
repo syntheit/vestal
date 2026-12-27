@@ -24,7 +24,7 @@ extension RenderPass {
         analog.seconds = seconds
         analog.dateWindow = bool(w["dateWindow"], id: id, field: "dateWindow", scope: scope) ?? false
         analog.numerals = bool(w["numerals"], id: id, field: "numerals", scope: scope) ?? false
-        analog.zone = zone(w["zone"], id: id, scope: scope)
+        analog.zone = zone(w, id: id, scope: scope)
         analog.color = colorField(w["color"], id: id, field: "color", scope: scope) ?? "text"
         analog.faceColor = colorField(w["faceColor"], id: id, field: "faceColor", scope: scope)
             ?? model.palette.resolve(quiet ? "text@0.035" : "bg@0.32")
@@ -53,11 +53,12 @@ extension RenderPass {
     }
 
     /// An IANA zone, nil for the system's (an unknown name is reported).
-    private func zone(_ value: AnyJSON?, id: String, scope: Scope) -> String? {
-        let name = fieldText(value, id: id, field: "zone", scope: scope)
+    private func zone(_ w: [String: AnyJSON], id: String, scope: Scope) -> String? {
+        let field = w["tz"] == nil ? "zone" : "tz"
+        let name = fieldText(w[field], id: id, field: field, scope: scope)
         guard !name.isEmpty else { return nil }
         guard TimeZone(identifier: name) != nil else {
-            report(id: id, field: "zone", severity: "warning", code: "invalid-value", message: "unknown time zone \"\(name)\"")
+            report(id: id, field: field, severity: "warning", code: "invalid-value", message: "unknown time zone \"\(name)\"")
             return nil
         }
         return name

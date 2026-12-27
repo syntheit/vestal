@@ -137,8 +137,8 @@ final class NestedPresetTests: XCTestCase {
                     guard let template = members["type"]?.stringValue.flatMap(TemplateRegistry.standard.lookup), !template.isSource else {
                         return .object(members.mapValues(compute))
                     }
-                    for (name, param) in template.params where !settled.contains("\(template.name).\(name)") {
-                        guard let value = members[name] ?? param.defaultValue, value != .null else { continue }
+                    for name in template.params.keys where !settled.contains("\(template.name).\(name)") {
+                        guard let value = members[name] ?? template.defaultValue(name, members), value != .null else { continue }
                         let computed = AnyJSON.object(["expr": .string(value.canonicalText())])
                         guard template.expression(for: name, computed) != nil else { continue }
                         members[name] = computed

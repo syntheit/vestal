@@ -112,7 +112,38 @@ final class TemplateExpansionTests: XCTestCase {
         XCTAssertEqual(widget(e, "w")["$params"]?.objectValue?["source"], .string("x"))
     }
 
+    func testADefaultMayNameAnotherParameter() {
+        let e = expand("""
+            { "templates": {
+                "t": { "params": { "url": { "type": "string", "default": "https://a" }, "address": { "type": "string", "default": { "param": "url" } },
+                                   "source": { "type": "source", "default": { "type": "http", "url": { "param": "url" }, "timeout": { "param": "wait" } } },
+                                   "wait": { "type": "duration" } },
+                       "widget": { "type": "text", "source": { "param": "source" }, "text": "{{ $address }}" } } },
+              "widgets": { "a": { "type": "t" }, "b": { "type": "t", "url": "https://b", "wait": "5s" }, "c": { "type": "t", "address": "https://c", "url": 5 } } }
+            """)
+        XCTAssertEqual(e.warnings.map(\.path), ["widgets.c.url"])  // still checked
+        for (key, url, wait) in [("a", "https://a", nil), ("b", "https://b", "5s")] as [(String, String, String?)] {
+            XCTAssertEqual(widget(e, key)["$params"]?.objectValue?["address"], .string(url))
+            let source = e.sources[widget(e, key)["source"]?.stringValue ?? ""]
+            XCTAssertEqual(source?.url, url)
+            XCTAssertEqual(source?.timeout, wait ?? SourceConfig.defaultTimeout)
+        }
+    }
+
     // MARK: Rule 6
+
+    func testATitleNoParameterTakesIsAHeader() {
+        let e = expand("""
+            { "templates": { "plain": { "params": {}, "widget": { "type": "text", "text": "x", "spaceBefore": 9 } },
+                             "own": { "params": { "title": { "type": "text" } }, "widget": { "type": "text", "text": { "param": "title" } } } },
+              "widgets": { "p": { "type": "plain", "title": "T", "width": 90, "id": "x" }, "o": { "type": "own", "title": "T" } } }
+            """)
+        XCTAssertEqual(e.warnings, [])
+        let titled = widget(e, "p")
+        XCTAssertEqual(["type", "width", "id", "spaceBefore"].map { titled[$0] }, [.string("stack"), .int(90), .string("x"), .int(9)])
+        XCTAssertEqual(titled["children"]?.arrayValue?.last, .object(["type": .string("text"), "text": .string("x")]))
+        XCTAssertEqual(widget(e, "o")["text"], .string("T"))
+    }
 
     func testUnknownKeysWarnWithSuggestions() {
         let e = expand("""

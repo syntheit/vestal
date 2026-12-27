@@ -172,12 +172,14 @@ extension DefaultPresets {
       "topProcesses": {
         "description": "The busiest processes by CPU, with their memory",
         "params": {
-          "count": { "type": "integer", "default": 5, "description": "How many processes, at most 20" },
+          "limit": { "type": "integer", "default": { "param": "count" }, "description": "How many processes, at most 20" },
+          "count": { "type": "integer", "default": 5, "description": "The older name of limit" },
+          "refresh": { "type": "duration", "description": "Default: that of the system source" },
           "warn": { "type": "number", "default": 70, "description": "CPU at or above this percentage (of one core) is drawn in the warn color" }
         },
         "widget": {
           "type": "stack", "gap": 7, "width": "fill", "align": "start",
-          "source": { "type": "system", "processes": { "param": "count" } },
+          "source": { "type": "system", "processes": { "param": "limit" }, "refresh": { "param": "refresh" } },
           "when": "(.processes | length) > 0",
           "children": [
             { "type": "row", "gap": 10, "width": "fill", "style": { "size": 10, "weight": "semibold", "color": "dim", "tracking": 1, "case": "upper" }, "children": [

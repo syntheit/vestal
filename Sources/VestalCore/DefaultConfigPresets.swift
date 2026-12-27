@@ -250,11 +250,12 @@ public enum DefaultPresets {
         "description": "What a music player is playing, with play/pause and the output volume",
         "params": {
           "player": { "type": "string", "default": "auto", "description": "A media source player name; auto: the first one playing (Spotify, then Music; MPRIS on Linux)" },
-          "hideWhenOff": { "type": "boolean", "default": true }
+          "hideWhenOff": { "type": "boolean", "default": true },
+          "refresh": { "type": "duration", "description": "Default: that of the media source" }
         },
         "widget": {
           "type": "row", "gap": { "density": [12, 10] }, "height": { "density": [20, 18] }, "clip": true, "width": "fill", "spaceBefore": { "density": [20, 4] },
-          "source": { "type": "media", "player": { "param": "player" } },
+          "source": { "type": "media", "player": { "param": "player" }, "refresh": { "param": "refresh" } },
           "loading": "show",
           "when": "($hideWhenOff | not) or ((.state // \"off\") != \"off\")",
           "children": [
@@ -283,14 +284,15 @@ public enum DefaultPresets {
         "description": "The next events of a calendar source",
         "params": {
           "source": { "type": "source", "required": true },
-          "maxEvents": { "type": "integer", "default": 5 },
+          "limit": { "type": "integer", "default": { "param": "maxEvents" }, "description": "At most this many events" },
+          "maxEvents": { "type": "integer", "default": 5, "description": "The older name of limit" },
           "title": { "type": "text", "default": "Today" },
           "hour12": { "type": "boolean", "default": false, "description": "Start times as 1:46 PM instead of 13:46" }
         },
         "widget": {
           "type": "section", "title": { "param": "title" }, "gap": { "density": [null, 4] }, "spaceBefore": { "density": [24, 14] },
           "source": { "param": "source" },
-          "vars": { "events": "[.[]? | select(.end > now)] | sort_by(.start) | .[:$maxEvents]", "today": "now | fmt_time(\"yyyy-MM-dd\") | to_epoch" },
+          "vars": { "events": "[.[]? | select(.end > now)] | sort_by(.start) | .[:$limit]", "today": "now | fmt_time(\"yyyy-MM-dd\") | to_epoch" },
           "when": "$events | length > 0",
           "children": [
             {

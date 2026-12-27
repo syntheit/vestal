@@ -126,6 +126,10 @@ public struct TemplateDefinition: Equatable, Sendable {
     /// A user template that replaces a built-in of the same name.
     public var override: Bool
 
+    /// Whether `title` is no parameter of its own but the header of a `section`
+    /// drawn around it (`Expander.titled`).
+    public private(set) var takesTitle = false
+
     public var isSource: Bool { source != nil }
 
     init(name: String, json: AnyJSON, builtin: Bool) {
@@ -139,8 +143,22 @@ public struct TemplateDefinition: Equatable, Sendable {
         self.params = params
         widget = object["widget"]
         source = object["source"]
+        if widget != nil, params["title"] == nil {
+            takesTitle = true
+            self.params["title"] = TemplateParam(name: "title", json: .object([
+                "type": .string("text"), "description": .string("A header with a rule over the widget, as in a section; hidden with it"),
+            ]))
+        }
         self.builtin = builtin
         override = object["override"] == .bool(true)
+    }
+
+    /// The default of a parameter in an instance with `values`: a
+    /// `{"param": "<name>"}` in it is what that other parameter is there
+    /// (one whose own default is plain).
+    func defaultValue(_ name: String, _ values: [String: AnyJSON] = [:]) -> AnyJSON? {
+        guard let value = params[name]?.defaultValue, value.objectValue != nil else { return params[name]?.defaultValue }
+        return Expander.substitute(value, params.compactMapValues(\.defaultValue).merging(values) { $1 })
     }
 
     /// The bodies of a widget template.
@@ -219,7 +237,7 @@ public struct TemplateDefinition: Equatable, Sendable {
         var object: [String: AnyJSON] = [:]
         if let description { object["description"] = .string(description) }
         var params: [String: AnyJSON] = [:]
-        for (name, p) in self.params {
+        for (name, p) in self.params where !(takesTitle && name == "title") {
             var entry: [String: AnyJSON] = ["type": .string(p.type)]
             if let d = p.defaultValue { entry["default"] = d }
             if p.required { entry["required"] = .bool(true) }

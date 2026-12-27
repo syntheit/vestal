@@ -8102,6 +8102,19 @@
           "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
+        "limit": {
+          "default": 5,
+          "description": "At most this many events",
+          "examples": [
+            5
+          ],
+          "type": [
+            "integer",
+            "null"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "loading": {
           "default": "hide",
           "description": "While this widget's own source has never produced data: hide, show (with . = null), or a widget to draw instead.",
@@ -8113,7 +8126,7 @@
         },
         "maxEvents": {
           "default": 5,
-          "description": "At most this many events.",
+          "description": "The older name of limit.",
           "examples": [
             3
           ],
@@ -8898,6 +8911,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -9404,6 +9429,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -9882,6 +9919,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -10381,6 +10430,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -10861,6 +10922,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -11261,7 +11334,7 @@
               "type": "null"
             }
           ],
-          "description": "The face's fill while it is night in zone (19:00 to 07:00). Default: faceColor always.",
+          "description": "The face's fill while it is night in tz (19:00 to 07:00). Default: faceColor always.",
           "examples": [
             "accent"
           ],
@@ -11533,6 +11606,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "tz": {
+          "description": "An IANA time zone. Default: the system's.",
+          "examples": [
+            "Asia/Tokyo"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "vars": {
           "additionalProperties": {
             "type": [
@@ -11581,7 +11666,7 @@
           "x-vestal-since": "0.4"
         },
         "zone": {
-          "description": "An IANA time zone. Default: the system's.",
+          "description": "The older name of tz.",
           "examples": [
             "Asia/Tokyo"
           ],
@@ -11960,6 +12045,23 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "30s",
+          "description": "How often the directory is read",
+          "examples": [
+            "30s"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "source": {
           "description": "The data for this subtree: a source name, or a source definition (an inline source). Sets . and $data.",
           "examples": [
@@ -12030,6 +12132,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -12515,6 +12629,18 @@
         "text": {
           "default": "",
           "description": "The text parameter (text).",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
           "examples": [
             "x"
           ],
@@ -13648,6 +13774,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -14150,6 +14288,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -14620,6 +14770,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -15104,6 +15266,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -16294,6 +16468,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -16301,6 +16487,19 @@
           ],
           "examples": [
             "clockAnalog"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "tz": {
+          "default": "",
+          "description": "An IANA time zone; default the system's",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -16354,7 +16553,7 @@
         },
         "zone": {
           "default": "",
-          "description": "An IANA time zone; default the system's",
+          "description": "The older name of tz",
           "examples": [
             "x"
           ],
@@ -16821,6 +17020,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -17348,6 +17559,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -17815,6 +18038,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -18369,6 +18604,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -18803,6 +19050,23 @@
           "description": "Corner radius of the background and the border.",
           "examples": [
             4
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "15s",
+          "description": "How often to ask, for the list and for its CPU and memory",
+          "examples": [
+            "15s"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -19391,6 +19655,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -19846,6 +20122,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -20020,6 +20308,19 @@
           "description": "Clip children to the frame.",
           "examples": [
             true
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "coins": {
+          "description": "CoinGecko coin ids, in the order to show. Default: bitcoin, ethereum, solana",
+          "examples": [
+            []
+          ],
+          "items": {},
+          "type": [
+            "array",
+            "null"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -20272,11 +20573,27 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often the default source is read. Default: 5m",
+          "examples": [
+            "x"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "source": {
           "default": {
             "type": "coingecko"
           },
-          "description": "A coingecko source, or any with [{id, symbol, name, price, currency, change24h, history}]. Default: bitcoin, ethereum, solana",
+          "description": "A coingecko source, or any with [{id, symbol, name, price, currency, change24h, history}]. Default: one of the coins",
           "examples": [
             {
               "type": "coingecko"
@@ -20342,6 +20659,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -20869,6 +21198,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -21322,6 +21663,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -22409,6 +22762,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -23517,6 +23882,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "toggleKey": {
           "default": "space",
           "description": "Starts and pauses",
@@ -24009,6 +24386,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -25730,14 +26119,18 @@
           "x-vestal-since": "0.4"
         },
         "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "default": "30s",
           "description": "How often the file is read while the dashboard is shown",
           "examples": [
             "30s"
-          ],
-          "type": [
-            "string",
-            "null"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -25812,6 +26205,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -26254,6 +26659,22 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often the default source is read. Default: 15m",
+          "examples": [
+            "x"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "source": {
           "default": {
             "type": "hackerNews"
@@ -26324,6 +26745,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -27378,6 +27811,23 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "30s",
+          "description": "The refresh parameter (duration).",
+          "examples": [
+            "30s"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "source": {
           "description": "The data for this subtree: a source name, or a source definition (an inline source). Sets . and $data.",
           "examples": [
@@ -27485,6 +27935,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -27978,6 +28440,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -31693,6 +32167,22 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Default: that of the media source",
+          "examples": [
+            "x"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "source": {
           "description": "The data for this subtree: a source name, or a source definition (an inline source). Sets . and $data.",
           "examples": [
@@ -31763,6 +32253,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -32219,6 +32721,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -33219,6 +33733,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -33713,6 +34239,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -34152,6 +34690,22 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Default: that of the media source",
+          "examples": [
+            "x"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "source": {
           "description": "The data for this subtree: a source name, or a source definition (an inline source). Sets . and $data.",
           "examples": [
@@ -34222,6 +34776,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -34617,24 +35183,24 @@
           "x-vestal-since": "0.4"
         },
         "cities": {
-          "description": "[{label, zone}] with an IANA zone (America/New_York); a zone that isn't known is skipped",
+          "description": "[{label, tz}] with an IANA zone (America/New_York; the older name of tz is zone); a zone that isn't known is skipped",
           "examples": [
             [
               {
                 "label": "San Francisco",
-                "zone": "America/Los_Angeles"
+                "tz": "America/Los_Angeles"
               },
               {
                 "label": "New York",
-                "zone": "America/New_York"
+                "tz": "America/New_York"
               },
               {
                 "label": "London",
-                "zone": "Europe/London"
+                "tz": "Europe/London"
               },
               {
                 "label": "Tokyo",
-                "zone": "Asia/Tokyo"
+                "tz": "Asia/Tokyo"
               }
             ]
           ],
@@ -34701,6 +35267,19 @@
           "description": "What the Codex bars read",
           "examples": [
             "codex"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "coins": {
+          "description": "CoinGecko coin ids, in the order to show. Default: bitcoin, ethereum, solana",
+          "examples": [
+            []
+          ],
+          "items": {},
+          "type": [
+            "array",
+            "null"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -34775,7 +35354,7 @@
           "x-vestal-since": "0.4"
         },
         "count": {
-          "description": "How many processes, at most 20",
+          "description": "The older name of limit",
           "examples": [
             5
           ],
@@ -35658,9 +36237,9 @@
           "x-vestal-since": "0.4"
         },
         "limit": {
-          "description": "Jobs shown, failed ones first",
+          "description": "At most this many events",
           "examples": [
-            8
+            5
           ],
           "type": [
             "integer",
@@ -35706,7 +36285,7 @@
           "x-vestal-since": "0.4"
         },
         "maxEvents": {
-          "description": "At most this many events.",
+          "description": "The older name of limit.",
           "examples": [
             3
           ],
@@ -35852,7 +36431,7 @@
               "type": "null"
             }
           ],
-          "description": "The face's fill while it is night in zone (19:00 to 07:00). Default: faceColor always.",
+          "description": "The face's fill while it is night in tz (19:00 to 07:00). Default: faceColor always.",
           "examples": [
             "accent"
           ],
@@ -36271,9 +36850,9 @@
               "type": "null"
             }
           ],
-          "description": "The refresh parameter (duration).",
+          "description": "How often the directory is read",
           "examples": [
-            "5m"
+            "30s"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -36853,6 +37432,19 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "symbols": {
+          "description": "Tickers, in the order to show. Default: five large caps",
+          "examples": [
+            []
+          ],
+          "items": {},
+          "type": [
+            "array",
+            "null"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "task": {
           "description": "The task shown under the round. Default: the source's task",
           "examples": [
@@ -37102,6 +37694,18 @@
             "null"
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "tz": {
+          "description": "An IANA time zone. Default: the system's.",
+          "examples": [
+            "Asia/Tokyo"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "units": {
@@ -37359,7 +37963,7 @@
           "x-vestal-since": "0.4"
         },
         "zone": {
-          "description": "An IANA time zone. Default: the system's.",
+          "description": "The older name of tz.",
           "examples": [
             "Asia/Tokyo"
           ],
@@ -37778,6 +38382,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -39054,6 +39670,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -42903,6 +43531,18 @@
           "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "trend": {
           "default": "up-good",
           "description": "The trend parameter (string).",
@@ -43394,6 +44034,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -44460,6 +45112,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "trailing": {
@@ -46040,6 +46704,23 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The refresh parameter (duration).",
+          "examples": [
+            "10s"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "showOffline": {
           "default": true,
           "description": "Also list devices that are offline (dimmed, after the online ones)",
@@ -46123,6 +46804,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -47938,14 +48631,18 @@
           "x-vestal-since": "0.4"
         },
         "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "default": "10s",
           "description": "How often the file is read while the dashboard is shown",
           "examples": [
             "10s"
-          ],
-          "type": [
-            "string",
-            "null"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
@@ -48046,6 +48743,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -48215,7 +48924,7 @@
         },
         "count": {
           "default": 5,
-          "description": "How many processes, at most 20",
+          "description": "The older name of limit",
           "examples": [
             5
           ],
@@ -48297,6 +49006,19 @@
             "null"
           ],
           "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
+        "limit": {
+          "default": 5,
+          "description": "How many processes, at most 20",
+          "examples": [
+            5
+          ],
+          "type": [
+            "integer",
+            "null"
+          ],
+          "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
         "loading": {
@@ -48448,6 +49170,22 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Default: that of the system source",
+          "examples": [
+            "x"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "source": {
           "description": "The data for this subtree: a source name, or a source definition (an inline source). Sets . and $data.",
           "examples": [
@@ -48518,6 +49256,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -49005,6 +49755,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -49477,6 +50239,18 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
+          "x-vestal-since": "0.4"
+        },
         "type": {
           "description": "The widget type.",
           "enum": [
@@ -49903,11 +50677,27 @@
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.4"
         },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often the default source is read. Default: 5m",
+          "examples": [
+            "x"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
         "source": {
           "default": {
             "type": "yahooQuotes"
           },
-          "description": "A yahooQuotes source, or any with [{symbol, last, change, history, time}]. Default: five large caps",
+          "description": "A yahooQuotes source, or any with [{symbol, last, change, history, time}]. Default: one of the symbols",
           "examples": [
             {
               "type": "yahooQuotes"
@@ -49973,6 +50763,31 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "symbols": {
+          "description": "Tickers, in the order to show. Default: five large caps",
+          "examples": [
+            []
+          ],
+          "items": {},
+          "type": [
+            "array",
+            "null"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {
@@ -50639,39 +51454,39 @@
           "default": [
             {
               "label": "San Francisco",
-              "zone": "America/Los_Angeles"
+              "tz": "America/Los_Angeles"
             },
             {
               "label": "New York",
-              "zone": "America/New_York"
+              "tz": "America/New_York"
             },
             {
               "label": "London",
-              "zone": "Europe/London"
+              "tz": "Europe/London"
             },
             {
               "label": "Tokyo",
-              "zone": "Asia/Tokyo"
+              "tz": "Asia/Tokyo"
             }
           ],
-          "description": "[{label, zone}] with an IANA zone (America/New_York); a zone that isn't known is skipped",
+          "description": "[{label, tz}] with an IANA zone (America/New_York; the older name of tz is zone); a zone that isn't known is skipped",
           "examples": [
             [
               {
                 "label": "San Francisco",
-                "zone": "America/Los_Angeles"
+                "tz": "America/Los_Angeles"
               },
               {
                 "label": "New York",
-                "zone": "America/New_York"
+                "tz": "America/New_York"
               },
               {
                 "label": "London",
-                "zone": "Europe/London"
+                "tz": "Europe/London"
               },
               {
                 "label": "Tokyo",
-                "zone": "Asia/Tokyo"
+                "tz": "Asia/Tokyo"
               }
             ]
           ],
@@ -51021,6 +51836,18 @@
             }
           ],
           "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "examples": [
+            "x"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
         "type": {

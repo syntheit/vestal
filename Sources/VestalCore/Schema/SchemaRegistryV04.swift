@@ -319,10 +319,11 @@ extension SchemaRegistry {
                 "false: no seconds hand. true or \"step\": it moves once a second. \"sweep\": it moves every frame while the dashboard is shown."),
             key("dateWindow", .boolean, default: .bool(false), .bool(true), computed: true, "A window with the day of the month at three o'clock."),
             key("numerals", .boolean, default: .bool(false), .bool(true), computed: true, "The numerals 1 to 12."),
-            key("zone", .string, kind: .text, .string("Asia/Tokyo"), "An IANA time zone. Default: the system's."),
+            key("tz", .string, kind: .text, .string("Asia/Tokyo"), "An IANA time zone. Default: the system's."),
+            key("zone", .string, kind: .text, .string("Asia/Tokyo"), "The older name of tz."),
             colorKey("color", "text", "The hands, ticks and numerals."),
             colorKey("faceColor", nil, "The face's fill. Default: text at 3.5% without ticks, bg at 32% with."),
-            colorKey("nightFaceColor", nil, "The face's fill while it is night in zone (19:00 to 07:00). Default: faceColor always."),
+            colorKey("nightFaceColor", nil, "The face's fill while it is night in tz (19:00 to 07:00). Default: faceColor always."),
             colorKey("secondsColor", "bad", "The seconds hand."),
             colorKey("pivotColor", nil, "The pivot. Default: accent, or the seconds hand's color with one."),
         ]),
@@ -379,7 +380,7 @@ extension SchemaRegistry {
     /// A template's parameters as schema keys.
     public static func templateKeys(_ template: TemplateDefinition) -> [SchemaKey] {
         template.params.keys.sorted().map { name in
-            let param = template.params[name]!
+            let param = template.params[name]!, fallback = template.defaultValue(name)
             let type: SchemaType
             var kind = SchemaKind.literal
             switch param.type {
@@ -397,7 +398,7 @@ extension SchemaRegistry {
             default: type = .any
             }
             let example: AnyJSON
-            if let value = param.defaultValue, value != .string(""), value != .array([]) {
+            if let value = fallback, value != .string(""), value != .array([]) {
                 example = value
             } else {
                 switch param.type {
@@ -410,7 +411,7 @@ extension SchemaRegistry {
                 default: example = .string("x")
                 }
             }
-            return SchemaKey(name, type, kind: kind, default: param.defaultValue, required: param.required, since: "0.4",
+            return SchemaKey(name, type, kind: kind, default: fallback, required: param.required, since: "0.4",
                              examples: [example],
                              param.description ?? "The \(name) parameter (\(param.type)).")
         }

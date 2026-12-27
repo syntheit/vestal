@@ -35,7 +35,7 @@ Decoding is permissive:
 
 - Unknown keys are ignored.
 - A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows its default items, and `"children": "clock"` on `views.main` shows an empty dashboard.
-- A count below 1 (`maxEvents`, `days`) is treated as absent too.
+- A count below 1 (`limit`, `days`) is treated as absent too.
 - An entry that cannot be used is dropped by itself: a source or widget without a `type`, a host without a `name` (only a local host may omit it), a world clock without `label` or `tz`, an item without `label`.
 - A widget that can't be drawn (an unknown type, a template missing a required parameter, an expression that doesn't compile) is left out; the rest of the dashboard draws.
 - If the file is not valid JSON, or its top level is not an object, the whole file is ignored and the built-in defaults apply. A trailing comma (`[1, 2,]` or `{"a": 1,}`) is invalid on every platform. A UTF-8 byte order mark at the start is fine. When an object has the same key twice, the last one counts, as in jq, and `check-config` warns.
@@ -487,7 +487,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 | `heatmap` | `values` (expr: numbers, `null` is an empty cell), `rows` (7), `direction` (`columns`; `rows`), `cell` (8), `gap` (2), `radius` (2), `scale` (`["accent@0.2", "accent"]`), `steps`, `min`, `max`, `trackColor` (`track`), `placeholder` | A grid of cells colored by value (contributions style). |
 | `timeline` | `from`, `to` (times: epoch seconds or ISO 8601; today), `items` (expr: `{start, end, label, color}`), `now` (true), `nowColor` (`accent`), `color` (`accent`), `height` (36), `placeholder` | A time axis with items as bars (no `end`: a marker), tick labels in the clock's 12 or 24 hour setting, and a line at the current time. |
 | `image` | `src` (text: a path or http(s) URL), `width` (48), `height` (48), `fit` (`cover`; `contain`), `radius` (6) | A picture; a URL is fetched once into the cache. Missing: an empty rounded rectangle. |
-| `analog` | `size` (236), `ticks` (`hours`; `none`, `minutes`, `dots`), `seconds` (`false`; `"step"`, `"sweep"`), `dateWindow` (false), `numerals` (false), `zone` (the system's), `color`, `faceColor`, `nightFaceColor`, `secondsColor` (`bad`), `pivotColor` (`accent`) | A round clock the UI draws and runs itself, only while shown. |
+| `analog` | `size` (236), `ticks` (`hours`; `none`, `minutes`, `dots`), `seconds` (`false`; `"step"`, `"sweep"`), `dateWindow` (false), `numerals` (false), `tz` (the system's), `color`, `faceColor`, `nightFaceColor`, `secondsColor` (`bad`), `pivotColor` (`accent`) | A round clock the UI draws and runs itself, only while shown. |
 | `flip` | `text`, `small`, `size` (90), `smallSize` (40), `color`, `tileColor`, `animate` (true) | Split-flap tiles; a changed character folds over. |
 | `matrix` | `text`, `cells` (`dots`; `segments`), `size` (84), `color` (`cyan`), `offColor` | A dot matrix or seven-segment display of the text; unlit cells faintly visible. |
 | `moon` | `phase` (0 new, 0.5 full, 1 new; an expression), `size` (22), `color` (`#e8e4d4`), `trackColor` (`text` at 8%) | The moon's phase: the lit part of a disc, right side while waxing, left while waning. |
@@ -699,7 +699,9 @@ Every action also takes `hide: true` or `false` to override the last column. `ve
 
 ## Presets
 
-The eight original widget types are built-in templates that keep their names, parameters and meaning ([Older configs](#older-configs)). They are written in the config language (`vestal docs preset/<name>` prints each one's JSON, and `vestal print-config --expanded` what an instance becomes). New configs can use them, or build the same things from the primitives. Each preset sets its own space before it: 28 points before `systemBar` and `claudeUsage`, 20 before `media`, 24 before the sections, none before `clock`.
+Every preset but `clock` takes `title`, a header drawn over it that hides with it (on `containers` it is a label), and the ones that bring their own source take `refresh`: see "Options they share" in `vestal docs presets`.
+
+The eight original widget types are built-in templates that keep their names, parameters and meaning ([Older configs](#older-configs)). They are written in the config language (`vestal docs preset/<name>` prints each one's JSON, and `vestal print-config --expanded` what an instance becomes). New configs can use them, or build the same things from the primitives. The original ones set their own space before them: 28 points before `systemBar` and `claudeUsage`, 20 before `media`, 24 before the sections, none before `clock`; of the others only `aiUsage` does (14).
 
 Two behaviors link separate widgets; a small legacy adapter keeps them, and reports each as an `info` finding with code `legacy`: the first `systemBar` in the default view whose privacy item shows gets the key `p`; and every `systemHealth` host with a `url` gets a source named `host:<name>` (`{"type": <provider>, "url": …, "refresh": <interval>}`), which any widget can read.
 
@@ -761,7 +763,7 @@ The next events from a calendar source. With `days` above 1 on the source, a sma
 | Key | Type | Default | |
 |---|---|---|---|
 | `source` | string | required | A `calendar` source, or a `command`, `http` or `file` source whose JSON is the same list of events (see [calendar](#calendar)). |
-| `maxEvents` | integer, at least 1 | `5` | At most this many events. |
+| `limit` | integer, at least 1 | `5` | At most this many events. `maxEvents` is its older name. |
 | `title` | string | `"Today"` | Section title. |
 | `hour12` | boolean | `false` | Start times as `1:46 PM` instead of `13:46`. |
 
@@ -841,7 +843,7 @@ Cities side by side: the time there, a sun or moon for day or night, the offset 
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `cities` | list of `{label, zone}` | San Francisco, New York, London, Tokyo | IANA zones; unknown ones are skipped. |
+| `cities` | list of `{label, tz}` | San Francisco, New York, London, Tokyo | IANA zones; unknown ones are skipped. |
 | `workHours` | list of two numbers | `[9, 18]` | The city's own working hours. |
 | `columns` | integer | `4` | Cities per row. |
 | `hour12` | boolean | `false` | 12-hour times. |
@@ -914,6 +916,7 @@ Symbol, name, a day's line, price and 24-hour change per coin (CoinGecko, no key
 
 | Key | Type | Default | |
 |---|---|---|---|
+| `coins` | list of strings | `bitcoin`, `ethereum`, `solana` | CoinGecko ids, when there is no `source`. |
 | `source` | source | `coingecko` pack | A `coingecko` source: `[{id, symbol, name, price, currency, change24h, history}]`. |
 | `limit` | integer | `8` | Rows. |
 | `currency` | string | `"auto"` | Written before each price. `auto`: the sign of the data's currency. |
@@ -924,6 +927,7 @@ Symbol, the session's line, last price and day change per stock, and the market 
 
 | Key | Type | Default | |
 |---|---|---|---|
+| `symbols` | list of strings | five large caps | Tickers, when there is no `source`. |
 | `source` | source | `yahooQuotes` pack | A `yahooQuotes` source: `[{symbol, last, change, history, time}]`. |
 | `limit` | integer | `8` | Rows. |
 | `header` | boolean | `true` | The Symbol / Last / Day row. |

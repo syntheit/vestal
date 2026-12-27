@@ -568,7 +568,7 @@ public enum SchemaRegistry {
             SchemaKey("source", .string, required: true, examples: [.string("calendar")],
                       "A calendar source, or a command or http source whose JSON is the same list of events."),
             SchemaKey("maxEvents", .integer(minimum: 1), default: .int(OriginalWidgets.maxEvents), examples: [.int(3)],
-                      "At most this many events."),
+                      "The older name of limit."),
             title("Today"),
         ]),
         SchemaEntityType("systemHealth", "CPU, memory, temperature and uptime of hosts.", keys: [

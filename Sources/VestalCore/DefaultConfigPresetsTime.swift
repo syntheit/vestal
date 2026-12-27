@@ -13,12 +13,12 @@ extension DefaultPresets {
       "worldClocks": {
         "description": "Cities side by side: local time there, day or night, the offset from here and whether it is working hours",
         "params": {
-          "cities": { "type": "array", "description": "[{label, zone}] with an IANA zone (America/New_York); a zone that isn't known is skipped",
+          "cities": { "type": "array", "description": "[{label, tz}] with an IANA zone (America/New_York; the older name of tz is zone); a zone that isn't known is skipped",
             "default": [
-              { "label": "San Francisco", "zone": "America/Los_Angeles" },
-              { "label": "New York", "zone": "America/New_York" },
-              { "label": "London", "zone": "Europe/London" },
-              { "label": "Tokyo", "zone": "Asia/Tokyo" }
+              { "label": "San Francisco", "tz": "America/Los_Angeles" },
+              { "label": "New York", "tz": "America/New_York" },
+              { "label": "London", "tz": "Europe/London" },
+              { "label": "Tokyo", "tz": "Asia/Tokyo" }
             ] },
           "workHours": { "type": "array", "default": [9, 18], "description": "[start, end]: the hours of the day, in the city's own time, that count as working" },
           "columns": { "type": "integer", "default": 4, "description": "Cities per row" },
@@ -26,13 +26,13 @@ extension DefaultPresets {
         },
         "widget": {
           "type": "list", "direction": "grid", "columns": { "param": "columns" }, "gap": 18, "width": "fill",
-          "items": "$cities | map(select(.label != null and .zone != null and (.zone | tz_valid))) | uniq_by(.label)",
+          "items": "$cities | map(.tz = (.tz // .zone) | select(.label != null and .tz != null and (.tz | tz_valid))) | uniq_by(.label)",
           "rowId": ".label",
           "row": {
             "type": "stack", "gap": 4, "width": "fill",
             "vars": {
-              "hour": "(now | fmt_time(\"H\"; $item.zone) | tonumber) + (now | fmt_time(\"m\"; $item.zone) | tonumber) / 60",
-              "delta": "((now | tz_offset($item.zone)) - (now | tz_offset(null))) / 3600",
+              "hour": "(now | fmt_time(\"H\"; $item.tz) | tonumber) + (now | fmt_time(\"m\"; $item.tz) | tonumber) / 60",
+              "delta": "((now | tz_offset($item.tz)) - (now | tz_offset(null))) / 3600",
               "day": "$hour >= 7 and $hour < 19",
               "working": "$hour >= ($workHours[0] // 9) and $hour < ($workHours[1] // 18)"
             },
@@ -42,7 +42,7 @@ extension DefaultPresets {
                   "color": { "expr": "if $day then \"warn\" else \"subtle\" end" } },
                 { "type": "text", "text": "{{ .label }}", "lines": 1, "style": { "size": 11, "weight": "semibold", "color": "subtle" } }
               ] },
-              { "type": "text", "text": "{{ now | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end; $item.zone) }}",
+              { "type": "text", "text": "{{ now | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end; $item.tz) }}",
                 "style": { "size": 20, "weight": "light", "font": "mono" } },
               { "type": "text",
                 "text": "{{ if $delta == 0 then \"local\" else (if $delta > 0 then \"+\" else \"−\" end) + ($delta | fabs | tostring) + \"h\" end }}{{ if $working then \" · working\" else \"\" end }}",
