@@ -157,10 +157,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         let server = self.server
         _ = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
-        ) { [weak runtime = app.runtime] _ in
+        ) { [weak self, weak runtime = app.runtime] _ in
             server.checkSocket()
-            MainActor.assumeIsolated { runtime?.startDueJobs() }
+            MainActor.assumeIsolated {
+                runtime?.startDueJobs()
+                self?.registerGesture(after: 10)
+            }
         }
+        watchTrackpads { [weak self] in self?.registerGesture(after: 2) }
         for (name, asleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false)] {
             _ = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: name, object: nil, queue: .main
@@ -374,6 +378,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     }
 
     // MARK: Helpers
+
+    /// Watches the trackpads again, `seconds` from now: right after a wake or
+    /// a connection they may not be ready.
+    private func registerGesture(after seconds: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            self?.resident?.registerGesture()
+        }
+    }
 
     /// The Metal aurora and the library backgrounds draw only while the
     /// window is on screen. A view made later (a reload names another one)

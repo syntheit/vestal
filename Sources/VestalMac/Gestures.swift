@@ -1,6 +1,7 @@
 #if os(macOS)
 import Darwin
 import Foundation
+import IOKit
 import VestalCore
 
 // MARK: - Built-in trackpad gesture (MultitouchSupport)
@@ -34,10 +35,17 @@ final class MultitouchGestures: GestureRegistrar {
         }
     }
 
+    private typealias Create = @convention(c) () -> Unmanaged<CFArray>
+    private typealias Frame = @convention(c) (Int32, UnsafeMutableRawPointer, Int32, Double, Int32) -> Int32
+    private typealias Register = @convention(c) (UnsafeMutableRawPointer, Frame) -> Void
+    private typealias Start = @convention(c) (UnsafeMutableRawPointer, Int32) -> Void
+    private typealias Stop = @convention(c) (UnsafeMutableRawPointer) -> Void
+
     /// The trackpads, kept while the gesture is watched.
-    private var devices: [UnsafeMutableRawPointer] = []
+    private var devices: [AnyObject] = []
     private var handle: UnsafeMutableRawPointer?
-    private var stop: (@convention(c) (UnsafeMutableRawPointer) -> Void)?
+    private var unregister: Register?
+    private var stop: Stop?
 
     func register(_ name: String?, handler: GestureHandler?) -> String? {
         detector.enabled = false
@@ -57,29 +65,53 @@ final class MultitouchGestures: GestureRegistrar {
               let create = dlsym(handle, "MTDeviceCreateList"),
               let register = dlsym(handle, "MTRegisterContactFrameCallback"),
               let start = dlsym(handle, "MTDeviceStart"),
+              let unregister = dlsym(handle, "MTUnregisterContactFrameCallback"),
               let stop = dlsym(handle, "MTDeviceStop") else { return nil }
-        typealias Create = @convention(c) () -> Unmanaged<CFArray>
-        typealias Frame = @convention(c) (Int32, UnsafeMutableRawPointer, Int32, Double, Int32) -> Int32
-        typealias Register = @convention(c) (UnsafeMutableRawPointer, Frame) -> Void
-        typealias Start = @convention(c) (UnsafeMutableRawPointer, Int32) -> Void
-        self.stop = unsafeBitCast(stop, to: (@convention(c) (UnsafeMutableRawPointer) -> Void).self)
+        self.unregister = unsafeBitCast(unregister, to: Register.self)
+        self.stop = unsafeBitCast(stop, to: Stop.self)
         pinchDetector = detector
-        // The list is retained by the framework's devices for the life of
-        // the process; the pointers stay valid.
-        let list = unsafeBitCast(create, to: Create.self)().takeUnretainedValue() as [AnyObject]
-        for device in list {
+        devices = unsafeBitCast(create, to: Create.self)().takeRetainedValue() as [AnyObject]
+        for device in devices {
             let pointer = Unmanaged.passUnretained(device).toOpaque()
             unsafeBitCast(register, to: Register.self)(pointer, pinchFrame)
             unsafeBitCast(start, to: Start.self)(pointer, 0)
-            devices.append(pointer)
         }
         return devices.count
     }
 
     private func stopDevices() {
-        for device in devices { stop?(device) }
+        for device in devices {
+            let pointer = Unmanaged.passUnretained(device).toOpaque()
+            unregister?(pointer, pinchFrame)
+            stop?(pointer)
+        }
         devices = []
     }
+}
+
+@MainActor private var trackpadConnected: (@MainActor () -> Void)?
+
+/// Calls `connected` whenever a trackpad connects, from now on.
+@MainActor
+func watchTrackpads(_ connected: @escaping @MainActor () -> Void) {
+    trackpadConnected = connected
+    let port = IONotificationPortCreate(kIOMainPortDefault)
+    IONotificationPortSetDispatchQueue(port, .main)
+    var present: io_iterator_t = 0
+    IOServiceAddMatchingNotification(port, kIOFirstMatchNotification, IOServiceMatching("AppleMultitouchDevice"),
+                                     trackpadsFound, nil, &present)
+    // The next one is reported once those already there have been read.
+    releaseAll(present)
+}
+
+/// IOKit's callback, on the main queue.
+private func trackpadsFound(_ context: UnsafeMutableRawPointer?, _ found: io_iterator_t) {
+    releaseAll(found)
+    MainActor.assumeIsolated { trackpadConnected?() }
+}
+
+private func releaseAll(_ iterator: io_iterator_t) {
+    while case let service = IOIteratorNext(iterator), service != 0 { IOObjectRelease(service) }
 }
 
 /// Hands the callback thread's events to the main thread, coalesced: the

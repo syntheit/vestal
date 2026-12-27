@@ -168,6 +168,7 @@
 - macOS: the network rates and `network.today` stay right on an interface that has carried more than 4 GB. The counters started over at every 4 GB, so a fast download showed 0 now and then.
 - macOS: `"background": "none"` has the `bg` of the configured palette, as the docs said and as on Linux. It was always the dark color of `tokyo-night`.
 - macOS: a dashboard left open fetches nothing while the display sleeps, except for the sources with `"when": "always"`, and catches up when it wakes.
+- macOS: the pinch gesture works with a trackpad that connects after vestal started, and is set up again after the Mac slept.
 - `ciStatus` shows a row for a repository or branch that GitHub doesn't find or won't show you: `not found or no access`. It used to leave the row out, so a typo in the only entry showed nothing. A branch name may contain `@`.
 - `headlines` draws the key of each row in place of its number. The numbers opened nothing; with `keys: false` they are still there.
 - New in expressions: `$boundKey`, the key a widget got, to draw the letter that `"key": "auto"` found.
