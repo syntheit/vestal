@@ -54,7 +54,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 ### `stack`
 
-Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`). `hideEmpty: true` is for a stack whose first child is a heading: the stack is hidden when none of its other children is drawn. A heading written without other children stays.
+Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`). `hideEmpty: true` is for a stack whose first child is a heading: the stack is hidden when none of its other children is drawn, or they draw nothing to see. A heading written without other children stays.
 
 ```json
 { "type": "stack", "gap": 4, "align": "center", "children": [
@@ -182,10 +182,10 @@ A ring with center `text` (default `"{{ $value | round }}"`) and an optional `la
 
 ### `analog`
 
-A round clock the UI draws and runs by itself, from the time in `zone` (default: the system's): the render model carries the options once, and the UI moves the hands, so the core pushes nothing per frame. `size` is its diameter (default 236 without ticks, 260 with); `ticks` is `none` (a hairline ring, a dot at twelve, short hands), `hours` (twelve marks) or `minutes` (sixty, heavier at the hours) or `dots` (twelve dots and short plain hands, for a dial of about 64); `seconds` is `false`, `true` or `"step"` (the red hand moves once a second) or `"sweep"` (every frame, while the dashboard is shown; with reduced motion it steps); `dateWindow` shows the day of the month in a window at three o'clock; `numerals` draws 1 to 12. `color` (hands, ticks, numerals; `text`), `faceColor`, `nightFaceColor` (the fill while it is night in `zone`, 19:00 to 07:00), `secondsColor` (`bad`) and `pivotColor` (`accent`, or the seconds color with a seconds hand) are palette colors. A hidden dashboard runs nothing: no frames and no timers.
+A round clock the UI draws and runs by itself, from the time in `tz` (default: the system's; `zone` is its older name): the render model carries the options once, and the UI moves the hands, so the core pushes nothing per frame. `size` is its diameter (default 236 without ticks, 260 with); `ticks` is `none` (a hairline ring, a dot at twelve, short hands), `hours` (twelve marks) or `minutes` (sixty, heavier at the hours) or `dots` (twelve dots and short plain hands, for a dial of about 64); `seconds` is `false`, `true` or `"step"` (the red hand moves once a second) or `"sweep"` (every frame, while the dashboard is shown; with reduced motion it steps); `dateWindow` shows the day of the month in a window at three o'clock; `numerals` draws 1 to 12. `color` (hands, ticks, numerals; `text`), `faceColor`, `nightFaceColor` (the fill while it is night in `tz`, 19:00 to 07:00), `secondsColor` (`bad`) and `pivotColor` (`accent`, or the seconds color with a seconds hand) are palette colors. A hidden dashboard runs nothing: no frames and no timers.
 
 ```json
-{ "type": "analog", "size": 260, "ticks": "minutes", "seconds": "sweep", "dateWindow": true, "zone": "Asia/Tokyo" }
+{ "type": "analog", "size": 260, "ticks": "minutes", "seconds": "sweep", "dateWindow": true, "tz": "Asia/Tokyo" }
 ```
 
 ### `flip`

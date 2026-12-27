@@ -17,14 +17,15 @@ extension DefaultPresets {
           "seconds": { "type": "any", "default": false, "description": "false, true or \"step\" (once a second), \"sweep\" (every frame while shown)" },
           "dateWindow": { "type": "boolean", "default": false, "description": "The day of the month in a window at three o'clock instead of the date line" },
           "numerals": { "type": "boolean", "default": false, "description": "The numerals 1 to 12" },
-          "zone": { "type": "string", "default": "", "description": "An IANA time zone; default the system's" },
+          "tz": { "type": "string", "default": { "param": "zone" }, "description": "An IANA time zone; default the system's" },
+          "zone": { "type": "string", "default": "", "description": "The older name of tz" },
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line under the dial: none hides it (it is never there with dateWindow); anything else is the locale's full date" }
         },
         "widget": {
           "type": "stack", "gap": { "density": [16, 6] }, "align": "center",
           "children": [
             { "type": "analog", "size": { "density": [{ "param": "size" }, { "expr": "if $size > 0 then $size else 120 end" }] }, "ticks": { "param": "ticks" }, "seconds": { "param": "seconds" },
-              "dateWindow": { "param": "dateWindow" }, "numerals": { "param": "numerals" }, "zone": { "param": "zone" } },
+              "dateWindow": { "param": "dateWindow" }, "numerals": { "param": "numerals" }, "tz": { "param": "tz" } },
             { "type": "text", "when": "$dateWindow != true and $date != \"none\"", "text": "{{ now | fmt_localized(\"EEEEMMMMdy\") }}",
               "style": { "size": { "density": [15, 11] }, "font": "rounded", "color": "subtle" } }
           ]

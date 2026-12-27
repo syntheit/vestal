@@ -538,8 +538,16 @@ struct Expander {
         for (key, value) in members where key != "type" {
             if WidgetTypes.internalKeys.contains(key) {
                 carried[key] = value
-            } else if template.params[key] != nil {
-                values[key] = value
+            } else if let param = template.params[key] {
+                // `null` counts as absent, and on a legacy type or as a header a wrong value too.
+                let wrong = (legacy || template.takesTitle && key == "title") && (!param.accepts(value) || !ComputedValue.isExpression(value)
+                    && param.enumValues.map { !$0.contains(ComputedValue.raw(value)) } ?? false)
+                if value != .null, !wrong {
+                    values[key] = value
+                } else if value != .null, !legacy {
+                    warnings.append(ConfigWarning(kind: .wrongType, path: "\(path).title",
+                                                  message: "\"title\" must be text, found \(value.kindDescription); no header is drawn"))
+                }
             } else if WidgetTypes.commonFields.contains(key) {
                 common[key] = value
             } else if WidgetTypes.styleShorthands.contains(key) {
@@ -552,19 +560,18 @@ struct Expander {
                     suggestions: DidYouMean.suggestions(for: key, among: known)))
             }
         }
+        if values["source"] != nil, let fallback = template.params["source"]?.defaultValue?.objectValue {
+            for name in fallback.values.compactMap(Self.parameterReference).sorted() where values[name] != nil {
+                warnings.append(ConfigWarning(
+                    kind: .invalidValue, path: "\(path).\(name)",
+                    message: "\"\(name)\" is ignored: it is for the source a \(template.name) has by default; set it on the one in \"source\""))
+            }
+        }
         if template.name == "systemHealth" { values["hosts"] = remoteHosts(values, path: path) }
         var resolved: [String: AnyJSON] = [:]
         for name in template.params.keys.sorted() {
             let param = template.params[name]!
-            var value = values[name]
-            if value == .null { value = nil }
-            if legacy, let given = value,
-               !param.accepts(given) || (param.enumValues.map { !$0.contains(ComputedValue.raw(given)) } ?? false
-                   && !ComputedValue.isExpression(given)) {
-                value = nil
-            }
-            if value == nil { value = param.defaultValue }
-            guard let value else {
+            guard let value = values[name] ?? template.defaultValue(name, values) else {
                 if param.required {
                     if legacy { return errorNode("\(template.name) needs \"\(name)\"") }
                     return error(path, "\(template.name) needs \"\(name)\"", code: "missing-required")
@@ -594,12 +601,14 @@ struct Expander {
                 placed[name] = .object(["expr": .string("$\(name)")])
             }
         }
-        guard case .object(var root)? = substitute(chosen, placed) else {
+        guard case .object(var root)? = Self.substitute(chosen, placed) else {
             return errorNode("template \"\(template.name)\" expands to nothing")
         }
+        if template.takesTitle, let title = resolved["title"] { root = titled(root, title) }
         var params = carried["$params"]?.objectValue ?? [:], vars = carried["$vars"]?.objectValue ?? [:]
         for (name, value) in resolved where template.params[name]?.isData == true {
             ComputedValue.collectCode(value, into: &code)
+            if template.builtin, ExprEnvironment.reservedVariables.contains(name) { continue }  // clockAnalog's `tz`
             if var computed = template.expression(for: name, value) {
                 // On one root with the template around it, `$name` in it is that one's.
                 if TemplateDefinition.reads(name, in: .string(computed)),
@@ -629,6 +638,20 @@ struct Expander {
         root["$template"] = .array((carried["$template"]?.arrayValue ?? []) + [.string(template.name)])
         if let widget = carried["$widget"] { root["$widget"] = widget }
         return .object(root)
+    }
+
+    /// `root` in a `section`, which takes its place in the view and its data, so
+    /// that the title can read them. A section hides when nothing in it is drawn.
+    /// A root that is a preset with a `title` draws it itself.
+    private func titled(_ root: [String: AnyJSON], _ title: AnyJSON) -> [String: AnyJSON] {
+        if let type = root["type"]?.stringValue, registry.lookup(OriginalWidgets.canonicalType(type))?.params["title"] != nil {
+            return root.merging(["title": title]) { $1 }
+        }
+        if title == .string("") { return root }
+        let moved: Set<String> = ["source", "input", "vars", "when", "loading", "spaceBefore"]
+        return root.filter { moved.contains($0.key) }.merging([
+            "type": .string("section"), "title": title, "children": .array([.object(root.filter { !moved.contains($0.key) })]),
+        ]) { $1 }
     }
 
     /// The `hosts` of a systemHealth, with this machine's name on the local one.
@@ -702,7 +725,7 @@ struct Expander {
             let param = template.params[name]!
             var v = values[name]
             if v == .null { v = nil }
-            if v == nil { v = param.defaultValue }
+            if v == nil { v = template.defaultValue(name, values) }
             guard let v else {
                 if param.required {
                     warnings.append(ConfigWarning(kind: .missingKey, path: path, message: "\(type) needs \"\(name)\"",
@@ -718,7 +741,7 @@ struct Expander {
             }
             resolved[name] = v
         }
-        guard case .object(var root)? = substitute(body, resolved) else { return value }
+        guard case .object(var root)? = Self.substitute(body, resolved) else { return value }
         let data = resolved.filter { template.params[$0.key]?.isData == true }
         root = ConfigExpansion.bindParameters(.object(root), data).objectValue ?? root
         for (key, v) in overrides { root[key] = v }
@@ -756,7 +779,7 @@ struct Expander {
     /// Rule 1–3: `{"param": "name"}` (or `"name.key"`) replaced by the value;
     /// null or absent removes the key or element; an array value spliced into
     /// an array.
-    private func substitute(_ value: AnyJSON, _ values: [String: AnyJSON]) -> AnyJSON? {
+    static func substitute(_ value: AnyJSON, _ values: [String: AnyJSON]) -> AnyJSON? {
         switch value {
         case .object(let members):
             if let reference = Self.parameterReference(value) {

@@ -548,7 +548,7 @@ private struct Walker {
                 _ = boolean(widget["hideWhenOff"], "\(path).hideWhenOff")
             case "agendaList":
                 widgetSource(widget, path, required: true, calendar: true)
-                atLeastOne(widget["maxEvents"], "\(path).maxEvents", default: OriginalWidgets.maxEvents)
+                for key in ["limit", "maxEvents"] { atLeastOne(widget[key], "\(path).\(key)", default: OriginalWidgets.maxEvents) }
             case "systemHealth":
                 if let provider = string(widget["provider"], "\(path).provider"),
                    v04.registry.lookup(provider)?.source == nil || v04.registry.lookup(provider)?.params["url"] == nil {

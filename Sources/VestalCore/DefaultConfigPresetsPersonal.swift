@@ -169,11 +169,11 @@ extension DefaultPresets {
           "limit": { "type": "integer", "default": 8, "description": "At most this many tasks" },
           "showDone": { "type": "boolean", "default": true, "description": "Also list ticked tasks (dimmed, without a key)" },
           "keys": { "type": "string", "default": "asdfqwetyuzxvbm", "description": "The letters given to the open tasks, in order" },
-          "refresh": { "type": "string", "default": "10s", "description": "How often the file is read while the dashboard is shown" }
+          "refresh": { "type": "duration", "default": "10s", "description": "How often the file is read while the dashboard is shown" }
         },
         "widget": {
           "type": "stack", "gap": 8, "width": "fill", "align": "start",
-          "source": { "type": "file", "path": "{{ $path }}", "parse": "checklist", "refresh": "{{ $refresh }}", "when": "visible" },
+          "source": { "type": "file", "path": "{{ $path }}", "parse": "checklist", "refresh": { "param": "refresh" }, "when": "visible" },
           "loading": "show",
           "vars": {
             "items": "[.items[]? | select(($section | length) == 0 or (.sections | index($section)) != null)]",
@@ -214,11 +214,11 @@ extension DefaultPresets {
           "weeks": { "type": "integer", "default": 5, "description": "How many weeks the strip covers, ending today" },
           "nameWidth": { "type": "number", "default": 116, "description": "Width of the names column" },
           "colors": { "type": "array", "default": ["good", "accent", "purple", "orange", "cyan", "teal"], "description": "Colors for habits without a color of their own, in order" },
-          "refresh": { "type": "string", "default": "30s", "description": "How often the file is read while the dashboard is shown" }
+          "refresh": { "type": "duration", "default": "30s", "description": "How often the file is read while the dashboard is shown" }
         },
         "widget": {
           "type": "stack", "gap": 9, "width": "fill", "align": "start",
-          "source": { "type": "file", "path": "{{ $path }}", "parse": "json", "refresh": "{{ $refresh }}", "when": "visible" },
+          "source": { "type": "file", "path": "{{ $path }}", "parse": "json", "refresh": { "param": "refresh" }, "when": "visible" },
           "vars": {
             "count": "$weeks * 7",
             "anchor": "now | fmt_time(\"yyyy-MM-dd'T'12:00:00xxx\") | to_epoch",
