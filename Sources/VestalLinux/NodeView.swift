@@ -218,77 +218,42 @@ class NodeView {
 
     /// The content's natural width, without padding.
     func contentWidth() -> Double {
+        switch node.intrinsicSize(parentAxis: parentAxis) {
+        case .fixed(let width, _), .square(let width): return width
+        case .measured: break
+        }
         switch node.content {
         case .text(let text):
             // Pango's extents leave out the letter spacing after the last
             // character; without it a tracked label wraps at its own width.
             return (label.map(naturalWidth) ?? 0) + abs(text.tracking).rounded(.up)
-        case .unknown:
-            return label.map(naturalWidth) ?? 0
-        case .icon(let icon):
-            return icon.size
-        case .bar:
-            return 48 // the original mini bar; a bar normally has a width or fills.
-        case .ring:
-            return 40
-        case .spark:
-            return 60
-        case .bars, .stackedBar, .heatmap, .timeline, .image:
-            return Self.chartSize(node.content)?.width ?? 0
-        case .analog(let a):
-            return a.size
-        case .flip(let f):
-            return f.layout.width
-        case .moon(let m):
-            return m.size
-        case .matrix(let m):
-            return m.layout.width
-        case .divider(let d):
-            return d.axis == .v ? d.thickness : 0
-        case .spacer(let s):
-            return parentAxis == .h ? s.min : 0
         case .stack(let s):
             return stackNaturalWidth(s)
         case .grid(let g):
             return gridColumns(g, width: nil).reduce(0, +) + g.gap * Double(max(0, effectiveColumns(g).count - 1))
+        default:
+            return label.map(naturalWidth) ?? 0
         }
     }
 
     /// The content's height for an inner width, and its first baseline
     /// (relative to the content's top).
     func contentHeight(forWidth width: Double) -> (Double, Double?) {
+        switch node.intrinsicSize(parentAxis: parentAxis) {
+        case .fixed(_, let height): return (height, nil)
+        case .square: return (width, nil)
+        case .measured: break
+        }
         switch node.content {
-        case .text, .unknown:
-            guard let label else { return (0, nil) }
-            return naturalHeight(label, forWidth: max(width, minimumWidth(label)))
-        case .icon(let icon):
-            return (icon.size, nil)
-        case .bar:
-            return (6, nil)
-        case .ring:
-            return (width, nil) // square
-        case .spark:
-            return (20, nil)
-        case .bars, .stackedBar, .heatmap, .timeline, .image:
-            return (Self.chartSize(node.content)?.height ?? 0, nil)
-        case .analog(let a):
-            return (a.size, nil)
-        case .flip(let f):
-            return (f.layout.height, nil)
-        case .moon(let m):
-            return (m.size, nil)
-        case .matrix(let m):
-            return (m.layout.height, nil)
-        case .divider(let d):
-            return (d.axis == .h ? d.thickness : 0, nil)
-        case .spacer(let s):
-            return (parentAxis == .v ? s.min : 0, nil)
         case .stack(let s):
             let layout = arrangeStack(s, width: width, height: nil)
             return (layout.height, layout.baseline)
         case .grid(let g):
             let layout = arrangeGrid(g, width: width)
             return (layout.height, layout.baseline)
+        default:
+            guard let label else { return (0, nil) }
+            return naturalHeight(label, forWidth: max(width, minimumWidth(label)))
         }
     }
 

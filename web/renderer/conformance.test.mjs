@@ -11,6 +11,7 @@ import { moonOutline, sparkGeometry } from "./draw.js";
 import { neighbor, transitionKind, PageSwipe, SLIDE_MS, FADE_MS } from "./pages.js";
 import { skyAt, libraryUniforms } from "./backgrounds.js";
 import { applyPatch } from "./patch.js";
+import { Layout } from "./layout.js";
 
 const fixture = (name) => JSON.parse(readFileSync(new URL(`../../Tests/VestalCoreTests/Fixtures/render/${name}.json`, import.meta.url), "utf8"));
 const core = fixture("conformance");
@@ -47,6 +48,11 @@ test("every field of a node is read somewhere", () => {
   const source = ["layout", "text", "draw", "clock", "dom"].map((f) => readFileSync(new URL(`./${f}.js`, import.meta.url), "utf8")).join("\n");
   const unread = new Set(core.defaults.flatMap(({ fields }) => Object.keys(fields)).filter((key) => !new RegExp(`\\b${key}\\b`).test(source)));
   assert.deepEqual([...unread], []);
+});
+
+compare("sizes", ({ axis, node, width, height }) => {
+  const layout = new Layout({ type: "stack", axis, children: [node] }, {});
+  return { actual: [layout.contentWidth(node), layout.contentHeight(node, width)], expected: [width, height] };
 });
 
 compare("time", ({ at, zone, time, angles }) => {
