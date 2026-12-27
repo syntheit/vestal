@@ -466,26 +466,26 @@ public enum DefaultPresets {
             { "type": "text", "text": "Unable to reach {{ $host.name }}.", "when": "$h.seen and ($h.ok | not)", "style": { "size": 12, "color": "subtle" } },
             { "type": "stack", "gap": 16, "width": "fill", "input": "$h.data", "when": "$h.ok and . != null", "children": [
               { "type": "stack", "gap": 6, "width": "fill", "children": [
-                @METRIC(CPU§.cpu.percent§cyan§null§if .temperature.cpu != null then "\(.temperature.cpu)°" else null end)@,
-                @METRIC(RAM§.memory.percent§purple§.memory.pressure§if .uptime != null then "up \(.uptime | fmt_uptime)" else null end)@
+                \#(metricRow("CPU", ".cpu.percent", "cyan", note: #"if .temperature.cpu != null then "\(.temperature.cpu)°" else null end"#)),
+                \#(metricRow("RAM", ".memory.percent", "purple", overlay: ".memory.pressure", note: #"if .uptime != null then "up \(.uptime | fmt_uptime)" else null end"#))
               ] },
               { "type": "stack", "gap": 6, "width": "fill", "when": ".gpu != null", "children": [
-                @METRIC(GPU§.gpu.percent§teal§null§"\(.gpu.temperature // 0)° · \(.gpu.power // 0 | floor)W")@,
+                \#(metricRow("GPU", ".gpu.percent", "teal", note: #""\(.gpu.temperature // 0)° · \(.gpu.power // 0 | floor)W""#)),
                 { "type": "row", "gap": 10, "width": "fill", "children": [
                   { "type": "spacer", "width": 84 },
                   { "type": "text", "text": "{{ .gpu.name }}", "style": { "size": 11, "font": "mono", "color": "dim" } },
                   { "type": "spacer" },
-                  { "type": "text", "text": "{{ .gpu.memUsed // 0 | @MB@ }} / {{ .gpu.memTotal // 0 | @MB@ }}", "style": { "size": 11, "font": "mono", "color": "subtle" } }
+                  { "type": "text", "text": "{{ .gpu.memUsed // 0 | \#(jsonEscaped(megabytes)) }} / {{ .gpu.memTotal // 0 | \#(jsonEscaped(megabytes)) }}", "style": { "size": 11, "font": "mono", "color": "subtle" } }
                 ] }
               ] },
               { "type": "list", "gap": 6, "width": "fill", "items": "(.disks // []) | map(select(.pool == true))", "rowId": ".mount",
                 "row": { "type": "row", "gap": 6, "width": "fill", "children": [
-                  @METRIC({{ .mount }}§.percent§cyan§null§"\(.used // 0 | @GB@) / \(.total // 0 | @GB@)")@,
+                  \#(metricRow("{{ .mount }}", ".percent", "cyan", note: usedOfTotal)),
                   { "type": "text", "text": "{{ .health }}", "when": ".health != \"ONLINE\"", "style": { "size": 11, "weight": "medium", "color": "warn" } }
                 ] } },
               { "type": "list", "gap": 6, "width": "fill", "when": "(.disks // []) | map(select(.pool == true)) | length == 0",
                 "items": "(.disks // []) | map(select(.pool != true))", "rowId": ".mount",
-                "row": @METRIC({{ .mount }}§.percent§cyan§null§"\(.used // 0 | @GB@) / \(.total // 0 | @GB@)")@ },
+                "row": \#(metricRow("{{ .mount }}", ".percent", "cyan", note: usedOfTotal)) },
               { "type": "row", "gap": 12, "width": "fill", "children": [
                 { "type": "text", "text": "net", "lines": 1, "minWidth": 84, "style": { "size": 11, "weight": "semibold", "font": "mono", "color": "dim" } },
                 { "type": "icon", "name": "arrow-down", "size": 9, "color": "dim" },
@@ -494,10 +494,10 @@ public enum DefaultPresets {
                 { "type": "text", "text": "{{ .network.tx // 0 | fmt_rate }}", "style": { "size": 12, "font": "mono", "color": "subtle" } },
                 { "type": "spacer" }
               ] },
-              @LABELED(docker§(.services.docker.running // 0) > 0§{{ .services.docker.running }} running)@,
+              \#(labeledRow("docker", when: "(.services.docker.running // 0) > 0", "{{ .services.docker.running }} running")),
               { "type": "stack", "gap": 6, "width": "fill", "when": ".services.jellyfin != null or .services.minecraft != null", "children": [
-                @LABELED(jellyfin§.services.jellyfin != null§{{ if .services.jellyfin.streams == 0 then \"idle\" else \"\\(.services.jellyfin.streams) streaming\" end }})@,
-                @LABELED(minecraft§.services.minecraft != null§{{ .services.minecraft | if .online then \"\\(.players)/\\(.max) players\" else \"offline\" end }})@
+                \#(labeledRow("jellyfin", when: ".services.jellyfin != null", #"{{ if .services.jellyfin.streams == 0 then "idle" else "\(.services.jellyfin.streams) streaming" end }}"#)),
+                \#(labeledRow("minecraft", when: ".services.minecraft != null", #"{{ .services.minecraft | if .online then "\(.players)/\(.max) players" else "offline" end }}"#))
               ] }
             ] }
           ]
@@ -520,81 +520,48 @@ public enum DefaultPresets {
     }
     """#
 
-    /// A row of the host popup: label, a bar with the pressure under it, the
-    /// percentage and a trailing note (legacy SystemDetailView.metricRow).
-    /// Arguments, separated by `§`: label text, value expr, color, overlay
-    /// expr or null, trailing expr (null hides it).
-    static func metricRow(_ label: String, _ value: String, _ color: String, _ overlay: String, _ trailing: String) -> String {
-        let overlayField = overlay == "null" ? "" : #", "overlay": "\#(overlay)""#
-        return #"""
-        { "type": "row", "gap": 10, "width": "fill", "vars": { "note": "\#(jsonEscaped(trailing))" }, "children": [
+    /// A row of the host popup: a label, a bar with the `overlay` under it,
+    /// the percentage and a note, hidden when null. All but the label and the
+    /// color are expressions.
+    static func metricRow(_ label: String, _ value: String, _ color: String, overlay: String? = nil, note: String) -> String {
+        #"""
+        { "type": "row", "gap": 10, "width": "fill", "vars": { "note": "\#(jsonEscaped(note))" }, "children": [
           { "type": "text", "text": "\#(label)", "lines": 1, "minWidth": 84, "style": { "size": 11, "weight": "semibold", "font": "mono", "color": "dim" } },
-          { "type": "progress", "value": "\#(value)"\#(overlayField), "width": "fill", "height": 6, "text": "", "trackColor": "track", "overlayPosition": "below", "overlayColor": "bad@0.4", "color": "\#(color)" },
+          { "type": "progress", "value": "\#(value)"\#(overlay.map { ", \"overlay\": \"\($0)\"" } ?? ""), "width": "fill", "height": 6, "text": "", "trackColor": "track", "overlayPosition": "below", "overlayColor": "bad@0.4", "color": "\#(color)" },
           { "type": "text", "text": "{{ \#(value) // 0 | floor }}%", "lines": 1, "minWidth": 38, "align": "end", "style": { "size": 11, "font": "mono", "color": "subtle" } },
           { "type": "text", "text": "{{ $note }}", "when": "$note != null", "style": { "size": 11, "font": "mono", "color": "dim" } }
         ] }
         """#
     }
 
-    /// A label at least 84 points wide and a value (legacy SystemDetailView.labeledRow).
-    static func labeledRow(_ label: String, _ when: String, _ text: String) -> String {
+    /// A label as wide as those of `metricRow`, and a value.
+    static func labeledRow(_ label: String, when: String, _ text: String) -> String {
         #"""
         { "type": "row", "width": "fill", "when": "\#(jsonEscaped(when))", "children": [
           { "type": "text", "text": "\#(label)", "lines": 1, "minWidth": 84, "style": { "size": 11, "weight": "semibold", "font": "mono", "color": "dim" } },
-          { "type": "text", "text": "\#(text)", "style": { "size": 12, "font": "mono", "color": "subtle" } },
+          { "type": "text", "text": "\#(jsonEscaped(text))", "style": { "size": 12, "font": "mono", "color": "subtle" } },
           { "type": "spacer" }
         ] }
         """#
     }
+
+    /// A pool's or mount's space ("1.2T / 14.5T", "0.5G / 12G").
+    static let usedOfTotal: String = {
+        let size = #"((. / 1073741824) as $g | if $g >= 1024 then "\($g / 1024 | fmt_fixed(1))T" elif $g >= 10 then "\($g | fmt_fixed(0))G" else "\($g | fmt_fixed(1))G" end)"#
+        return #""\(.used // 0 | \#(size)) / \(.total // 0 | \#(size))""#
+    }()
+
+    /// Bytes of GPU memory ("512M", "7.8G").
+    static let megabytes = #"((. / 1048576 | floor) as $m | if $m >= 1024 then "\($m / 1024 | fmt_fixed(1))G" else "\($m)M" end)"#
 
     /// An expression as it appears inside a JSON string, on one line.
     static func jsonEscaped(_ text: String) -> String {
         String(AnyJSON.quoted(text.replacingOccurrences(of: "\n", with: " ")).dropFirst().dropLast())
     }
 
-    /// `json` with the `@METRIC(…)@`, `@LABELED(…)@`, `@GB@` and `@MB@`
-    /// shorthands written out.
-    static let expandedJSON: String = {
-        var text = json
-        // legacy Format.bytes for pools and mounts ("1.2T", "12G", "0.5G").
-        let gb = #"(. / 1073741824) as $g | if $g >= 1024 then \"\\($g / 1024 | fmt_fixed(1))T\" elif $g >= 10 then \"\\($g | fmt_fixed(0))G\" else \"\\($g | fmt_fixed(1))G\" end"#
-        // GPU memory ("512M", "7.8G").
-        let mb = #"(. / 1048576 | floor) as $m | if $m >= 1024 then \"\\($m / 1024 | fmt_fixed(1))G\" else \"\\($m)M\" end"#
-        text = text.replacingOccurrences(of: "@GB@", with: "(\(gb))")
-        text = text.replacingOccurrences(of: "@MB@", with: "(\(mb))")
-        text = replaceCalls(in: text, marker: "@METRIC(") { args in
-            metricRow(args[0], args[1], args[2], args[3], unescapeJSON(args[4]))
-        }
-        text = replaceCalls(in: text, marker: "@LABELED(") { args in
-            labeledRow(args[0], unescapeJSON(args[1]), args[2])
-        }
-        return text
-    }()
-
-    /// The shorthand's arguments are written as they appear inside a JSON
-    /// string (`\"`); the functions take plain text.
-    private static func unescapeJSON(_ text: String) -> String {
-        text.replacingOccurrences(of: "\\\\", with: "\u{1}").replacingOccurrences(of: "\\\"", with: "\"")
-            .replacingOccurrences(of: "\u{1}", with: "\\")
-    }
-
-    private static func replaceCalls(in text: String, marker: String, _ body: ([String]) -> String) -> String {
-        var out = ""
-        var rest = Substring(text)
-        while let start = rest.range(of: marker) {
-            out += rest[..<start.lowerBound]
-            let after = rest[start.upperBound...]
-            guard let end = after.range(of: ")@") else { break }
-            let args = after[..<end.lowerBound].split(separator: "§", omittingEmptySubsequences: false).map(String.init)
-            out += body(args)
-            rest = after[end.upperBound...]
-        }
-        return out + rest
-    }
-
     /// The templates as JSON.
     public static let tree: AnyJSON = {
-        guard case .success(let tree) = AnyJSON.parse(Data(expandedJSON.utf8)) else { return .object([:]) }
+        guard case .success(let tree) = AnyJSON.parse(Data(json.utf8)) else { return .object([:]) }
         // The presets of the other files in this enum.
         var merged = tree.objectValue ?? [:]
         for extra in [systemTree, timeTree, clockFacesTree, devTree, labTree, feedsTree, personalTree] { merged.merge(extra.objectValue ?? [:]) { first, _ in first } }
