@@ -118,12 +118,14 @@ public struct SnapshotCache: Sendable {
     }
 
     /// Writes `data` atomically as a 0600 file: a temporary file made 0600
-    /// before anything is written to it, then renamed over `path`.
-    public static func writePrivate(_ data: Data, to path: String) {
+    /// before anything is written to it, then renamed over `path`. Returns
+    /// whether it worked.
+    @discardableResult
+    public static func writePrivate(_ data: Data, to path: String) -> Bool {
         // Unique per write, so two writers of one file never share it.
         let temporary = path + ".\(UUID().uuidString).tmp"
         let fd = open(temporary, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { return }
+        guard fd >= 0 else { return false }
         _ = fchmod(fd, 0o600)
         var ok = true
         data.withUnsafeBytes { buffer in
@@ -139,7 +141,9 @@ public struct SnapshotCache: Sendable {
             }
         }
         close(fd)
-        if !ok || rename(temporary, path) != 0 { unlink(temporary) }
+        if ok, rename(temporary, path) == 0 { return true }
+        unlink(temporary)
+        return false
     }
 
     /// The definition hash a file records for `source` in a config with

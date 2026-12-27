@@ -22,9 +22,6 @@ import Foundation
 //     link stays.
 
 public enum TodoChecklist {
-    /// Past this size the file is not read (the file source's own limit).
-    public static let maxBytes = 10 * 1024 * 1024
-
     /// One task-list line.
     struct Item: Equatable {
         /// Index in the line of the byte between the brackets.
@@ -156,7 +153,7 @@ public enum TodoChecklist {
 
     /// SHA-256 of the bytes, in hex.
     public static func hash(_ data: Data) -> String {
-        SHA256.digest(data).map { String(format: "%02x", $0) }.joined()
+        SHA256.hex(data)
     }
 
     // MARK: Ticking an item off
@@ -198,16 +195,8 @@ public enum TodoChecklist {
     }
 
     private static func read(_ path: String) throws -> Data {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: path)
-        guard attributes != nil else { throw ToggleError("no such file: \(path)") }
-        if let size = (attributes?[.size] as? NSNumber)?.intValue, size > maxBytes {
-            throw ToggleError("\(path) is larger than 10 MiB")
-        }
-        guard let handle = FileHandle(forReadingAtPath: path) else { throw ToggleError("can't read \(path)") }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: maxBytes + 1) else { throw ToggleError("can't read \(path)") }
-        if data.count > maxBytes { throw ToggleError("\(path) is larger than 10 MiB") }
-        return data
+        guard FileManager.default.fileExists(atPath: path) else { throw ToggleError("no such file: \(path)") }
+        do { return try LiveFetcher.readLimited(path) } catch { throw ToggleError(AppRuntime.describe(error)) }
     }
 
     /// Writes `data` next to `path` and renames it over `path`, after
