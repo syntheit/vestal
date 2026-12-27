@@ -75,6 +75,7 @@
         {
           "type": "text",
           "text": "{{ $e.title }}",
+          "lines": 1,
           "style": {
             "size": 12,
             "weight": "medium"

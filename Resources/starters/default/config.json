@@ -15,7 +15,7 @@
     "calendar": {
       "type": "calendar",
       "refresh": "5m",
-      "days": 1
+      "days": 2
     },
     "weather": {
       "type": "http",
@@ -50,7 +50,7 @@
     },
     "agenda": {
       "type": "agendaList",
-      "title": "Today",
+      "title": "Agenda",
       "source": "calendar",
       "maxEvents": 5
     },

@@ -65,6 +65,7 @@ extension DefaultPresets {
           "vars": {
             "fmt": "if $hour12 then \"h:mm a\" else \"HH:mm\" end",
             "ev": "[.[]? | select(.allDay | not) | select(.end > now)] | sort_by(.start) | .[0]",
+            "day": "if $ev == null then \"\" else (($ev.start | fmt_time(\"yyyy-MM-dd\") | to_epoch) - (now | fmt_time(\"yyyy-MM-dd\") | to_epoch)) / 86400 | if . <= 0 then \"\" elif . == 1 then \"Tomorrow \" else ($ev.start | fmt_localized(\"EEEd\")) + \" \" end end",
             "link": "$ev | meeting_link",
             "mins": "if $ev == null then 0 else (($ev.start - now) / 60 | if . < 0 then ceil else floor end) end",
             "where": "($ev.location // \"\") as $loc | if ($loc | length) > 0 and ($loc | startswith(\"http\") | not) then \" · \" + $loc elif $link != null then \" · video call\" else \"\" end",
@@ -78,7 +79,7 @@ extension DefaultPresets {
                 { "type": "text", "text": "{{ $mins | starts_in }}",
                   "style": { "size": 12, "weight": "semibold", "color": { "expr": "if $mins <= $warn then \"warn\" else \"accent\" end" } } }
               ] },
-              { "type": "text", "text": "{{ $ev.start | fmt_time($fmt) }}–{{ $ev.end | fmt_time($fmt) }}{{ $where }}", "lines": 1,
+              { "type": "text", "text": "{{ $day }}{{ $ev.start | fmt_time($fmt) }}–{{ $ev.end | fmt_time($fmt) }}{{ $where }}", "lines": 1,
                 "style": { "size": 12, "font": "mono", "color": "subtle" } },
               { "type": "text", "when": "$note != null", "text": "{{ $note }}", "lines": 1, "style": { "size": 11, "color": "dim" } }
             ] },

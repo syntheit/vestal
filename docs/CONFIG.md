@@ -756,7 +756,7 @@ What a music player is playing, with play/pause and the output volume. `"spotify
 
 ### `agendaList`
 
-The next events from a calendar source.
+The next events from a calendar source. With `days` above 1 on the source, a small heading (`Tomorrow`, then the weekday and date) starts each later day.
 
 | Key | Type | Default | |
 |---|---|---|---|

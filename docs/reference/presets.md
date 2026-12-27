@@ -303,7 +303,7 @@ What a music player is playing, with play/pause (click the icon) and the output 
 
 ### `agendaList`
 
-The next `maxEvents` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. Hidden when there are no events left.
+The next `maxEvents` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
 
 ### `systemHealth`
 
@@ -784,7 +784,7 @@ programs.vestal.settings = {
 
 ### `nextMeeting`
 
-The next timed event that has not ended, with the time left (`in 15m`, in the warning color from `warn` minutes before it, `now` while it runs), its times, `video call` or its location, and the first line of its notes. When the event has a call link, a Join button and a copy hint show: `J` opens the link (and hides the dashboard) and `C` copies it. Without a link there are no buttons and the keys are free. Hidden when nothing is left today.
+The next timed event that has not ended, with the time left (`in 15m`, in the warning color from `warn` minutes before it, `now` while it runs), its times (after `Tomorrow` or the weekday when it is not today), `video call` or its location, and the first line of its notes. When the event has a call link, a Join button and a copy hint show: `J` opens the link (and hides the dashboard) and `C` copies it. Without a link there are no buttons and the keys are free. Hidden when nothing is left in the days the source reads (`days`, 1).
 
 The link is found by `meeting_link` (`vestal docs functions`) in the event's `url`, `location` and `notes`: a link to Zoom, Google Meet, Microsoft Teams, Webex and a few other call services wins wherever it is, else the first `https` link. The calendar's own fields give them: EventKit's URL and notes, `.ics` `URL`, `CONFERENCE`, `X-GOOGLE-CONFERENCE` and `DESCRIPTION`, the same through CalDAV, and Thunderbird's URL and description. Notes are kept to 4000 characters.
 

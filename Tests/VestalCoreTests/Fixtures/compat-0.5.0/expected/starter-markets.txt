@@ -161,18 +161,18 @@ render --view main
       {"color":"dim","id":"main/agenda/0","size":9,"text":"TODAY","tracking":1.2,"type":"text","weight":600}
       {"gap":3,"id":"main/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"main/agenda/1/@Rent due%401790478000/1","size":12,"text":"Rent due","type":"text","weight":500}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","lines":1,"size":12,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":11,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":11,"text":"18:00","type":"text"}
-          {"id":"main/agenda/1/@Design review%401790532000/1","size":12,"text":"Design review","type":"text","weight":500}
+          {"id":"main/agenda/1/@Design review%401790532000/1","lines":1,"size":12,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":11,"text":"in 56m","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@1:1 with Alex%401790537400","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@1:1 with Alex%401790537400/0","size":11,"text":"19:30","type":"text"}
-          {"id":"main/agenda/1/@1:1 with Alex%401790537400/1","size":12,"text":"1:1 with Alex","type":"text","weight":500}
+          {"id":"main/agenda/1/@1:1 with Alex%401790537400/1","lines":1,"size":12,"text":"1:1 with Alex","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Dinner with Sam%401790546400","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Dinner with Sam%401790546400/0","size":11,"text":"22:00","type":"text"}
-          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","size":12,"text":"Dinner with Sam","type":"text","weight":500}
+          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","lines":1,"size":12,"text":"Dinner with Sam","type":"text","weight":500}
     {"align":"center","axis":"h","gap":10,"id":"main/weather","spaceBefore":8,"type":"stack","width":"fill"}
       {"id":"main/weather/0","lines":1,"size":12,"text":"Lisbon, Lisboa","type":"text","weight":500}
       {"color":"subtle","id":"main/weather/1","lines":1,"size":12,"text":"Partly cloudy","type":"text"}

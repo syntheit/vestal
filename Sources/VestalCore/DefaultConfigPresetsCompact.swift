@@ -189,23 +189,24 @@ extension DefaultPresets {
       "agendaList": {
         "type": "section", "title": { "param": "title" }, "gap": 4, "spaceBefore": 14,
         "source": { "param": "source" },
-        "vars": { "events": "[.[]? | select(.end > now)] | sort_by(.start) | .[:$maxEvents]" },
+        "vars": { "events": "[.[]? | select(.end > now)] | sort_by(.start) | .[:$maxEvents]", "today": "now | fmt_time(\"yyyy-MM-dd\") | to_epoch" },
         "when": "$events | length > 0",
         "children": [
           {
             "type": "list", "gap": 3,
-            "items": "([$events | to_entries[] | select(.value.allDay | not) | .key] | first) as $ft | $events | to_entries | map(.value + {firstTimed: (.key == $ft)})",
-            "rowId": ".title + \"@\" + (.start | tostring)",
-            "row": { "type": "row", "gap": 8, "children": [
-              { "type": "text", "text": "{{ .start | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "when": ".allDay | not", "style": { "size": 11, "font": "mono", "color": "subtle" } },
-              { "type": "text", "text": "{{ .title }}", "style": { "size": 12, "weight": "medium" } },
+            "items": "([$events | to_entries[] | select(.value.allDay | not) | .key] | first) as $ft | $events | to_entries | map(.value + {firstTimed: (.key == $ft), day: (((.value.start | fmt_time(\"yyyy-MM-dd\") | to_epoch // $today) - $today) / 86400)}) | . as $rows | [range(length) | $rows[.] as $e | (if $e.day > 0 and (. == 0 or $rows[. - 1].day != $e.day) then {heading: (if $e.day == 1 then \"Tomorrow\" else $e.start | fmt_localized(\"EEEd\") end), start: $e.start} else empty end), $e]",
+            "rowId": "(.heading // .title) + \"@\" + (.start | tostring)",
+            "row": { "type": "row", "spaceBefore": { "expr": "if .heading then 9 else null end" }, "gap": 8, "children": [
+              { "type": "text", "text": "{{ .start | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "when": "(.heading // .allDay) | not", "style": { "size": 11, "font": "mono", "color": "subtle" } },
+              { "type": "text", "text": "{{ .title }}", "when": ".heading | not", "lines": 1, "style": { "size": 12, "weight": "medium" } },
               { "type": "switch", "on": "if .allDay then \"allDay\" elif .firstTimed then \"next\" else \"\" end",
                 "cases": {
-                  "allDay": { "type": "text", "text": "today", "style": { "size": 11, "weight": "medium", "color": "accent" } },
+                  "allDay": { "type": "text", "text": "{{ if .day > 0 then \"all day\" else \"today\" end }}", "style": { "size": 11, "weight": "medium", "color": "accent" } },
                   "next": { "type": "text", "vars": { "mins": "(.start - now) / 60 | if . < 0 then ceil else floor end" },
                             "text": "{{ $mins | starts_in }}",
                             "style": { "size": 11, "weight": "medium", "color": { "expr": "if $mins <= 15 then \"warn\" else \"accent\" end" } } }
-                } }
+                } },
+              { "type": "text", "text": "{{ .heading }}", "when": ".heading", "style": { "size": 10, "weight": "semibold", "color": "subtle" } }
             ] }
           }
         ]

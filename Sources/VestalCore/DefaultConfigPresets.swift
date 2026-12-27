@@ -264,23 +264,24 @@ public enum DefaultPresets {
         "widget": {
           "type": "section", "title": { "param": "title" }, "spaceBefore": 24,
           "source": { "param": "source" },
-          "vars": { "events": "[.[]? | select(.end > now)] | sort_by(.start) | .[:$maxEvents]" },
+          "vars": { "events": "[.[]? | select(.end > now)] | sort_by(.start) | .[:$maxEvents]", "today": "now | fmt_time(\"yyyy-MM-dd\") | to_epoch" },
           "when": "$events | length > 0",
           "children": [
             {
               "type": "list", "gap": 8,
-              "items": "([$events | to_entries[] | select(.value.allDay | not) | .key] | first) as $ft | $events | to_entries | map(.value + {firstTimed: (.key == $ft)})",
-              "rowId": ".title + \"@\" + (.start | tostring)",
-              "row": { "type": "row", "gap": 10, "children": [
-                { "type": "text", "text": "{{ .start | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "when": ".allDay | not", "style": { "size": 12, "font": "mono", "color": "subtle" } },
-                { "type": "text", "text": "{{ .title }}", "style": { "size": 13, "weight": "medium" } },
+              "items": "([$events | to_entries[] | select(.value.allDay | not) | .key] | first) as $ft | $events | to_entries | map(.value + {firstTimed: (.key == $ft), day: (((.value.start | fmt_time(\"yyyy-MM-dd\") | to_epoch // $today) - $today) / 86400)}) | . as $rows | [range(length) | $rows[.] as $e | (if $e.day > 0 and (. == 0 or $rows[. - 1].day != $e.day) then {heading: (if $e.day == 1 then \"Tomorrow\" else $e.start | fmt_localized(\"EEEd\") end), start: $e.start} else empty end), $e]",
+              "rowId": "(.heading // .title) + \"@\" + (.start | tostring)",
+              "row": { "type": "row", "spaceBefore": { "expr": "if .heading then 14 else null end" }, "gap": 10, "children": [
+                { "type": "text", "text": "{{ .start | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "when": "(.heading // .allDay) | not", "style": { "size": 12, "font": "mono", "color": "subtle" } },
+                { "type": "text", "text": "{{ .title }}", "when": ".heading | not", "lines": 1, "style": { "size": 13, "weight": "medium" } },
                 { "type": "switch", "on": "if .allDay then \"allDay\" elif .firstTimed then \"next\" else \"\" end",
                   "cases": {
-                    "allDay": { "type": "text", "text": "today", "style": { "size": 12, "weight": "medium", "color": "accent" } },
+                    "allDay": { "type": "text", "text": "{{ if .day > 0 then \"all day\" else \"today\" end }}", "style": { "size": 12, "weight": "medium", "color": "accent" } },
                     "next": { "type": "text", "vars": { "mins": "(.start - now) / 60 | if . < 0 then ceil else floor end" },
                               "text": "{{ $mins | starts_in }}",
                               "style": { "size": 12, "weight": "medium", "color": { "expr": "if $mins <= 15 then \"warn\" else \"accent\" end" } } }
-                  } }
+                  } },
+                { "type": "text", "text": "{{ .heading }}", "when": ".heading", "style": { "size": 11, "weight": "semibold", "color": "subtle" } }
               ] }
             }
           ]
@@ -302,8 +303,8 @@ public enum DefaultPresets {
           "when": ". != null",
           "children": [
             { "type": "row", "gap": 12, "children": [
-              { "type": "text", "text": "{{ .location | titlecase }}", "style": { "size": 13, "weight": "medium" } },
-              { "type": "text", "text": "{{ .condition }}", "style": { "size": 13, "color": "subtle" } },
+              { "type": "text", "text": "{{ .location | titlecase }}", "lines": 1, "style": { "size": 13, "weight": "medium" } },
+              { "type": "text", "text": "{{ .condition }}", "lines": 1, "style": { "size": 13, "color": "subtle" } },
               { "type": "text", "text": "{{ .temp }}", "style": { "size": 13, "weight": "semibold", "font": "mono" } }
             ] },
             { "type": "row", "gap": 16, "when": ".sunrise != null or .sunset != null", "children": [
