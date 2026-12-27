@@ -265,6 +265,12 @@ public enum ConfigExpansion {
         var variables: [String: JQValue] = ["params": JQValue(.object(params))]
         for (name, value) in params { variables[name] = JQValue(value) }
         let names = Set(params.keys).union(["params"])
+        /// Each parameter that code reads, bound in front of it: `(value) as $name | …`.
+        func bindings(_ used: Set<String>) -> String {
+            used.intersection(names).sorted().map { name in
+                "(\((name == "params" ? .object(params) : params[name] ?? .null).canonicalText())) as $\(name) | "
+            }.joined()
+        }
         let environment = parameterEnvironment
         var readsComputed = false
         func note(_ expression: JQExpression) {
@@ -296,12 +302,7 @@ public enum ConfigExpansion {
                     } else if !used.isDisjoint(with: names) {
                         // Mixed with $secrets/$env: the parameters are bound
                         // inside the hole, for load time.
-                        var prefix = ""
-                        for name in used.intersection(names).sorted() {
-                            let value = name == "params" ? AnyJSON.object(params) : (params[name] ?? .null)
-                            prefix += "(\(value.canonicalText())) as $\(name) | "
-                        }
-                        out += "{{ \(prefix)\(expression) }}"
+                        out += "{{ \(bindings(used))\(expression) }}"
                         changed = true
                     } else {
                         out += "{{ \(expression) }}"
@@ -316,21 +317,12 @@ public enum ConfigExpansion {
             let bound = written.mapStrings(text)
             members[field] = readsComputed ? ComputedValue.mark(written) : bound
         }
-        // `transform` runs on every fetch, long after expansion: the
-        // parameters it reads are bound in front of it as `(value) as $name | …`.
+        // `transform` runs on every fetch, long after expansion.
         if case .string(let transform)? = members["transform"], case .success(let compiled) = environment.compile(transform) {
             readsComputed = false
             note(compiled)
-            var prefix = ""
-            for name in compiled.references.variableNames.intersection(names).sorted() {
-                let value = name == "params" ? AnyJSON.object(params) : (params[name] ?? .null)
-                prefix += "(\(value.canonicalText())) as $\(name) | "
-            }
-            if readsComputed {
-                members["transform"] = ComputedValue.mark(.string(transform))
-            } else if !prefix.isEmpty {
-                members["transform"] = .string(prefix + transform)
-            }
+            members["transform"] = readsComputed ? ComputedValue.mark(.string(transform))
+                : .string(bindings(compiled.references.variableNames) + transform)
         }
         return .object(members)
     }
@@ -465,7 +457,7 @@ struct Expander {
             return named(key)
         case .object(var members):
             guard let written = members["type"]?.stringValue else {
-                return error(path, "a widget needs a \"type\"", code: "missing-required")
+                return error(path, "a widget needs a \"type\"", code: "missing-type")
             }
             if written == "$error" { return value }
             let type = OriginalWidgets.canonicalType(written)
@@ -838,12 +830,12 @@ struct Expander {
 
     /// Problems check-config's validator reports itself (a widget's type,
     /// references to `widgets`); the expansion only draws nothing for them.
-    static let validatorCodes: Set<String> = ["unknown-type", "unknown-widget"]
+    static let validatorCodes: Set<String> = ["missing-type", "unknown-type", "unknown-widget"]
 
     private mutating func error(_ path: String, _ message: String, code: String,
                                 suggestions: [String] = [], expected: String? = nil, found: String? = nil) -> AnyJSON {
-        if Self.validatorCodes.contains(code) || message == "a widget needs a \"type\"" { return errorNode(message) }
-        warnings.append(ConfigWarning(kind: code == "unknown-type" ? .unknownType : .invalidValue, path: path,
+        if Self.validatorCodes.contains(code) { return errorNode(message) }
+        warnings.append(ConfigWarning(kind: .invalidValue, path: path,
                                       message: message + "; the widget is not shown", code: code, severity: .error,
                                       suggestions: suggestions, expected: expected, found: found))
         return errorNode(message)

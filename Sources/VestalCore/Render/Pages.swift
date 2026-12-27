@@ -78,11 +78,15 @@ public struct RenderPages: Equatable, Sendable, Codable {
     /// The page `step` away from the current one, or nil at an end without
     /// `wrap`, or when the current view is not a page.
     public func neighbor(_ step: Int) -> String? {
-        guard let index, items.count > 1 else { return nil }
+        Self.page(step, from: index, count: items.count, wrap: wrap).map { items[$0].name }
+    }
+
+    /// The index `step` pages on from `index`, or nil when there is none.
+    static func page(_ step: Int, from index: Int?, count: Int, wrap: Bool) -> Int? {
+        guard let index, count > 1 else { return nil }
         let target = index + step
-        if (0..<items.count).contains(target) { return items[target].name }
-        guard wrap else { return nil }
-        return items[((target % items.count) + items.count) % items.count].name
+        if (0..<count).contains(target) { return target }
+        return wrap ? ((target % count) + count) % count : nil
     }
 }
 

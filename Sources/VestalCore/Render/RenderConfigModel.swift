@@ -158,11 +158,7 @@ public final class RenderConfigModel: @unchecked Sendable {
     /// enabled now): nil with fewer than two pages.
     func renderPages(view: String, direction: Int?, order pageOrder: [String]) -> RenderPages? {
         guard pageOrder.count > 1 else { return nil }
-        let items = pageOrder.map { name -> RenderViewInfo in
-            let spec = views[name]!
-            return RenderViewInfo(name: name, title: spec.title, key: spec.key)
-        }
-        return RenderPages(items: items, index: pageOrder.firstIndex(of: view), direction: direction,
+        return RenderPages(items: infos(of: pageOrder), index: pageOrder.firstIndex(of: view), direction: direction,
                            transition: pages.transition, indicator: pages.indicator, swipe: pages.swipe, wrap: pages.wrap)
     }
 

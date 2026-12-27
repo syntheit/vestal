@@ -103,12 +103,10 @@ public enum PressCommand {
         }
         let described = outcome.does
         if json {
-            var object: [String: AnyJSON] = [
-                "key": .string(normalized),
-                "binding": .object(["level": .string(binding.level), "action": binding.action]),
-                "does": .array(described.map(AnyJSON.string)),
-            ]
-            if let id = binding.id { object["binding"] = .object(["level": .string(binding.level), "id": .string(id), "action": binding.action]) }
+            var bound: [String: AnyJSON] = ["level": .string(binding.level), "action": binding.action]
+            bound["id"] = binding.id.map(AnyJSON.string)
+            let object: [String: AnyJSON] = ["key": .string(normalized), "binding": .object(bound),
+                                             "does": .array(described.map(AnyJSON.string))]
             return Output(status: 0, stdout: AnyJSON.object(object).canonicalText() + "\n", stderr: notes)
         }
         var lines = ["key: \(normalized)",
