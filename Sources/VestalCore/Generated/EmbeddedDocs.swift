@@ -3198,7 +3198,7 @@ vestal turns config and data into a resolved tree of nodes, and a UI only draws 
   "visible": true,
   "theme": {
     "background": "aurora",
-    "colors": { "text": "#ffffffff", "subtle": "#ffffff80", "dim": "#ffffff4d", "accent": "#7aa1f7ff", "…": "…" },
+    "colors": { "text": "#ffffffff", "subtle": "#ffffffa6", "dim": "#ffffff76", "accent": "#7aa1f7ff", "…": "…" },
     "fonts": { "sans": null, "mono": null, "rounded": null },
     "icons": { "set": "phosphor", "fonts": { "regular": "Phosphor", "fill": "Phosphor-Fill" } }
   },
@@ -3217,7 +3217,7 @@ vestal turns config and data into a resolved tree of nodes, and a UI only draws 
 | `theme.colors` | Every palette name a node may use, resolved to `#rrggbbaa`. |
 | `theme.fonts` | A family per role (`sans`, `mono`, `rounded`, and `display` when set: the clock and big-number family); `null` is the platform default. The config's `typeface` is already resolved into it. A text node's `font` is a role or a family name. |
 | `theme.icons` | The icon font family per weight; `mode` (`native` or `phosphor`) when the config sets `theme.icons`. |
-| `theme.dim` | The config's `theme.dim`, clamped to 0 to 1, when it sets one: the opacity of `bg` over the blurred desktop for `aurora` and `blur`. Absent: the UI's default (0.5 in the GTK UI; no tint in the macOS UI). |
+| `theme.dim` | The config's `theme.dim`, clamped to 0 to 1, when it sets one: the opacity of `bg` over the blurred desktop for `aurora` and `blur`. Absent: the UI's default (0.5 in the GTK UI, which then also limits how bright its own blur is; no tint in the macOS UI). |
 | `theme.backdrop` | The config's `theme.backdrop` (`self`, `compositor` or `none`) when it sets one. Absent: `self` in the GTK UI where the compositor can capture the screen; the macOS UI ignores it. |
 | `theme.blur` | The config's `theme.blur`, clamped to 0 to 200, when it sets one: the radius in points of the GTK UI's own blur. Absent: 48. |
 | `theme.background` | The background's name (`aurora`, `blur`, `none` or one of `vestal docs styling`). |
@@ -4105,7 +4105,7 @@ programs.vestal.starter = "agentops";
 | `background` | `aurora` | `aurora` (animated, over the blurred desktop), `blur` (the blurred desktop), `none` (the palette's `bg`), or a background of the library ([below](#backgrounds)) as a name or an object `{ "type": ..., ... }`. A UI that can't draw the aurora draws `blur`. |
 | `backgroundFPS` | `30` | Frames a second of the aurora or a library background, 1 to 60. |
 | `backgroundResolution` | per background | The share of the screen's pixels a library background renders at, 0.1 to 1, scaled up to fit. The default is in the table below. |
-| `dim` | Linux `0.5`, macOS none | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `aurora` and `blur`. About `0.75` to `0.85` hides busy windows behind the dashboard. macOS by default keeps the material's own tint; set, it adds `bg` over it. On Linux it lies over vestal's own blur (`backdrop` `self`), or over the compositor's (`compositor`), where it is the knob for how much shows through: Hyprland can't set blur strength per layer, and below its `ignore_alpha` (0.3 by default) it blurs only behind the aurora's ribbons, not the tint (check-config warns). Clamped to 0 to 1. |
+| `dim` | Linux `0.5`, macOS none | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `aurora` and `blur`. About `0.75` to `0.85` hides busy windows behind the dashboard. macOS by default keeps the material's own tint; set, it adds `bg` over it. On Linux it lies over vestal's own blur (`backdrop` `self`), or over the compositor's (`compositor`), where it is the knob for how much shows through: Hyprland can't set blur strength per layer, and below its `ignore_alpha` (0.3 by default) it blurs only behind the aurora's ribbons, not the tint (check-config warns). Over a bright desktop that is not enough to read by, so without `dim` vestal also darkens its own blur (`backdrop` `self`) to at most 30% brightness, unless the palette is light. Clamped to 0 to 1. |
 | `backdrop` | Linux `self` | Linux only (macOS ignores it). `self`: vestal captures the output it is about to cover right before it shows and blurs it itself, heavily, under `bg` at `dim` (the window is opaque). `compositor`: a translucent window over the compositor's blur. `none`: translucent, no blur. Without screen capture (`ext-image-copy-capture-v1` or `wlr-screencopy-unstable-v1`) a show falls back to `compositor`. |
 | `blur` | `48` | Linux, `backdrop` `self`: the blur radius in points, 0 to 200. |
 | `palettes` | none | Name → `{ "extends": "<palette>", "colors": { name: color } }`. |
@@ -4224,8 +4224,8 @@ Prefer the semantic names; they follow the palette. `tokyo-night`, the only buil
 | Name | Kind | Value |
 |---|---|---|
 | `text` | semantic | `#ffffff` |
-| `subtle` | semantic | `#ffffff80` (white 50%) |
-| `dim` | semantic | `#ffffff4d` (white 30%) |
+| `subtle` | semantic | `#ffffffa6` (white 65%) |
+| `dim` | semantic | `#ffffff76` (white 46%) |
 | `accent` | semantic | `#7aa1f7` |
 | `good` | semantic | `#73cf8f` (as `green`) |
 | `warn` | semantic | `#e3c975` (as `yellow`) |
@@ -4479,7 +4479,7 @@ programs.vestal.settings = {
 
 ## Popups
 
-One popup at a time, opened by a `popup` action (`vestal docs actions`). The UI draws it centered over a `scrim` backdrop, in a card (`bg`, radius 14, a thin white border). Escape or a click on the backdrop closes it. Its content is an ordinary widget tree and updates live; its node ids start with `popup/`, so don't name a view `popup` (check-config warns).
+One popup at a time, opened by a `popup` action (`vestal docs actions`). The UI draws it centered over a `scrim` backdrop, in a card (`bg`, radius 14, a thin border of `text` at 10%). Escape or a click on the backdrop closes it. Its content is an ordinary widget tree and updates live; its node ids start with `popup/`, so don't name a view `popup` (check-config warns).
 
 """#,
         "widgets": #"""
@@ -4514,7 +4514,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `minWidth`, `maxWidth`, `minHeight`, `maxHeight` | number | none | |
 | `padding` | number or `[top, right, bottom, left]` | `0` | |
 | `background` | color | none | Painted behind the padded frame. |
-| `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
+| `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim@0.65`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
 | `radius` | number | `0` | Corner radius of the background and the border. |
 | `opacity` | 0 to 1 | `1` | |
 | `clip` | boolean | `false` | Clip the children to the frame. |

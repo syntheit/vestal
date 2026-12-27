@@ -208,7 +208,7 @@ public enum SchemaRegistry {
                       + "weather, load, artmesh (`vestal docs styling`), written as a name or as an object with `type` and its parameters."),
             SchemaKey("dim", .number, since: "0.4", examples: [.double(0.8)],
                       "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. Default: 0.5 on "
-                      + "Linux; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind."),
+                      + "Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind."),
             SchemaKey("backdrop", .oneOf(ThemeConfig.backdrops), since: "0.4", examples: [.string("compositor")],
                       "Linux: self (vestal captures the screen before it shows and blurs it), compositor (a translucent "
                       + "window over the compositor's blur) or none (translucent, no blur). Default: self where the "

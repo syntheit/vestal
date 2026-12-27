@@ -103,7 +103,7 @@ extension DefaultPresets {
               { "type": "sparkline", "values": ".arc", "min": 0, "max": ".peak", "height": 56, "strokeWidth": 1.2,
                 "color": "text@0.3",
                 "dotAt": "if $up then (now - .sunrise) / (.sunset - .sunrise) else null end", "dotColor": "warn" },
-              { "type": "divider", "thickness": 0.5, "color": "dim" },
+              { "type": "divider" },
               { "type": "row", "width": "fill", "when": ".sunrise != null", "children": [
                 { "type": "text", "text": "{{ .sunrise | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "style": { "size": 9, "font": "mono", "color": "dim" } },
                 { "type": "spacer" },

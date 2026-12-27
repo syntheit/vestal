@@ -56,7 +56,7 @@ final class LibraryPass {
     private struct Locations {
         var resolution: GLint = -1, time: GLint = -1, p: GLint = -1
         var colours: [GLint] = []
-        var backdrop: GLint = -1, bgLayer: GLint = -1, hasBackdrop: GLint = -1, tint: GLint = -1
+        var backdrop: GLint = -1, bgLayer: GLint = -1, hasBackdrop: GLint = -1, tint: GLint = -1, cap: GLint = -1
     }
 
     /// The library's fragment shader for `name`: the shared header, the
@@ -74,6 +74,7 @@ final class LibraryPass {
     uniform sampler2D bgLayer;
     uniform float hasBackdrop;
     uniform vec4 tint;
+    uniform float cap;
     in vec2 uv;
     out vec4 fragColor;
     void main() {
@@ -85,12 +86,14 @@ final class LibraryPass {
             return;
         }
         // As the aurora's pass: the blurred desktop with the material's
-        // vibrancy, `bg` at `dim`, the background over it, a little noise.
+        // vibrancy, `bg` at `dim`, no brighter than `cap`, the background over
+        // it, a little noise.
         vec2 p = vec2(uv.x, 1.0 - uv.y);
         vec3 base = texture(backdrop, p).rgb;
         float luma = dot(base, vec3(0.2126, 0.7152, 0.0722));
         base = clamp(mix(vec3(luma), base, 1.4), 0.0, 1.0) * 0.92;
         base = mix(base, tint.rgb, tint.a);
+        base *= min(1.0, cap / max(dot(base, vec3(0.2126, 0.7152, 0.0722)), 0.001));
         float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
         fragColor = vec4(rgb + (1.0 - alpha) * base + noise / 255.0, 1.0);
     }
@@ -121,7 +124,8 @@ final class LibraryPass {
             resolution: location(program, "resolution"), time: location(program, "time"), p: location(program, "p"),
             colours: (0..<4).map { location(program, "c\($0)") },
             backdrop: location(composite, "backdrop"), bgLayer: location(composite, "bgLayer"),
-            hasBackdrop: location(composite, "hasBackdrop"), tint: location(composite, "tint"))
+            hasBackdrop: location(composite, "hasBackdrop"), tint: location(composite, "tint"),
+            cap: location(composite, "cap"))
         return nil
     }
 
@@ -147,7 +151,7 @@ final class LibraryPass {
     /// background at reduced size, then scaled up over `backdrop` (0: none).
     /// `frozenTime`: a screenshot's moment, in seconds. Returns false when GL
     /// refuses the target.
-    func draw(_ settings: LibrarySettings, vao: GLuint, width: Int, height: Int, backdrop: GLuint, tint: RGBA,
+    func draw(_ settings: LibrarySettings, vao: GLuint, width: Int, height: Int, backdrop: GLuint, tint: RGBA, cap: Double,
               frozenTime: Double?) -> Bool {
         guard program != 0, composite != 0, width > 0, height > 0 else { return false }
         let w = max(16, Int((Double(width) * settings.resolution).rounded()))
@@ -218,6 +222,7 @@ final class LibraryPass {
         epoxy_glUniform1i!(locations.bgLayer, 1)
         epoxy_glUniform1f!(locations.hasBackdrop, backdrop != 0 ? 1 : 0)
         epoxy_glUniform4f!(locations.tint, GLfloat(tint.r), GLfloat(tint.g), GLfloat(tint.b), GLfloat(tint.a))
+        epoxy_glUniform1f!(locations.cap, GLfloat(cap))
         epoxy_glDrawArrays!(GLenum(GL_TRIANGLES), 0, 3)
         epoxy_glBindVertexArray!(0)
         epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), 0)

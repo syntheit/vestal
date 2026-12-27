@@ -54,6 +54,61 @@ final class ThemeDimTests: XCTestCase {
         XCTAssertEqual(RenderTheme.linuxDim, 0.5)
     }
 
+    // MARK: Contrast (theme.dim's cap, `dim` and `subtle`)
+
+    private typealias RGB = [Double]
+
+    private func color(_ name: String, in theme: RenderTheme) -> (rgb: RGB, alpha: Double) {
+        let hex = theme.colors[name] ?? RenderTheme.tokyoNight[name]!
+        let value = UInt64(hex.dropFirst(), radix: 16)!
+        let c = [24, 16, 8, 0].map { Double((value >> UInt64($0)) & 0xff) / 255 }
+        return (Array(c[0..<3]), c[3])
+    }
+
+    private func luma(_ c: RGB) -> Double { 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] }
+
+    /// The gray desktop as the GTK UI's shaders leave it: 8 % darker, `bg` at
+    /// `dim` over it, no brighter than the cap.
+    private func backdrop(_ gray: Double, _ theme: RenderTheme) -> RGB {
+        let bg = color("bg", in: theme).rgb
+        let tint = theme.windowAlpha(defaultDim: RenderTheme.linuxDim)
+        let base = bg.map { gray * 0.92 * (1 - tint) + $0 * tint }
+        let scale = min(1, theme.backdropCap / max(luma(base), 0.001))
+        return base.map { $0 * scale }
+    }
+
+    /// WCAG 2 contrast of a palette color drawn on `background`.
+    private func contrast(_ name: String, on background: RGB, _ theme: RenderTheme) -> Double {
+        func luminance(_ c: RGB) -> Double { luma(c.map { $0 <= 0.04045 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }) }
+        let (rgb, alpha) = color(name, in: theme)
+        let drawn = zip(rgb, background).map { $0 * alpha + $1 * (1 - alpha) }
+        let (a, b) = (luminance(drawn), luminance(background))
+        return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+    }
+
+    func testTextIsReadableOverAnyDesktop() {
+        let theme = RenderTheme()
+        let bg = color("bg", in: theme).rgb
+        XCTAssertEqual(contrast("dim", on: bg, theme), 4.6, accuracy: 0.1)
+        XCTAssertEqual(contrast("subtle", on: bg, theme), 7.8, accuracy: 0.1)
+        for gray in [1, 0.5, 0.1] {
+            let behind = backdrop(gray, theme)
+            XCTAssertLessThanOrEqual(luma(behind), 0.3001)
+            XCTAssertGreaterThan(contrast("text", on: behind, theme), 8, "\(gray)")
+            XCTAssertGreaterThan(contrast("subtle", on: behind, theme), 4.5, "\(gray)")
+            XCTAssertGreaterThan(contrast("dim", on: behind, theme), 3, "\(gray)")
+        }
+    }
+
+    func testTheCapIsOffWithDimSetOrALightPalette() {
+        XCTAssertEqual(RenderTheme().backdropCap, 0.3)
+        XCTAssertEqual(RenderTheme(dim: 0.5).backdropCap, 1)
+        let light = RenderTheme(colors: ["bg": "#f5f5f5ff", "text": "#111111ff"])
+        XCTAssertEqual(light.backdropCap, 1)
+        // A dark palette's own `bg` is never darkened.
+        XCTAssertEqual(RenderTheme(colors: ["bg": "#666666ff"]).backdropCap, 0.4, accuracy: 0.001)
+    }
+
     // MARK: The GTK window's CSS
 
     func testLinuxWindowCSSUsesDim() {

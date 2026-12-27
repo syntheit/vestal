@@ -29,7 +29,7 @@ public enum DefaultPresets {
           "children": [
             { "type": "row", "gap": 8, "width": "fill", "children": [
               { "type": "text", "text": { "param": "title" }, "style": { "size": 11, "weight": "bold", "color": "dim", "tracking": 1.5, "case": "upper" } },
-              { "type": "divider", "thickness": 0.5, "color": "dim" }
+              { "type": "divider" }
             ] },
             { "param": "children" }
           ]

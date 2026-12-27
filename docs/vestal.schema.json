@@ -7261,7 +7261,7 @@
           "x-vestal-since": "0.4"
         },
         "dim": {
-          "description": "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. Default: 0.5 on Linux; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind.",
+          "description": "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. Default: 0.5 on Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind.",
           "examples": [
             0.8
           ],
@@ -7976,7 +7976,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -8474,7 +8474,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -9023,7 +9023,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -9529,7 +9529,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -10026,7 +10026,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -10518,7 +10518,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -11179,7 +11179,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -11677,7 +11677,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -12189,7 +12189,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -12825,7 +12825,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -13293,7 +13293,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -13795,7 +13795,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -14267,7 +14267,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -14764,7 +14764,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -15406,7 +15406,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -15965,7 +15965,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -16468,7 +16468,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -16993,7 +16993,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -17475,7 +17475,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -18027,7 +18027,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -18550,7 +18550,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -19036,7 +19036,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -19504,7 +19504,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -19989,7 +19989,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -20514,7 +20514,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -21006,7 +21006,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -21046,7 +21046,7 @@
               "type": "null"
             }
           ],
-          "default": "dim",
+          "default": "dim@0.65",
           "description": "The rule's color.",
           "examples": [
             "accent"
@@ -21529,7 +21529,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -22089,7 +22089,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -22646,7 +22646,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -23175,7 +23175,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -23656,7 +23656,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -24398,7 +24398,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -24933,7 +24933,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -25486,7 +25486,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -25971,7 +25971,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -26610,7 +26610,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -27145,7 +27145,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -27625,7 +27625,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -28164,7 +28164,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -28684,7 +28684,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -29222,7 +29222,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -29739,7 +29739,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -30375,7 +30375,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -30925,7 +30925,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -31411,7 +31411,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -31866,7 +31866,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -32388,7 +32388,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -32864,7 +32864,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -33384,7 +33384,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -34013,7 +34013,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -36953,7 +36953,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -37714,7 +37714,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -38256,7 +38256,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -38779,7 +38779,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -39280,7 +39280,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -39759,7 +39759,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -40402,7 +40402,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -40945,7 +40945,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -41505,7 +41505,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -42101,7 +42101,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -42569,7 +42569,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -43086,7 +43086,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -43651,7 +43651,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -44159,7 +44159,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -44800,7 +44800,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -45419,7 +45419,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -46131,7 +46131,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -46682,7 +46682,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -47219,7 +47219,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -47704,7 +47704,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -48176,7 +48176,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -48661,7 +48661,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -49146,7 +49146,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",
@@ -49661,7 +49661,7 @@
           "x-vestal-since": "0.4"
         },
         "border": {
-          "description": "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}.",
+          "description": "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}.",
           "examples": [
             {
               "color": "accent@0.6",

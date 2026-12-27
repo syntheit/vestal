@@ -151,8 +151,8 @@ public struct RenderTheme: Equatable, Sendable, Codable {
     /// The `tokyo-night` palette, resolved to `#rrggbbaa`.
     public static let tokyoNight: [String: String] = [
         "text": "#ffffffff",
-        "subtle": "#ffffff80",
-        "dim": "#ffffff4d",
+        "subtle": "#ffffffa6",
+        "dim": "#ffffff76",
         "accent": "#7aa1f7ff",
         "good": "#73cf8fff",
         "warn": "#e3c975ff",
@@ -175,11 +175,30 @@ public struct RenderTheme: Equatable, Sendable, Codable {
 
 extension RenderTheme {
     /// The Linux UI's `theme.dim`: half, so the blurred desktop reads
-    /// through as it does under the macOS HUD material, while white text
-    /// keeps at least 3.3:1 contrast even over a white wallpaper. It stays
-    /// above Hyprland's default `ignore_alpha` (0.3), below which Hyprland
-    /// blurs only the aurora's ribbons.
+    /// through as it does under the macOS HUD material. It stays above
+    /// Hyprland's default `ignore_alpha` (0.3), below which Hyprland blurs
+    /// only the aurora's ribbons. Over a bright desktop that is not enough to
+    /// read by, so vestal's own capture is also darkened to `backdropCap`.
     public static let linuxDim = 0.5
+
+    /// The brightest (luma, 0...1) the GTK UI leaves its blurred capture under
+    /// the background: `text` keeps 8:1 and `dim` 3:1 on it. 1, no limit, with
+    /// `dim` set or a light palette.
+    public var backdropCap: Double {
+        func luma(_ name: String) -> Double {
+            let c = channels(name)
+            return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        }
+        let bg = luma("bg")
+        return dim != nil || bg >= luma("text") ? 1 : max(0.30, bg)
+    }
+
+    /// Red, green, blue and alpha of a palette color, 0...1.
+    private func channels(_ name: String) -> [Double] {
+        let hex = colors[name].flatMap(RenderPalette.hex) ?? Self.tokyoNight[name]!
+        let value = UInt64(hex.dropFirst(), radix: 16) ?? 0xff
+        return [24, 16, 8, 0].map { Double((value >> $0) & 0xff) / 255 }
+    }
 
     /// `theme.dim` from the config: a number clamped to 0...1 (check-config
     /// warns outside it); nil when absent or not a finite number.
@@ -211,11 +230,9 @@ extension RenderTheme {
     /// lays the tint itself), the window is clear: the capture, tint and
     /// aurora are one opaque layer that fades in over the desktop.
     public func linuxWindowCSS(selfBackdrop: Bool) -> String {
-        let hex = colors["bg"].flatMap(RenderPalette.hex) ?? Self.tokyoNight["bg"]!
-        let value = UInt64(hex.dropFirst(), radix: 16) ?? 0xff
-        func channel(_ shift: UInt64) -> Double { Double((value >> shift) & 0xff) / 255 }
-        let alpha = selfBackdrop ? 0 : channel(0) * windowAlpha(defaultDim: Self.linuxDim)
-        return "window.vestal { background-color: \(Format.cssRGBA(red: channel(24), green: channel(16), blue: channel(8), alpha: alpha)); }"
+        let bg = channels("bg")
+        let alpha = selfBackdrop ? 0 : bg[3] * windowAlpha(defaultDim: Self.linuxDim)
+        return "window.vestal { background-color: \(Format.cssRGBA(red: bg[0], green: bg[1], blue: bg[2], alpha: alpha)); }"
     }
 }
 

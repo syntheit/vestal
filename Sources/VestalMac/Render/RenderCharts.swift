@@ -106,7 +106,7 @@ struct TimelineDrawing: View {
             let laneGap: CGFloat = 2
             let laneHeight = max(1, (area - laneGap * (lanes - 1)) / lanes)
 
-            let grid = style.color("dim@0.3")
+            let grid = style.color("dim@0.2")
             for tick in timeline.ticks {
                 let x = (CGFloat(tick.at) * width).rounded() + 0.25
                 context.fill(Path(CGRect(x: x - 0.25, y: 0, width: 0.5, height: area)), with: .color(grid))
