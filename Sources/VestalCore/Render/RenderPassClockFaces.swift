@@ -25,12 +25,12 @@ extension RenderPass {
         analog.dateWindow = bool(w["dateWindow"], id: id, field: "dateWindow", scope: scope) ?? false
         analog.numerals = bool(w["numerals"], id: id, field: "numerals", scope: scope) ?? false
         analog.zone = zone(w, id: id, scope: scope)
-        analog.color = colorField(w["color"], id: id, field: "color", scope: scope) ?? "text"
-        analog.faceColor = colorField(w["faceColor"], id: id, field: "faceColor", scope: scope)
+        analog.color = color(w["color"], id: id, field: "color", scope: scope) ?? "text"
+        analog.faceColor = color(w["faceColor"], id: id, field: "faceColor", scope: scope)
             ?? model.palette.resolve(quiet ? "text@0.035" : "bg@0.32")
-        analog.nightFaceColor = colorField(w["nightFaceColor"], id: id, field: "nightFaceColor", scope: scope)
-        analog.secondsColor = colorField(w["secondsColor"], id: id, field: "secondsColor", scope: scope) ?? "bad"
-        analog.pivotColor = colorField(w["pivotColor"], id: id, field: "pivotColor", scope: scope)
+        analog.nightFaceColor = color(w["nightFaceColor"], id: id, field: "nightFaceColor", scope: scope)
+        analog.secondsColor = color(w["secondsColor"], id: id, field: "secondsColor", scope: scope) ?? "bad"
+        analog.pivotColor = color(w["pivotColor"], id: id, field: "pivotColor", scope: scope)
             ?? (seconds == "none" ? "accent" : analog.secondsColor)
         var node = RenderNode(id: id, .analog(analog))
         node.width = .points(analog.size)
@@ -74,10 +74,6 @@ extension RenderPass {
         return text
     }
 
-    private func colorField(_ value: AnyJSON?, id: String, field: String, scope: Scope) -> String? {
-        value.flatMap { color($0, id: id, field: field, scope: scope, value: nil) }
-    }
-
     // MARK: matrix
 
     func matrix(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode {
@@ -88,8 +84,8 @@ extension RenderPass {
         // A size of 0 (a preset's unset param) is the display's own.
         let given = number(w["size"], id: id, field: "size", scope: scope).flatMap { $0 > 0 ? $0 : nil }
         matrix.size = max(8, given ?? 84) * scale
-        matrix.color = colorField(w["color"], id: id, field: "color", scope: scope) ?? "cyan"
-        matrix.offColor = colorField(w["offColor"], id: id, field: "offColor", scope: scope) ?? model.palette.resolve("text@0.065")
+        matrix.color = color(w["color"], id: id, field: "color", scope: scope) ?? "cyan"
+        matrix.offColor = color(w["offColor"], id: id, field: "offColor", scope: scope) ?? model.palette.resolve("text@0.065")
         var node = RenderNode(id: id, .matrix(matrix))
         let layout = matrix.layout
         node.width = .points(layout.width)
@@ -105,8 +101,8 @@ extension RenderPass {
         var moon = RenderNode.Moon()
         moon.phase = min(max(numeric(w["phase"], id: id, field: "phase", scope: scope) ?? 0, 0), 1)
         moon.size = max(6, number(w["size"], id: id, field: "size", scope: scope) ?? 22) * scale
-        moon.color = colorField(w["color"], id: id, field: "color", scope: scope) ?? "#e8e4d4ff"
-        moon.trackColor = colorField(w["trackColor"], id: id, field: "trackColor", scope: scope)
+        moon.color = color(w["color"], id: id, field: "color", scope: scope) ?? "#e8e4d4ff"
+        moon.trackColor = color(w["trackColor"], id: id, field: "trackColor", scope: scope)
             ?? model.palette.resolve("text@0.08")
         var node = RenderNode(id: id, .moon(moon))
         node.width = .points(moon.size)
@@ -125,9 +121,9 @@ extension RenderPass {
         flip.size = max(8, number(w["size"], id: id, field: "size", scope: scope) ?? 90) * scale
         flip.smallSize = max(6, number(w["smallSize"], id: id, field: "smallSize", scope: scope)
             ?? (flip.size * 40 / 90 / scale)) * scale
-        flip.color = colorField(w["color"], id: id, field: "color", scope: scope) ?? "text"
+        flip.color = color(w["color"], id: id, field: "color", scope: scope) ?? "text"
         flip.animate = bool(w["animate"], id: id, field: "animate", scope: scope) ?? true
-        if let tile = colorField(w["tileColor"], id: id, field: "tileColor", scope: scope), let color = model.palette.rgba(tile) {
+        if let tile = color(w["tileColor"], id: id, field: "tileColor", scope: scope), let color = model.palette.rgba(tile) {
             flip.tile = color.hex
             flip.tileBottom = color.mixed(with: RGBA(r: 0, g: 0, b: 0, a: color.a), t: 0.17).hex
         } else if let bg = model.palette.rgba("bg") {
