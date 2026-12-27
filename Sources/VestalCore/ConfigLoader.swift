@@ -286,24 +286,28 @@ public enum ConfigLoader {
         if let block = user["platform"]?.objectValue?[platform.rawValue]?.objectValue {
             names.formUnion(block["views"]?.objectValue?.keys.map { $0 } ?? [])
         }
-        return make(path: path, merged: merged, warnings: warnings, userViews: names.isEmpty ? nil : names)
+        return make(path: path, merged: merged, warnings: warnings, user: user, platform: platform,
+                    userViews: names.isEmpty ? nil : names)
     }
 
-    /// The validator's findings. Those in a view's list are named after the
-    /// key it is written under, and a wrong entry in an `order` or in the
-    /// defaults' own list (a widget the config deletes) is no error.
     private static func validate(_ merged: AnyJSON, user: [String: AnyJSON], platform: ConfigPlatform) -> [ConfigWarning] {
-        ConfigValidator.validate(merged, platform: platform).map { warning in
-            let segments = ConfigDiagnostics.segments(of: warning.path, in: merged)
-            guard segments.count > 2, segments[0] == "views", segments[2] == "children" else { return warning }
-            let origin = ConfigDiagnostics.origin(of: segments, user: user, platform: platform)
-            let list = "views.\(segments[1])."
-            let isOrder = origin.pointer.contains(JSONPositions.pointer(["views", segments[1], "order"]))
-            var warning = warning
-            if isOrder { warning.path = list + "order" + warning.path.dropFirst((list + "children").count) }
-            if isOrder || origin.layer == .defaults, segments.count <= 4 { warning.severity = nil }
-            return warning
-        }
+        ConfigValidator.validate(merged, platform: platform).map { asWritten($0, merged, user: user, platform: platform) }
+    }
+
+    /// A finding in a view's list, named after the key the list is written
+    /// under. A key in an `order` or in the defaults' own list that names no
+    /// widget (one the config deletes, say) is no error.
+    private static func asWritten(_ warning: ConfigWarning, _ merged: AnyJSON, user: [String: AnyJSON],
+                                  platform: ConfigPlatform) -> ConfigWarning {
+        let segments = ConfigDiagnostics.segments(of: warning.path, in: merged)
+        guard segments.count > 2, segments[0] == "views", segments[2] == "children" else { return warning }
+        let origin = ConfigDiagnostics.origin(of: segments, user: user, platform: platform)
+        let list = "views.\(segments[1])."
+        let isOrder = origin.pointer.contains(JSONPositions.pointer(["views", segments[1], "order"]))
+        var warning = warning
+        if isOrder { warning.path = list + "order" + warning.path.dropFirst((list + "children").count) }
+        if isOrder || origin.layer == .defaults, segments.count == 4, warning.code == "unknown-widget" { warning.severity = nil }
+        return warning
     }
 
     private static func failed(path: String?, _ warning: ConfigWarning) -> LoadedConfig {
@@ -312,8 +316,8 @@ public enum ConfigLoader {
 
     /// The loaded config for a merged tree: decoded, and expanded
     /// (templates, legacy adapter), with the expansion's findings.
-    static func make(path: String?, merged: AnyJSON, warnings: [ConfigWarning],
-                     userViews: Set<String>? = nil) -> LoadedConfig {
+    static func make(path: String?, merged: AnyJSON, warnings: [ConfigWarning], user: [String: AnyJSON] = [:],
+                     platform: ConfigPlatform = .current, userViews: Set<String>? = nil) -> LoadedConfig {
         var expanded = ConfigExpansion.expand(merged)
         expanded.userViews = userViews
         let config = decode(expanded)
@@ -333,7 +337,12 @@ public enum ConfigLoader {
             }
         }
         // Info findings (a hotkey on Linux) are notes, never warnings.
-        let all = warnings + expansionWarnings
+        var all = warnings
+        for warning in expansionWarnings.map({ asWritten($0, merged, user: user, platform: platform) })
+        where !all.contains(where: { $0.platform == nil && $0.path == warning.path && $0.severity == warning.severity
+            && warning.message.hasPrefix($0.message) }) {
+            all.append(warning)
+        }
         return LoadedConfig(path: path, config: config, merged: merged, warnings: all.filter { $0.severity != .info },
                             notes: expanded.notes + all.filter { $0.severity == .info }, expanded: expanded)
     }

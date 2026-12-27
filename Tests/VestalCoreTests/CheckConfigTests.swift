@@ -87,6 +87,9 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertNil(deleted[0].line, "no position outside the user's file")
         XCTAssertEqual(deleted[0].code, "unknown-widget")
         XCTAssertEqual(deleted[0].hint, "at /views/main/children/2 (in the built-in defaults)")
+        let restored = diagnose(#"{"widgets": {"media": null}, "views": {"main": {"children": null}}}"#, platform: .macos)
+        XCTAssertEqual(restored, deleted, "the default list, brought back")
+        XCTAssertEqual(deleted.map(\.severity), [.warning])
 
         // A key the user deleted is theirs, at the null.
         let views = diagnose("{\n  \"views\": null\n}", platform: .macos)
@@ -135,6 +138,21 @@ final class CheckConfigTests: XCTestCase {
         let mac = diagnose(text, platform: .macos).filter { $0.warning.platform == nil }
         XCTAssertEqual(mac.map(\.pointer), ["/views/main/order/1", "/views/two/children/0"])
         XCTAssertEqual(mac.map(\.severity), [.warning, .error], "an old config's wrong key is no error")
+
+        // What only the expansion finds is named alike, and nothing twice.
+        for list in ["order", "children"] {
+            let found = diagnose(#"""
+                {"templates": {"t": {"params": {"a": {"type": "string", "required": true}}, "widget": {"type": "text", "text": "x"}}},
+                 "views": {"main": {"\#(list)": ["clock", 3, {"type": "t"}]}}}
+                """#, platform: .linux)
+            XCTAssertEqual(found.map(\.pointer), ["/views/main/\(list)/1", "/views/main/\(list)/2"])
+            XCTAssertEqual(found.map(\.warning.path), ["views.main.\(list)[1]", "views.main.\(list)[2]"])
+            XCTAssertEqual(found.map(\.severity), [.error, .error])
+        }
+        let text2 = diagnose(#"{"views": {"main": {"children": "clock"}}}"#, platform: .linux)
+        XCTAssertEqual(text2.map(\.pointer), ["/views/main/children"])
+        XCTAssertEqual(text2.map(\.severity), [.warning])
+        XCTAssertEqual(text2.first?.message, "expected a list, found a string")
     }
 
     /// Whatever the widget's type, also in a popup it opens.
