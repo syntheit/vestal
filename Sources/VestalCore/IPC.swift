@@ -962,7 +962,8 @@ public final class IPCServer: @unchecked Sendable {
             }
             guard connections.count < Self.maxConnections else {
                 // Best effort: one short line always fits a fresh socket's buffer.
-                _ = Self.busyLine.withUnsafeBytes { Posix.sendBytes(fd, $0.baseAddress!, $0.count) }
+                var sent = 0
+                _ = Posix.sendAll(fd, Self.busyLine, from: &sent)
                 _ = close(fd)
                 continue
             }
@@ -991,7 +992,7 @@ public final class IPCServer: @unchecked Sendable {
 
         let reader = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         track(reader, of: connection)
-        reader.setEventHandler { self.readRequest(connection) }
+        reader.setEventHandler { self.readInput(connection) }
         connection.reader = reader
 
         let timer = DispatchSource.makeTimerSource(queue: queue)
@@ -1003,55 +1004,57 @@ public final class IPCServer: @unchecked Sendable {
         timer.resume()
     }
 
-    private func readRequest(_ connection: IPCConnection) {
-        if connection.phase == .streaming { return readStream(connection) }
-        guard connection.phase == .reading else { return }
-        var chunk = [UInt8](repeating: 0, count: 1024)
-        while true {
-            let count = chunk.withUnsafeMutableBytes { read(connection.fd, $0.baseAddress, $0.count) }
-            if count > 0 {
-                connection.input.append(contentsOf: chunk[0..<count])
-                if let newline = connection.input.firstIndex(of: UInt8(ascii: "\n")) {
-                    if newline > maxRequestLength {
-                        respond(connection, .failure("request too long (limit \(maxRequestLength) bytes)"))
-                    } else {
-                        received(connection, line: connection.input[..<newline],
-                                 rest: Array(connection.input[(newline + 1)...]))
-                    }
-                    return
-                }
-                if connection.input.count > maxRequestLength {
-                    respond(connection, .failure("request too long (limit \(maxRequestLength) bytes)"))
-                    return
-                }
-                continue
-            }
-            if count == 0 {
+    private func readInput(_ connection: IPCConnection) {
+        while connection.isReading {
+            let count = Posix.receive(connection.fd, into: &connection.input)
+            switch count {
+            case -EAGAIN:
+                return
+            case 0:
                 // EOF. A connect-and-hang-up (an instance probing for a live
-                // server) sends nothing; a request without its newline still
-                // counts.
-                if connection.input.isEmpty {
-                    finish(connection)
-                } else {
-                    received(connection, line: connection.input[...], rest: [])
+                // server) sends nothing; a last line without its newline
+                // still counts.
+                if !connection.input.isEmpty {
+                    connection.input.append(UInt8(ascii: "\n"))
+                    takeLines(connection)
                 }
-                return
-            }
-            switch errno {
-            case EINTR:
-                continue
-            case EAGAIN, EWOULDBLOCK:
-                return
-            default:
+                if connection.isReading { finish(connection) }
+            case ..<0:
                 finish(connection)
-                return
+            default:
+                takeLines(connection)
             }
         }
     }
 
-    private func received(_ connection: IPCConnection, line: ArraySlice<UInt8>, rest: [UInt8]) {
+    /// Takes the complete lines out of the input: the request, then what a
+    /// subscriber sends.
+    private func takeLines(_ connection: IPCConnection) {
+        while connection.isReading, let newline = connection.input.firstIndex(of: UInt8(ascii: "\n")) {
+            guard newline <= maxRequestLength else { return lineTooLong(connection) }
+            let line = String(decoding: connection.input[..<newline], as: UTF8.self)
+            connection.input.removeSubrange(...newline)
+            if let subscription = connection.subscription {
+                deliver(line, to: subscription, of: connection)
+            } else {
+                received(connection, line: line)
+            }
+        }
+        if connection.isReading, connection.input.count > maxRequestLength { lineTooLong(connection) }
+    }
+
+    private func lineTooLong(_ connection: IPCConnection) {
+        guard connection.phase == .streaming else {
+            return respond(connection, .failure("request too long (limit \(maxRequestLength) bytes)"))
+        }
+        // Nothing sensible can follow a runaway line.
+        vestalLog("subscriber \(connection.id) sent a line over \(maxRequestLength) bytes: dropped")
+        finish(connection)
+    }
+
+    private func received(_ connection: IPCConnection, line: String) {
         let request: IPCRequest
-        switch IPCRequest.parse(String(decoding: line, as: UTF8.self)) {
+        switch IPCRequest.parse(line) {
         case .success(let parsed):
             request = parsed
         case .failure(let error):
@@ -1063,7 +1066,7 @@ public final class IPCServer: @unchecked Sendable {
                 respond(connection, .failure("this instance can't stream the render model (subscribe)"))
                 return
             }
-            return startStreaming(connection, request: request, rest: rest, handler: handler)
+            return startStreaming(connection, request: request, handler: handler)
         }
         stopReading(connection)
         connection.phase = .handling
@@ -1113,34 +1116,26 @@ public final class IPCServer: @unchecked Sendable {
         flush(connection)
     }
 
+    /// Writes what is queued. What the socket doesn't take (its buffer is
+    /// small for unix sockets on macOS) goes when the client has read some.
     private func flush(_ connection: IPCConnection) {
-        guard connection.phase == .writing else { return }
-        while connection.written < connection.output.count {
-            let count = connection.output.withUnsafeBytes { bytes in
-                Posix.sendBytes(connection.fd, bytes.baseAddress! + connection.written,
-                                bytes.count - connection.written)
-            }
-            if count > 0 {
-                connection.written += count
-                continue
-            }
-            let code = errno
-            if count < 0 && code == EINTR { continue }
-            if count < 0 && (code == EAGAIN || code == EWOULDBLOCK) {
-                // The socket buffer is full (it is small for unix sockets on
-                // macOS): finish when the client has read some.
-                if connection.writer == nil {
-                    let writer = DispatchSource.makeWriteSource(fileDescriptor: connection.fd, queue: queue)
-                    track(writer, of: connection)
-                    writer.setEventHandler { self.flush(connection) }
-                    connection.writer = writer
-                    writer.resume()
-                }
-                return
-            }
-            break  // EPIPE, ECONNRESET: the client left
+        guard connection.phase == .writing || connection.phase == .streaming else { return }
+        let code = Posix.sendAll(connection.fd, connection.output, from: &connection.written)
+        if code == EAGAIN {
+            guard connection.writer == nil else { return }
+            let writer = DispatchSource.makeWriteSource(fileDescriptor: connection.fd, queue: queue)
+            track(writer, of: connection)
+            writer.setEventHandler { self.flush(connection) }
+            connection.writer = writer
+            writer.resume()
+            return
         }
-        finish(connection)
+        // Another code: the client left.
+        guard code == 0, connection.phase == .streaming, !connection.closeWhenFlushed else { return finish(connection) }
+        connection.output = []
+        connection.written = 0
+        connection.writer?.cancel()  // it would fire constantly
+        connection.writer = nil
     }
 
     private func deadlinePassed(_ connection: IPCConnection) {
@@ -1189,73 +1184,25 @@ public final class IPCServer: @unchecked Sendable {
     /// `subscribe`: the connection stays open with no deadline. Lines the
     /// client sends (after the request) go to the subscription's `onMessage`
     /// on the handler queue; `send` queues output.
-    private func startStreaming(_ connection: IPCConnection, request: IPCRequest, rest: [UInt8],
+    private func startStreaming(_ connection: IPCConnection, request: IPCRequest,
                                 handler: @escaping (IPCRequest, IPCSubscription) -> Void) {
         connection.phase = .streaming
         connection.timer?.cancel()
         connection.timer = nil
-        connection.input = rest
         let id = connection.id
         let subscription = IPCSubscription(
             send: { [weak self] bytes in self?.queue.async { self?.enqueue(bytes, to: id) } },
             close: { [weak self] in self?.queue.async { self?.closeStream(id) } })
         connection.subscription = subscription
         handlerQueue.async { handler(request, subscription) }
-        deliverLines(connection)
-    }
-
-    private func readStream(_ connection: IPCConnection) {
-        var chunk = [UInt8](repeating: 0, count: 4096)
-        while connection.phase == .streaming {
-            let count = chunk.withUnsafeMutableBytes { read(connection.fd, $0.baseAddress, $0.count) }
-            if count > 0 {
-                connection.input.append(contentsOf: chunk[0..<count])
-                deliverLines(connection)
-                continue
-            }
-            if count == 0 {
-                // The client hung up; a last line without its newline counts.
-                if !connection.input.isEmpty {
-                    deliver(connection.input[...], of: connection)
-                    connection.input = []
-                }
-                finish(connection)
-                return
-            }
-            switch errno {
-            case EINTR: continue
-            case EAGAIN, EWOULDBLOCK: return
-            default:
-                finish(connection)
-                return
-            }
-        }
-    }
-
-    /// Hands every complete line in the input to the subscription.
-    private func deliverLines(_ connection: IPCConnection) {
-        while connection.phase == .streaming,
-              let newline = connection.input.firstIndex(of: UInt8(ascii: "\n")) {
-            deliver(connection.input[..<newline], of: connection)
-            connection.input.removeSubrange(...newline)
-        }
-        if connection.phase == .streaming, connection.input.count > maxRequestLength {
-            deliver(connection.input[...], of: connection)
-        }
     }
 
     /// A subscriber with this many lines not yet handled is dropped: input
     /// is bounded like output, so a client can't queue unlimited work.
     static let maxPendingLines = 256
 
-    private func deliver(_ line: ArraySlice<UInt8>, of connection: IPCConnection) {
-        guard let subscription = connection.subscription else { return }
-        guard line.count <= maxRequestLength else {
-            // A runaway line: nothing sensible can follow it.
-            vestalLog("subscriber \(connection.id) sent a line over \(maxRequestLength) bytes: dropped")
-            return finish(connection)
-        }
-        let text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    private func deliver(_ line: String, to subscription: IPCSubscription, of connection: IPCConnection) {
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         guard connection.pendingLines < Self.maxPendingLines else {
             vestalLog("subscriber \(connection.id) sent more than \(Self.maxPendingLines) lines ahead of vestal: dropped")
@@ -1282,49 +1229,14 @@ public final class IPCServer: @unchecked Sendable {
             return
         }
         connection.output += bytes
-        flushStream(connection)
+        flush(connection)
     }
 
     /// The subscription asked to close: after what is queued is written.
     private func closeStream(_ id: Int) {
         guard let connection = connections[id], connection.phase == .streaming else { return }
         connection.closeWhenFlushed = true
-        flushStream(connection)
-    }
-
-    private func flushStream(_ connection: IPCConnection) {
-        guard connection.phase == .streaming else { return }
-        while connection.written < connection.output.count {
-            let count = connection.output.withUnsafeBytes { bytes in
-                Posix.sendBytes(connection.fd, bytes.baseAddress! + connection.written,
-                                bytes.count - connection.written)
-            }
-            if count > 0 {
-                connection.written += count
-                continue
-            }
-            let code = errno
-            if count < 0 && code == EINTR { continue }
-            if count < 0 && (code == EAGAIN || code == EWOULDBLOCK) {
-                // Wait until the client reads; the reader keeps running.
-                if connection.writer == nil {
-                    let writer = DispatchSource.makeWriteSource(fileDescriptor: connection.fd, queue: queue)
-                    track(writer, of: connection)
-                    writer.setEventHandler { self.flushStream(connection) }
-                    connection.writer = writer
-                    writer.resume()
-                }
-                return
-            }
-            finish(connection)  // EPIPE, ECONNRESET: the client left
-            return
-        }
-        // Drained: stop watching for writability (it would fire constantly).
-        connection.output = []
-        connection.written = 0
-        connection.writer?.cancel()
-        connection.writer = nil
-        if connection.closeWhenFlushed { finish(connection) }
+        flush(connection)
     }
 
     /// Counts the sources watching a connection's descriptor. A descriptor
@@ -1381,6 +1293,8 @@ private final class IPCConnection: @unchecked Sendable {
     var closeWhenFlushed = false
     /// Client lines handed to the handler queue and not yet handled.
     var pendingLines = 0
+
+    var isReading: Bool { phase == .reading || phase == .streaming }
 
     init(id: Int, fd: Int32) {
         self.id = id
@@ -1501,9 +1415,12 @@ public enum IPCClient {
         paths: [String] = IPC.candidateSocketPaths(),
         timeout: TimeInterval = 5
     ) throws -> IPCResponse {
-        let reply = try exchange(Data((request.wireLine + "\n").utf8), paths: paths, timeout: timeout)
+        let seconds = IPC.clampTimeout(timeout, minimum: 0, fallback: 5)
+        let deadline = DispatchTime.now() + seconds
+        let stream = try openStream(request, paths: paths, until: deadline, timeout: seconds)
+        let reply = try stream.nextLine(until: deadline, timeout: seconds, limit: maxReplyLength)
         do {
-            return try IPCResponse(jsonLine: reply)
+            return try IPCResponse(jsonLine: Data(reply))
         } catch {
             throw IPCError.badResponse(String(decoding: reply.prefix(200), as: UTF8.self))
         }
@@ -1518,73 +1435,6 @@ public enum IPCClient {
     public static func isRunning(path: String) -> Bool {
         guard let address = try? SocketAddress(path) else { return false }
         return Posix.probe(address) == .alive
-    }
-
-    /// Writes `request` to the first of `paths` that connects and returns
-    /// the first reply line, without its newline.
-    static func exchange(_ request: Data, paths: [String], timeout: TimeInterval) throws -> Data {
-        let seconds = IPC.clampTimeout(timeout, minimum: 0, fallback: 5)
-        let deadline = DispatchTime.now() + seconds
-
-        var fd: Int32 = -1
-        var firstError: Error?
-        for path in paths {
-            do {
-                fd = try openConnection(to: path, until: deadline, timeout: seconds)
-                break
-            } catch {
-                if case .timedOut? = error as? IPCError { throw error }  // no time left for the rest
-                if firstError == nil { firstError = error }
-            }
-        }
-        guard fd >= 0 else { throw firstError ?? IPCError.notRunning(path: IPC.defaultSocketPath()) }
-        defer { _ = close(fd) }
-
-        // Send. If the server hangs up first (busy, or the request is too
-        // long), its reply may still be waiting to be read: go and look.
-        let bytes = [UInt8](request)
-        var sent = 0
-        while sent < bytes.count {
-            let count = bytes.withUnsafeBytes { Posix.sendBytes(fd, $0.baseAddress! + sent, $0.count - sent) }
-            if count > 0 {
-                sent += count
-                continue
-            }
-            let code = errno
-            if count < 0 && code == EINTR { continue }
-            if count < 0 && (code == EAGAIN || code == EWOULDBLOCK) {
-                try Posix.waitUntilReady(fd, for: POLLOUT, until: deadline, timeout: seconds)
-                continue
-            }
-            break
-        }
-
-        // Receive one line.
-        var reply: [UInt8] = []
-        var chunk = [UInt8](repeating: 0, count: 16 * 1024)
-        while true {
-            let count = chunk.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
-            if count > 0 {
-                let start = reply.count
-                reply.append(contentsOf: chunk[0..<count])
-                if let newline = reply[start...].firstIndex(of: UInt8(ascii: "\n")) {
-                    return Data(reply[..<newline])
-                }
-                guard reply.count <= maxReplyLength else { throw IPCError.badResponse("reply too long") }
-                continue
-            }
-            let code = errno
-            if count == 0 || code == ECONNRESET {
-                guard !reply.isEmpty else { throw IPCError.closed }
-                return Data(reply)  // no newline; let the decoder judge it
-            }
-            if code == EINTR { continue }
-            if code == EAGAIN || code == EWOULDBLOCK {
-                try Posix.waitUntilReady(fd, for: POLLIN, until: deadline, timeout: seconds)
-                continue
-            }
-            throw IPCError.system(call: "read", errno: code)
-        }
     }
 
     /// A connected socket to a server of ours on `path`.
@@ -1735,13 +1585,38 @@ enum Posix {
         #endif
     }
 
-    /// send() that never raises SIGPIPE when the peer is gone.
-    static func sendBytes(_ fd: Int32, _ bytes: UnsafeRawPointer, _ count: Int) -> Int {
+    /// Sends `bytes` from `sent` on, until all are sent (0) or the socket
+    /// takes no more. Returns that error code: EAGAIN when its buffer is full.
+    /// Never raises SIGPIPE when the peer is gone.
+    static func sendAll(_ fd: Int32, _ bytes: [UInt8], from sent: inout Int) -> Int32 {
         #if canImport(Darwin)
-        return send(fd, bytes, count, 0)  // SO_NOSIGPIPE is set on the socket
+        let flags: Int32 = 0  // SO_NOSIGPIPE is set on the socket
         #else
-        return send(fd, bytes, count, Int32(MSG_NOSIGNAL))
+        let flags = Int32(MSG_NOSIGNAL)
         #endif
+        while sent < bytes.count {
+            let count = bytes.withUnsafeBytes { send(fd, $0.baseAddress! + sent, $0.count - sent, flags) }
+            let code = errno
+            if count > 0 {
+                sent += count
+            } else if count == 0 || code != EINTR {
+                return count == 0 ? EPIPE : code
+            }
+        }
+        return 0
+    }
+
+    /// Appends what has arrived to `buffer`. Returns how much, 0 when the
+    /// other end hung up, or a negative error code: -EAGAIN when nothing has.
+    static func receive(_ fd: Int32, into buffer: inout [UInt8]) -> Int32 {
+        var chunk = [UInt8](repeating: 0, count: 16 * 1024)
+        while true {
+            let count = chunk.withUnsafeMutableBytes { read(fd, $0.baseAddress, $0.count) }
+            let code = errno
+            if count < 0, code == EINTR { continue }
+            buffer += chunk.prefix(max(count, 0))
+            return count < 0 ? -code : Int32(count)
+        }
     }
 
     /// The effective uid of the process at the other end of a connected
