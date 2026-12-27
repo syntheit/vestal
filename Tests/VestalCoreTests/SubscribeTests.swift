@@ -24,9 +24,6 @@ final class SubscribeTests: XCTestCase {
         request.control = false
         guard case .success(let parsed) = IPCRequest.parse(request.wireLine) else { return XCTFail(request.wireLine) }
         XCTAssertEqual(parsed, request)
-        guard case .success(let bare) = IPCRequest.parse(#"{"cmd":"subscribe","protocol":1}"#) else { return XCTFail() }
-        XCTAssertEqual(bare.protocols, [1])
-        XCTAssertNil(bare.role)
     }
 
     func testSubscribeWithoutAHandlerIsRefused() throws {

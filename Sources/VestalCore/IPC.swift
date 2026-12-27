@@ -70,7 +70,7 @@ import Glibc
 // MARK: Protocol
 
 /// A request. The raw value is the line sent over the socket.
-public enum IPCCommand: String, CaseIterable, Sendable {
+public enum IPCCommand: String, CaseIterable, Codable, Sendable {
     case toggle, show, hide, reload, status, quit
     /// Every source with its state (`vestal sources`).
     case sources
@@ -104,7 +104,7 @@ public enum IPCCommand: String, CaseIterable, Sendable {
 /// otherwise: `{"cmd":"show","view":"focus"}`,
 /// `{"cmd":"fetch","raw":true,"source":"system","timeout":10}`. A server
 /// ignores JSON keys it doesn't know, so later arguments stay compatible.
-public struct IPCRequest: Equatable, Sendable {
+public struct IPCRequest: Codable, Equatable, Sendable {
     public var command: IPCCommand
     /// The view `show` and `toggle` open.
     public var view: String?
@@ -164,121 +164,46 @@ public struct IPCRequest: Equatable, Sendable {
     /// The commands that take a `view`.
     public static let viewCommands: Set<IPCCommand> = [.show, .toggle, .render, .screenshot, .subscribe]
 
+    enum CodingKeys: String, CodingKey {
+        case command = "cmd", expression = "expr", protocols = "protocol"
+        case view, source, raw, cached, timeout, press, template, at, role, minor, client, capabilities, whileHidden
+        case control, key, model, path, frames, backgroundTime
+    }
+
     /// The request line, without its newline.
     public var wireLine: String {
-        var object: [String: AnyJSON] = ["cmd": .string(command.rawValue)]
-        if let view { object["view"] = .string(view) }
-        if let source { object["source"] = .string(source) }
-        if let raw { object["raw"] = .bool(raw) }
-        if let cached { object["cached"] = .bool(cached) }
-        if let timeout { object["timeout"] = .double(timeout) }
-        if let press { object["press"] = .array(press.map(AnyJSON.string)) }
-        if let expression { object["expr"] = .string(expression) }
-        if let template { object["template"] = .bool(template) }
-        if let at { object["at"] = .double(at) }
-        if let role { object["role"] = .string(role) }
-        if let protocols { object["protocol"] = .array(protocols.map(AnyJSON.int)) }
-        if let minor { object["minor"] = .int(minor) }
-        if let client { object["client"] = .string(client) }
-        if let capabilities { object["capabilities"] = .array(capabilities.map(AnyJSON.string)) }
-        if let whileHidden { object["whileHidden"] = .bool(whileHidden) }
-        if let control { object["control"] = .bool(control) }
-        if let key { object["key"] = .string(key) }
-        if let path { object["path"] = .string(path) }
-        if let frames { object["frames"] = .string(frames) }
-        if let backgroundTime { object["backgroundTime"] = .double(backgroundTime) }
-        if let model { object["model"] = .string(model) }
-        guard object.count > 1 else { return command.rawValue }
-        return AnyJSON.object(object).canonicalText()
+        guard self != IPCRequest(command) else { return command.rawValue }
+        let encoder = JSONEncoder()
+        encoder.nonConformingFloatEncodingStrategy = .convertToString(positiveInfinity: "inf", negativeInfinity: "-inf", nan: "nan") // refused
+        guard let json = (try? encoder.encode(self)).flatMap(AnyJSON.decode) else { return command.rawValue }
+        return json.canonicalText()
     }
 
     /// Parses a request line (surrounding whitespace ignored). The error is
     /// the message to send back.
     public static func parse(_ line: String) -> Result<IPCRequest, IPCRequestError> {
-        let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        let known = IPCCommand.allCases.map(\.rawValue).joined(separator: ", ")
-        guard text.hasPrefix("{") else {
-            guard let command = IPCCommand(rawValue: text) else {
-                return .failure(IPCRequestError(text.isEmpty
-                    ? "empty request (expected one of \(known))"
-                    : "unknown command '\(text)' (expected one of \(known))"))
+        struct Name: Decodable { var cmd: String }
+        let text = line.trimmingCharacters(in: .whitespacesAndNewlines), data = Data(text.utf8)
+        let isJSON = text.hasPrefix("{")
+        let expected = "one of \(IPCCommand.allCases.map(\.rawValue).joined(separator: ", "))"
+        func failure(_ message: String) -> Result<IPCRequest, IPCRequestError> { .failure(IPCRequestError(message)) }
+        do {
+            let name = isJSON ? try JSONDecoder().decode(Name.self, from: data).cmd : text
+            guard let command = IPCCommand(rawValue: name) else {
+                return failure(text.isEmpty ? "empty request (expected \(expected))" : "unknown command '\(name)' (expected \(expected))")
             }
-            return .success(IPCRequest(command))
+            guard isJSON else { return .success(IPCRequest(command)) }
+            let request = try JSONDecoder().decode(IPCRequest.self, from: data)
+            guard request.view == nil || viewCommands.contains(command) else { return failure("'\(name)' takes no view") }
+            return .success(request)
+        } catch DecodingError.keyNotFound {
+            return failure("invalid request: \"cmd\" must be a string (\(expected))")
+        } catch DecodingError.typeMismatch(_, let context), DecodingError.valueNotFound(_, let context),
+                DecodingError.dataCorrupted(let context) {
+            return failure("invalid request: " + (context.codingPath.first.map { "\"\($0.stringValue)\" has the wrong type" } ?? context.debugDescription))
+        } catch {
+            return failure("invalid request: \(error)")
         }
-        guard case .success(let json) = AnyJSON.parse(Data(text.utf8)), let object = json.objectValue else {
-            return .failure(IPCRequestError("invalid request: not a JSON object"))
-        }
-        guard let name = object["cmd"]?.stringValue else {
-            return .failure(IPCRequestError("invalid request: \"cmd\" must be a string (one of \(known))"))
-        }
-        guard let command = IPCCommand(rawValue: name) else {
-            return .failure(IPCRequestError("unknown command '\(name)' (expected one of \(known))"))
-        }
-        var request = IPCRequest(command)
-        switch object["view"] {
-        case nil, .null?:
-            break
-        case .string(let view)?:
-            guard viewCommands.contains(command) else {
-                return .failure(IPCRequestError("'\(name)' takes no view"))
-            }
-            request.view = view
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"view\" must be a string, not \(other.kindDescription)"))
-        }
-        // `fetch`'s arguments; other commands ignore them.
-        switch object["source"] {
-        case nil, .null?: break
-        case .string(let source)?: request.source = source
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"source\" must be a string, not \(other.kindDescription)"))
-        }
-        for key in ["raw", "cached"] {
-            switch object[key] {
-            case nil, .null?: break
-            case .bool(let flag)?: if key == "raw" { request.raw = flag } else { request.cached = flag }
-            case let other?:
-                return .failure(IPCRequestError("invalid request: \"\(key)\" must be true or false, not \(other.kindDescription)"))
-            }
-        }
-        switch object["timeout"] {
-        case nil, .null?: break
-        case .int?, .double?: request.timeout = object["timeout"]?.numberValue
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"timeout\" must be a number, not \(other.kindDescription)"))
-        }
-        // `render`'s and `eval`'s arguments.
-        if case .array(let keys)? = object["press"] { request.press = keys.compactMap(\.stringValue) }
-        if case .string(let expression)? = object["expr"] { request.expression = expression }
-        if case .bool(let flag)? = object["template"] { request.template = flag }
-        if case .string(let key)? = object["key"] { request.key = key }
-        request.at = object["at"]?.numberValue
-        // `screenshot`'s arguments.
-        if case .string(let path)? = object["path"] { request.path = path }
-        if case .string(let frames)? = object["frames"] { request.frames = frames }
-        request.backgroundTime = object["backgroundTime"]?.numberValue
-        if case .string(let model)? = object["model"] { request.model = model }
-        // `subscribe`'s arguments.
-        guard command == .subscribe else { return .success(request) }
-        switch object["role"] {
-        case nil, .null?: break
-        case .string(let role)?: request.role = role
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"role\" must be a string, not \(other.kindDescription)"))
-        }
-        switch object["protocol"] {
-        case nil, .null?: break
-        case .int(let version)?: request.protocols = [version]
-        case .array(let versions)?: request.protocols = versions.compactMap { if case .int(let v) = $0 { return v } else { return nil } }
-        case let other?:
-            return .failure(IPCRequestError("invalid request: \"protocol\" must be a list of integers, not \(other.kindDescription)"))
-        }
-        if case .int(let minor)? = object["minor"] { request.minor = minor }
-        if case .string(let client)? = object["client"] { request.client = client }
-        if case .array(let names)? = object["capabilities"] { request.capabilities = names.compactMap(\.stringValue) }
-        if case .bool(let flag)? = object["whileHidden"] { request.whileHidden = flag }
-        if case .bool(let flag)? = object["control"] { request.control = flag }
-        return .success(request)
     }
 }
 

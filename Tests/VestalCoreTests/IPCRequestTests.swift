@@ -29,8 +29,15 @@ final class IPCRequestTests: XCTestCase {
                        .failure(IPCRequestError("invalid request: \"cmd\" must be a string (one of \(known))")))
         XCTAssertEqual(parse(#"{"cmd": "hide", "view": "x"}"#), .failure(IPCRequestError("'hide' takes no view")))
         XCTAssertEqual(parse(#"{"cmd": "show", "view": 3}"#),
-                       .failure(IPCRequestError("invalid request: \"view\" must be a string, not a number")))
-        XCTAssertEqual(parse("{nope"), .failure(IPCRequestError("invalid request: not a JSON object")))
+                       .failure(IPCRequestError("invalid request: \"view\" has the wrong type")))
+        for wrong in [#""at": "2020""#, #""press": "2""#, #""press": ["2", 3]"#, #""raw": 1"#, #""protocol": 1"#] {
+            let key = wrong.split(separator: "\"")[0]
+            XCTAssertEqual(parse(#"{"cmd": "render", \#(wrong)}"#), .failure(IPCRequestError("invalid request: \"\(key)\" has the wrong type")), wrong)
+        }
+        for bad in ["{nope", #"{"cmd": "subscribe", "minor": 1.5}"#] {
+            guard case .failure(let error) = parse(bad) else { XCTFail(bad); continue }
+            XCTAssertTrue(error.message.hasPrefix("invalid request: "), error.message)
+        }
         XCTAssertEqual(parse("[1]"), .failure(IPCRequestError("unknown command '[1]' (expected one of \(known))")))
     }
 

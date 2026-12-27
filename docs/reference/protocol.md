@@ -14,7 +14,7 @@ Any vestal instance serves subscribers, including one without a window (`vestal 
 
 - The instance's unix socket: `$XDG_RUNTIME_DIR/vestal.sock` on Linux (else `/run/user/<uid>/vestal.sock`, else `vestal-<uid>.sock` in the temporary directory); `vestal-<uid>.sock` in the per-user temporary directory on macOS. The instance logs the path when it starts.
 - Only the owner's processes get in: the socket is `0600` and both ends check the peer's uid.
-- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none.
+- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. Keys the instance doesn't know are ignored. A known one of the wrong type is refused with an error: `"at": "2020"`, or a `protocol` that is not a list. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none.
 
 ## Subscribing
 
