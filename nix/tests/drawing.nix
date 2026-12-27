@@ -1,6 +1,7 @@
 # Checks that draw with the GTK UI, in a headless sway with Mesa's software
 # renderer (scripts/sandbox.sh --display software).
-#   backgrounds  every `theme.background` draws a picture of its own
+#   backgrounds  every `theme.background` draws a picture of its own, and a white
+#                desktop behind it is darkened
 #   frames       where every node of the starters and ten samples ends up, at two
 #                sizes, is what nix/tests/frames says. After a wanted change:
 #                  cp --no-preserve=mode $(nix build --no-link --print-out-paths .#checks.x86_64-linux.frames.drawn)/* nix/tests/frames/
@@ -97,7 +98,7 @@ let
       '';
 in
 {
-  backgrounds = drawing "backgrounds" [ pkgs.imagemagick ] ''
+  backgrounds = drawing "backgrounds" [ pkgs.imagemagick pkgs.grim pkgs.swaybg ] ''
     mkdir "$1"
     for name in $(vestal schema | jq -r '."$defs".background.properties.type.enum[] | strings'); do
       jq --arg name "$name" '.theme.background = $name | .views = { main: { children: [] } }' ${../../Resources/samples/dashboard-full/config.json} |
@@ -113,6 +114,30 @@ in
     done | sort | tee "$TMPDIR/pictures"
     [ "$(grep -c " 1 colors " "$TMPDIR/pictures")" = 1 ]
     [ -z "$(uniq -D -w 64 "$TMPDIR/pictures")" ]
+
+    # The middle of the screen, away from the ribbons, over a white desktop: at
+    # most RenderTheme.backdropCap (0.3) bright, but as bright as the blur and
+    # `bg` make it with `dim` set or a light palette.
+    swaybg -c ffffff &
+    over_white() { # PICTURE THEME LEAST MOST
+      jq -n "{ type: \"snapshot\", protocol: 1, seq: 1, view: \"main\", views: [], visible: true, diagnostics: [], theme: $2,
+        root: { id: \"main\", type: \"stack\", axis: \"v\" } }" > "$TMPDIR/model.json"
+      for seconds in 4 15 60; do
+        vestal render-file "$TMPDIR/model.json" --exit-after $((seconds * 2)) > /dev/null &
+        shown=$!
+        sleep $seconds
+        grim "$1"
+        wait $shown
+        brightness=$(magick "$1" -gravity center -crop 100%x20%+0+0 +repage -grayscale Rec709Luma -format '%[fx:mean]' info:)
+        echo "$brightness ''${1##*/}"
+        if jq -en "$brightness >= $3 and $brightness <= $4" > /dev/null; then return; fi
+      done
+      exit 1
+    }
+    over_white "$1/white-aurora.png" '{ background: "aurora" }' 0.25 0.305
+    over_white "$1/white-stars.png" '{ background: "stars" }' 0.25 0.305
+    over_white "$1/white-dim.png" '{ background: "stars", dim: 0.5 }' 0.5 0.53
+    over_white "$1/white-light.png" '{ background: "aurora", colors: { bg: "#f5f5f5ff", text: "#111111ff" } }' 0.9 0.96
   '';
 
   frames = pkgs.runCommand "vestal-frames" { passthru.drawn = framesDrawn; } ''

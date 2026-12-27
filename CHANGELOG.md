@@ -198,6 +198,7 @@
 - `networkRates`: the caption says how long the history really is, from `samples` (`last 3m`). `minutes` changed only the caption and is now ignored.
 - The small notes of several presets (`copy link`, `last 5 weeks`, the market state and others) are half a point larger: size `sm`, no longer 10.5.
 - Starters: the index row of `markets` fits its column, with prices like `17,261.89`; the later pages of `developer`, `agentops` and `homelab` have the space between sections that the first ones have.
+- Linux: text stays readable over a white window or wallpaper. Without `theme.dim`, vestal's own blur of the desktop is now at most 30% bright, behind the aurora, `blur` and the library backgrounds. Dark desktops, light palettes and configs that set `theme.dim` look as before. The compositor's blur (`"backdrop": "compositor"`, or no screen capture) is not darkened.
 - The colors `dim` and `subtle` are brighter: white at 46% and 65% instead of 30% and 50%. Dividers and borders without a color of their own are `dim@0.65`, as faint as before (a little fainter with a `dim` of your own). To have the old colors back: `"theme": {"colors": {"dim": "#ffffff4d", "subtle": "#ffffff80"}}`.
 - `diskBreakdown`: the "Other" part follows the palette's `dim`.
 - macOS and website: a popup's card has the palette's `bg`, as on Linux and in the docs, instead of always being nearly black. Its thin border takes the `text` color everywhere.

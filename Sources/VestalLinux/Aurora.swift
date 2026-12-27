@@ -65,6 +65,10 @@ final class AuroraArea {
     var tint = RGBA.clear {
         didSet { if tint != oldValue { gtk_gl_area_queue_render(area) } }
     }
+    /// `RenderTheme.backdropCap`.
+    var cap = 1.0 {
+        didSet { if cap != oldValue { gtk_gl_area_queue_render(area) } }
+    }
 
     /// A screenshot's moment, in seconds (`freeze`); nil: the clock's.
     private var frozenTime: Double?
@@ -229,6 +233,7 @@ final class AuroraArea {
         let backdrop = backdropTexture
         epoxy_glUniform1f!(location("hasBackdrop"), backdrop != 0 ? 1 : 0)
         epoxy_glUniform4f!(location("tint"), GLfloat(tint.r), GLfloat(tint.g), GLfloat(tint.b), GLfloat(tint.a))
+        epoxy_glUniform1f!(location("cap"), GLfloat(cap))
         epoxy_glActiveTexture!(GLenum(GL_TEXTURE0))
         epoxy_glBindTexture!(GLenum(GL_TEXTURE_2D), backdrop)
         epoxy_glUniform1i!(location("backdrop"), 0)
@@ -255,7 +260,7 @@ final class AuroraArea {
         epoxy_glBindVertexArray!(vao)
         let drawn = libraryPass.draw(settings, vao: vao, width: Int(Double(gtk_widget_get_width(widget)) * scale),
                                      height: Int(Double(gtk_widget_get_height(widget)) * scale),
-                                     backdrop: backdropTexture, tint: tint, frozenTime: frozenTime)
+                                     backdrop: backdropTexture, tint: tint, cap: cap, frozenTime: frozenTime)
         if !drawn {
             uiLog("linux ui: can't draw the \(settings.name) background (no render target); drawing the plain background")
             library = nil
@@ -319,6 +324,7 @@ final class AuroraArea {
     uniform float hasBackdrop;
     uniform sampler2D backdrop;
     uniform vec4 tint;
+    uniform float cap;
     in vec2 uv;
     out vec4 fragColor;
 
@@ -367,12 +373,14 @@ final class AuroraArea {
             return;
         }
         // The blurred desktop with the material's vibrancy: 40 % more
-        // saturated and 8 % darker. Then `bg` at `dim`, the ribbons over it,
-        // and half a level of noise against banding in the smooth gradients.
+        // saturated and 8 % darker. Then `bg` at `dim`, no brighter than
+        // `cap`, the ribbons over it, and half a level of noise against
+        // banding in the smooth gradients.
         vec3 base = texture(backdrop, p).rgb;
         float luma = dot(base, vec3(0.2126, 0.7152, 0.0722));
         base = clamp(mix(vec3(luma), base, 1.4), 0.0, 1.0) * 0.92;
         base = mix(base, tint.rgb, tint.a);
+        base *= min(1.0, cap / max(dot(base, vec3(0.2126, 0.7152, 0.0722)), 0.001));
         float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
         fragColor = vec4(rgb + (1.0 - alpha) * base + noise / 255.0, 1.0);
     }
