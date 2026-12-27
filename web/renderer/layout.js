@@ -481,11 +481,12 @@ export class Layout {
 
   /**
    * Places `node` in `frame` ({x,y,w,h}) and everything below it; returns a
-   * Map node -> frame, each relative to its parent's border box.
+   * Map node -> frame, each relative to its parent's border box. A frame may
+   * bring its own `padding` (rootFrame).
    */
   place(node, frame, out = new Map()) {
     out.set(node, frame);
-    const p = padding(node);
+    const p = padding(frame.padding ? frame : node);
     const iw = Math.max(0, frame.w - p.h), ih = Math.max(0, frame.h - p.v);
     const kids = childrenOf(node);
     if (kids.length) {
@@ -495,17 +496,27 @@ export class Layout {
     return out;
   }
 
-  /** The root's frame on a stage: `min(maxWidth, stage width)` wide, centered, top-aligned when too tall. */
-  rootFrame(root, stageW, stageH) {
-    let w;
-    w = isNum(root.width) ? clampW(root, root.width) : clampW(root, stageW);
+  /**
+   * The root's frame on a stage: `min(maxWidth, stage width)` wide, centered.
+   * Taller than the stage, its `padding` above and below gives way first, down
+   * to 16 (44 above the page dots); then all of it is drawn at `scale`, 0.7 at
+   * least; what is still too tall is cut at the bottom.
+   */
+  rootFrame(root, stageW, stageH, dots = false) {
+    const w = clampW(root, isNum(root.width) ? root.width : stageW);
     let h;
     if (isNum(root.height)) h = root.height;
-    else if (root.height === "fill") h = stageH;
+    else if (root.height === "fill") h = Math.max(stageH, this.fitHeight(root, w));
     else h = this.fitHeight(root, w);
     h = clampH(root, h);
-    const y = h > stageH ? 0 : (stageH - h) / 2;
-    return { x: (stageW - w) / 2, y, w, h };
+    if (h <= stageH) return { x: (stageW - w) / 2, y: (stageH - h) / 2, w, h };
+
+    const [t, r, b, l] = root.padding;
+    const top = Math.max(0, t - 16), bottom = Math.max(0, b - (dots ? 44 : 16));
+    const cut = Math.min(1, (h - stageH) / (top + bottom));
+    h -= (top + bottom) * cut;
+    const scale = Math.min(1, Math.max(0.7, stageH / h));
+    return { x: (stageW - w * scale) / 2, y: 0, w, h, scale, padding: [t - top * cut, r, b - bottom * cut, l] };
   }
 }
 
