@@ -61,15 +61,13 @@ public struct DiskUsage: Codable, Equatable, Sendable {
 public protocol SystemStatsProvider {
     /// Busy CPU across all cores since the previous call, 0–100.
     func cpuPercent() -> Int
-    func memory() -> MemoryInfo
     /// CPU temperature in °C, 0 if unknown.
     func temperature() -> Int
     /// Nil on machines without a battery.
     func battery() -> BatteryInfo?
-    /// Bytes per second since the previous call, all interfaces but loopback.
-    func networkRate() -> NetworkRate
-    /// The root volume; nil if it can't be read.
-    func disk() -> DiskUsage?
+    /// The sizes of these mount points, in the order given. One that isn't
+    /// a mount point or can't be read is left out.
+    func disks(_ mountpoints: [String]) -> [MountUsage]
     /// Seconds since boot.
     func uptime() -> TimeInterval
     /// The file systems the local host's popup lists, "/" first. By default
@@ -81,22 +79,15 @@ public protocol SystemStatsProvider {
 
     /// The 1, 5 and 15 minute load averages; nil if unknown.
     func loadAverage() -> [Double]?
-    /// Logical CPU cores; nil if unknown.
-    func cpuCores() -> Int?
-    /// RAM in use (the same "used" as `memory().ramPercent`) and in total,
-    /// in bytes; nil if unknown.
+    /// RAM in use and in total, in bytes; nil if unknown.
     func memoryBytes() -> MemoryBytes?
     /// Linux pressure stall information for memory, `some avg10` of
     /// /proc/pressure/memory (0-100); nil where the OS has none.
     func memoryPSI() -> Double?
-    /// The sizes of these mount points, in the order given. One that isn't
-    /// a mount point or can't be read is left out.
-    func disks(_ mountpoints: [String]) -> [MountUsage]
     /// Bytes per second per interface since this method's previous call;
-    /// 0 on the first call. `names` nil means the interfaces the total
-    /// counts (`networkRate`: all but loopback on macOS, the physical ones
-    /// on Linux); a list means exactly those, in that order, where they
-    /// exist. Nil if the counters can't be read.
+    /// 0 on the first call. `names` nil means all but loopback on macOS, the
+    /// physical ones on Linux; a list means exactly those, in that order,
+    /// where they exist. Nil if the counters can't be read.
     func interfaceRates(_ names: [String]?) -> [InterfaceRate]?
 
     // What the widgets that show more than a number read. Each has a default
@@ -130,22 +121,12 @@ public protocol SystemStatsProvider {
 
 extension SystemStatsProvider {
     public func mounts() -> [MountUsage] {
-        disk().map { [MountUsage(mountpoint: "/", totalBytes: $0.totalBytes, freeBytes: $0.freeBytes)] } ?? []
+        disks(["/"]).map { MountUsage(mountpoint: $0.mountpoint, totalBytes: $0.totalBytes, freeBytes: $0.freeBytes) }
     }
 
     public func loadAverage() -> [Double]? { nil }
-    public func cpuCores() -> Int? { ProcessInfo.processInfo.activeProcessorCount }
     public func memoryBytes() -> MemoryBytes? { nil }
     public func memoryPSI() -> Double? { nil }
-
-    /// "/" from `disk()`; nothing else.
-    public func disks(_ mountpoints: [String]) -> [MountUsage] {
-        mountpoints.compactMap { mount in
-            guard mount == "/", let root = disk() else { return nil }
-            return MountUsage(mountpoint: "/", totalBytes: root.totalBytes, freeBytes: root.freeBytes)
-        }
-    }
-
     public func interfaceRates(_ names: [String]?) -> [InterfaceRate]? { nil }
     public func cpuCoreLoads() -> [CoreLoad]? { nil }
     public func memoryParts() -> MemoryParts? { nil }
@@ -155,6 +136,19 @@ extension SystemStatsProvider {
     public func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? { nil }
     public func topProcesses(_ count: Int) -> [ProcessUsage]? { nil }
     public func reading<T>(_ body: () -> T) -> T { body() }
+
+    /// Used RAM and compressed memory as percentages; 0 if unknown.
+    public func memory() -> MemoryInfo {
+        guard let bytes = memoryBytes() else { return MemoryInfo(ramPercent: 0, pressurePercent: 0) }
+        return MemoryInfo(ramPercent: Int(bytes.used * 100 / bytes.total),
+                          pressurePercent: Int((memoryParts()?.compressed ?? 0) * 100 / bytes.total))
+    }
+
+    /// The sum of `interfaceRates(nil)`.
+    public func networkRate() -> NetworkRate {
+        let rates = interfaceRates(nil) ?? []
+        return NetworkRate(bytesIn: rates.reduce(0) { $0 + $1.bytesIn }, bytesOut: rates.reduce(0) { $0 + $1.bytesOut })
+    }
 }
 
 /// One logical core's load. `kind` is "performance" or "efficiency" where
@@ -308,10 +302,13 @@ public struct SystemStatsSample: Codable, Equatable, Sendable {
 
     /// Reads every value from `stats` once.
     public static func read(_ stats: SystemStatsProvider, volume: VolumeInfo? = nil) -> SystemStatsSample {
-        SystemStatsSample(
-            cpuPercent: stats.cpuPercent(), memory: stats.memory(), temperature: stats.temperature(),
-            battery: stats.battery(), network: stats.networkRate(), disk: stats.disk(),
-            mounts: stats.mounts(), uptime: stats.uptime(), volume: volume)
+        stats.reading {
+            SystemStatsSample(
+                cpuPercent: stats.cpuPercent(), memory: stats.memory(), temperature: stats.temperature(),
+                battery: stats.battery(), network: stats.networkRate(),
+                disk: stats.disks(["/"]).first.map { DiskUsage(totalBytes: $0.totalBytes, freeBytes: $0.freeBytes) },
+                mounts: stats.mounts(), uptime: stats.uptime(), volume: volume)
+        }
     }
 }
 

@@ -9,27 +9,9 @@ import VestalCore
 // The macOS system reads behind VestalCore's platform protocols (the adapters
 // are in MacPlatform.swift): Mach, SMC/IOKit, CoreAudio and AppleScript.
 
-// MARK: - CPU ticks (via host_processor_info; MacSystemStats turns them into a rate)
-
-struct CPUTicks {
-    var busy: Int64
-    var total: Int64
-
-    /// Busy 0-100 since `previous`; since boot without one.
-    func percent(since previous: CPUTicks?) -> Int {
-        let elapsed = total - (previous?.total ?? 0)
-        guard elapsed > 0 else { return 0 }
-        return min(100, max(0, Int((busy - (previous?.busy ?? 0)) * 100 / elapsed)))
-    }
-}
-
 enum SystemBridge {
 
-    // MARK: - RAM Usage + Memory Pressure
-
-    static func getMemory() -> MemoryInfo {
-        getMemoryDetail()?.info ?? MemoryInfo(ramPercent: 0, pressurePercent: 0)
-    }
+    // MARK: - RAM usage
 
     static func getVMStatistics() -> vm_statistics64_data_t? {
         var size = mach_msg_type_number_t(
@@ -43,21 +25,13 @@ enum SystemBridge {
         return result == KERN_SUCCESS ? stats : nil
     }
 
-    /// The legacy percentages and the bytes behind them: used = total −
-    /// (free + speculative + inactive), as `ramPercent` counts it.
-    static func getMemoryDetail() -> (info: MemoryInfo, bytes: MemoryBytes)? {
+    /// Used is total less free, speculative and inactive pages.
+    static func getMemoryBytes() -> MemoryBytes? {
         guard let stats = getVMStatistics() else { return nil }
-        let total = ProcessInfo.processInfo.physicalMemory
+        let total = Int64(ProcessInfo.processInfo.physicalMemory)
         guard total > 0 else { return nil }
-        let page = UInt64(vm_kernel_page_size)
-        let free = min(total, (UInt64(stats.free_count) + UInt64(stats.speculative_count)
-            + UInt64(stats.inactive_count)) * page)
-        let compressed = UInt64(stats.compressor_page_count) * page
-        let info = MemoryInfo(
-            ramPercent: Int((total - free) * 100 / total),
-            pressurePercent: Int(compressed * 100 / total)
-        )
-        return (info, MemoryBytes(used: Int64(total - free), total: Int64(total)))
+        let free = (Int64(stats.free_count) + Int64(stats.speculative_count) + Int64(stats.inactive_count)) * Int64(vm_kernel_page_size)
+        return MemoryBytes(used: max(0, total - free), total: total)
     }
 
     // MARK: - Load average
@@ -173,11 +147,6 @@ enum SystemBridge {
     }
 
     // MARK: - Disk Space
-
-    /// The root volume.
-    static func getDisk() -> DiskUsage? {
-        getDisk(mountpoint: "/")
-    }
 
     /// A mount point's size, read the way the original read "/"; nil if `path` is
     /// not a mount point (statfs names another one) or can't be read.

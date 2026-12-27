@@ -108,24 +108,18 @@ public final class SystemSampler: @unchecked Sendable {
                 return AnyJSON.object(["rx": .int(Int(total.rx)), "tx": .int(Int(total.tx))])
             }
         } ?? .null
-        let rates = stats.interfaceRates(interfaces)
-        let network: AnyJSON
-        if let rates {
-            network = .object([
-                "rx": .int(Int(rates.reduce(0) { $0 + $1.bytesIn })),
-                "tx": .int(Int(rates.reduce(0) { $0 + $1.bytesOut })),
-                "interfaces": .array(rates.map {
-                    .object(["name": .string($0.name), "rx": .int(Int($0.bytesIn)), "tx": .int(Int($0.bytesOut))])
-                }),
-                "today": today,
-            ])
-        } else {
-            let total = stats.networkRate()
-            network = .object(["rx": .int(Int(total.bytesIn)), "tx": .int(Int(total.bytesOut)), "interfaces": .array([]),
-                               "today": today])
-        }
+        let rates = stats.interfaceRates(interfaces) ?? []
+        let network: AnyJSON = .object([
+            "rx": .int(Int(rates.reduce(0) { $0 + $1.bytesIn })),
+            "tx": .int(Int(rates.reduce(0) { $0 + $1.bytesOut })),
+            "interfaces": .array(rates.map {
+                .object(["name": .string($0.name), "rx": .int(Int($0.bytesIn)), "tx": .int(Int($0.bytesOut))])
+            }),
+            "today": today,
+        ])
 
-        let cores: AnyJSON = stats.cpuCoreLoads().map { loads in
+        let loads = stats.cpuCoreLoads()
+        let cores: AnyJSON = loads.map { loads in
             AnyJSON.array(loads.map { .object(["percent": .int($0.percent), "kind": $0.kind.map { .string($0) } ?? .null]) })
         } ?? .null
         let parts: AnyJSON = stats.memoryParts().map { parts in
@@ -144,7 +138,7 @@ public final class SystemSampler: @unchecked Sendable {
             "uptime": .int(Int(stats.uptime())),
             "cpu": .object([
                 "percent": .int(stats.cpuPercent()),
-                "cores": stats.cpuCores().map { .int($0) } ?? .null,
+                "cores": loads.map { .int($0.count) } ?? .null,
                 "load": stats.loadAverage().map { .array($0.map { .double(Self.round2($0)) }) } ?? .null,
                 "perCore": cores,
             ]),

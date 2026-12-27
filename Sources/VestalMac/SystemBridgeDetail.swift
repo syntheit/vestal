@@ -11,9 +11,9 @@ extension SystemBridge {
 
     // MARK: - Per-core ticks
 
-    /// Each logical core's ticks, in the kernel's order (efficiency cores
-    /// first on Apple silicon).
-    static func getPerCoreTicks() -> [CPUTicks]? {
+    /// Each logical core's ticks by the kernel's number for it (efficiency
+    /// cores first on Apple silicon).
+    static func getPerCoreTicks() -> [Int: CPUTicks]? {
         var numCPUs: natural_t = 0
         var cpuInfo: processor_info_array_t?
         var numCPUInfo: mach_msg_type_number_t = 0
@@ -23,10 +23,10 @@ extension SystemBridge {
             vm_deallocate(mach_task_self_, vm_address_t(bitPattern: info),
                           vm_size_t(Int(numCPUInfo) * MemoryLayout<integer_t>.size))
         }
-        return (0..<Int(numCPUs)).map { i in
+        return (0..<Int(numCPUs)).reduce(into: [:]) { cores, i in
             let off = Int(CPU_STATE_MAX) * i
             let busy = [CPU_STATE_USER, CPU_STATE_SYSTEM, CPU_STATE_NICE].reduce(0) { $0 + Int64(info[off + Int($1)]) }
-            return CPUTicks(busy: busy, total: busy + Int64(info[off + Int(CPU_STATE_IDLE)]))
+            cores[i] = CPUTicks(busy: busy, total: busy + Int64(info[off + Int(CPU_STATE_IDLE)]))
         }
     }
 
@@ -148,32 +148,24 @@ extension SystemBridge {
 
     // MARK: - Processes (libproc)
 
-    /// One process's CPU time (nanoseconds), resident bytes and name, for
-    /// every process this user may inspect.
-    struct ProcessSample {
-        var pid: Int32
-        var cpuNanoseconds: UInt64
-        var resident: Int64
-    }
-
-    static func getProcessSamples() -> [ProcessSample] {
+    /// By pid, every process this user may inspect.
+    static func getProcessSamples() -> [Int: ProcessSample] {
         let capacity = proc_listallpids(nil, 0)
-        guard capacity > 0 else { return [] }
+        guard capacity > 0 else { return [:] }
         var pids = [pid_t](repeating: 0, count: Int(capacity) + 64)
         let count = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-        guard count > 0 else { return [] }
+        guard count > 0 else { return [:] }
         var timebase = mach_timebase_info_data_t()
         mach_timebase_info(&timebase)
         let scale = Double(timebase.numer) / Double(max(1, timebase.denom))
-        var samples: [ProcessSample] = []
-        samples.reserveCapacity(Int(count))
+        var samples: [Int: ProcessSample] = [:]
         for pid in pids.prefix(Int(count)) where pid > 0 {
             var info = proc_taskinfo()
             let size = Int32(MemoryLayout<proc_taskinfo>.size)
             guard proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size else { continue }
             let ticks = info.pti_total_user &+ info.pti_total_system
-            samples.append(ProcessSample(pid: pid, cpuNanoseconds: UInt64(Double(ticks) * scale),
-                                         resident: Int64(clamping: info.pti_resident_size)))
+            samples[Int(pid)] = ProcessSample(cpuNanoseconds: Int64(Double(ticks) * scale),
+                                              memory: Int64(clamping: info.pti_resident_size))
         }
         return samples
     }

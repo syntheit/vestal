@@ -29,19 +29,11 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(times.total, times.busy + 546888766 + 274560662)
     }
 
-    func testCPUPercentSinceBootThenBetweenReadings() throws {
-        let first = try XCTUnwrap(LinuxProc.cpuTimes(stat: dump("harbor-1.txt").file("/proc/stat")).all)
-        let second = try XCTUnwrap(LinuxProc.cpuTimes(stat: dump("harbor-2.txt").file("/proc/stat")).all)
-        XCTAssertEqual(LinuxProc.cpuPercent(from: nil, to: first), 4, "the first reading averages since boot")
-        XCTAssertEqual(LinuxProc.cpuPercent(from: first, to: second), 10)
-        XCTAssertEqual(LinuxProc.cpuPercent(from: second, to: second), 0, "no ticks, no load")
-    }
-
     func testCPUTimesOnShortOrMissingLines() {
         XCTAssertNil(LinuxProc.cpuTimes(stat: "intr 1 2 3\n").all)
         XCTAssertNil(LinuxProc.cpuTimes(stat: "cpu 1 2\n").all)
         // Kernels before 2.6.11 have no steal and later columns.
-        XCTAssertEqual(LinuxProc.cpuTimes(stat: "cpu 10 0 10 70 10\n").all, LinuxProc.CPUTimes(busy: 20, total: 100))
+        XCTAssertEqual(LinuxProc.cpuTimes(stat: "cpu 10 0 10 70 10\n").all, CPUTicks(busy: 20, total: 100))
     }
 
     // MARK: Memory
@@ -54,23 +46,24 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(info["HugePages_Total"], 0, "values without a unit stay as they are")
         let zram = try XCTUnwrap(LinuxProc.zramMemoryUsed(mmStat: mantle.file("/sys/block/zram0/mm_stat")))
         XCTAssertEqual(zram, 2352947200)
-        XCTAssertEqual(LinuxProc.memory(meminfo: info, zramBytes: zram), MemoryInfo(ramPercent: 71, pressurePercent: 7))
-        XCTAssertEqual(LinuxProc.memory(meminfo: info), MemoryInfo(ramPercent: 71, pressurePercent: 0))
+        XCTAssertEqual(LinuxSystemStats(files: mantle).memory(), MemoryInfo(ramPercent: 71, pressurePercent: 7))
+        XCTAssertEqual(LinuxSystemStats(files: mantle.without(prefix: "/sys/block")).memory(), MemoryInfo(ramPercent: 71, pressurePercent: 0))
     }
 
     func testMemoryWithoutMemAvailableOrTotal() {
-        let old = LinuxProc.meminfo("MemTotal: 1000 kB\nMemFree: 100 kB\nBuffers: 50 kB\nCached: 250 kB\n")
-        XCTAssertEqual(LinuxProc.memory(meminfo: old), MemoryInfo(ramPercent: 60, pressurePercent: 0))
-        let zswap = LinuxProc.meminfo("MemTotal: 1000 kB\nMemAvailable: 500 kB\nZswap: 100 kB\n")
-        XCTAssertEqual(LinuxProc.memory(meminfo: zswap), MemoryInfo(ramPercent: 50, pressurePercent: 10))
-        XCTAssertNil(LinuxProc.memory(meminfo: [:]))
+        func memory(_ meminfo: String) -> MemoryInfo { LinuxSystemStats(files: DumpFiles(["/proc/meminfo": meminfo])).memory() }
+        XCTAssertEqual(memory("MemTotal: 1000 kB\nMemFree: 100 kB\nBuffers: 50 kB\nCached: 250 kB\n"),
+                       MemoryInfo(ramPercent: 60, pressurePercent: 0))
+        XCTAssertEqual(memory("MemTotal: 1000 kB\nMemAvailable: 500 kB\nZswap: 100 kB\n"),
+                       MemoryInfo(ramPercent: 50, pressurePercent: 10))
+        XCTAssertEqual(memory(""), MemoryInfo(ramPercent: 0, pressurePercent: 0))
     }
 
     // MARK: Network
 
     /// As `networkRate` counts them.
-    private func total(_ counters: [LinuxProc.InterfaceCounters], virtual: Set<String>?) -> (bytesIn: Int64, bytesOut: Int64) {
-        LinuxProc.selectInterfaces(counters, names: nil, virtual: virtual)
+    private func total(_ counters: [String: NetworkCounters], virtual: Set<String>?) -> (bytesIn: Int64, bytesOut: Int64) {
+        LinuxProc.physicalInterfaces(counters, virtual: virtual).compactMap { counters[$0] }
             .reduce((0, 0)) { ($0.0 + $1.bytesIn, $0.1 + $1.bytesOut) }
     }
 
@@ -78,8 +71,7 @@ final class LinuxStatsTests: XCTestCase {
         let harbor = try dump("harbor-1.txt")
         let counters = LinuxProc.netDev(try harbor.file("/proc/net/dev"))
         XCTAssertEqual(counters.count, 72)
-        XCTAssertEqual(counters.first { $0.name == "enp4s0" },
-                       LinuxProc.InterfaceCounters(name: "enp4s0", bytesIn: 282340201419, bytesOut: 253432888090))
+        XCTAssertEqual(counters["enp4s0"], NetworkCounters(bytesIn: 282340201419, bytesOut: 253432888090))
         let virtual = Set(harbor.list("/sys/devices/virtual/net"))
         XCTAssertEqual(virtual.count, 70)
         for name in ["lo", "docker0", "virbr0", "vnet0", "wg0", "tailscale0", "pelican0", "br-1d57a893bce6", "veth015f31f"] {
@@ -93,7 +85,7 @@ final class LinuxStatsTests: XCTestCase {
 
     func testNetDevNameHeuristicWithoutSys() throws {
         let counters = LinuxProc.netDev(try dump("mantle-1.txt").file("/proc/net/dev"))
-        XCTAssertEqual(counters.map(\.name), ["lo", "enp34s0", "wlo1", "wg0", "tailscale0"])
+        XCTAssertEqual(Set(counters.keys), ["lo", "enp34s0", "wlo1", "wg0", "tailscale0"])
         let bySys = total(counters, virtual: ["lo", "wg0", "tailscale0"])
         let byName = total(counters, virtual: nil)
         XCTAssertEqual(bySys.bytesIn, 88949605407 + 438266643)
@@ -293,7 +285,7 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(stats.networkRate(), NetworkRate(bytesIn: 0, bytesOut: 0), "no rate on the first call")
         XCTAssertEqual(stats.memory(), MemoryInfo(ramPercent: 51, pressurePercent: 2))
         XCTAssertEqual(stats.uptime(), 193960.76)
-        XCTAssertEqual(stats.disk(), DiskUsage(totalBytes: 1000, freeBytes: 250))
+        XCTAssertEqual(stats.disks(["/"]), [MountUsage(mountpoint: "/", totalBytes: 1000, freeBytes: 250)])
         XCTAssertEqual(stats.mounts().count, 12)
         XCTAssertEqual(stats.mounts().first, MountUsage(mountpoint: "/", totalBytes: 1000, freeBytes: 250))
 
@@ -312,6 +304,7 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(sample.temperature, 52)
         XCTAssertEqual(sample.uptime, 545431, accuracy: 1)
         XCTAssertNil(sample.battery)
+        XCTAssertEqual(sample.disk, DiskUsage(totalBytes: 2000, freeBytes: 500))
         XCTAssertEqual(sample.mounts, [
             MountUsage(mountpoint: "/", totalBytes: 2000, freeBytes: 500),
             MountUsage(mountpoint: "/boot", totalBytes: 1000, freeBytes: 900),
@@ -326,11 +319,11 @@ final class LinuxStatsTests: XCTestCase {
     func testDefaultMountsAreTheRootVolume() {
         struct Fixed: SystemStatsProvider {
             func cpuPercent() -> Int { 0 }
-            func memory() -> MemoryInfo { MemoryInfo(ramPercent: 0, pressurePercent: 0) }
             func temperature() -> Int { 0 }
             func battery() -> BatteryInfo? { nil }
-            func networkRate() -> NetworkRate { NetworkRate(bytesIn: 0, bytesOut: 0) }
-            func disk() -> DiskUsage? { DiskUsage(totalBytes: 10, freeBytes: 4) }
+            func disks(_ mountpoints: [String]) -> [MountUsage] {
+                mountpoints.map { MountUsage(mountpoint: $0, totalBytes: 10, freeBytes: 4) }
+            }
             func uptime() -> TimeInterval { 0 }
         }
         XCTAssertEqual(Fixed().mounts(), [MountUsage(mountpoint: "/", totalBytes: 10, freeBytes: 4)])
@@ -342,7 +335,7 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(LinuxProc.cpuTimes(stat: try dump("harbor-1.txt").file("/proc/stat")).cores.count, 20)
         XCTAssertEqual(LinuxProc.cpuTimes(stat: try dump("mantle-1.txt").file("/proc/stat")).cores.count, 16)
         XCTAssertEqual(LinuxProc.cpuTimes(stat: "cpu  1 2 3 4\nintr 5\n").cores, [:], "the aggregate line is not a core")
-        XCTAssertNil(LinuxSystemStats(files: DumpFiles(["/proc/stat": "cpu  1 2 3 4\n"])).cpuCores())
+        XCTAssertNil(LinuxSystemStats(files: DumpFiles(["/proc/stat": "cpu  1 2 3 4\n"])).cpuCoreLoads())
     }
 
     func testLoadAverage() throws {
@@ -378,7 +371,7 @@ final class LinuxStatsTests: XCTestCase {
         let files = DumpFiles(try dump("harbor-3.txt").merged(over: try dump("harbor-1.txt").files))
         let stats = LinuxSystemStats(files: files)
         XCTAssertEqual(stats.loadAverage(), [3.45, 2.66, 2.12])
-        XCTAssertEqual(stats.cpuCores(), 20)
+        XCTAssertEqual(stats.cpuCoreLoads()?.count, 20)
         XCTAssertEqual(stats.memoryBytes(), MemoryBytes(used: (65593952 - 31615760) * 1024, total: 65593952 * 1024))
         XCTAssertEqual(stats.memoryPSI(), 0)
         // The same "used" as the percentage.
@@ -394,14 +387,14 @@ final class LinuxStatsTests: XCTestCase {
         XCTAssertEqual(stats.temperature(), 0)
         XCTAssertNil(stats.memoryPSI())
         XCTAssertNil(stats.loadAverage(), "not in this capture")
-        XCTAssertEqual(stats.cpuCores(), 16)
+        XCTAssertEqual(stats.cpuCoreLoads()?.count, 16)
         XCTAssertEqual(stats.memoryBytes()?.total, 32785284 * 1024)
         // Physical interfaces by name, since /sys can't tell.
         XCTAssertEqual(stats.interfaceRates(nil)?.map(\.name), ["enp34s0", "wlo1"])
 
         let nothing = LinuxSystemStats(files: DumpFiles([:]), fileSystemUsage: { _ in nil })
         XCTAssertNil(nothing.loadAverage())
-        XCTAssertNil(nothing.cpuCores())
+        XCTAssertNil(nothing.cpuCoreLoads())
         XCTAssertNil(nothing.memoryBytes())
         XCTAssertNil(nothing.memoryPSI())
         XCTAssertNil(nothing.interfaceRates(nil))
@@ -463,13 +456,9 @@ final class LinuxStatsTests: XCTestCase {
             InterfaceRate(name: "wlp5s0", bytesIn: 0, bytesOut: 0),
         ])
         XCTAssertEqual(stats.interfaceRates(named)?.map(\.name), ["lo", "docker0", "enp4s0"])
-        XCTAssertEqual(stats.networkRate(), NetworkRate(bytesIn: 0, bytesOut: 0))
 
         files.files = try dump("harbor-2.txt").merged(over: files.files)
-        // networkRate keeps its own previous reading.
-        XCTAssertEqual(stats.networkRate(), NetworkRate(bytesIn: 1498841, bytesOut: 95322))
-        // Over the 3.05s between the captures; the physical ones add up to
-        // networkRate's total.
+        // Over the 3.05s between the captures.
         XCTAssertEqual(stats.interfaceRates(named), [
             InterfaceRate(name: "lo", bytesIn: 23233, bytesOut: 23233),
             InterfaceRate(name: "docker0", bytesIn: 26227, bytesOut: 6030),
@@ -528,10 +517,9 @@ final class LinuxStatsTests: XCTestCase {
         let stats = LinuxSystemStats()
         XCTAssertGreaterThan(stats.uptime(), 0)
         XCTAssertGreaterThan(stats.memory().ramPercent, 0)
-        XCTAssertNotNil(stats.disk())
         XCTAssertFalse(stats.mounts().isEmpty)
         XCTAssertEqual(stats.loadAverage()?.count, 3)
-        XCTAssertGreaterThan(stats.cpuCores() ?? 0, 0)
+        XCTAssertGreaterThan(stats.cpuCoreLoads()?.count ?? 0, 0)
         XCTAssertGreaterThan(stats.memoryBytes()?.total ?? 0, 0)
         XCTAssertEqual(stats.disks(["/"]).map(\.mountpoint), ["/"])
         XCTAssertNotNil(stats.interfaceRates(nil))

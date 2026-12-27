@@ -173,3 +173,4 @@
 - `dayTimeline`: in the first hours of a day on which the clocks change, the strip starts at midnight, not an hour before or after it.
 - Names that were cut or out of line: `containers` gives names up to 280 points (200 before), `uptimeMonitors` measures its names wider, a long branch in `ciStatus` no longer moves the cells of its row, and the `+` and `−` counts in `reviewQueue` line up.
 - Starters: in `developer` and `agentops`, `1`, `2` and `3` change pages, as their description says. On the pages with a review queue they opened pull requests. For your own config: `"numberKeys": false` on `reviewQueue`.
+- macOS: network rates and the CPU of processes stay right when the clock is set between two readings.

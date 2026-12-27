@@ -8,21 +8,15 @@ final class SystemDetailTests: XCTestCase {
 
     // MARK: Per-core load
 
-    func testPerCoreTimesAndLoads() throws {
+    func testPerCoreTimes() throws {
         let first = LinuxProc.cpuTimes(stat: try dump("mantle-1.txt").file("/proc/stat")).cores
-        let second = LinuxProc.cpuTimes(stat: try dump("mantle-2.txt").file("/proc/stat")).cores
         XCTAssertEqual(first.count, 16, "the aggregate line is not a core")
         XCTAssertEqual(Set(first.keys), Set(0..<16))
-        XCTAssertEqual(first[0], LinuxProc.CPUTimes(busy: 1977480 + 836953 + 1412716 + 96596 + 208548,
-                                                    total: 1977480 + 836953 + 1412716 + 96596 + 208548 + 31800316 + 18616263))
-        let loads = LinuxProc.coreLoads(previous: first, now: second, kinds: [:])
-        XCTAssertEqual(loads.count, 16)
-        XCTAssertTrue(loads.allSatisfy { (0...100).contains($0.percent) && $0.kind == nil })
-        let sinceBoot = LinuxProc.coreLoads(previous: [:], now: first, kinds: [:])
-        XCTAssertEqual(sinceBoot[0].percent, Int(first[0]!.busy * 100 / first[0]!.total))
+        XCTAssertEqual(first[0], CPUTicks(busy: 1977480 + 836953 + 1412716 + 96596 + 208548,
+                                          total: 1977480 + 836953 + 1412716 + 96596 + 208548 + 31800316 + 18616263))
     }
 
-    func testCoreKindsAndOrder() {
+    func testCoreKinds() {
         XCTAssertEqual(LinuxProc.cpuList("0-3,8,10-11\n"), [0, 1, 2, 3, 8, 10, 11])
         XCTAssertEqual(LinuxProc.cpuList(""), [])
         // Intel hybrid.
@@ -34,11 +28,6 @@ final class SystemDetailTests: XCTestCase {
         XCTAssertEqual(arm, [0: "efficiency", 1: "efficiency", 2: "performance", 3: "performance"])
         // All alike: no kinds.
         XCTAssertEqual(LinuxProc.coreKinds(cpuCore: "0-7", cpuAtom: nil, capacities: [0: 1024, 1: 1024]), [:])
-        // Performance cores come first, then by number.
-        let times = Dictionary(uniqueKeysWithValues: (0..<4).map { ($0, LinuxProc.CPUTimes(busy: Int64($0 * 10), total: 100)) })
-        let loads = LinuxProc.coreLoads(previous: [:], now: times, kinds: [0: "efficiency", 1: "efficiency", 2: "performance", 3: "performance"])
-        XCTAssertEqual(loads.map(\.percent), [20, 30, 0, 10])
-        XCTAssertEqual(loads.map(\.kind), ["performance", "performance", "efficiency", "efficiency"])
     }
 
     func testProviderReadsCoresWithKindsFromSysfs() {
@@ -50,6 +39,14 @@ final class SystemDetailTests: XCTestCase {
         XCTAssertEqual(stats.cpuCoreLoads(), [CoreLoad(percent: 20, kind: "performance"), CoreLoad(percent: 20, kind: "efficiency")])
         files.files["/proc/stat"] = "cpu  30 0 10 160 0 0 0\ncpu0 25 0 5 70 0 0 0\ncpu1 5 0 5 90 0 0 0\n"
         XCTAssertEqual(stats.cpuCoreLoads(), [CoreLoad(percent: 40, kind: "performance"), CoreLoad(percent: 0, kind: "efficiency")])
+    }
+
+    func testProviderCoreLoadsBetweenCaptures() throws {
+        let files = SwitchableFiles(try dump("mantle-1.txt"))
+        let stats = LinuxSystemStats(files: files)
+        XCTAssertEqual(stats.cpuCoreLoads()?.map(\.percent), [8, 5, 12, 12, 3, 4, 3, 5, 6, 5, 10, 10, 2, 3, 5, 5])
+        files.files = try dump("mantle-2.txt").merged(over: files.files)
+        XCTAssertEqual(stats.cpuCoreLoads()?.map(\.percent), [14, 8, 16, 20, 4, 8, 3, 7, 12, 7, 23, 23, 3, 3, 6, 9])
     }
 
     // MARK: Memory
@@ -164,7 +161,7 @@ final class SystemDetailTests: XCTestCase {
         XCTAssertEqual(second[1].cpu ?? 0, 25, accuracy: 0.01)
         XCTAssertEqual(second[0].name, "busy")
         // A reused pid (different start time) has no previous reading.
-        files.files["/proc/10/stat"] = procStat(10, "busy", ticks: 5, rss: 300, start: 99)
+        files.files["/proc/10/stat"] = procStat(10, "busy", ticks: 1300, rss: 300, start: 99)
         time = 104
         let third = try XCTUnwrap(stats.topProcesses(5))
         XCTAssertNil(third.first { $0.pid == 10 }?.cpu)
@@ -268,11 +265,8 @@ final class SystemDetailTests: XCTestCase {
     struct DetailStats: SystemStatsProvider {
         var counted = ProcessCalls()
         func cpuPercent() -> Int { 1 }
-        func memory() -> MemoryInfo { MemoryInfo(ramPercent: 1, pressurePercent: 0) }
         func temperature() -> Int { 0 }
         func battery() -> BatteryInfo? { BatteryInfo(percent: 80, charging: false, acPower: false, timeRemaining: 60) }
-        func networkRate() -> NetworkRate { NetworkRate(bytesIn: 0, bytesOut: 0) }
-        func disk() -> DiskUsage? { nil }
         func uptime() -> TimeInterval { 1 }
         func cpuCoreLoads() -> [CoreLoad]? { [CoreLoad(percent: 40, kind: "performance"), CoreLoad(percent: 5)] }
         func memoryParts() -> MemoryParts? { MemoryParts(app: 4, wired: 3, compressed: 1, cached: 2, free: 10) }

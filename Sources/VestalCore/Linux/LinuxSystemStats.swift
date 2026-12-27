@@ -94,6 +94,11 @@ private final class LinuxReading {
         let listing = files.list("/sys/devices/virtual/net")
         return listing.isEmpty ? nil : Set(listing)
     }()
+    /// `names`, or without them the interfaces that carry the machine's own
+    /// traffic.
+    func selectedInterfaces(_ names: [String]?) -> [String] {
+        names ?? LinuxProc.physicalInterfaces(interfaces ?? [:], virtual: virtualInterfaces)
+    }
     lazy var zramBytes: Int64 = files.list("/sys/block").filter { $0.hasPrefix("zram") }.reduce(0) { sum, device in
         sum + (files.read("/sys/block/\(device)/mm_stat").flatMap(LinuxProc.zramMemoryUsed(mmStat:)) ?? 0)
     }
@@ -107,15 +112,12 @@ public final class LinuxSystemStats: SystemStatsProvider {
     private let files: LinuxFiles
     private let clock: () -> TimeInterval
     private let fileSystemUsage: (String) -> DiskUsage?
-    private var lastCPU: LinuxProc.CPUTimes?
-    private var lastNetwork: (time: TimeInterval, bytesIn: Int64, bytesOut: Int64)?
-    /// `interfaceRates`' previous reading, every interface's counters by
-    /// name; separate from `networkRate`'s, so each is a rate since its own
-    /// previous call.
-    private var lastInterfaces: (time: TimeInterval, counters: [String: LinuxProc.InterfaceCounters])?
-    private var lastCores: [Int: LinuxProc.CPUTimes] = [:]
+    private var lastCPU: CPUTicks?
+    /// Every interface's counters by name.
+    private var lastInterfaces: (time: TimeInterval, counters: [String: NetworkCounters])?
+    private var lastCores: [Int: CPUTicks] = [:]
     private var coreKinds: [Int: String]?
-    private var lastProcesses: (time: TimeInterval, ticks: [Int: (start: Int64, ticks: Int64)])?
+    private var lastProcesses: (time: TimeInterval, samples: [Int: ProcessSample])?
     /// The CPU's sensor, once found.
     private var temperatureFile: String?
     /// What `reading` shares; nil outside it.
@@ -153,12 +155,7 @@ public final class LinuxSystemStats: SystemStatsProvider {
     public func cpuPercent() -> Int {
         guard let now = current.cpu.all else { return 0 }
         defer { lastCPU = now }
-        return LinuxProc.cpuPercent(from: lastCPU, to: now)
-    }
-
-    public func memory() -> MemoryInfo {
-        let reading = current
-        return LinuxProc.memory(meminfo: reading.meminfo, zramBytes: reading.zramBytes) ?? MemoryInfo(ramPercent: 0, pressurePercent: 0)
+        return now.percent(since: lastCPU)
     }
 
     /// 0 if unknown, as the protocol says. Only the chips and zones that
@@ -201,22 +198,6 @@ public final class LinuxSystemStats: SystemStatsProvider {
         LinuxProc.battery(supplies: current.supplies)
     }
 
-    public func networkRate() -> NetworkRate {
-        guard let selected = selectedInterfaces(nil) else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let bytesIn = selected.reduce(0) { $0 + $1.bytesIn }, bytesOut = selected.reduce(0) { $0 + $1.bytesOut }
-        let now = clock()
-        defer { lastNetwork = (now, bytesIn, bytesOut) }
-        // First call: no rate yet (as on macOS).
-        guard let previous = lastNetwork else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        let elapsed = now - previous.time
-        guard elapsed > 0.1 else { return NetworkRate(bytesIn: 0, bytesOut: 0) }
-        return NetworkRate(
-            bytesIn: max(0, Int64(Double(bytesIn - previous.bytesIn) / elapsed)),
-            bytesOut: max(0, Int64(Double(bytesOut - previous.bytesOut) / elapsed)))
-    }
-
-    public func disk() -> DiskUsage? { fileSystemUsage("/") }
-
     /// The disk-backed file systems (`LinuxProc.storageMounts`) and their
     /// sizes; "/" first.
     public func mounts() -> [MountUsage] {
@@ -226,10 +207,7 @@ public final class LinuxSystemStats: SystemStatsProvider {
                 MountUsage(mountpoint: mount.mountpoint, totalBytes: $0.totalBytes, freeBytes: $0.freeBytes)
             }
         }
-        if usages.isEmpty, let root = disk() {
-            return [MountUsage(mountpoint: "/", totalBytes: root.totalBytes, freeBytes: root.freeBytes)]
-        }
-        return usages
+        return usages.isEmpty ? disks(["/"]) : usages
     }
 
     public func uptime() -> TimeInterval {
@@ -240,11 +218,6 @@ public final class LinuxSystemStats: SystemStatsProvider {
 
     public func loadAverage() -> [Double]? {
         files.read("/proc/loadavg").flatMap(LinuxProc.loadavg)
-    }
-
-    public func cpuCores() -> Int? {
-        let cores = current.cpu.cores.count
-        return cores > 0 ? cores : nil
     }
 
     public func memoryBytes() -> MemoryBytes? {
@@ -275,16 +248,12 @@ public final class LinuxSystemStats: SystemStatsProvider {
     public func interfaceRates(_ names: [String]?) -> [InterfaceRate]? {
         let reading = current
         guard let counters = reading.interfaces else { return nil }
-        let selected = LinuxProc.selectInterfaces(counters, names: names, virtual: reading.virtualInterfaces)
         let now = clock()
-        let previous = lastInterfaces
         // Every interface, so a different `names` next time still has a
         // previous reading.
-        lastInterfaces = (now, Dictionary(counters.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first }))
-        return selected.map { counter in
-            LinuxProc.interfaceRate(from: previous?.counters[counter.name], to: counter,
-                                    elapsed: previous.map { now - $0.time } ?? 0)
-        }
+        defer { lastInterfaces = (now, counters) }
+        return SystemRates.interfaceRates(reading.selectedInterfaces(names), counters, since: lastInterfaces?.counters ?? [:],
+                                          elapsed: lastInterfaces.map { now - $0.time } ?? 0)
     }
 
     // MARK: The `system` source's detail values
@@ -305,7 +274,7 @@ public final class LinuxSystemStats: SystemStatsProvider {
             coreKinds = LinuxProc.coreKinds(cpuCore: files.read("/sys/devices/cpu_core/cpus"),
                                             cpuAtom: files.read("/sys/devices/cpu_atom/cpus"), capacities: capacities)
         }
-        return LinuxProc.coreLoads(previous: lastCores, now: now, kinds: coreKinds ?? [:])
+        return SystemRates.coreLoads(now, since: lastCores, kinds: coreKinds ?? [:])
     }
 
     public func memoryParts() -> MemoryParts? {
@@ -326,46 +295,30 @@ public final class LinuxSystemStats: SystemStatsProvider {
     }
 
     public func networkCounters(_ names: [String]?) -> [String: NetworkCounters]? {
-        guard let selected = selectedInterfaces(names) else { return nil }
-        return Dictionary(selected.map { ($0.name, NetworkCounters(bytesIn: $0.bytesIn, bytesOut: $0.bytesOut)) },
-                          uniquingKeysWith: { first, _ in first })
+        let reading = current
+        let selected = reading.selectedInterfaces(names)
+        return reading.interfaces?.filter { selected.contains($0.key) }
     }
 
     /// Every process's /proc/<pid>/stat, read once per call (a few hundred
-    /// small files); kernel threads (no resident memory) are left out. CPU
-    /// is the ticks since the previous call, over the time between them.
+    /// small files); kernel threads (no resident memory) are left out.
     public func topProcesses(_ count: Int) -> [ProcessUsage]? {
         let now = clock()
-        var stats: [LinuxProc.ProcessStat] = []
+        var names: [Int: String] = [:]
+        var samples: [Int: ProcessSample] = [:]
         for entry in files.list("/proc") where Int(entry) != nil {
             guard let text = files.read("/proc/\(entry)/stat"), let stat = LinuxProc.processStat(text),
                   stat.rssPages > 0 else { continue }
-            stats.append(stat)
+            names[stat.pid] = stat.comm
+            samples[stat.pid] = ProcessSample(cpuNanoseconds: Int64(Double(stat.ticks) * (1e9 / clockTicks)),
+                                              memory: stat.rssPages * pageSize, start: stat.start)
         }
-        guard !stats.isEmpty else { return nil }
-        let previous = lastProcesses
-        lastProcesses = (now, Dictionary(stats.map { ($0.pid, ($0.start, $0.ticks)) }, uniquingKeysWith: { first, _ in first }))
-        let elapsed = previous.map { now - $0.time } ?? 0
-        let usages = stats.map { stat -> (stat: LinuxProc.ProcessStat, cpu: Double?) in
-            guard let before = previous?.ticks[stat.pid], before.start == stat.start, elapsed > 0.1 else { return (stat, nil) }
-            return (stat, max(0, Double(stat.ticks - before.ticks) / clockTicks / elapsed * 100))
+        guard !samples.isEmpty else { return nil }
+        defer { lastProcesses = (now, samples) }
+        return SystemRates.topProcesses(count, samples, since: lastProcesses?.samples ?? [:],
+                                        elapsed: lastProcesses.map { now - $0.time } ?? 0) { pid in
+            LinuxProc.processName(comm: names[pid] ?? "", cmdline: files.read("/proc/\(pid)/cmdline"))
         }
-        let ranked = usages.sorted { a, b in
-            if (a.cpu ?? 0) != (b.cpu ?? 0) { return (a.cpu ?? 0) > (b.cpu ?? 0) }
-            if a.stat.rssPages != b.stat.rssPages { return a.stat.rssPages > b.stat.rssPages }
-            return a.stat.pid < b.stat.pid
-        }
-        return ranked.prefix(count).map { item in
-            let cmdline = files.read("/proc/\(item.stat.pid)/cmdline")
-            return ProcessUsage(pid: item.stat.pid, name: LinuxProc.processName(comm: item.stat.comm, cmdline: cmdline),
-                                cpu: item.cpu, memory: item.stat.rssPages * pageSize)
-        }
-    }
-
-    /// The counters of `names` (`LinuxProc.selectInterfaces`).
-    private func selectedInterfaces(_ names: [String]?) -> [LinuxProc.InterfaceCounters]? {
-        let reading = current
-        return reading.interfaces.map { LinuxProc.selectInterfaces($0, names: names, virtual: reading.virtualInterfaces) }
     }
 
     /// A file system's size: f_blocks and f_bavail times f_frsize.
