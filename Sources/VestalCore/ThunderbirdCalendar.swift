@@ -224,15 +224,15 @@ public enum ThunderbirdCalendar {
     /// `name` with a PRTime (microseconds since the epoch) in `zone`: a TZID,
     /// "floating" (the wall-clock fields are the time read as UTC) or "UTC".
     static func dateLine(_ name: String, _ prtime: Int64, zone: String, allDay: Bool) -> String {
-        let seconds = Int(floorDiv(prtime, 1_000_000))
-        if allDay { return "\(name);VALUE=DATE:\(dateText(seconds))" }
+        let seconds = floorDiv(Int(prtime), 1_000_000)
+        if allDay { return "\(name);VALUE=DATE:\(CivilDate.basicDate(seconds))" }
         let id = zone.trimmingCharacters(in: .whitespaces)
-        if id.isEmpty || id.lowercased() == "floating" { return "\(name):\(dateText(seconds))T\(timeText(seconds))" }
+        if id.isEmpty || id.lowercased() == "floating" { return "\(name):\(CivilDate.basicDate(seconds))T\(CivilDate.basicTime(seconds))" }
         if id.uppercased() != "UTC", let (resolved, zone) = resolve(id) {
             let wall = seconds + zone.secondsFromGMT(for: Date(timeIntervalSince1970: Double(seconds)))
-            return "\(name);TZID=\(resolved):\(dateText(wall))T\(timeText(wall))"
+            return "\(name);TZID=\(resolved):\(CivilDate.basicDate(wall))T\(CivilDate.basicTime(wall))"
         }
-        return "\(name):\(dateText(seconds))T\(timeText(seconds))Z"
+        return "\(name):\(CivilDate.basicDate(seconds))T\(CivilDate.basicTime(seconds))Z"
     }
 
     /// The zone for a TZID: as is, or by its trailing "Area/City" for ids like
@@ -259,35 +259,6 @@ public enum ThunderbirdCalendar {
             }
         }
         return out
-    }
-
-    static func floorDiv(_ a: Int64, _ b: Int64) -> Int64 {
-        let q = a / b
-        return (a % b != 0 && (a < 0) != (b < 0)) ? q - 1 : q
-    }
-
-    /// YYYYMMDD of the UTC day containing `seconds` (proleptic Gregorian).
-    static func dateText(_ seconds: Int) -> String {
-        let z = Int(floorDiv(Int64(seconds), 86_400)) + 719_468
-        let era = (z >= 0 ? z : z - 146_096) / 146_097
-        let doe = z - era * 146_097
-        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        let mp = (5 * doy + 2) / 153
-        let day = doy - (153 * mp + 2) / 5 + 1
-        let month = mp < 10 ? mp + 3 : mp - 9
-        let year = yoe + era * 400 + (month <= 2 ? 1 : 0)
-        return pad(year, 4) + pad(month, 2) + pad(day, 2)
-    }
-
-    static func timeText(_ seconds: Int) -> String {
-        let s = Int(Int64(seconds) - floorDiv(Int64(seconds), 86_400) * 86_400)
-        return pad(s / 3600, 2) + pad(s / 60 % 60, 2) + pad(s % 60, 2)
-    }
-
-    private static func pad(_ n: Int, _ width: Int) -> String {
-        let digits = String(n)
-        return String(repeating: "0", count: max(0, width - digits.count)) + digits
     }
 
     // MARK: Profiles

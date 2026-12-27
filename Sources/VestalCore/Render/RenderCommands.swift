@@ -96,14 +96,7 @@ public enum RenderCommands {
     /// Epoch seconds or ISO 8601 (`2026-09-27T14:03:00Z`, with an offset,
     /// or a date).
     public static func parseTime(_ text: String) -> Date? {
-        if let seconds = Double(text) { return Date(timeIntervalSince1970: seconds) }
-        let expression = try? JQExpression("to_epoch", functions: {
-            var f = JQFunctions()
-            VestalFunctions.register(into: &f)
-            return f
-        }())
-        guard let value = try? expression?.first(.string(text)), let seconds = value.numberValue else { return nil }
-        return Date(timeIntervalSince1970: seconds)
+        CivilDate.time(text).map(Date.init(timeIntervalSince1970:))
     }
 
     // MARK: render

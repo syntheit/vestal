@@ -494,10 +494,7 @@ public struct CalDAVClient: Sendable {
 
     /// `20261008T153000Z`.
     static func utc(_ date: Date) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
-        let c = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
-        return String(format: "%04d%02d%02dT%02d%02d%02dZ", c.year ?? 1970, c.month ?? 1, c.day ?? 1,
-                      c.hour ?? 0, c.minute ?? 0, c.second ?? 0)
+        let seconds = Int(date.timeIntervalSince1970.rounded(.down))
+        return CivilDate.basicDate(seconds) + "T" + CivilDate.basicTime(seconds) + "Z"
     }
 }
