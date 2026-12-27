@@ -25404,7 +25404,7 @@
     },
     "widget.headlines": {
       "additionalProperties": false,
-      "description": "Top stories: rank, title, points and comments, source badges and the data's age; a row or its key opens the link",
+      "description": "Top stories: key, title, points and comments, source badges and the data's age; a row or its key opens the link",
       "properties": {
         "action": {
           "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",

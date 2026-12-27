@@ -48,6 +48,7 @@ Where each kind appears:
 | `$params`, `$<param>` | Template parameters that hold data (`vestal docs templates`). |
 | `$widget` | The key of the enclosing entry in `widgets`, or `""` for an inline widget. |
 | `$view` | The current view's name. |
+| `$boundKey` | In a widget with a `key`, and in its children: the key that works, also for `"auto"` (`vestal docs keys`). `null` without one. |
 | `$tz` | The local IANA time zone, such as `"Europe/Lisbon"`. |
 | `$os` | `"macos"` or `"linux"`. Prefer a `platform` block. |
 | `now` | The current time in epoch seconds. A node that calls it is re-evaluated every second while shown. |

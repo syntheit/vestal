@@ -558,6 +558,29 @@ final class RenderEngineTests: XCTestCase {
         XCTAssertEqual(session.key("r", data: d, now: Self.now), [.copy("view")])
     }
 
+    /// `$boundKey` follows the assignment: when another widget takes the letter, the row shows its next one.
+    func testBoundKeyIsTheKeyThatWorks() {
+        let config = """
+            { "sources": { "s": { "type": "file", "path": "/s" } },
+              "widgets": {
+                "row": { "type": "row", "key": "auto", "keyHint": "ab", "action": { "refresh": "s" },
+                         "children": [{ "type": "text", "text": "{{ $boundKey }}{{ now }}" }] },
+                "other": { "type": "text", "source": "s", "text": "x", "when": ". == 1", "key": "a", "action": { "refresh": "s" } } },
+              "views": { "main": { "children": ["row", "other"] } } }
+            """
+        let m = model(config)
+        let session = self.session(m)
+        func drawn(_ value: Int, changed: Set<String>?, tick: Bool = false) -> String? {
+            let snapshot = session.render(data: data(m, ["s": "\(value)"]), now: Date(timeIntervalSince1970: 5), changed: changed, tick: tick)
+            XCTAssertEqual(snapshot.diagnostics, [])
+            return texts(snapshot.root).first
+        }
+        XCTAssertEqual(drawn(0, changed: nil), "a5")
+        XCTAssertEqual(drawn(1, changed: ["s"]), "b5")
+        XCTAssertEqual(drawn(1, changed: [], tick: true), "b5")
+        XCTAssertEqual(drawn(0, changed: ["s"], tick: true), "a5")
+    }
+
     func testWidgetKeysAutoAndExplicit() {
         let m = keyed()
         let session = self.session(m)

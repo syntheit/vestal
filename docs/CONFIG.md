@@ -195,6 +195,7 @@ What an expression sees:
 | `$params`, `$<param>` | A template's data parameters. |
 | `$<var>` | A `vars` binding. |
 | `$widget`, `$view` | The key of the widget in `widgets` (`""` for an inline one), and the current view's name. |
+| `$boundKey` | The key that a widget with a `key` got, for itself and its children; `null` without one. |
 | `$tz`, `$os` | The local IANA time zone, and `"macos"` or `"linux"`. |
 | `now` | The time in epoch seconds. Using it makes the widget update every second while the dashboard is shown. |
 
@@ -628,7 +629,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 4. the top-level `keys`, and the views' `key` shorthands;
 5. `left` and `right` paging, and `tab` and `shift+tab` view cycling.
 
-`escape` (close the popup, else hide) and `alt+i` (the info popup) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys). `vestal render --press <key>` shows what a key does to the model, without running commands.
+`escape` (close the popup, else hide) and `alt+i` (the info popup) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys); `$boundKey` is the letter it got. `vestal render --press <key>` shows what a key does to the model, without running commands.
 
 ```json
 {
@@ -891,14 +892,14 @@ The developer widgets are `reviewQueue`, `ciStatus`, `commitActivity` and `flake
 
 | Preset | Shows | Parameters |
 |---|---|---|
-| `reviewQueue` | Pull requests waiting on your review: `repo#number`, title, `+`/`−` lines, author, age, a summary badge; a row's key (1-9) opens it. | `search` (`is:pr is:open review-requested:@me archived:false`), `limit` (5), `refresh` (`5m`), `numberKeys` (`true`) |
+| `reviewQueue` | Pull requests waiting on your review: `repo#number`, title, `+`/`−` lines, author, age, a summary badge; a row's key (1-9) opens it, also where a page has the same `key`. | `search` (`is:pr is:open review-requested:@me archived:false`), `limit` (5), `refresh` (`5m`), `numberKeys` (`true`) |
 | `ciStatus` | The latest Actions results per repository and branch: a state icon, the last results as cells, the newest one's duration. One GraphQL request for all repositories. | `repos` (required: `"owner/name"` or `"owner/name@branch"`), `runs` (12), `refresh` (`5m`) |
 | `commitActivity` | Commits per day over `weeks` weeks as a contribution grid, with the total and the current streak. Runs `git log` in each path (`sh -c` with fixed script and arguments). | `paths` (required), `weeks` (30), `author` (each repository's `user.email`), `levels`, `cell`, `gap`, `refresh` (`10m`) |
 | `flakeInputs` | How old each locked flake input is, colored by age, and with `behind` how many commits each GitHub input has gained since. | `path` (required), `behind` (`false`), `fresh`, `warn`, `bad` (3, 14, 30 days), `sort` (`age`), `limit` (8), `refresh` (`1h`) |
 
 ### `headlines`
 
-Numbered top stories with points and comments, source badges and the data's age; a row (or the first free letter of its title) opens its link.
+Top stories with points and comments, source badges and the data's age; a row, or the letter drawn before it (the first free one of its title), opens its link.
 
 | Key | Type | Default | |
 |---|---|---|---|

@@ -80,8 +80,8 @@ extension DefaultPresets {
                   { "type": "text", "text": "{{ .repo }}#{{ .number }}", "lines": 1, "minWidth": { "expr": "$idWidth" },
                     "style": { "size": 11, "font": "mono", "color": "dim" } },
                   { "type": "text", "text": "{{ .title }}", "lines": 1, "width": "fill", "style": { "weight": "medium" } },
-                  { "type": "text", "text": "+{{ .additions }}", "style": { "size": 10, "font": "mono", "color": "good" } },
-                  { "type": "text", "text": "−{{ .deletions }}", "style": { "size": 10, "font": "mono", "color": "bad" } },
+                  { "type": "text", "text": "+{{ .additions }}", "minWidth": 30, "align": "end", "style": { "size": 10, "font": "mono", "color": "good" } },
+                  { "type": "text", "text": "−{{ .deletions }}", "minWidth": 30, "align": "end", "style": { "size": 10, "font": "mono", "color": "bad" } },
                   { "type": "text", "text": "@{{ .author }}", "lines": 1, "minWidth": { "expr": "$authorWidth" },
                     "style": { "size": 11, "color": "subtle" } },
                   { "type": "text", "text": "{{ now - .created | fmt_duration(1) }}", "lines": 1, "minWidth": 26, "align": "end",
@@ -112,13 +112,13 @@ extension DefaultPresets {
           "type": "list", "gap": 9, "width": "fill",
           "source": {
             "type": "github",
-            "body": "{{ {query: (\"query { \" + ($repos | map(select(type == \"string\" and contains(\"/\"))) | to_entries | map(.key as $i | (.value | split(\"@\")) as $p | ($p[0] | split(\"/\")) as $r | \"r\" + ($i | tostring) + \": repository(owner: \" + ($r[0] | tojson) + \", name: \" + ($r[1] | tojson) + \") { name nameWithOwner \" + (if $p[1] then \"ref(qualifiedName: \" + ($p[1] | tojson) + \")\" else \"defaultBranchRef\" end) + \" { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } }\") | join(\" \")) + \" }\")} | tojson }}",
-            "transform": "if .data == null then error(.errors[0].message // \"GitHub returned no data\") else .data | to_entries | sort_by(.key | ltrimstr(\"r\") | tonumber) | map(.value | select(. != null)) | map((.defaultBranchRef // .ref) as $b | select($b != null) | ($b.target.history.nodes // [] | map(([.checkSuites.nodes[]? | select(.conclusion != \"SKIPPED\" and .conclusion != \"NEUTRAL\" and .conclusion != \"STALE\")]) as $s | {state: (if ($s | length) == 0 then \"none\" elif any($s[]; .status != \"COMPLETED\") then \"running\" elif any($s[]; .conclusion == \"FAILURE\" or .conclusion == \"TIMED_OUT\" or .conclusion == \"STARTUP_FAILURE\" or .conclusion == \"ACTION_REQUIRED\") then \"failure\" elif any($s[]; .conclusion == \"CANCELLED\") then \"cancelled\" else \"success\" end), started: ($s | map(.createdAt | to_epoch) | min), finished: ($s | map(.updatedAt | to_epoch) | max)}) | map(select(.state != \"none\")) | .[0:30] | reverse) as $runs | {repo: .name, nameWithOwner, branch: $b.name, url: (\"https://github.com/\" + .nameWithOwner + \"/actions?query=branch%3A\" + ($b.name | @uri)), runs: ($runs | map(.state)), state: (($runs | last | .state) // \"none\"), started: (($runs | last | .started) // null), finished: (($runs | last | .finished) // null)}) end",
+            "body": "{{ {query: (\"query { \" + ($repos | map(select(type == \"string\" and contains(\"/\"))) | to_entries | map(.key as $i | (.value | split(\"@\")) as $p | ($p[1:] | join(\"@\")) as $branch | ($p[0] | split(\"/\")) as $r | \"r\" + ($i | tostring) + \": repository(owner: \" + ($r[0] | tojson) + \", name: \" + ($r[1] | tojson) + \") { name nameWithOwner \" + (if $branch != \"\" then \"ref(qualifiedName: \" + ($branch | tojson) + \")\" else \"defaultBranchRef\" end) + \" { name target { ... on Commit { history(first: 30) { nodes { oid committedDate checkSuites(first: 10, filterBy: {appId: 15368}) { nodes { status conclusion createdAt updatedAt } } } } } } } }\") | join(\" \")) + \" }\")} | tojson }}",
+            "transform": "if .data == null then error(.errors[0].message // \"GitHub returned no data\") else .data as $answer | $repos | map(select(type == \"string\" and contains(\"/\"))) | to_entries | map($answer[\"r\" + (.key | tostring)] as $r | (.value | split(\"@\")) as $p | ($p[1:] | join(\"@\")) as $branch | (if $branch == \"\" then $r.defaultBranchRef else $r.ref end) as $b | ($b.target.history.nodes // [] | map(([.checkSuites.nodes[]? | select(.conclusion != \"SKIPPED\" and .conclusion != \"NEUTRAL\" and .conclusion != \"STALE\")]) as $s | {state: (if ($s | length) == 0 then \"none\" elif any($s[]; .status != \"COMPLETED\") then \"running\" elif any($s[]; .conclusion == \"FAILURE\" or .conclusion == \"TIMED_OUT\" or .conclusion == \"STARTUP_FAILURE\" or .conclusion == \"ACTION_REQUIRED\") then \"failure\" elif any($s[]; .conclusion == \"CANCELLED\") then \"cancelled\" else \"success\" end), started: ($s | map(.createdAt | to_epoch) | min), finished: ($s | map(.updatedAt | to_epoch) | max)}) | map(select(.state != \"none\")) | .[0:30] | reverse) as $runs | ($r.nameWithOwner // $p[0]) as $name | {repo: ($r.name // ($name | split(\"/\") | last)), nameWithOwner: $name, branch: ($b.name // $branch), url: (\"https://github.com/\" + $name + (if $b == null then \"\" else \"/actions?query=branch%3A\" + ($b.name | @uri) end)), runs: ($runs | map(.state)), state: (if $r == null or ($b == null and $branch != \"\") then \"unavailable\" else ($runs | last | .state) // \"none\" end), started: ($runs | last | .started), finished: ($runs | last | .finished)}) end",
             "refresh": { "param": "refresh" }
           },
           "vars": {
             "nameWidth": "[((map(.repo | length) | max) // 0) * 8 | ceil, 36] | max",
-            "branchWidth": "[[((map(.branch | length) | max) // 0), 22] | min * 7.6 | ceil, 48] | max"
+            "branchWidth": "[[((map(.branch | length) | max) // 0), 23] | min * 7.6 | ceil, 48] | max"
           },
           "items": ".", "rowId": ".nameWithOwner + \"@\" + .branch",
           "row": {
@@ -130,7 +130,7 @@ extension DefaultPresets {
                 "name": { "expr": "{success: \"check-circle\", failure: \"x-circle\", running: \"circle-notch\", cancelled: \"minus-circle\"}[.state] // \"circle-dashed\"" } },
               { "type": "text", "text": "{{ .repo }}", "lines": 1, "minWidth": { "expr": "$nameWidth" },
                 "style": { "weight": "semibold", "font": "mono" } },
-              { "type": "text", "text": "{{ .branch }}", "lines": 1, "minWidth": { "expr": "$branchWidth" }, "maxWidth": 180,
+              { "type": "text", "text": "{{ .branch }}", "lines": 1, "width": { "expr": "$branchWidth" },
                 "style": { "size": 12, "font": "mono", "color": "subtle" } },
               { "type": "list", "direction": "row", "gap": 2,
                 "items": "(.runs | length) as $n | (([range([$runs - $n, 0] | max)] | map(\"none\")) + .runs) | .[-$runs:]",
@@ -138,7 +138,7 @@ extension DefaultPresets {
                   "background": { "expr": "({success: \"good\", failure: \"bad\", running: \"warn\", cancelled: \"subtle\"}[.] // \"track\") as $c | if . == \"none\" or $index == $runs - 1 then $c else $c + \"@0.5\" end" } } },
               { "type": "spacer" },
               { "type": "text", "lines": 1, "style": { "size": 11, "font": "mono", "color": "dim" },
-                "text": "{{ if .state == \"running\" then \"running \" + ((now - .started) | fmt_duration(1)) elif .state == \"none\" then \"no runs\" else (.finished - .started) | fmt_duration(2) end }}" }
+                "text": "{{ if .state == \"running\" then \"running \" + ((now - .started) | fmt_duration(1)) elif .state == \"unavailable\" then \"not found or no access\" elif .state == \"none\" then \"no runs\" else (.finished - .started) | fmt_duration(2) end }}" }
             ]
           }
         }

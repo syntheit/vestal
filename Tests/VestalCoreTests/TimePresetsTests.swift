@@ -317,6 +317,35 @@ final class TimePresetsTests: XCTestCase {
         XCTAssertEqual(bars(snapshot).count, 2)
     }
 
+    func testForecastWithMissingHoursAndRain() {
+        // Each hour's temperature once: 20 at 17:00, 19 at 19:00.
+        let gap = forecastData().replacingOccurrences(of: #""temp": 19,"#, with: #""temp": null,"#)
+        let snapshot = render(#"{ "type": "forecast", "hours": 4 }"#, sources: ["forecast": gap])
+        XCTAssertEqual(Array(texts(snapshot)[2..<6]), ["17", "18", "21", "22"], "hours without a temperature have no bar")
+        var values: [[Double]] = []
+        snapshot.root.walk { node in if case .bars(let b) = node.content { values.append(b.values) } }
+        XCTAssertEqual(values.first?.count, 4)
+        XCTAssertFalse(values.first?.contains(0) ?? true, "\(values)")
+
+        let noRain = forecastData().replacingOccurrences(of: #""rain": (70|0) \}"#, with: #""rain": null }"#, options: .regularExpression)
+        let dry = texts(render(#"{ "type": "forecast" }"#, sources: ["forecast": noRain]))
+        XCTAssertFalse(dry.contains { $0.contains("rain expected") || $0.hasPrefix("Rain from") }, "\(dry)")
+    }
+
+    func testOpenMeteoKeepsMissingRainMissing() throws {
+        let expanded = ConfigExpansion.expand(tree(#"{ "sources": { "f": { "type": "openMeteo", "latitude": 1, "longitude": 2 } } }"#))
+        let transform = try XCTUnwrap(expanded.sources["f"]?.transform)
+        let answer = try JQValue.parse(#"""
+            { "timezone": "UTC", "current": {}, "daily": { "time": [] },
+              "hourly": { "time": [0, 3600], "temperature_2m": [4, null], "precipitation_probability": [null, 0] } }
+            """#)
+        let environment = ExprEnvironment.standard
+        let shaped = try environment.first(environment.compile(transform).get(), input: answer, variables: [:], context: JQEvalContext()).get()?.anyJSON
+        let hours = shaped?.objectValue?["hours"]?.arrayValue?.compactMap(\.objectValue)
+        XCTAssertEqual(hours?.map { $0["rain"] }, [.null, .int(0)])
+        XCTAssertEqual(hours?.map { $0["temp"] }, [.int(4), .null])
+    }
+
     func testOpenMeteoTemplateExpandsToAnHTTPSource() throws {
         let imperial = ConfigExpansion.expand(tree(#"""
             { "sources": { "f": { "type": "openMeteo", "latitude": 38.72, "longitude": -9.14, "units": "imperial" } } }

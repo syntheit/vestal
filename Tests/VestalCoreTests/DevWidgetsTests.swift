@@ -286,7 +286,7 @@ final class DevWidgetsTests: XCTestCase {
 
         let raw = try fixture("ci.json")
         let repos = try XCTUnwrap(try transformed(raw, by: source).arrayValue)
-        XCTAssertEqual(repos.count, 2, "the repository GitHub could not find is dropped")
+        XCTAssertEqual(repos.count, 2, "a row per entry")
         let api = try XCTUnwrap(repos[0].objectValue)
         XCTAssertEqual(api["repo"], .string("api"))
         XCTAssertEqual(api["branch"], .string("main"), "the default branch's name")
@@ -308,6 +308,40 @@ final class DevWidgetsTests: XCTestCase {
         let text = try render(loaded, source: source, data: raw, at: "2026-09-27T17:03:22Z")
         XCTAssertTrue(text.contains("api") && text.contains("main") && text.contains("4m 12s"), text)
         XCTAssertTrue(text.contains("infra") && text.contains("update-flake") && text.contains("running 5m"), text)
+    }
+
+    func testCIStatusShowsWhatGitHubDoesNotGive() throws {
+        let loaded = load(#"{ "w": { "type": "ciStatus", "repos": ["acme/gone", "acme/web@a@b@c", "acme/web@deleted", "acme/empty"] } }"#)
+        let source = try inlineSource(of: loaded, where: isGraphQL)
+        let query = try XCTUnwrap(Self.object(Data((source.body?.stringValue ?? "").utf8))?["query"]?.stringValue)
+        XCTAssertTrue(query.contains(#"ref(qualifiedName: "a@b@c")"#), query)
+
+        func answer(_ repositories: String) throws -> AnyJSON {
+            let text = #"{ "data": { \#(repositories) }, "errors": [{ "message": "Could not resolve to a Repository" }] }"#
+            return try XCTUnwrap(AnyJSON.decode(Data(text.utf8)))
+        }
+        let some = try answer(#"""
+            "r0": null,
+            "r1": { "name": "web", "nameWithOwner": "acme/web", "ref": { "name": "a@b@c", "target": { "history": { "nodes": [
+              { "checkSuites": { "nodes": [{ "status": "COMPLETED", "conclusion": "SUCCESS",
+                "createdAt": "2026-09-27T16:00:00Z", "updatedAt": "2026-09-27T16:04:00Z" }] } }] } } } },
+            "r2": { "name": "web", "nameWithOwner": "acme/web", "ref": null },
+            "r3": { "name": "empty", "nameWithOwner": "acme/empty", "defaultBranchRef": null }
+            """#)
+        let rows = try XCTUnwrap(try transformed(some, by: source).arrayValue).compactMap(\.objectValue)
+        XCTAssertEqual(rows.map { $0["state"]?.stringValue }, ["unavailable", "success", "unavailable", "none"])
+        XCTAssertEqual(rows.map { $0["repo"]?.stringValue }, ["gone", "web", "web", "empty"])
+        XCTAssertEqual(rows.map { $0["branch"]?.stringValue }, ["", "a@b@c", "deleted", ""])
+        XCTAssertEqual(rows.map { $0["url"]?.stringValue },
+                       ["https://github.com/acme/gone", "https://github.com/acme/web/actions?query=branch%3Aa%40b%40c",
+                        "https://github.com/acme/web", "https://github.com/acme/empty"])
+        let text = try render(loaded, source: source, data: some, at: "2026-09-27T17:03:22Z")
+        XCTAssertEqual(text.components(separatedBy: "not found or no access").count, 3, text)
+        XCTAssertEqual(text.components(separatedBy: "no runs").count, 2, text)
+
+        let none = try render(loaded, source: source, data: answer(#""r0": null, "r1": null, "r2": null, "r3": null"#),
+                              at: "2026-09-27T17:03:22Z")
+        XCTAssertEqual(none.components(separatedBy: "not found or no access").count, 5, none)
     }
 
     // MARK: commitActivity

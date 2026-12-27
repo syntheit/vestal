@@ -166,3 +166,10 @@
 - macOS: `uptime` counts the time the Mac was asleep, as `uptime` in a terminal does.
 - macOS: `temperature.cpu` also has a value on Macs with an M3 or M5 chip.
 - macOS: the network rates and `network.today` stay right on an interface that has carried more than 4 GB. The counters started over at every 4 GB, so a fast download showed 0 now and then.
+- `ciStatus` shows a row for a repository or branch that GitHub doesn't find or won't show you: `not found or no access`. It used to leave the row out, so a typo in the only entry showed nothing. A branch name may contain `@`.
+- `headlines` draws the key of each row in place of its number. The numbers opened nothing; with `keys: false` they are still there.
+- New in expressions: `$boundKey`, the key a widget got, to draw the letter that `"key": "auto"` found.
+- `forecast`: an hour without a temperature is left out instead of emptying the bars, and without any rain chances it no longer says `No rain expected`. The `openMeteo` source gives `rain: null` for an hour without one.
+- `dayTimeline`: in the first hours of a day on which the clocks change, the strip starts at midnight, not an hour before or after it.
+- Names that were cut or out of line: `containers` gives names up to 280 points (200 before), `uptimeMonitors` measures its names wider, a long branch in `ciStatus` no longer moves the cells of its row, and the `+` and `−` counts in `reviewQueue` line up.
+- Starters: in `developer` and `agentops`, `1`, `2` and `3` change pages, as their description says. On the pages with a review queue they opened pull requests. For your own config: `"numberKeys": false` on `reviewQueue`.

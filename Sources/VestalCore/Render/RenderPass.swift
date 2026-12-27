@@ -48,6 +48,8 @@ struct RenderedChild {
     /// Sources it read; "*" means any.
     var sources: Set<String> = []
     var usesNow = false
+    /// Whether it read `$boundKey`.
+    var readsBoundKey = false
     /// Its evaluations before the first that read the time, for the next tick.
     var memo: [RenderPass.MemoEntry] = []
 
@@ -71,6 +73,9 @@ final class RenderPass {
     private var keys: [KeyCandidate] = []
     var sources: Set<String> = []
     var usesNow = false
+    /// Node id → its key as last assigned, for `$boundKey`.
+    var boundKeys: [String: String] = [:]
+    private var readsBoundKey = false
 
     /// One evaluation, as the next tick replays it.
     struct MemoEntry {
@@ -132,6 +137,7 @@ final class RenderPass {
             "params": .object(JQObject()),
             "data": .null,
             "meta": .null,
+            "boundKey": .null,
         ]
         vars["item"] = nil
         return Scope(vars: vars, source: nil, style: TextStyle(size: 13 * model.scale, scale: model.scale))
@@ -226,6 +232,7 @@ final class RenderPass {
         keys = []
         sources = []
         usesNow = false
+        readsBoundKey = false
         self.replay = replay
         replayed = 0
         recorded = []
@@ -235,7 +242,7 @@ final class RenderPass {
 
     private func finish(_ node: RenderNode?) -> RenderedChild {
         RenderedChild(node: node, diagnostics: diagnostics, actions: actions, keys: keys,
-                      sources: sources.union(data.reads), usesNow: usesNow, memo: recorded)
+                      sources: sources.union(data.reads), usesNow: usesNow, readsBoundKey: readsBoundKey, memo: recorded)
     }
 
     // MARK: Widgets
@@ -245,6 +252,7 @@ final class RenderPass {
         guard let type = w["type"]?.stringValue, type != "$error" else { return nil }
         var scope = parent
         if let key = w["$widget"]?.stringValue { scope.vars["widget"] = .string(key) }
+        if w["key"] != nil { scope.vars["boundKey"] = boundKeys[id].map(JQValue.string) ?? .null }
         if case .object(let params)? = w["$params"] {
             scope.vars["params"] = JQValue(AnyJSON.object(params))
             for (name, value) in params { scope.vars[name] = JQValue(value) }
@@ -1246,8 +1254,12 @@ final class RenderPass {
         case .success(let c):
             compiled = c
         }
-        for use in compiled.references.variables where use.name == "sources" || use.name == "history" {
-            sources.insert(use.path.first ?? "*")
+        for use in compiled.references.variables {
+            switch use.name {
+            case "sources", "history": sources.insert(use.path.first ?? "*")
+            case "boundKey": readsBoundKey = true
+            default: break
+            }
         }
         // Before anything read the time, the same evaluation as at the last
         // tick, in the same scope: its result then.

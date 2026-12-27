@@ -350,7 +350,7 @@ extension DefaultPresets {
                 "exited": "map(select(.state == \"exited\" or .state == \"dead\")) | length",
                 "failed": "map(select(.kind == \"failed\")) | length",
                 "trouble": "map(select(.kind == \"unhealthy\" or .kind == \"restarting\")) | length",
-                "nameWidth": "[60, ((($shown | map(.name | length) | max) // 0) * 8 | ceil), 200] | sort | .[1]"
+                "nameWidth": "[60, ((($shown | map(.name | length) | max) // 0) * 8 | ceil), 280] | sort | .[1]"
               },
               "children": [
                 { "type": "row", "gap": 10, "style": { "size": 12 },
@@ -445,7 +445,7 @@ extension DefaultPresets {
               "input": "if type == \"object\" then . + {services: ((.services | if type == \"array\" then . else [] end) | map(select(type == \"object\")))} else {services: []} end",
               "vars": {
                 "notice": ".notice",
-                "nameWidth": "[84, ((((.services // []) | map(.name | length) | max) // 0) * 7.2 | ceil), 170] | sort | .[1]",
+                "nameWidth": "[84, ((((.services // []) | map(.name | length) | max) // 0) * 8 | ceil), 170] | sort | .[1]",
                 "inc": "[(.services // [])[] | select(.incident != null) | .incident + {name: .name}] | sort_by([(.ongoing == true), (.ongoing == true and .status == \"down\"), .at]) | last",
                 "mins": "if $inc == null or $inc.seconds == null then null else ($inc.seconds / 60 | round) end",
                 "dur": "if $mins == null then \"\" elif $mins < 120 then \" \\($mins) min\" else \" \" + ($inc.seconds | fmt_duration(2)) end",
@@ -458,7 +458,7 @@ extension DefaultPresets {
                     "children": [
                       { "type": "icon", "name": "circle", "weight": "fill", "size": 7,
                         "color": { "expr": "if .state == \"down\" then \"bad\" elif .state == \"degraded\" or .state == \"maintenance\" or (.uptime != null and .uptime < $warnBelow) then \"warn\" elif .state == \"up\" then \"good\" else \"dim\" end" } },
-                      { "type": "text", "text": "{{ .name }}", "lines": 1, "width": { "expr": "$nameWidth" } },
+                      { "type": "text", "text": "{{ .name }}", "lines": 1, "minWidth": { "expr": "$nameWidth" }, "maxWidth": 170 },
                       { "type": "bars", "when": ".days != null", "width": "fill", "height": 16, "gap": 2, "max": 1,
                         "values": ".days | map({value: 1, color: ({good: \"good@0.7\", warn: \"warn\", bad: \"bad\", none: \"track\"}[.] // \"track\")})" },
                       { "type": "text", "when": ".days == null", "width": "fill", "lines": 1,

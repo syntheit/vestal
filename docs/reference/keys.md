@@ -35,6 +35,8 @@ A widget's key is bound only while that widget is drawn on the current view, and
 
 `"key": "auto"` gives a widget the first letter of its `keyHint` (letters only, in order) that no other binding took. Explicit keys are assigned first, then `auto` ones in tree order. `auto` never assigns `i` or `p` (the info and privacy keys). The `systemHealth` preset gives each host `auto` with its name as the hint, so `h` opens `harbor`.
 
+Inside a widget with a `key`, `$boundKey` is the key it got, or `null` when it has none, so a row can show it: `"text": "{{ $boundKey }}"`. With `auto`, write a `keyHint` too. `headlines` draws its letters this way.
+
 check-config reports keys that aren't keys (`invalid-key`) and bindings of the reserved ones (`key-conflict`). When two widgets bind the same key explicitly, the first in tree order wins: check with `vestal render --press <key>`.
 
 Test a key without a screen: `vestal render --press h` renders the model after pressing `h` (it opens popups and switches views, but never runs a command).

@@ -1590,6 +1590,7 @@ Where each kind appears:
 | `$params`, `$<param>` | Template parameters that hold data (`vestal docs templates`). |
 | `$widget` | The key of the enclosing entry in `widgets`, or `""` for an inline widget. |
 | `$view` | The current view's name. |
+| `$boundKey` | In a widget with a `key`, and in its children: the key that works, also for `"auto"` (`vestal docs keys`). `null` without one. |
 | `$tz` | The local IANA time zone, such as `"Europe/Lisbon"`. |
 | `$os` | `"macos"` or `"linux"`. Prefer a `platform` block. |
 | `now` | The current time in epoch seconds. A node that calls it is re-evaluated every second while shown. |
@@ -2070,6 +2071,8 @@ A widget's key is bound only while that widget is drawn on the current view, and
 
 `"key": "auto"` gives a widget the first letter of its `keyHint` (letters only, in order) that no other binding took. Explicit keys are assigned first, then `auto` ones in tree order. `auto` never assigns `i` or `p` (the info and privacy keys). The `systemHealth` preset gives each host `auto` with its name as the hint, so `h` opens `harbor`.
 
+Inside a widget with a `key`, `$boundKey` is the key it got, or `null` when it has none, so a row can show it: `"text": "{{ $boundKey }}"`. With `auto`, write a `keyHint` too. `headlines` draws its letters this way.
+
 check-config reports keys that aren't keys (`invalid-key`) and bindings of the reserved ones (`key-conflict`). When two widgets bind the same key explicitly, the first in tree order wins: check with `vestal render --press <key>`.
 
 Test a key without a screen: `vestal render --press h` renders the model after pressing `h` (it opens popups and switches views, but never runs a command).
@@ -2246,7 +2249,7 @@ Pull requests waiting on your review, newest first, one row each: a state icon (
 | `search` | `is:pr is:open review-requested:@me archived:false` | A GitHub issue search; every pull request it finds is listed (add `-draft:true` to skip drafts, or `team-review-requested:org/team`). |
 | `limit` | `5` | Rows shown (the summary counts all that were found, up to 30). |
 | `refresh` | `5m` | |
-| `numberKeys` | `true` | Keys `1` to `9` open the rows' pull requests. |
+| `numberKeys` | `true` | Keys `1` to `9` open the rows' pull requests. They win over a page's `key`: set `false` where `1`, `2` and `3` change pages, as the `developer` and `agentops` starters do. |
 
 The source's data: a list of `{repo, nameWithOwner, number, title, url, additions, deletions, author, created (epoch seconds), draft, state}` where `state` is `review`, `changes`, `approved` or `draft`.
 
@@ -2267,11 +2270,11 @@ One GraphQL request per refresh covers every repository: it reads each branch's 
 
 | Parameter | Default | |
 |---|---|---|
-| `repos` | required | `["owner/name", "owner/name@branch"]`: a repository on its default branch, or on the branch after the `@`. An entry that is not `owner/name` is skipped. |
+| `repos` | required | `["owner/name", "owner/name@branch"]`: a repository on its default branch, or on the branch after the first `@`. An entry that is not `owner/name` is skipped. |
 | `runs` | `12` | Cells per repository, at most 30. |
 | `refresh` | `5m` | |
 
-The source's data: a list, in `repos` order, of `{repo, nameWithOwner, branch, url, runs (oldest first: success, failure, running, cancelled), state (the newest, or none), started, finished (epoch seconds)}`. A repository GitHub can't find or read is left out.
+The source's data: a list, in `repos` order, of `{repo, nameWithOwner, branch, url, runs (oldest first: success, failure, running, cancelled), state (the newest, none or unavailable), started, finished (epoch seconds)}`. A repository or branch that GitHub can't find, or that the token may not read, is `unavailable`: its row says `not found or no access`.
 
 ```json
 { "type": "ciStatus", "repos": ["acme/api", "acme/web", "acme/infra@update-flake"] }
@@ -2458,7 +2461,7 @@ Under Home Manager: `programs.vestal.settings.widgets.dates = { type = "countdow
 
 ### `forecast`
 
-Twelve hours of temperature as bars (hour labels under them, blue where the rain chance is 40% or more), a row of rain-chance marks under those, the current temperature with `Rain from 19:00`, and the next five days as low-to-high range bars with the weather's icon. The data is the `openMeteo` source template (below): Open-Meteo is free and needs no key.
+Twelve hours of temperature as bars (hour labels under them, blue where the rain chance is 40% or more), a row of rain-chance marks under those, the current temperature with `Rain from 19:00` (nothing when the data has no rain chances), and the next five days as low-to-high range bars with the weather's icon. The data is the `openMeteo` source template (below): Open-Meteo is free and needs no key.
 
 | Parameter | Default | |
 |---|---|---|
@@ -2692,14 +2695,14 @@ These read free APIs through the data packs of `vestal docs sources` (`hackerNew
 
 ### `headlines`
 
-Numbered top stories: the title on one line, the points (in `orange`) and the comment count (`138c`) at the right, then a row of source badges and `updated 4m ago`. A story from a feed with no points shows its age (`3h ago`) instead. Each row opens its link on click, and on a key (the first free letter of its title). `source` is a headlines source (default Hacker News) and `also` names more, whose stories are interleaved with its own; a link that several have is listed once, and the others still show when one fails; a `parse: "feed"` source works as it is.
+Top stories: the key that opens it, the title on one line, the points (in `orange`) and the comment count (`138c`) at the right, then a row of source badges and `updated 4m ago`. A story from a feed with no points shows its age (`3h ago`) instead. Each row opens its link on click, and on the key drawn before it: the first letter of its title that nothing else took (none when all are taken). `source` is a headlines source (default Hacker News) and `also` names more, whose stories are interleaved with its own; a link that several have is listed once, and the others still show when one fails; a `parse: "feed"` source works as it is.
 
 | Parameter | Default | |
 |---|---|---|
 | `source` | Hacker News | `hackerNews`, `lobsters`, `rssFeed`, or any source whose data is `[{title, link, published, source, points, comments}]` (or a feed's `{items}`). |
 | `also` | `[]` | Names of further sources to show with it, round-robin. |
 | `limit` | `5` | Rows. |
-| `keys` | `true` | A key per row; `false` for none. |
+| `keys` | `true` | A key per row; `false` for none, with the row numbers in their place. |
 
 ```json
 {
@@ -3009,7 +3012,7 @@ A source template: `{"type": "diskUsage", "paths": [{"label": "Developer", "path
 
 ### `openMeteo`
 
-A source template for [Open-Meteo](https://open-meteo.com/) (free, no key): `{"type": "openMeteo", "latitude": 38.72, "longitude": -9.14, "units": "metric"}` (`units` `metric` or `imperial`) fetches the forecast every 30 minutes while shown and maps it to `{tz, temp, code, hours: [{time, temp, rain}], days: [{time, code, min, max, rain}]}`: `time` epoch seconds, `rain` the chance in percent, `code` a WMO weather code, `tz` the place's time zone. `forecast` draws it.
+A source template for [Open-Meteo](https://open-meteo.com/) (free, no key): `{"type": "openMeteo", "latitude": 38.72, "longitude": -9.14, "units": "metric"}` (`units` `metric` or `imperial`) fetches the forecast every 30 minutes while shown and maps it to `{tz, temp, code, hours: [{time, temp, rain}], days: [{time, code, min, max, rain}]}`: `time` epoch seconds, `rain` the chance in percent (`null` for an hour without one), `code` a WMO weather code, `tz` the place's time zone. `forecast` draws it.
 
 
 ### `github`
@@ -3777,7 +3780,7 @@ Programs: `sh` and `du` (`vestal check-config --commands` lists them). Pass the 
 
 ### `openMeteo`
 
-A built-in source template for [Open-Meteo](https://open-meteo.com/) (free, no key): `{"type": "openMeteo", "latitude": 38.72, "longitude": -9.14, "units": "metric"}`. It fetches every 30 minutes while shown and maps the answer to `{tz, temp, code, hours: [{time, temp, rain}], days: [{time, code, min, max, rain}]}` (`time` epoch seconds, `rain` percent, `code` a WMO weather code, `tz` the place's zone, six days of daily values and 144 hourly ones). `units` is `metric` (Celsius) or `imperial` (Fahrenheit). The `forecast` preset draws it.
+A built-in source template for [Open-Meteo](https://open-meteo.com/) (free, no key): `{"type": "openMeteo", "latitude": 38.72, "longitude": -9.14, "units": "metric"}`. It fetches every 30 minutes while shown and maps the answer to `{tz, temp, code, hours: [{time, temp, rain}], days: [{time, code, min, max, rain}]}` (`time` epoch seconds, `rain` percent, `null` for an hour without one, `code` a WMO weather code, `tz` the place's zone, six days of daily values and 144 hourly ones). `units` is `metric` (Celsius) or `imperial` (Fahrenheit). The `forecast` preset draws it.
 
 ### `github`
 

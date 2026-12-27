@@ -145,7 +145,7 @@ extension DefaultPresets {
           "refresh": "30m",
           "timeout": "15s",
           "when": "visible",
-          "transform": "{ tz: .timezone, temp: .current.temperature_2m, code: .current.weather_code, hours: [range(0; (.hourly.time | length)) as $i | { time: .hourly.time[$i], temp: .hourly.temperature_2m[$i], rain: (.hourly.precipitation_probability[$i] // 0) }], days: [range(0; (.daily.time | length)) as $i | { time: .daily.time[$i], code: .daily.weather_code[$i], min: .daily.temperature_2m_min[$i], max: .daily.temperature_2m_max[$i], rain: (.daily.precipitation_probability_max[$i] // 0) }] }"
+          "transform": "{ tz: .timezone, temp: .current.temperature_2m, code: .current.weather_code, hours: [range(0; (.hourly.time | length)) as $i | { time: .hourly.time[$i], temp: .hourly.temperature_2m[$i], rain: .hourly.precipitation_probability[$i] }], days: [range(0; (.daily.time | length)) as $i | { time: .daily.time[$i], code: .daily.weather_code[$i], min: .daily.temperature_2m_min[$i], max: .daily.temperature_2m_max[$i], rain: (.daily.precipitation_probability_max[$i] // 0) }] }"
         }
       },
 
@@ -160,7 +160,7 @@ extension DefaultPresets {
           "type": "row", "gap": 26, "align": "start", "width": "fill", "source": { "param": "source" },
           "vars": {
             "zone": ".tz",
-            "next": "(.hours // []) | map(select(.time + 3600 > now)) | .[:$hours]",
+            "next": "(.hours // []) | map(select(.time + 3600 > now and .temp != null)) | .[:$hours]",
             "base": "(($next | map(.temp) | min) // 0) - 4",
             "rainAt": "$next | map(select(.rain >= 40)) | first",
             "shown": "(.days // []) | .[:$days]",
@@ -171,7 +171,7 @@ extension DefaultPresets {
             { "type": "stack", "gap": 6, "children": [
               { "type": "row", "gap": 8, "children": [
                 { "type": "text", "when": ".temp != null", "text": "{{ .temp | round }}°", "style": { "size": 22, "weight": "light", "font": "mono" } },
-                { "type": "text", "style": { "size": 12, "color": "subtle" },
+                { "type": "text", "when": "any($next[]; .rain != null)", "style": { "size": 12, "color": "subtle" },
                   "text": "{{ if $rainAt != null then \"Rain from \" + ($rainAt.time | fmt_time(\"HH:00\"; $zone)) else \"No rain expected\" end }}" }
               ] },
               { "type": "bars", "labels": true, "barWidth": 12, "gap": 4, "height": 40,

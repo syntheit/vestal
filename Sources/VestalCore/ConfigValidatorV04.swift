@@ -31,7 +31,7 @@ struct V04Checker {
 
     /// Variables every widget expression may use.
     static let widgetVariables: Set<String> = ["value", "data", "sources", "meta", "history", "params", "widget",
-                                               "view", "tz", "os"]
+                                               "view", "tz", "os", "boundKey"]
     static let rowVariables: Set<String> = ["item", "index", "parent"]
 
     struct Scope {
