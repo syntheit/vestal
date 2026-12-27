@@ -124,9 +124,10 @@ public enum SubscribeCommand {
                 }
             }
             write(line + "\n")
-            if case .success(let json)? = Optional(AnyJSON.parse(Data(line.utf8))),
-               json.objectValue?["type"]?.stringValue == "error" {
-                failure = json.objectValue?["message"]?.stringValue ?? "error"
+            // After any error but `command` the instance hangs up.
+            if case .success(let json) = AnyJSON.parse(Data(line.utf8)), let object = json.objectValue,
+               object["type"]?.stringValue == "error", object["code"]?.stringValue != "command" {
+                failure = object["message"]?.stringValue ?? "error"
             }
         }
         if let failure { return Output(status: 1, stderr: "vestal: \(failure)\n") }

@@ -230,7 +230,7 @@ public final class LinuxDashboard {
                 setTheme(theme)
                 stage.setRoot(model.root)
                 stage.setPopup(model.popup)
-            case .views, .diagnostics, .unknown:
+            case .diagnostics, .unknown:
                 break
             }
         }

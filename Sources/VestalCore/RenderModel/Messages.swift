@@ -374,12 +374,11 @@ public enum RenderPatchOp: Equatable, Sendable, Codable {
     case root(node: RenderNode, view: String)
     case popup(RenderPopup?)
     case theme(RenderTheme)
-    case views([RenderViewInfo])
     case diagnostics([RenderDiagnostic])
     /// An op this build doesn't know; ignored.
     case unknown(op: String)
 
-    private enum CodingKeys: String, CodingKey { case op, id, node, view, popup, theme, views, diagnostics }
+    private enum CodingKeys: String, CodingKey { case op, id, node, view, popup, theme, diagnostics }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -394,8 +393,6 @@ public enum RenderPatchOp: Equatable, Sendable, Codable {
             self = .popup(try c.decodeIfPresent(RenderPopup.self, forKey: .popup))
         case "theme":
             self = .theme(try c.decode(RenderTheme.self, forKey: .theme))
-        case "views":
-            self = .views(try c.decode([RenderViewInfo].self, forKey: .views))
         case "diagnostics":
             self = .diagnostics(try c.decode([RenderDiagnostic].self, forKey: .diagnostics))
         default:
@@ -420,9 +417,6 @@ public enum RenderPatchOp: Equatable, Sendable, Codable {
         case .theme(let theme):
             try c.encode("theme", forKey: .op)
             try c.encode(theme, forKey: .theme)
-        case .views(let views):
-            try c.encode("views", forKey: .op)
-            try c.encode(views, forKey: .views)
         case .diagnostics(let diagnostics):
             try c.encode("diagnostics", forKey: .op)
             try c.encode(diagnostics, forKey: .diagnostics)
@@ -502,8 +496,6 @@ extension RenderSnapshot {
             self.popup = popup
         case .theme(let theme):
             self.theme = theme
-        case .views(let views):
-            self.views = views
         case .diagnostics(let diagnostics):
             self.diagnostics = diagnostics
         case .unknown:

@@ -151,7 +151,6 @@ public enum RenderBench {
                         case .root: return "(root)"
                         case .popup: return "(popup)"
                         case .theme: return "(theme)"
-                        case .views: return "(views)"
                         case .diagnostics: return "(diagnostics)"
                         case .unknown: return "(unknown)"
                         }

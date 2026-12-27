@@ -140,6 +140,18 @@ final class SubscribeTests: XCTestCase {
         XCTAssertNil(stream.readLine(timeout: 5), "hung up on")
     }
 
+    func testAClientSendingAnOverlongLineIsDropped() throws {
+        let path = try makeSocketPath()
+        let server = makeServer(path)
+        server.subscriptionHandler = { _, stream in stream.onMessage = { stream.send(line: $0) } }
+        try server.start()
+        let stream = try IPCClient.openStream(IPCRequest(.subscribe), paths: [path])
+        // Its newline arrives in the read that crosses the limit of 16 KiB.
+        try stream.send(line: String(repeating: "x", count: 17_000))
+        try? stream.send(line: "after")
+        XCTAssertNil(stream.readLine(timeout: 5), "hung up on")
+    }
+
     func testManySubscribers() throws {
         let path = try makeSocketPath()
         let server = makeServer(path)
@@ -481,6 +493,7 @@ final class SubscribeTests: XCTestCase {
         XCTAssertEqual(types(try snapshot(current)), ["analog", "moon", "flip"])
         let old = try snapshot(lines)
         XCTAssertEqual(old.minor, 1)
+        XCTAssertEqual(try snapshot(live.subscribe().1).minor, 0, "none given")
         XCTAssertEqual(types(old), ["text", "text", "text"])
         XCTAssertEqual(Self.text(old, "main/a"), "clock")
         XCTAssertEqual(Self.text(old, "main/f"), "1")
@@ -492,17 +505,72 @@ final class SubscribeTests: XCTestCase {
         XCTAssertEqual(Self.text(next, "main/f"), "2")
     }
 
+    /// Compared with the last snapshot sent, not with the new model: a patch
+    /// just over half of that snapshot is under half of the model it makes.
     @MainActor
-    func testAPatchOverHalfASnapshotIsSentAsASnapshot() async {
+    func testAPatchOverHalfTheLastSnapshotIsSentAsASnapshot() async throws {
         let live = await start(n: "1", shown: true)
+        live.hub.coalesceInterval = 0
         let (_, lines) = live.subscribe()
-        let before = lines.value.count
-        let long = String(repeating: "x", count: 20_000)
+        func types() -> [AnyJSON?] { lines.value.map { json($0).objectValue?["type"] } }
+        let first = types()
+        XCTAssertEqual(first.filter { $0 == .string("snapshot") }.count, 1)
+        for n in 2...21 {
+            await live.set("\(n)")
+            await waitUntil("n=\(n)") { lines.value.last?.contains("\"n=\(n)\"") == true }
+        }
+        XCTAssertEqual(types(), first + Array(repeating: .string("patch"), count: 20))
+
+        let size = try XCTUnwrap(lines.value.first { $0.contains(#""type":"snapshot""#) }).utf8.count
+        let long = String(repeating: "x", count: size / 2)
         await live.set("\"\(long)\"")
-        await waitUntil("the change") { lines.value.count > before }
-        XCTAssertEqual(lines.value.count, before + 1)
-        let sent = lines.value.last ?? ""
-        XCTAssertTrue(sent.contains(long) && sent.contains(#""type":"snapshot""#) && sent.contains(#""seq":2,"#), "\(sent.prefix(200))")
+        await waitUntil("the change") { lines.value.last?.contains(long) == true }
+        XCTAssertEqual(types(), first + Array(repeating: .string("patch"), count: 20) + [.string("snapshot")])
+        XCTAssertTrue(lines.value.last?.contains(#""seq":22,"#) == true)
+    }
+
+    /// An unknown or incomplete command is answered and the stream goes on;
+    /// a line that is no JSON object ends it. `vestal subscribe` fails only
+    /// for the second.
+    @MainActor
+    func testAnUnknownCommandKeepsTheStreamOpen() async throws {
+        let live = await start(n: "1", shown: true)
+        let path = try makeSocketPath()
+        let server = IPCServer(path: path, queue: .main) { _, reply in reply(.ok) }
+        server.subscriptionHandler = { [hub = live.hub] request, stream in MainActor.assumeIsolated { hub.add(request, stream) } }
+        try server.start()
+        defer { server.stop() }
+
+        func run(_ input: [String]) -> (lines: Locked<[String]>, result: Locked<SubscribeCommand.Output?>) {
+            let (lines, result, rest) = (Locked<[String]>([]), Locked<SubscribeCommand.Output?>(nil), Locked(input))
+            Thread.detachNewThread {
+                let output = SubscribeCommand.run(["--input"], paths: [path], write: { lines.append($0) }, readInput: {
+                    var next: String?
+                    rest.mutate { next = $0.isEmpty ? nil : $0.removeFirst() }
+                    return next
+                })
+                result.mutate { $0 = output }
+            }
+            return (lines, result)
+        }
+        func errors(_ lines: Locked<[String]>) -> [AnyJSON?] {
+            lines.value.compactMap { json($0).objectValue }.filter { $0["type"] == .string("error") }.map { $0["code"] }
+        }
+
+        let (lines, result) = run([#"{"cmd":"future-thing"}"#, #"{"cmd":"key"}"#, #"{"id":"main/n"}"#, #"{"cmd":"snapshot"}"#])
+        await waitUntil("the resync") { lines.value.last?.contains(#""type":"snapshot""#) == true && lines.value.last?.contains(#""seq":2,"#) == true }
+        XCTAssertEqual(errors(lines), [.string("command"), .string("command"), .string("command")])
+        XCTAssertNil(result.value)
+
+        let (refused, failed) = run(["[1]"])
+        await waitUntil("the refusal") { failed.value != nil }
+        XCTAssertEqual(errors(refused), [.string("request")])
+        XCTAssertEqual(failed.value, SubscribeCommand.Output(status: 1, stderr: "vestal: not a JSON object: [1]\n"))
+
+        XCTAssertEqual(live.hub.count, 1)
+        server.stop()
+        await waitUntil("the end") { result.value != nil }
+        XCTAssertEqual(result.value, SubscribeCommand.Output(status: 0))
     }
 
     @MainActor
@@ -630,7 +698,6 @@ final class SubscribeTests: XCTestCase {
         case .root(let node, _): return "root \(node.id)"
         case .popup: return "popup"
         case .theme: return "theme"
-        case .views: return "views"
         case .diagnostics: return "diagnostics"
         case .unknown(let op): return op
         }

@@ -1366,8 +1366,7 @@ public final class IPCServer: @unchecked Sendable {
             connection.input.removeSubrange(...newline)
         }
         if connection.phase == .streaming, connection.input.count > maxRequestLength {
-            // A runaway line: nothing sensible can follow it.
-            finish(connection)
+            deliver(connection.input[...], of: connection)
         }
     }
 
@@ -1376,7 +1375,12 @@ public final class IPCServer: @unchecked Sendable {
     static let maxPendingLines = 256
 
     private func deliver(_ line: ArraySlice<UInt8>, of connection: IPCConnection) {
-        guard line.count <= maxRequestLength, let subscription = connection.subscription else { return }
+        guard let subscription = connection.subscription else { return }
+        guard line.count <= maxRequestLength else {
+            // A runaway line: nothing sensible can follow it.
+            vestalLog("subscriber \(connection.id) sent a line over \(maxRequestLength) bytes: dropped")
+            return finish(connection)
+        }
         let text = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         guard connection.pendingLines < Self.maxPendingLines else {
