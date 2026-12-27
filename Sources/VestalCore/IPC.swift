@@ -10,7 +10,8 @@ import Glibc
 //
 // The resident app and the `vestal` CLI talk over a unix domain socket, one
 // request per connection. The client writes a command and a newline
-// (`toggle`, `status`, ...: `IPCCommand`), or, when the request has arguments, one line of JSON: `{"cmd":"show","view":"focus"}`
+// (`toggle`, `status`, ...: `IPCCommand`), or, when the request has arguments,
+// one line of JSON: `{"cmd":"show","view":"focus"}`
 // (a line that starts with `{`). The server answers with one line of JSON and
 // closes the connection:
 //
@@ -653,16 +654,8 @@ public final class IPCServer: @unchecked Sendable {
     /// socket path over (someone deleted both files and started a second
     /// instance). The server has stopped by then; the app should quit.
     public var onLostOwnership: (() -> Void)? {
-        get {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            return lostOwnershipHandler
-        }
-        set {
-            stateLock.lock()
-            lostOwnershipHandler = newValue
-            stateLock.unlock()
-        }
+        get { stateLock.withLock { lostOwnershipHandler } }
+        set { stateLock.withLock { lostOwnershipHandler = newValue } }
     }
 
     /// Called on the handler queue with each `subscribe` request and its
@@ -670,16 +663,8 @@ public final class IPCServer: @unchecked Sendable {
     /// handler queue must be serial (main is): the stream's client lines are
     /// delivered on it after this call.
     public var subscriptionHandler: ((IPCRequest, IPCSubscription) -> Void)? {
-        get {
-            stateLock.lock()
-            defer { stateLock.unlock() }
-            return subscribeHandler
-        }
-        set {
-            stateLock.lock()
-            subscribeHandler = newValue
-            stateLock.unlock()
-        }
+        get { stateLock.withLock { subscribeHandler } }
+        set { stateLock.withLock { subscribeHandler = newValue } }
     }
 
     /// Binds and starts accepting. Throws `IPCError.alreadyRunning` if
@@ -929,10 +914,7 @@ public final class IPCServer: @unchecked Sendable {
     private func abandon() {
         removeOwnSocketFile()
         shutDown()
-        stateLock.lock()
-        let callback = lostOwnershipHandler
-        stateLock.unlock()
-        if let callback { handlerQueue.async { callback() } }
+        if let callback = onLostOwnership { handlerQueue.async { callback() } }
     }
 
     // MARK: Connections (on `queue`)
@@ -1251,19 +1233,13 @@ public final class IPCServer: @unchecked Sendable {
     }
 
     private func setAwaitingHandler(_ id: Int, _ awaiting: Bool) {
-        stateLock.lock()
-        if awaiting {
-            awaitingHandler.insert(id)
-        } else {
-            awaitingHandler.remove(id)
+        stateLock.withLock {
+            if awaiting { _ = awaitingHandler.insert(id) } else { _ = awaitingHandler.remove(id) }
         }
-        stateLock.unlock()
     }
 
     private func isAwaitingHandler(_ id: Int) -> Bool {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return awaitingHandler.contains(id)
+        stateLock.withLock { awaitingHandler.contains(id) }
     }
 }
 
@@ -1325,20 +1301,17 @@ public final class IPCSubscription: @unchecked Sendable {
     }
 
     public var onMessage: ((String) -> Void)? {
-        get { lock.lock(); defer { lock.unlock() }; return messageHandler }
-        set { lock.lock(); messageHandler = newValue; lock.unlock() }
+        get { lock.withLock { messageHandler } }
+        set { lock.withLock { messageHandler = newValue } }
     }
 
     public var onClosed: (() -> Void)? {
-        get { lock.lock(); defer { lock.unlock() }; return closeHandler }
-        set { lock.lock(); closeHandler = newValue; lock.unlock() }
+        get { lock.withLock { closeHandler } }
+        set { lock.withLock { closeHandler = newValue } }
     }
 
     /// Whether the connection has ended.
-    public var isClosed: Bool {
-        lock.lock(); defer { lock.unlock() }
-        return isClosedValue
-    }
+    public var isClosed: Bool { lock.withLock { isClosedValue } }
 
     /// Queues one line; the newline is added.
     public func send(line: String) {
@@ -1360,7 +1333,7 @@ public final class IPCSubscription: @unchecked Sendable {
     }
 
     func markClosed() {
-        lock.lock(); isClosedValue = true; lock.unlock()
+        lock.withLock { isClosedValue = true }
     }
 
     /// For the server (and tests): a line from the client.
