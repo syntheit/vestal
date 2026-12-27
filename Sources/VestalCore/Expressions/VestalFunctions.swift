@@ -820,7 +820,7 @@ public enum VestalFunctions {
         }
         guard case .object(let fields) = host else { return result(.null, ok: false, seen: false) }
         let source = fields["source"]?.stringValue
-        if source == HostConfig.local {
+        if source == OriginalWidgets.localHost {
             return result(data?.data("system") ?? .null, ok: true, seen: true)
         }
         if let source {

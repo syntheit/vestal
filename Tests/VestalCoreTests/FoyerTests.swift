@@ -4,7 +4,8 @@ import XCTest
 
 final class FoyerTests: XCTestCase {
     func testHealthArgvKeepsTheURLAsOneArgument() {
-        XCTAssertEqual(AsyncData.foyerHealthArgv(url: "https://box.example; rm -rf ~"),
+        let config = runtimeConfig(hosts: #"[{"name": "box", "url": "https://box.example; rm -rf ~"}]"#)
+        XCTAssertEqual(config.sources["host:box"]?.argv,
                        ["foyer-api", "--host", "https://box.example; rm -rf ~", "/api/health"])
     }
 }

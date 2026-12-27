@@ -17,10 +17,4 @@ public enum AsyncData {
         }
         return String(format: "%d:%02d", hour, min)
     }
-
-    /// argv for one foyer health request. The URL is a single argument, never
-    /// part of a shell string, so a config value can't inject commands.
-    public static func foyerHealthArgv(url: String) -> [String] {
-        ["foyer-api", "--host", url, "/api/health"]
-    }
 }

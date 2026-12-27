@@ -129,3 +129,5 @@
 - Pictures take less memory: one is decoded at the size it is drawn, and vestal keeps at most about 64 MB of them. One of more than 52 million pixels is not decoded and draws the empty rectangle: a file of a few hundred KB could take gigabytes.
 - A picture behind a symlink is read again when the file it points to changes, not only when the link does.
 - Linux: `artmesh` takes its colors from the whole cover, as on macOS, also when the cover is wider or taller than 4096 pixels.
+- `systemHealth` with a `provider` other than `foyer`: `vestal fetch host:<name>` without a running vestal, `vestal sources` and `vestal check-config --commands` report the source that is really fetched, not a `foyer-api` command. An unknown provider still shows its host as offline; the error now reads `unknown source type "…"`.
+- `vestal sources --json`: the player source of a `media` widget has the origin `inline`, like every other source defined in a widget. It was `adapter`, which is gone.

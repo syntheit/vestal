@@ -7,7 +7,7 @@ sources
   {"definition":{"days":2,"refresh":"5m","type":"eventkit"},"name":"calendar","origin":"config","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda","old/agenda"],"when":"always"}
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"adapter","refresh":"3s","status":"idle","type":"media","usedBy":["main/music"],"when":"visible"}
+  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/music"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/music","main/problems","old/systemBar"],"when":"visible"}
   {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":[],"when":"always"}

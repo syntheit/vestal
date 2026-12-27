@@ -47,8 +47,8 @@ public enum ConfigExpansion {
     public static let maxDepth = 16
 
     public static func expand(_ merged: AnyJSON) -> ExpandedConfig {
-        // Inline sources the user wrote are named first, as the legacy decoder
-        // names them (a template parameter then holds the name).
+        // Inline sources the user wrote are named first, so that a template
+        // parameter holds the name.
         guard case .object(var top) = InlineSources.extract(merged) else {
             return ExpandedConfig(tree: merged, registry: .standard, warnings: [], notes: [])
         }
@@ -317,7 +317,7 @@ struct Expander {
                 return error(path, "a widget needs a \"type\"", code: "missing-required")
             }
             if written == "$error" { return value }
-            let type = WidgetConfig.canonicalType(written)
+            let type = OriginalWidgets.canonicalType(written)
             if WidgetTypes.all.contains(type) {
                 members["type"] = .string(type)
                 expandChildren(&members, path: path, depth: depth, chain: chain)
@@ -374,7 +374,7 @@ struct Expander {
         guard let body = template.widget else { return errorNode("template \"\(template.name)\" has no widget") }
         // A legacy widget type keeps the original rules: the validator reports its
         // problems, and a value of the wrong type counts as absent.
-        let legacy = template.builtin && WidgetConfig.keysByType[template.name] != nil
+        let legacy = template.builtin && OriginalWidgets.keysByType[template.name] != nil
         var values: [String: AnyJSON] = [:]
         var common: [String: AnyJSON] = [:]
         var style: [String: AnyJSON] = [:]
@@ -633,7 +633,7 @@ public enum LegacyAdapter {
             notes.append(ConfigWarning(kind: .invalidValue, path: path, message: message, code: "legacy", severity: .info))
         }
         func type(_ widget: AnyJSON) -> String? {
-            widget.objectValue?["type"]?.stringValue.map(WidgetConfig.canonicalType)
+            widget.objectValue?["type"]?.stringValue.map(OriginalWidgets.canonicalType)
         }
         let keys = widgets.keys.sorted()
         // (a third coupling, a system bar taking its Claude options from
@@ -660,11 +660,11 @@ public enum LegacyAdapter {
         var sources = top["sources"]?.objectValue ?? [:]
         for key in keys where type(widgets[key]!) == "systemHealth" {
             guard case .object(var health) = widgets[key]!, case .array(var hosts)? = health["hosts"] else { continue }
-            let provider = health["provider"]?.stringValue ?? WidgetConfig.Defaults.provider
+            let provider = health["provider"]?.stringValue ?? OriginalWidgets.healthProvider
             var made: [String] = []
             for i in hosts.indices {
                 guard case .object(var host) = hosts[i] else { continue }
-                if host["name"] == nil, host["source"]?.stringValue == HostConfig.local {
+                if host["name"] == nil, host["source"]?.stringValue == OriginalWidgets.localHost {
                     host["name"] = .string(LocalHost.shortName)
                     hosts[i] = .object(host)
                 }
@@ -676,7 +676,7 @@ public enum LegacyAdapter {
                 sources[sourceName] = .object([
                     "type": .string(provider),
                     "url": .string(url),
-                    "refresh": .string(interval ?? HostConfig.defaultInterval),
+                    "refresh": .string(interval ?? OriginalWidgets.healthInterval),
                 ])
                 made.append(sourceName)
             }

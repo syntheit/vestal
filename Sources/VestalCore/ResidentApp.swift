@@ -19,8 +19,8 @@ public final class ResidentApp {
     /// The config, with what `vestal check-config` says about it in the log.
     public nonisolated static func loadConfig() -> LoadedConfig {
         let loaded = ConfigLoader.load()
-        let config = loaded.config
-        vestalLog("config \(loaded.path ?? "(built-in defaults)"): \(config.sources.count) sources, \(config.widgets.count) widgets, \(config.views.count) views, \(loaded.warnings.count) warnings")
+        func count(_ key: String) -> Int { loaded.expanded.top[key]?.objectValue?.count ?? 0 }
+        vestalLog("config \(loaded.path ?? "(built-in defaults)"): \(loaded.config.sources.count) sources, \(count("widgets")) widgets, \(count("views")) views, \(loaded.warnings.count) warnings")
         for warning in loaded.runtimeWarnings { vestalLog("config warning: \(warning)") }
         return loaded
     }

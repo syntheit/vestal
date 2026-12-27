@@ -220,7 +220,7 @@ final class SubscribeTests: XCTestCase {
         defer { server.stop() }
         runtime.start()
         defer { runtime.shutdown() }
-        await waitUntil { runtime.snapshot(.source("feed"))?.data != nil }
+        await waitUntil { runtime.snapshot("feed")?.data != nil }
 
         // A UI subscribes while the dashboard is hidden: hello, visibility.
         var request = IPCRequest(.subscribe)
@@ -258,7 +258,7 @@ final class SubscribeTests: XCTestCase {
 
         // The source changes: a patch that replaces only that node.
         fetcher.reply("https://feed.test/n", .data(#"{"n": 42}"#))
-        _ = await runtime.fetchNow(.source("feed"))
+        _ = await runtime.fetchNow("feed")
         await waitUntil { ui.messages.count >= 5 && observer.messages.count >= 5 }
         let patch = try XCTUnwrap(ui.patch(at: 4))
         XCTAssertEqual(patch.seq, 2)
@@ -293,7 +293,7 @@ final class SubscribeTests: XCTestCase {
         // Hidden: no patches.
         let before = observer.messages.count
         fetcher.reply("https://feed.test/n", .data(#"{"n": 7}"#))
-        _ = await runtime.fetchNow(.source("feed"))
+        _ = await runtime.fetchNow("feed")
         await settle()
         XCTAssertEqual(observer.messages.count, before)
 
@@ -377,7 +377,7 @@ final class SubscribeTests: XCTestCase {
         }
         runtime.start()
         defer { runtime.shutdown() }
-        await waitUntil { runtime.snapshot(.source("a"))?.data != nil && runtime.snapshot(.source("b"))?.data != nil }
+        await waitUntil { runtime.snapshot("a")?.data != nil && runtime.snapshot("b")?.data != nil }
         engine.setVisible(true)
         await waitUntil { engine.snapshot != nil }
         XCTAssertEqual(snapshots, 1)
@@ -385,7 +385,7 @@ final class SubscribeTests: XCTestCase {
         for n in 1...40 {
             for name in ["a", "b"] {
                 fetcher.reply("https://feed.test/\(name)", .data(#"{"n": \#(n)}"#))
-                Task { _ = await runtime.fetchNow(.source(name)) }
+                Task { _ = await runtime.fetchNow(name) }
             }
             if n % 3 == 0 { await Task.yield() }
         }
@@ -594,7 +594,7 @@ final class SubscribeTests: XCTestCase {
         /// Fetches `{"n": <n>}`.
         func set(_ n: String) async {
             fetcher.reply("https://feed.test/n", .data(#"{"n": \#(n)}"#))
-            _ = await runtime.fetchNow(.source("feed"))
+            _ = await runtime.fetchNow("feed")
         }
 
         /// A subscriber and the lines sent to it.

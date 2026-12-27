@@ -216,7 +216,7 @@ private struct SourceScan {
             templates?.arrayValue?.contains(.string(name)) == true && model.expanded.registry.lookup(name)?.builtin == true
         }
         if uses("systemBar") {
-            return Set(WidgetConfig.systemBarItems).subtracting(shown.isEmpty ? Set(WidgetConfig.systemBarDefaultItems) : shown)
+            return Set(OriginalWidgets.systemBarItems).subtracting(shown.isEmpty ? Set(OriginalWidgets.systemBarDefaultItems) : shown)
         }
         return uses("aiUsage") || uses("aiPlan") ? Set(["claude", "codex"]).subtracting(shown) : []
     }
@@ -301,7 +301,7 @@ private struct SourceScan {
             return
         }
         for host in hosts.compactMap(\.objectValue) {
-            if host["source"]?.stringValue == HostConfig.local {
+            if host["source"]?.stringValue == OriginalWidgets.localHost {
                 found.insert("system")
             } else if host["source"] == nil, let name = host["name"]?.stringValue {
                 found.insert("host:\(name)")

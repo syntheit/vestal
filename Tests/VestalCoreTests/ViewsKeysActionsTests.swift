@@ -237,12 +237,12 @@ final class ViewsKeysActionsTests: XCTestCase {
             """#
         let h = Harness(config: old)
         h.resident.start(hidden: true)
-        _ = await h.runtime.fetchNow(.source("f"))
+        _ = await h.runtime.fetchNow("f")
         h.engine.show(view: "b")
         await waitUntil("b shown") { h.engine.snapshot?.view == "b" }
 
         h.fetcher.reply("https://f.example", .data(#"{"v":"gone"}"#))
-        _ = await h.runtime.fetchNow(.source("f"))
+        _ = await h.runtime.fetchNow("f")
         let fresh = old.replacingOccurrences(of: #""enabled": "$sources.f.v == \"from f\"""#, with: #""enabled": true"#)
             .replacingOccurrences(of: #""c": { "children""#, with: #""c": { "enabled": false, "children""#)
         h.engine.apply(ConfigLoader.load(data: Data(fresh.utf8), path: "/test/config.json"))
@@ -270,7 +270,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         for view in ["b", "c"] {
             let h = Harness(config: Self.pages)
             h.resident.start(hidden: true)
-            await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+            await waitUntil("what `enabled` reads") { h.runtime.snapshot("on")?.data != nil }
             h.resident.show(view: view)
             await waitUntil("view \(view)") { h.engine.snapshot?.view == view }
             await waitUntil("b") { h.fetcher.count("https://b.example") == 1 }
@@ -292,7 +292,7 @@ final class ViewsKeysActionsTests: XCTestCase {
                 let h = Harness(config: Self.pages)
                 h.engine.evaluatesWhileHidden = whileHidden
                 h.resident.start(hidden: true)
-                await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+                await waitUntil("what `enabled` reads") { h.runtime.snapshot("on")?.data != nil }
                 await settle()
                 let gate = DispatchSemaphore(value: 0)
                 h.engine.queue.async { gate.wait() }
@@ -318,7 +318,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         let h = Harness(config: Self.pages.replacingOccurrences(of: #""children": ["b"] } },"#,
                                                                 with: #""keys": { "g": { "view": "b" } }, "children": ["b"] } },"#))
         h.resident.start(hidden: true)
-        await waitUntil("what `enabled` reads") { h.runtime.snapshot(.source("on"))?.data != nil }
+        await waitUntil("what `enabled` reads") { h.runtime.snapshot("on")?.data != nil }
         await settle()
         let gate = DispatchSemaphore(value: 0)
         h.engine.queue.async { gate.wait() }
@@ -483,7 +483,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         // A poll that starts before the click and ends after it...
         h.fetcher.reply("media", .hold)
         let before = h.fetcher.count("media")
-        let poll = Task { await h.runtime.fetchNow(.source("m")) }
+        let poll = Task { await h.runtime.fetchNow("m") }
         await waitUntil("poll started") { h.fetcher.count("media") > before }
         try? await Task.sleep(nanoseconds: 20_000_000)
         h.engine.key("x")
@@ -495,7 +495,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         XCTAssertEqual(h.text("main/play"), "paused", "a poll that began before the click can't undo it")
         // A fetch that starts after the click replaces it.
         h.fetcher.reply("media", .data(#"{"state": "playing", "player": "Spotify"}"#))
-        _ = await h.runtime.fetchNow(.source("m"))
+        _ = await h.runtime.fetchNow("m")
         await waitUntil("the real state") { h.text("main/play") == "playing" }
     }
 
@@ -508,7 +508,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         h.engine.key("x")
         await waitUntil("paused at once") { h.text("main/play") == "paused" }
         h.engine.now = Date.init
-        _ = await h.runtime.fetchNow(.source("m"))
+        _ = await h.runtime.fetchNow("m")
         await waitUntil("the real state") { h.text("main/play") == "playing" }
     }
 
@@ -575,7 +575,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("optimistic on") { h.text("main/flag") == "true" }
         XCTAssertEqual(h.commands, [["toggle", "false"]], "the argv, evaluated in the widget's scope")
         // While the command runs, a poll doesn't undo the optimistic value.
-        _ = await h.runtime.fetchNow(.source("t"))
+        _ = await h.runtime.fetchNow("t")
         try? await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(h.text("main/flag"), "true")
         // It fails: notify, a diagnostic, then the source is fetched again
@@ -651,13 +651,13 @@ final class ViewsKeysActionsTests: XCTestCase {
         let effects = runs(recorder)
         XCTAssertEqual(effects.count, 2)
         h.engine.actionFinished(effects[0], error: nil)
-        _ = await h.runtime.fetchNow(.source("t"))
+        _ = await h.runtime.fetchNow("t")
         await settle()
         XCTAssertEqual(h.text("main/flag"), "2", "the second still runs")
         h.engine.actionFinished(effects[1], error: nil)
         await settle()
         XCTAssertEqual(h.text("main/flag"), "2", "until the next fetch")
-        _ = await h.runtime.fetchNow(.source("t"))
+        _ = await h.runtime.fetchNow("t")
         await waitUntil("the real value") { h.text("main/flag") == "false" }
     }
 
@@ -684,11 +684,11 @@ final class ViewsKeysActionsTests: XCTestCase {
         h.engine.key("x")
         await waitUntil("playing, on top of the run") { h.text("main/w") == "playing T LIKED" }
         XCTAssertEqual(h.engine.snapshot?.diagnostics, [])
-        _ = await h.runtime.fetchNow(.source("m"))
+        _ = await h.runtime.fetchNow("m")
         await settle()
         XCTAssertEqual(h.text("main/w"), "playing T LIKED", "the run has not ended")
         for effect in runs(recorder) { h.engine.actionFinished(effect, error: nil) }
-        _ = await h.runtime.fetchNow(.source("m"))
+        _ = await h.runtime.fetchNow("m")
         await waitUntil("the real title") { h.text("main/w") == "playing T" }
     }
 
@@ -803,7 +803,7 @@ final class ViewsKeysActionsTests: XCTestCase {
               "widgets": { "note": { "type": "text", "source": "f", "text": "{{ .v }}" } },
               "views": { "main": { "children": ["note"] } } }
             """#, cache: cache)
-        XCTAssertNil(h.runtime.snapshot(.source("f"))?.data)
+        XCTAssertNil(h.runtime.snapshot("f")?.data)
         XCTAssertEqual(h.runtime.histories.values(source: "f", name: "v"), [])
         h.fetcher.reply("https://f.example", .data(#"{"v": 2}"#))
         h.resident.start(hidden: false)

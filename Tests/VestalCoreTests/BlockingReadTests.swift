@@ -72,11 +72,11 @@ final class BlockingReadTests: XCTestCase {
 
     @MainActor
     func testAStuckSourceHoldsOneThread() async throws {
-        let clock = FakeClock(), path = stuckFile(), key = RuntimeKey.source("notes")
+        let clock = FakeClock(), path = stuckFile(), key = "notes"
         let source = SourceConfig(type: "file", refresh: "1m", when: "always", path: path)
         let runtime = AppRuntime(config: Config(sources: ["notes": source]), fetcher: ShortFetcher(), cache: nil, now: { clock.now })
         var runs = 0
-        runtime.observe { if $0 == .snapshot(key) { runs += 1 } }
+        runtime.observe { if $0 == key { runs += 1 } }
         runtime.start()
         await waitUntil { runs == 1 }
         for period in 1...20 {

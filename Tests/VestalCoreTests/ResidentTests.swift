@@ -71,11 +71,9 @@ final class ResidentTests: XCTestCase {
 
     @MainActor
     func testStatus() async throws {
-        let config = Config(
-            hotkey: "cmd+shift+space",
-            sources: ["weather": http("https://w.example"), "fx": SourceConfig(type: "command", argv: ["fx"])],
-            widgets: ["systems": WidgetConfig(type: "systemHealth", hosts: [HostConfig(name: "box", url: "https://box.example")])],
-            views: ["main": ViewConfig(order: ["systems"])])
+        var config = runtimeConfig(sources: ["weather": http("https://w.example"), "fx": SourceConfig(type: "command", argv: ["fx"])],
+                                   hosts: #"[{"name": "box", "url": "https://box.example"}]"#)
+        config.hotkey = "cmd+shift+space"
         let loaded = LoadedConfig(path: "/c.json", config: config, merged: .object([:]),
                                   warnings: [ConfigWarning(kind: .unknownKey, path: "zzz", message: "unknown key")])
         let (resident, _, _) = make(loaded, hotkeys: FakeHotkeys())
@@ -87,8 +85,8 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(status.configPath, "/c.json")
         XCTAssertEqual(status.hotkey, "cmd+shift+space")
         XCTAssertEqual(status.warnings, ["zzz: unknown key"])
-        XCTAssertEqual(status.sources.map(\.name), ["fx", "weather", "host:box"])
-        XCTAssertEqual(status.sources.map(\.type), ["command", "http", "health"])
+        XCTAssertEqual(status.sources.map(\.name), ["fx", "host:box", "weather"])
+        XCTAssertEqual(status.sources.map(\.type), ["command", "command", "http"])
 
         let replies = Locked<[IPCResponse]>([])
         resident.handle(.status, reply: { replies.append($0) })
@@ -217,11 +215,11 @@ final class ResidentTests: XCTestCase {
         let loader = Loader(loaded())
         let (resident, surface, runtime) = make(loaded(), load: loader)
         resident.start(hidden: true)
-        XCTAssertNil(runtime.snapshot(.source("extra")))
+        XCTAssertNil(runtime.snapshot("extra"))
 
         loader.next = loaded(extraSource: true)
         XCTAssertEqual(resident.reload(), .ok)
-        XCTAssertNotNil(runtime.snapshot(.source("extra")), "the runtime has the new source")
+        XCTAssertNotNil(runtime.snapshot("extra"), "the runtime has the new source")
         XCTAssertEqual(surface.applied, [loaded(extraSource: true)])
         XCTAssertEqual(resident.loaded, loaded(extraSource: true))
 
@@ -245,12 +243,12 @@ final class ResidentTests: XCTestCase {
         let resident = Resident(loaded: loaded, runtime: runtime, surface: surface, load: { loaded }, watchedPath: { "/c.json" })
         surface.keep(resident)
         resident.start(hidden: true)
-        await waitUntil { runtime.snapshot(.source("a"))?.data != nil && runtime.snapshot(.source("b"))?.lastError != nil }
+        await waitUntil { runtime.snapshot("a")?.data != nil && runtime.snapshot("b")?.lastError != nil }
 
         try "new-token".write(to: file, atomically: true, encoding: .utf8)
         clock.advance(1)
         XCTAssertEqual(resident.reload(), .ok)
-        await waitUntil { runtime.snapshot(.source("b"))?.lastError == nil }
+        await waitUntil { runtime.snapshot("b")?.lastError == nil }
         XCTAssertEqual(fetcher.count("https://b.example/new-token"), 1, "a failed source tries the new token at once")
         XCTAssertEqual(fetcher.calls.filter { $0.contains("//a.") }, ["https://a.example/old-token"], "one that worked waits")
         XCTAssertEqual(runtime.scrub("old-token new-token"), "<secret> <secret>")
@@ -272,14 +270,14 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(reply.error?.hasSuffix("; the previous config stays in effect"), true, reply.error ?? "")
         XCTAssertEqual(resident.loaded, loaded(), "the running config stays")
         XCTAssertEqual(surface.applied, [])
-        XCTAssertNil(runtime.snapshot(.source("extra")))
+        XCTAssertNil(runtime.snapshot("extra"))
         let warning = resident.status().warnings.last ?? ""
         XCTAssertTrue(warning.hasPrefix("reload: /c.json: line 2"), warning)
 
         loader.next = loaded(extraSource: true)
         XCTAssertEqual(resident.reload(), .ok)
         XCTAssertEqual(resident.status().warnings, [], "fixed: the warning goes")
-        XCTAssertNotNil(runtime.snapshot(.source("extra")))
+        XCTAssertNotNil(runtime.snapshot("extra"))
     }
 
     @MainActor
@@ -538,7 +536,7 @@ final class ResidentTests: XCTestCase {
     }
 
     private func loaded(hotkey: String? = nil, gesture: String? = nil, extraSource: Bool = false) -> LoadedConfig {
-        var config = Config(hotkey: hotkey, gesture: gesture, views: ["main": ViewConfig(order: [])])
+        var config = Config(hotkey: hotkey, gesture: gesture)
         if extraSource { config.sources["extra"] = http("https://extra.example") }
         return LoadedConfig(path: "/c.json", config: config, merged: .object([:]), warnings: [])
     }

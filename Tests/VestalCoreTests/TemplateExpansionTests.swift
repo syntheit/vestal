@@ -275,7 +275,7 @@ final class TemplateExpansionTests: XCTestCase {
     func testInlineSourcesMatchTheV03WidgetsSources() {
         let loaded = ConfigLoader.load(path: Fixture.example("full.json").path, platform: .linux)
         let names = Set(loaded.expanded.sources.keys)
-        let media = LegacySources.media(player: "Spotify").inlineName
+        let media = SourceConfig(type: "media", player: ["Spotify"]).inlineName
         XCTAssertTrue(names.contains(media), "\(names)")
         XCTAssertTrue(media.hasPrefix("inline:") && media.count == "inline:".count + 8)
         XCTAssertTrue(names.contains { $0.hasPrefix("inline:") && loaded.expanded.sources[$0]?.type == "file" })

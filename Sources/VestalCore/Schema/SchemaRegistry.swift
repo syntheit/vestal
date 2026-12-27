@@ -282,7 +282,7 @@ public enum SchemaRegistry {
                       examples: [.array([.string("clock"), .string("systemBar"), .string("agenda")])],
                       "Widget keys, top to bottom. Each key may appear once. The older name for children: only the first "
                       + "listed entry gets no space before it."),
-            SchemaKey("layout", .oneOf(ViewConfig.layouts), default: .string("stack"), examples: [.string("stack")],
+            SchemaKey("layout", .oneOf(OriginalWidgets.viewLayouts), default: .string("stack"), examples: [.string("stack")],
                       "The root container: stack (top to bottom), row or grid."),
             SchemaKey("children", .list(.any), default: .array([]), since: "0.4",
                       examples: [.array([.string("clock"), .object(["type": .string("text"), "text": .string("Hi")])])],
@@ -329,7 +329,7 @@ public enum SchemaRegistry {
                       "local: this machine, read in-process. Any other value names a source whose JSON is a foyer /api/health payload."),
             SchemaKey("key", .string, examples: [.string("w")],
                       "Shortcut letter, a to z; p and i are reserved. Default: the first free letter of the name."),
-            SchemaKey("interval", .duration, default: .string(HostConfig.defaultInterval), examples: [.string("10s")],
+            SchemaKey("interval", .duration, default: .string(OriginalWidgets.healthInterval), examples: [.string("10s")],
                       "How often a url host is polled while the dashboard is shown."),
         ]),
         SchemaShape("item", "A labeled value of a keyValueList. It needs pick or picks.", keys: [
@@ -365,7 +365,7 @@ public enum SchemaRegistry {
             SchemaKey("buy", .string, examples: [.string("compra")], "Path of the buy value."),
             SchemaKey("sell", .string, examples: [.string("venta")], "Path of the sell value."),
         ]),
-        SchemaShape("weatherFields", "Paths into the weather source (legacy paths, never jq).", keys: WidgetConfig.weatherFields.map { field in
+        SchemaShape("weatherFields", "Paths into the weather source (legacy paths, never jq).", keys: ["location", "region", "condition", "temp", "sunrise", "sunset"].map { field in
             SchemaKey(field, .string, examples: [.string(weatherExamples[field] ?? ".x")], weatherDescriptions[field] ?? field)
         }),
     ] + v04Shapes
@@ -550,7 +550,7 @@ public enum SchemaRegistry {
                       "Extra clocks under the date. A clock in the local time zone is skipped."),
         ]),
         SchemaEntityType("systemBar", "A row of system stats.", keys: [
-            SchemaKey("show", .list(.oneOf(WidgetConfig.systemBarItems)), default: .array(WidgetConfig.systemBarDefaultItems.map(AnyJSON.string)),
+            SchemaKey("show", .list(.oneOf(OriginalWidgets.systemBarItems)), default: .array(OriginalWidgets.systemBarDefaultItems.map(AnyJSON.string)),
                       examples: [.array([.string("uptime"), .string("battery"), .string("network")])],
                       "Items, left to right. privacy is always drawn at the right end. Absent or empty shows every item but "
                       + "codexUsage (it runs `codex app-server`)."),
@@ -559,15 +559,15 @@ public enum SchemaRegistry {
                       "The privacy toggle: a command to run and the file that exists while privacy mode is on."),
         ]),
         SchemaEntityType("media", aliases: ["spotify"], "What a music player is playing, with play/pause and the output volume.", keys: [
-            SchemaKey("player", .string, default: .string(WidgetConfig.Defaults.player), examples: [.string("Music")],
+            SchemaKey("player", .string, default: .string("Spotify"), examples: [.string("Music")],
                       "The player application: over AppleScript on macOS, the MPRIS player (playerctl, lowercased) on Linux."),
-            SchemaKey("hideWhenOff", .boolean, default: .bool(WidgetConfig.Defaults.hideWhenOff), examples: [.bool(false)],
+            SchemaKey("hideWhenOff", .boolean, default: .bool(true), examples: [.bool(false)],
                       "Hide the row while the player is not running or has nothing loaded."),
         ]),
         SchemaEntityType("agendaList", "The next events from a calendar source.", keys: [
             SchemaKey("source", .string, required: true, examples: [.string("calendar")],
                       "A calendar source, or a command or http source whose JSON is the same list of events."),
-            SchemaKey("maxEvents", .integer(minimum: 1), default: .int(WidgetConfig.Defaults.maxEvents), examples: [.int(3)],
+            SchemaKey("maxEvents", .integer(minimum: 1), default: .int(OriginalWidgets.maxEvents), examples: [.int(3)],
                       "At most this many events."),
             title("Today"),
         ]),
@@ -576,7 +576,7 @@ public enum SchemaRegistry {
                       examples: [.array([.object(["source": .string("local")]),
                                          .object(["name": .string("web"), "url": .string("https://web.example.com")])])],
                       "The hosts, in display order."),
-            SchemaKey("provider", .string, default: .string(WidgetConfig.Defaults.provider), examples: [.string("foyer")],
+            SchemaKey("provider", .string, default: .string(OriginalWidgets.healthProvider), examples: [.string("foyer")],
                       "Where remote health comes from: a source template with a url parameter. foyer (the default) runs "
                       + "`foyer-api --host <url> /api/health`."),
             title("Systems"),
@@ -593,7 +593,7 @@ public enum SchemaRegistry {
             SchemaKey("fields", .shape("weatherFields"), required: true,
                       examples: [.object(["temp": .string(".current_condition[0].temp_C")])],
                       "Paths of the values to show."),
-            SchemaKey("units", .oneOf(WidgetConfig.unitSystems), default: .string(WidgetConfig.Defaults.units), examples: [.string("imperial")],
+            SchemaKey("units", .oneOf(OriginalWidgets.unitSystems), default: .string("metric"), examples: [.string("imperial")],
                       "Only picks the °C or °F suffix: point fields.temp at the matching value yourself."),
             title("Weather"),
         ]),

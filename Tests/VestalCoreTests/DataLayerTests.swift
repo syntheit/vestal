@@ -93,20 +93,18 @@ final class SourceDefinitionTests: XCTestCase {
         """
         let loaded = ConfigLoader.load(data: Data(json.utf8))
         let name = SourceConfig(type: "file", path: "/tmp/a.json").inlineName
-        XCTAssertEqual(loaded.config.widgets["a"]?.source, name)
-        XCTAssertEqual(loaded.config.widgets["b"]?.source, name, "the same definition shares one source")
+        XCTAssertEqual(TreeReaders(config: loaded.config).readers(of: name), ["main/a", "main/b"], "the same definition shares one source")
         XCTAssertEqual(loaded.config.sources[name], SourceConfig(type: "file", path: "/tmp/a.json"))
         XCTAssertEqual(loaded.config.origin(ofSource: name), "inline")
         XCTAssertEqual(loaded.warnings, [], "an inline source is valid where a name is")
     }
 
-    func testTheV03WidgetsReadAdapterMadeSources() throws {
+    func testTheV03WidgetsReadTheirSources() throws {
         let loaded = ConfigLoader.load(path: Fixture.example("full.json").path)
         let config = loaded.config
-        let spotify = LegacySources.media(player: "Spotify")
-        let all = config.runtimeSources
-        XCTAssertEqual(all[spotify.inlineName], spotify)
-        XCTAssertEqual(config.origin(ofSource: spotify.inlineName), "adapter")
+        let spotify = SourceConfig(type: "media", player: ["Spotify"])
+        XCTAssertEqual(config.sources[spotify.inlineName], spotify)
+        XCTAssertEqual(config.origin(ofSource: spotify.inlineName), "inline")
         XCTAssertEqual(config.origin(ofSource: "system"), "builtin")
         XCTAssertEqual(config.origin(ofSource: "rates"), "config")
 

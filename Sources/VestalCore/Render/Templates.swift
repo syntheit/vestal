@@ -31,10 +31,6 @@ public enum WidgetTypes {
     /// (`$params`), the template chain (`$template`) and the `widgets` key
     /// it came from (`$widget`). Never written by users.
     public static let internalKeys: Set<String> = ["$params", "$template", "$widget", "$error"]
-
-    /// Where a widget holds other widgets (besides template parameters).
-    static let widgetListKeys = ["children"]
-    static let widgetKeys = ["row", "default"]
 }
 
 /// One parameter of a template.
