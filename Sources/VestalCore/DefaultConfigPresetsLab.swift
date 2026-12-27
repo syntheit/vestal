@@ -508,7 +508,7 @@ extension DefaultPresets {
                       { "type": "stack", "gap": 2, "width": "fill", "align": "start", "children": [
                         { "type": "row", "gap": 8, "align": "baseline", "children": [
                           { "type": "text", "text": "{{ .label }}", "style": { "weight": "medium" } },
-                          { "type": "text", "text": "{{ .tool }}", "when": ".tool != null", "style": { "size": 10.5, "font": "mono", "color": "dim" } }
+                          { "type": "text", "text": "{{ .tool }}", "when": ".tool != null", "style": { "size": "sm", "font": "mono", "color": "dim" } }
                         ] },
                         { "type": "text", "text": "{{ $line }}", "lines": 1, "style": { "size": 11, "color": { "expr": "if $c == \"good\" then \"subtle\" else $c end" } } }
                       ] },

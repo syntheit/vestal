@@ -47,6 +47,8 @@ struct RenderedChild {
     var keys: [KeyCandidate] = []
     /// Sources it read; "*" means any.
     var sources: Set<String> = []
+    /// Whether it lists the failing sources: every change of a source counts.
+    var asksFailures = false
     var usesNow = false
     /// Whether it read `$boundKey`.
     var readsBoundKey = false
@@ -54,7 +56,7 @@ struct RenderedChild {
     var memo: [RenderPass.MemoEntry] = []
 
     func dependsOn(_ changed: Set<String>) -> Bool {
-        sources.contains("*") || !sources.isDisjoint(with: changed)
+        asksFailures || sources.contains("*") || !sources.isDisjoint(with: changed)
     }
 }
 
@@ -157,7 +159,7 @@ final class RenderPass {
                 var scope = baseScope()
                 scope.vars["widget"] = .string(key)
                 node = build(widget, id: "\(view)/\(Self.encode(key))", scope: scope, axis: axis)
-            } else {
+            } else if !model.expanded.removedWidgets.contains(key) {
                 report(id: "\(view)/\(key)", field: nil, severity: "error", code: "unknown-widget",
                        message: "no widget named \"\(key)\"")
             }
@@ -242,7 +244,8 @@ final class RenderPass {
 
     private func finish(_ node: RenderNode?) -> RenderedChild {
         RenderedChild(node: node, diagnostics: diagnostics, actions: actions, keys: keys,
-                      sources: sources.union(data.reads), usesNow: usesNow, readsBoundKey: readsBoundKey, memo: recorded)
+                      sources: sources.union(data.reads), asksFailures: data.asksFailures, usesNow: usesNow,
+                      readsBoundKey: readsBoundKey, memo: recorded)
     }
 
     // MARK: Widgets
@@ -358,8 +361,13 @@ final class RenderPass {
 
     // MARK: Containers
 
-    private func stack(_ w: [String: AnyJSON], id: String, scope: Scope, axis: RenderAxis) -> RenderNode {
+    private func stack(_ w: [String: AnyJSON], id: String, scope: Scope, axis: RenderAxis) -> RenderNode? {
         let children = childNodes(w["children"], parent: id, scope: scope, axis: axis)
+        if case .array(let written)? = w["children"], written.count > 1,
+           bool(w["hideEmpty"], id: id, field: "hideEmpty", scope: scope) == true {
+            let heading = childId(written[0], 0, parent: id)
+            if children.allSatisfy({ $0.id == heading }) { return nil }
+        }
         let defaultAlign: RenderAlign = axis == .h ? .center : .start
         return RenderNode(id: id, .stack(.init(
             axis: axis,
@@ -367,6 +375,12 @@ final class RenderPass {
             align: align(w["align"], id: id, scope: scope) ?? defaultAlign,
             justify: RenderJustify(rawValue: string(w["justify"], id: id, field: "justify", scope: scope) ?? "") ?? .start,
             children: children)))
+    }
+
+    private func childId(_ child: AnyJSON, _ index: Int, parent: String) -> String {
+        let widget = child.stringValue.flatMap { model.widgets[$0] } ?? child
+        let id = widget.objectValue?["id"]?.stringValue.map(Self.encode)
+        return "\(parent)/\(id ?? String(index))"
     }
 
     private func childNodes(_ value: AnyJSON?, parent: String, scope: Scope, axis: RenderAxis) -> [RenderNode] {
@@ -389,8 +403,7 @@ final class RenderPass {
                 object = nil
             }
             guard let object else { continue }
-            let childId = object["id"]?.stringValue.map { "\(parent)/\(Self.encode($0))" } ?? "\(parent)/\(index)"
-            if let node = build(object, id: childId, scope: childScope, axis: axis) { nodes.append(node) }
+            if let node = build(object, id: childId(child, index, parent: parent), scope: childScope, axis: axis) { nodes.append(node) }
         }
         return nodes
     }
@@ -741,7 +754,7 @@ final class RenderPass {
         }
         bar.color = barColor
         bar.trackColor = w["trackColor"].flatMap { color($0, id: id, field: "trackColor", scope: s, value: nil) }
-            ?? model.palette.hexValue(barColor).map { RenderPalette.withAlpha($0, 0.15) }
+            ?? model.palette.rgba(barColor)?.withAlpha(0.15).hex
         var barNode = RenderNode(id: "\(id)/1", .bar(bar))
         barNode.width = length(w["width"], id: id, field: "width", scope: s) ?? .fill
         barNode.height = length(w["height"], id: id, field: "height", scope: s) ?? .points(6 * scope.style.scale)
@@ -800,7 +813,7 @@ final class RenderPass {
             thickness: (number(w["thickness"], id: id, field: "thickness", scope: s) ?? 6) * scope.style.scale,
             color: ringColor,
             trackColor: w["trackColor"].flatMap { color($0, id: id, field: "trackColor", scope: s, value: nil) }
-                ?? model.palette.hexValue(ringColor).map { RenderPalette.withAlpha($0, 0.15) },
+                ?? model.palette.rgba(ringColor)?.withAlpha(0.15).hex,
             center: center)
         // A widget of its own in the middle (a time and a line under it).
         if case .object(let widget)? = w["center"] {
@@ -917,7 +930,7 @@ final class RenderPass {
         var node = RenderNode(id: id, .divider(.init(
             axis: axis,
             thickness: number(w["thickness"], id: id, field: "thickness", scope: scope) ?? 0.5,
-            color: w["color"].flatMap { color($0, id: id, field: "color", scope: scope, value: nil) } ?? "dim")))
+            color: w["color"].flatMap { color($0, id: id, field: "color", scope: scope, value: nil) } ?? "dim@0.65")))
         if axis == .h { node.width = .fill }
         return node
     }
@@ -959,7 +972,7 @@ final class RenderPass {
         if case .object(let border)? = w["border"] {
             let width = number(border["width"], id: id, field: "border.width", scope: scope) ?? 1
             if width > 0 {
-                let tint = color(border["color"] ?? .string("dim"), id: id, field: "border.color", scope: scope, value: nil) ?? "dim"
+                let tint = color(border["color"] ?? .string("dim@0.65"), id: id, field: "border.color", scope: scope, value: nil) ?? "dim@0.65"
                 node.border = RenderBorder(color: tint, width: width)
             }
         }
@@ -1281,6 +1294,7 @@ final class RenderPass {
             VestalFunctions.dataKey: data,
             VestalFunctions.localeKey: locale,
             VestalFunctions.paletteKey: model.palette.colors,
+            VestalFunctions.modelKey: model,
         ])
         let result: Result<[JQValue], ExprError>
         if all {

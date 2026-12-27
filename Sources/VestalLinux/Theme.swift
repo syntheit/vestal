@@ -9,36 +9,8 @@ import VestalCore
 // snapshot's `theme.colors`, font roles mapped to families,
 // and the bundled fonts registered with fontconfig.
 
-struct RGBA: Equatable {
-    var r: Double, g: Double, b: Double, a: Double
-
-    static let clear = RGBA(r: 0, g: 0, b: 0, a: 0)
-    static let white = RGBA(r: 1, g: 1, b: 1, a: 1)
-
+extension RGBA {
     var gdk: GdkRGBA { GdkRGBA(red: Float(r), green: Float(g), blue: Float(b), alpha: Float(a)) }
-
-    func withAlpha(_ factor: Double) -> RGBA { RGBA(r: r, g: g, b: b, a: a * factor) }
-
-    /// `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
-    init?(hex: String) {
-        guard hex.hasPrefix("#") else { return nil }
-        var digits = Array(hex.dropFirst())
-        if digits.count == 3 || digits.count == 4 { digits = digits.flatMap { [$0, $0] } }
-        guard digits.count == 6 || digits.count == 8,
-              let value = UInt64(String(digits), radix: 16) else { return nil }
-        let bytes = digits.count == 8 ? value : (value << 8) | 0xff
-        r = Double((bytes >> 24) & 0xff) / 255
-        g = Double((bytes >> 16) & 0xff) / 255
-        b = Double((bytes >> 8) & 0xff) / 255
-        a = Double(bytes & 0xff) / 255
-    }
-
-    init(r: Double, g: Double, b: Double, a: Double) {
-        self.r = r
-        self.g = g
-        self.b = b
-        self.a = a
-    }
 }
 
 /// The resolved look of one snapshot's `theme`.
@@ -50,25 +22,13 @@ final class ThemeState {
         self.theme = theme
     }
 
-    /// A node color: a palette name, `#hex`, or either with `@alpha`. An
-    /// unknown name draws as `text`, as check-config promises.
+    /// `RenderTheme.color`, looked up once.
     func color(_ spec: String?, default fallback: String = "text") -> RGBA {
         let spec = spec ?? fallback
         if let hit = cache[spec] { return hit }
-        let resolved = resolve(spec, depth: 0) ?? resolve("text", depth: 0) ?? .white
-        cache[spec] = resolved
-        return resolved
-    }
-
-    private func resolve(_ spec: String, depth: Int) -> RGBA? {
-        guard depth < 8 else { return nil }
-        if let at = spec.lastIndex(of: "@"), let factor = Double(spec[spec.index(after: at)...]) {
-            return resolve(String(spec[..<at]), depth: depth + 1)?.withAlpha(factor)
-        }
-        if spec.hasPrefix("#") { return RGBA(hex: spec) }
-        if let value = theme.colors[spec] { return resolve(value, depth: depth + 1) }
-        if let value = RenderTheme.tokyoNight[spec] { return RGBA(hex: value) }
-        return nil
+        let color = theme.color(spec)
+        cache[spec] = color
+        return color
     }
 
     // MARK: Fonts

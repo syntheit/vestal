@@ -4,11 +4,11 @@ import Foundation
 //
 // The functions vestal adds to jq, registered through the engine's hook
 // (JQFunctions). Most are pure. The ones that read other sources (`meta`,
-// `history`, `history_times`, `host_health`, `kv_legacy`) find the data
+// `problems`, `history`, `history_times`, `host_health`, `kv_legacy`) find the data
 // through `ExprData`, which the caller puts in the evaluation context's
 // `userInfo` under `VestalFunctions.dataKey`. Others read the context's time
 // zone (`fmt_time`, `sun_context`), clock (`fmt_relative`, `sun_context`),
-// locale (`localeKey`) and palette (`paletteKey`).
+// locale (`localeKey`), palette (`paletteKey`) and config (`modelKey`).
 //
 // Conventions: numbers may arrive as JSON numbers or numeric strings, times
 // as epoch seconds or ISO 8601 strings. A formatter given `null` returns
@@ -41,6 +41,19 @@ public protocol ExprData: AnyObject {
     func meta(_ source: String) -> JQValue?
     /// A named history of a source, oldest first; empty when there is none.
     func history(_ source: String, _ name: String) -> [HistorySample]
+    /// Every source whose last fetch or `transform` failed. Reads none.
+    func failures() -> [SourceFailure]
+}
+
+extension ExprData {
+    public func failures() -> [SourceFailure] { [] }
+}
+
+public struct SourceFailure: Equatable, Sendable {
+    public var source: String
+    public var error: String
+    /// When its data came (epoch seconds); nil without any.
+    public var fetchedAt: Double?
 }
 
 public enum VestalFunctions {
@@ -53,13 +66,18 @@ public enum VestalFunctions {
     /// → `#rrggbbaa`) that `color_mix` and `alpha` resolve color names with
     /// (default: `RenderTheme.tokyoNight`).
     public static let paletteKey = "vestal.palette"
+    /// `JQEvalContext.userInfo` key of the `RenderConfigModel`, for the
+    /// sources that `problems` may name.
+    static let modelKey = "vestal.model"
 
     /// Registers every function (legacy helpers included).
     public static func register(into functions: inout JQFunctions) {
         for entry in table {
-            let name = entry.name, body = entry.body
-            functions.register(name, arity: entry.arity) { input, args, context in
-                [try body(input, args, context)]
+            let body = entry.body
+            for name in NewerNames.current.functions.contains(entry.name) ? [entry.name, "_" + entry.name.uppercased()] : [entry.name] {
+                functions.register(name, arity: entry.arity) { input, args, context in
+                    [try body(input, args, context)]
+                }
             }
         }
         functions.registerClosure("uniq_by", arity: 1) { input, args, _ in
@@ -192,20 +210,15 @@ public enum VestalFunctions {
         },
         f("color_mix", 3) { _, args, context in
             let palette = palette(context)
-            guard let a = RGBA(args[0], palette: palette), let b = RGBA(args[1], palette: palette) else {
-                throw JQError.runtime("color_mix: not a color: \(RGBA(args[0], palette: palette) == nil ? args[0].jsonText() : args[1].jsonText())")
-            }
+            let a = try color(args[0], "color_mix", palette), b = try color(args[1], "color_mix", palette)
             guard let t = try number(args[2], "color_mix") else { throw JQError.runtime("color_mix: t is null") }
             return .string(a.mixed(with: b, t: min(max(t, 0), 1)).hex)
         },
         f("alpha", 1) { input, args, context in
             if input == .null { return .null }
-            guard var c = RGBA(input, palette: palette(context)) else {
-                throw JQError.runtime("alpha: not a color: \(input.jsonText())")
-            }
+            let c = try color(input, "alpha", palette(context))
             guard let a = try number(args[0], "alpha") else { throw JQError.runtime("alpha: the alpha is null") }
-            c.a *= min(max(a, 0), 1)
-            return .string(c.hex)
+            return .string(c.withAlpha(a).hex)
         },
 
         // Time and data
@@ -262,6 +275,18 @@ public enum VestalFunctions {
         f("meta", 1) { _, args, context in
             guard let name = args[0].stringValue else { throw JQError.runtime("meta: the name must be a string") }
             return data(context)?.meta(name) ?? .null
+        },
+        f("problems", 0) { _, _, context in
+            guard let all = data(context)?.failures(), !all.isEmpty, let model = context.userInfo[modelKey] as? RenderConfigModel else { return .array([]) }
+            let failures = all.compactMap { failure in model.readableSources[failure.source].map { (label: $0, failure: failure) } }
+            return .array(failures.sorted { ($0.label, $0.failure.source) < ($1.label, $1.failure.source) }.map { label, failure in
+                // The clock counts as read only where an age is shown.
+                let age = failure.fetchedAt.map { max(0, context.currentTime() - $0).rounded(.down) }
+                return .object(JQObject([
+                    ("name", .string(failure.source)), ("label", .string(label)), ("error", .string(failure.error)),
+                    ("fetchedAt", failure.fetchedAt.map(JQValue.number) ?? .null), ("age", age.map(JQValue.number) ?? .null),
+                ]))
+            })
         },
         f("history", 2) { _, args, context in
             let (source, name) = try historyNames(args, "history")
@@ -363,6 +388,13 @@ public enum VestalFunctions {
 
     private static func palette(_ context: JQEvalContext) -> [String: String] {
         context.userInfo[paletteKey] as? [String: String] ?? RenderTheme.tokyoNight
+    }
+
+    private static func color(_ value: JQValue, _ name: String, _ palette: [String: String]) throws -> RGBA {
+        guard case .string(let text) = value, let color = RGBA(text.trimmingCharacters(in: .whitespaces), palette: palette) else {
+            throw JQError.runtime("\(name): not a color: \(value.jsonText())")
+        }
+        return color
     }
 
     private static func data(_ context: JQEvalContext) -> ExprData? {
@@ -614,8 +646,8 @@ public enum VestalFunctions {
         return .object(JQObject([("label", .string(label)), ("text", .string(result))]))
     }
 
-    /// The weather card's texts, picked by the paths in `fields`. `units` only
-    /// picks the temperature's suffix.
+    /// The weather card's texts, picked by the paths in `fields`; null when
+    /// none of them leads to anything. `units` only picks the temperature's suffix.
     static func weatherLegacy(_ input: JQValue, fields: JQObject, units: String?) -> JQValue {
         guard input.objectValue != nil || input.arrayValue != nil else { return .null }
         func text(_ key: String) -> String {
@@ -633,12 +665,16 @@ public enum VestalFunctions {
         var temp = text("temp")
         if temp.hasPrefix("+") { temp.removeFirst() }
         if !temp.isEmpty { temp += units == "imperial" ? "°F" : "°C" }
+        // wttr.in sends "Cloudy ".
+        let condition = text("condition").trimmingCharacters(in: .whitespaces)
+        let sunrise = sunTime("sunrise"), sunset = sunTime("sunset")
+        if location.isEmpty, condition.isEmpty, temp.isEmpty, sunrise == .null, sunset == .null { return .null }
         return .object(JQObject([
             ("location", .string(location)),
-            ("condition", .string(text("condition"))),
+            ("condition", .string(condition)),
             ("temp", .string(temp)),
-            ("sunrise", sunTime("sunrise")),
-            ("sunset", sunTime("sunset")),
+            ("sunrise", sunrise),
+            ("sunset", sunset),
         ]))
     }
 
@@ -743,75 +779,5 @@ public enum VestalFunctions {
             return result(data?.data(key) ?? .null, ok: ok, seen: seen)
         }
         return result(.null, ok: false, seen: false)
-    }
-}
-
-// MARK: - Colors
-
-/// A color in sRGB, each channel 0…1.
-struct RGBA: Equatable {
-    var r, g, b, a: Double
-
-    init(r: Double, g: Double, b: Double, a: Double) {
-        self.r = r; self.g = g; self.b = b; self.a = a
-    }
-
-    /// A palette name, `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`, optionally
-    /// followed by `@alpha`.
-    init?(_ value: JQValue, palette: [String: String]) {
-        guard case .string(let text) = value else { return nil }
-        self.init(text, palette: palette)
-    }
-
-    init?(_ text: String, palette: [String: String], depth: Int = 0) {
-        var spec = text.trimmingCharacters(in: .whitespaces)
-        var alpha = 1.0
-        if let at = spec.lastIndex(of: "@") {
-            guard let a = Double(spec[spec.index(after: at)...]), a.isFinite else { return nil }
-            alpha = min(max(a, 0), 1)
-            spec = String(spec[..<at])
-        }
-        if spec.hasPrefix("#") {
-            let hex = Array(spec.dropFirst())
-            func channel(_ s: [Character]) -> Double? {
-                guard let v = UInt8(String(s), radix: 16) else { return nil }
-                return Double(v) / 255
-            }
-            var parts: [Double] = []
-            switch hex.count {
-            case 3, 4:
-                for c in hex { guard let v = channel([c, c]) else { return nil }; parts.append(v) }
-            case 6, 8:
-                var i = 0
-                while i < hex.count {
-                    guard let v = channel([hex[i], hex[i + 1]]) else { return nil }
-                    parts.append(v)
-                    i += 2
-                }
-            default:
-                return nil
-            }
-            self.init(r: parts[0], g: parts[1], b: parts[2], a: (parts.count == 4 ? parts[3] : 1) * alpha)
-            return
-        }
-        guard depth < 8, let named = palette[spec], var resolved = RGBA(named, palette: palette, depth: depth + 1) else {
-            return nil
-        }
-        resolved.a *= alpha
-        self = resolved
-    }
-
-    func mixed(with other: RGBA, t: Double) -> RGBA {
-        RGBA(r: r + (other.r - r) * t, g: g + (other.g - g) * t, b: b + (other.b - b) * t, a: a + (other.a - a) * t)
-    }
-
-    /// `#rrggbbaa`, lower case.
-    var hex: String {
-        func byte(_ v: Double) -> String {
-            let n = Int(clamping: (v * 255).rounded(), to: 0...255)
-            let s = String(n, radix: 16)
-            return s.count == 1 ? "0" + s : s
-        }
-        return "#" + byte(r) + byte(g) + byte(b) + byte(a)
     }
 }

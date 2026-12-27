@@ -37,6 +37,9 @@ public struct ExpandedConfig: Equatable, Sendable {
     /// define, when there are any; nil otherwise. Without `pages.order`
     /// only these are paged.
     public var userViews: Set<String>?
+    /// The widgets the user set to null: a view that still lists one is
+    /// drawn without it.
+    var removedWidgets: Set<String> = []
 
     public init(tree: AnyJSON, registry: TemplateRegistry, warnings: [ConfigWarning], notes: [ConfigWarning]) {
         self.tree = tree; self.registry = registry; self.warnings = warnings; self.notes = notes
@@ -485,6 +488,7 @@ struct Expander {
                 if depth >= ConfigExpansion.maxDepth {
                     return error(path, "templates nest deeper than \(ConfigExpansion.maxDepth)", code: "template-cycle")
                 }
+                if written == "spotify", template.builtin, members["player"] == nil { members["player"] = .string("Spotify") }
                 let expanded = instance(members, template, path: path)
                 return widget(expanded, path: path, depth: depth + 1, chain: chain + [type])
             }

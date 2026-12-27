@@ -1,59 +1,59 @@
-ops 620 131 680 819
-ops/clock 900 179 120 123
-ops/clock/ring 900 179 120 120
-ops/clock/ring/0 900 179 120 120
-ops/clock/ring/0/0 925 217 70 44
-ops/clock/ring/0/0/0 925 217 70 32
-ops/clock/ring/0/0/0/0 925 217 52 32
-ops/clock/ring/0/0/0/1 980 234 15 11
-ops/clock/ring/0/0/1 936 250 49 11
-ops/clock/2 960 302 0 0
-ops/clock/2/empty 960 302 0 0
-ops/1 668 324 584 200
-ops/1/0 668 324 71 11
-ops/1/1 668 343 584 181
-ops/1/1/0 668 343 584 156
-ops/1/1/0/@claude/=claude 668 343 584 83
-ops/1/1/0/@claude/=claude/0 668 343 83 17
-ops/1/1/0/@claude/=claude/0/0 668 344 42 15
-ops/1/1/0/@claude/=claude/0/1 718 343 33 17
-ops/1/1/0/@claude/=claude/1 668 367 584 59
-ops/1/1/0/@claude/=claude/1/@5 hours 668 367 584 15
-ops/1/1/0/@claude/=claude/1/@5 hours/0 668 368 62 14
-ops/1/1/0/@claude/=claude/1/@5 hours/1 740 371 364 8
-ops/1/1/0/@claude/=claude/1/@5 hours/1/1 740 371 364 8
-ops/1/1/0/@claude/=claude/1/@5 hours/2 1114 367 36 15
-ops/1/1/0/@claude/=claude/1/@5 hours/3 1160 368 92 14
-ops/1/1/0/@claude/=claude/1/@Week 668 389 584 15
-ops/1/1/0/@claude/=claude/1/@Week/0 668 390 62 14
-ops/1/1/0/@claude/=claude/1/@Week/1 740 393 364 8
-ops/1/1/0/@claude/=claude/1/@Week/1/1 740 393 364 8
-ops/1/1/0/@claude/=claude/1/@Week/2 1114 389 36 15
-ops/1/1/0/@claude/=claude/1/@Week/3 1160 390 92 14
-ops/1/1/0/@claude/=claude/1/@Opus week 668 411 584 15
-ops/1/1/0/@claude/=claude/1/@Opus week/0 668 412 62 14
-ops/1/1/0/@claude/=claude/1/@Opus week/1 740 415 364 8
-ops/1/1/0/@claude/=claude/1/@Opus week/1/1 740 415 364 8
-ops/1/1/0/@claude/=claude/1/@Opus week/2 1114 411 36 15
-ops/1/1/0/@claude/=claude/1/@Opus week/3 1160 412 92 14
-ops/1/1/0/@codex/=codex 668 438 584 61
-ops/1/1/0/@codex/=codex/0 668 438 75 17
-ops/1/1/0/@codex/=codex/0/0 668 439 38 15
-ops/1/1/0/@codex/=codex/0/1 714 438 29 17
-ops/1/1/0/@codex/=codex/1 668 462 584 37
-ops/1/1/0/@codex/=codex/1/@5 hours 668 462 584 15
-ops/1/1/0/@codex/=codex/1/@5 hours/0 668 463 62 14
-ops/1/1/0/@codex/=codex/1/@5 hours/1 740 466 364 8
-ops/1/1/0/@codex/=codex/1/@5 hours/1/1 740 466 364 8
-ops/1/1/0/@codex/=codex/1/@5 hours/2 1114 462 36 15
-ops/1/1/0/@codex/=codex/1/@5 hours/3 1160 463 92 14
-ops/1/1/0/@codex/=codex/1/@Week 668 484 584 15
-ops/1/1/0/@codex/=codex/1/@Week/0 668 485 62 14
-ops/1/1/0/@codex/=codex/1/@Week/1 740 488 364 8
-ops/1/1/0/@codex/=codex/1/@Week/1/1 740 488 364 8
-ops/1/1/0/@codex/=codex/1/@Week/2 1114 484 36 15
-ops/1/1/0/@codex/=codex/1/@Week/3 1160 485 92 14
-ops/1/1/1 668 511 345 13
+ops 620 130 680 820
+ops/clock 900 178 120 123
+ops/clock/ring 900 178 120 120
+ops/clock/ring/0 900 178 120 120
+ops/clock/ring/0/0 925 216 70 44
+ops/clock/ring/0/0/0 925 216 70 32
+ops/clock/ring/0/0/0/0 925 216 52 32
+ops/clock/ring/0/0/0/1 980 233 15 11
+ops/clock/ring/0/0/1 936 249 49 11
+ops/clock/2 960 301 0 0
+ops/clock/2/empty 960 301 0 0
+ops/1 668 323 584 201
+ops/1/0 668 323 71 11
+ops/1/1 668 342 584 182
+ops/1/1/0 668 342 584 156
+ops/1/1/0/@claude/=claude 668 342 584 83
+ops/1/1/0/@claude/=claude/0 668 342 83 17
+ops/1/1/0/@claude/=claude/0/0 668 343 42 15
+ops/1/1/0/@claude/=claude/0/1 718 342 33 17
+ops/1/1/0/@claude/=claude/1 668 366 584 59
+ops/1/1/0/@claude/=claude/1/@5 hours 668 366 584 15
+ops/1/1/0/@claude/=claude/1/@5 hours/0 668 367 62 14
+ops/1/1/0/@claude/=claude/1/@5 hours/1 740 370 364 8
+ops/1/1/0/@claude/=claude/1/@5 hours/1/1 740 370 364 8
+ops/1/1/0/@claude/=claude/1/@5 hours/2 1114 366 36 15
+ops/1/1/0/@claude/=claude/1/@5 hours/3 1160 367 92 14
+ops/1/1/0/@claude/=claude/1/@Week 668 388 584 15
+ops/1/1/0/@claude/=claude/1/@Week/0 668 389 62 14
+ops/1/1/0/@claude/=claude/1/@Week/1 740 392 364 8
+ops/1/1/0/@claude/=claude/1/@Week/1/1 740 392 364 8
+ops/1/1/0/@claude/=claude/1/@Week/2 1114 388 36 15
+ops/1/1/0/@claude/=claude/1/@Week/3 1160 389 92 14
+ops/1/1/0/@claude/=claude/1/@Opus week 668 410 584 15
+ops/1/1/0/@claude/=claude/1/@Opus week/0 668 411 62 14
+ops/1/1/0/@claude/=claude/1/@Opus week/1 740 414 364 8
+ops/1/1/0/@claude/=claude/1/@Opus week/1/1 740 414 364 8
+ops/1/1/0/@claude/=claude/1/@Opus week/2 1114 410 36 15
+ops/1/1/0/@claude/=claude/1/@Opus week/3 1160 411 92 14
+ops/1/1/0/@codex/=codex 668 437 584 61
+ops/1/1/0/@codex/=codex/0 668 437 75 17
+ops/1/1/0/@codex/=codex/0/0 668 438 38 15
+ops/1/1/0/@codex/=codex/0/1 714 437 29 17
+ops/1/1/0/@codex/=codex/1 668 461 584 37
+ops/1/1/0/@codex/=codex/1/@5 hours 668 461 584 15
+ops/1/1/0/@codex/=codex/1/@5 hours/0 668 462 62 14
+ops/1/1/0/@codex/=codex/1/@5 hours/1 740 465 364 8
+ops/1/1/0/@codex/=codex/1/@5 hours/1/1 740 465 364 8
+ops/1/1/0/@codex/=codex/1/@5 hours/2 1114 461 36 15
+ops/1/1/0/@codex/=codex/1/@5 hours/3 1160 462 92 14
+ops/1/1/0/@codex/=codex/1/@Week 668 483 584 15
+ops/1/1/0/@codex/=codex/1/@Week/0 668 484 62 14
+ops/1/1/0/@codex/=codex/1/@Week/1 740 487 364 8
+ops/1/1/0/@codex/=codex/1/@Week/1/1 740 487 364 8
+ops/1/1/0/@codex/=codex/1/@Week/2 1114 483 36 15
+ops/1/1/0/@codex/=codex/1/@Week/3 1160 484 92 14
+ops/1/1/1 668 510 362 14
 ops/2 668 546 584 135
 ops/2/0 668 546 46 11
 ops/2/1 668 565 584 116

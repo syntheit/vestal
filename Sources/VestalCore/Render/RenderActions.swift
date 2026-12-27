@@ -159,11 +159,12 @@ extension RenderSession {
     }
 
     /// The built-in info popup (`vestal.info`): version, build, the
-    /// config file and its version, as the original InfoView showed them.
+    /// config file and its version, as the original InfoView showed them,
+    /// and the sources that fail.
     func openInfoPopup() {
         closePopup()
         guard case .success(let widget) = AnyJSON.parse(Data(Self.infoPopup(model).utf8)) else { return }
-        var expander = Expander(registry: model.expanded.registry, raw: model.widgets)
+        var expander = Expander(registry: .standard, raw: [:])
         let expanded = expander.widget(widget, path: "popup", depth: 0, chain: [])
         openPopup(expanded.objectValue ?? [:], width: 360)
         infoOpen = true
@@ -193,7 +194,8 @@ extension RenderSession {
                 { "type": "spacer" },
                 { "type": "text", "text": "esc", "background": "track", "radius": 4, "padding": [2, 6, 2, 6],
                   "style": { "size": 10, "weight": "medium", "color": "dim" } } ] },
-              { "type": "stack", "gap": 8, "width": "fill", "children": [\(rows.joined(separator: ", "))] } ] }
+              { "type": "stack", "gap": 8, "width": "fill", "children": [\(rows.joined(separator: ", "))] },
+              { "type": "problems" } ] }
             """
     }
 

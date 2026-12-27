@@ -11,7 +11,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | Charts | `bars`, `stackedBar`, `heatmap`, `timeline`, `image` |
 | Clocks | `analog`, `flip`, `matrix` (the faces of the `clock` preset) |
 | Sky | `moon` (the moon's phase) |
-| Built-in templates | `section`, `stat`, `badge`, and the original widgets `clock`, `systemBar`, `media` (alias `spotify`), `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage` (Claude and Codex plan usage), and the system presets `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, and the developer widgets `reviewQueue`, `ciStatus`, `commitActivity` and `flakeInputs`, and the homelab widgets `containers`, `tailnet`, `uptimeMonitors`, `backups` and `transfers`, and `headlines`, `cryptoTicker`, `watchlist`, `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits`, `homeAssistant` and `nowPlaying` (`vestal docs presets`) |
+| Built-in templates | `section`, `stat`, `badge`, and the original widgets `clock`, `systemBar`, `media` (alias `spotify`), `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage` (Claude and Codex plan usage), and the system presets `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, `problems` (the sources that fail), and the developer widgets `reviewQueue`, `ciStatus`, `commitActivity` and `flakeInputs`, and the homelab widgets `containers`, `tailnet`, `uptimeMonitors`, `backups` and `transfers`, and `headlines`, `cryptoTicker`, `watchlist`, `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits`, `homeAssistant` and `nowPlaying` (`vestal docs presets`) |
 | Your templates | any name under `templates` (`vestal docs templates`) |
 
 ## Fields every widget takes
@@ -29,7 +29,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `minWidth`, `maxWidth`, `minHeight`, `maxHeight` | number | none | |
 | `padding` | number or `[top, right, bottom, left]` | `0` | |
 | `background` | color | none | Painted behind the padded frame. |
-| `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
+| `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim@0.65`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
 | `radius` | number | `0` | Corner radius of the background and the border. |
 | `opacity` | 0 to 1 | `1` | |
 | `clip` | boolean | `false` | Clip the children to the frame. |
@@ -54,7 +54,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 ### `stack`
 
-Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`).
+Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`). `hideEmpty: true` is for a stack whose first child is a heading: the stack is hidden when none of its other children is drawn. A heading written without other children stays.
 
 ```json
 { "type": "stack", "gap": 4, "align": "center", "children": [

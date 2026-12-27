@@ -42,7 +42,7 @@ const CSS = `
 .vr-glyph{line-height:1;font-style:normal;font-weight:400;white-space:pre}
 .vr-action{cursor:pointer}
 .vr-scrim{position:absolute;left:0;top:0;width:100%;height:100%}
-.vr-card{position:absolute;border-radius:14px;overflow:hidden;background:rgba(30,31,38,.88);-webkit-backdrop-filter:blur(40px) saturate(1.4);backdrop-filter:blur(40px) saturate(1.4);box-shadow:0 12px 40px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.1)}
+.vr-card{position:absolute;border-radius:14px;overflow:hidden}
 .vr-card>.vr-cardin{position:absolute;left:0;top:0}
 .vr-dots{position:absolute;left:0;width:100%;display:flex;justify-content:center;gap:10px;pointer-events:none}
 .vr-dot{width:7px;height:7px;border-radius:50%;transition:background-color .2s ease-out}
@@ -272,7 +272,8 @@ class Mount {
     this.scrim.style.background = this.pal.css("scrim");
     const layout = new Layout(popup.node, this.measurer);
     const f = popupFrame(layout, popup.node, popup.width, this.W, this.H);
-    this.card.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;`;
+    this.card.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;background:${this.pal.css("bg")};` +
+      `box-shadow:0 12px 40px rgba(0,0,0,.5),inset 0 0 0 1px ${this.pal.css("text@0.1")};`;
     const frames = layout.place(popup.node, { x: 0, y: 0, w: f.w, h: f.h });
     this.cardRoot = syncNode(popup.node, { ...base, layout, frames }, this.cardRoot);
     if (this.cardRoot.parentNode !== this.cardIn) this.cardIn.appendChild(this.cardRoot);

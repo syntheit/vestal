@@ -152,6 +152,7 @@ public final class LinuxDashboard {
         installPointerLeave()
         installCloseRequest()
         aurora.tint = context.theme.backdropTint
+        aurora.cap = context.theme.theme.backdropCap
         aurora.onFailure = { [weak self] in self?.backdropUnavailable() }
         aurora.onBackdropBlurred = { [weak self] milliseconds in self?.logBackdrop(blurred: milliseconds) }
         applyThemeCSS()
@@ -268,6 +269,7 @@ public final class LinuxDashboard {
         aurora.ribbons = theme.background == "aurora"
         aurora.library = LibrarySettings(theme, still: Self.reducedMotion)
         aurora.tint = context.theme.backdropTint
+        aurora.cap = context.theme.theme.backdropCap
         // A reload away from `self` while shown drops the backdrop now; one
         // to `self` (or a new `blur`) takes effect at the next show, which
         // captures before it maps.

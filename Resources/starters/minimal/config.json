@@ -15,7 +15,7 @@
     "calendar": {
       "type": "calendar",
       "refresh": "5m",
-      "days": 1
+      "days": 2
     }
   },
   "widgets": {
@@ -39,7 +39,7 @@
       "children": [
         {
           "type": "text",
-          "text": "{{ $e.start | fmt_time(\"HH:mm\") }}",
+          "text": "{{ (($e.start | fmt_time(\"yyyy-MM-dd\") | to_epoch) - (now | fmt_time(\"yyyy-MM-dd\") | to_epoch)) / 86400 | if . <= 0 then \"\" elif . == 1 then \"Tomorrow \" else ($e.start | fmt_localized(\"EEEd\")) + \" \" end }}{{ $e.start | fmt_time(\"HH:mm\") }}",
           "style": {
             "size": 15,
             "font": "mono",
@@ -49,6 +49,7 @@
         {
           "type": "text",
           "text": "{{ $e.title }}",
+          "lines": 1,
           "style": {
             "size": 15,
             "weight": "medium"
@@ -72,7 +73,8 @@
       "title": "Main",
       "children": [
         "clock",
-        "next"
+        "next",
+        "sourceProblems"
       ]
     }
   }

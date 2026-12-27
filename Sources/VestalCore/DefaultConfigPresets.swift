@@ -18,18 +18,18 @@ public enum DefaultPresets {
     public static let json = #"""
     {
       "section": {
-        "description": "A titled block: upper-case header with a rule, then the children",
+        "description": "A titled block: upper-case header with a rule, then the children. Hidden when none of them is drawn",
         "params": {
           "title": { "type": "text", "default": "" },
           "children": { "type": "widgets", "default": [] },
           "gap": { "type": "number", "default": 8 }
         },
         "widget": {
-          "type": "stack", "gap": { "param": "gap" }, "align": "start", "width": "fill",
+          "type": "stack", "gap": { "param": "gap" }, "align": "start", "width": "fill", "hideEmpty": true,
           "children": [
             { "type": "row", "gap": 8, "width": "fill", "children": [
               { "type": "text", "text": { "param": "title" }, "style": { "size": 11, "weight": "bold", "color": "dim", "tracking": 1.5, "case": "upper" } },
-              { "type": "divider", "thickness": 0.5, "color": "dim" }
+              { "type": "divider" }
             ] },
             { "param": "children" }
           ]
@@ -94,7 +94,7 @@ public enum DefaultPresets {
       "clock": {
         "description": "Local time and date, with world clocks under them. The face parameter picks the look (vestal docs presets); mono is the default",
         "params": {
-          "face": { "type": "string", "default": "mono", "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix" },
+          "face": { "type": "string", "default": "mono", "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix. A theme.typeface, or theme.fonts.display, replaces the font of its own that a face has" },
           "worldClocks": { "type": "array", "default": [], "description": "[{\"label\": \"NYC\", \"tz\": \"America/New_York\"}]; clocks in the local zone or with an unknown zone are skipped" },
           "hour12": { "type": "any", "default": false, "description": "true: 12-hour times with AM/PM (1:46:38 PM, world clocks 1:46 PM); false: 24-hour (13:46:38, 13:46); \"auto\": whichever the system is set to" },
           "seconds": { "type": "any", "default": null, "description": "Show seconds. Default: the face's own (mono, condensed and rounded show them). analog: false, true or \"step\" (once a second) or \"sweep\" (every frame); flip: true shows small seconds tiles" },
@@ -200,7 +200,7 @@ public enum DefaultPresets {
       "keyValueList": {
         "description": "Labeled values picked from JSON sources. New configs: use keyValue.",
         "params": {
-          "source": { "type": "string", "description": "The items' default source" },
+          "source": { "type": "string", "default": "", "description": "The items' default source" },
           "items": { "type": "array", "required": true, "description": "The items: label, source, match, pick, picks, format" },
           "title": { "type": "text", "default": "{{ $widget | capitalize }}" }
         },
@@ -223,7 +223,7 @@ public enum DefaultPresets {
       "media": {
         "description": "What a music player is playing, with play/pause and the output volume",
         "params": {
-          "player": { "type": "string", "default": "Spotify" },
+          "player": { "type": "string", "default": "auto", "description": "A media source player name; auto: the first one playing (Spotify, then Music; MPRIS on Linux)" },
           "hideWhenOff": { "type": "boolean", "default": true }
         },
         "widget": {
@@ -236,7 +236,7 @@ public enum DefaultPresets {
               "weight": "fill", "size": 13, "color": "good", "action": { "media": "playPause" } },
             { "type": "switch", "width": "fill", "on": "if (.state // \"off\") == \"off\" then \"off\" else \"on\" end",
               "cases": {
-                "off": { "type": "text", "text": "{{ $player }}", "lines": 1, "style": { "size": 14, "weight": "medium", "color": "subtle" } },
+                "off": { "type": "text", "text": "{{ if $player == \"auto\" then \"Nothing playing\" else $player end }}", "lines": 1, "style": { "size": 14, "weight": "medium", "color": "subtle" } },
                 "on": { "type": "row", "gap": 4, "children": [
                   { "type": "text", "text": "{{ .title }}", "lines": 1, "style": { "size": 14, "weight": "medium" } },
                   { "type": "text", "text": "— {{ .artist }}", "lines": 1, "style": { "size": 14, "color": "subtle" } }
@@ -264,23 +264,24 @@ public enum DefaultPresets {
         "widget": {
           "type": "section", "title": { "param": "title" }, "spaceBefore": 24,
           "source": { "param": "source" },
-          "vars": { "events": "[.[]? | select(.end > now)] | sort_by(.start) | .[:$maxEvents]" },
+          "vars": { "events": "[.[]? | select(.end > now)] | sort_by(.start) | .[:$maxEvents]", "today": "now | fmt_time(\"yyyy-MM-dd\") | to_epoch" },
           "when": "$events | length > 0",
           "children": [
             {
               "type": "list", "gap": 8,
-              "items": "([$events | to_entries[] | select(.value.allDay | not) | .key] | first) as $ft | $events | to_entries | map(.value + {firstTimed: (.key == $ft)})",
-              "rowId": ".title + \"@\" + (.start | tostring)",
-              "row": { "type": "row", "gap": 10, "children": [
-                { "type": "text", "text": "{{ .start | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "when": ".allDay | not", "style": { "size": 12, "font": "mono", "color": "subtle" } },
-                { "type": "text", "text": "{{ .title }}", "style": { "size": 13, "weight": "medium" } },
+              "items": "([$events | to_entries[] | select(.value.allDay | not) | .key] | first) as $ft | $events | to_entries | map(.value + {firstTimed: (.key == $ft), day: (((.value.start | fmt_time(\"yyyy-MM-dd\") | to_epoch // $today) - $today) / 86400)}) | . as $rows | [range(length) | $rows[.] as $e | (if $e.day > 0 and (. == 0 or $rows[. - 1].day != $e.day) then {heading: (if $e.day == 1 then \"Tomorrow\" else $e.start | fmt_localized(\"EEEd\") end), start: $e.start} else empty end), $e]",
+              "rowId": "(.heading // .title) + \"@\" + (.start | tostring)",
+              "row": { "type": "row", "spaceBefore": { "expr": "if .heading then 14 else null end" }, "gap": 10, "children": [
+                { "type": "text", "text": "{{ .start | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "when": "(.heading // .allDay) | not", "style": { "size": 12, "font": "mono", "color": "subtle" } },
+                { "type": "text", "text": "{{ .title }}", "when": ".heading | not", "lines": 1, "style": { "size": 13, "weight": "medium" } },
                 { "type": "switch", "on": "if .allDay then \"allDay\" elif .firstTimed then \"next\" else \"\" end",
                   "cases": {
-                    "allDay": { "type": "text", "text": "today", "style": { "size": 12, "weight": "medium", "color": "accent" } },
+                    "allDay": { "type": "text", "text": "{{ if .day > 0 then \"all day\" else \"today\" end }}", "style": { "size": 12, "weight": "medium", "color": "accent" } },
                     "next": { "type": "text", "vars": { "mins": "(.start - now) / 60 | if . < 0 then ceil else floor end" },
                               "text": "{{ $mins | starts_in }}",
                               "style": { "size": 12, "weight": "medium", "color": { "expr": "if $mins <= 15 then \"warn\" else \"accent\" end" } } }
-                  } }
+                  } },
+                { "type": "text", "text": "{{ .heading }}", "when": ".heading", "style": { "size": 11, "weight": "semibold", "color": "subtle" } }
               ] }
             }
           ]
@@ -291,7 +292,7 @@ public enum DefaultPresets {
         "description": "Current weather and sun times from a JSON source",
         "params": {
           "source": { "type": "source", "required": true },
-          "fields": { "type": "object", "required": true, "description": "Legacy paths: location, region, condition, temp, sunrise, sunset" },
+          "fields": { "type": "object", "default": \#(DefaultConfig.weatherFields), "description": "Legacy paths: location, region, condition, temp, sunrise, sunset. Default: those of wttr.in's JSON; given ones are not filled up from it" },
           "units": { "type": "string", "default": "metric", "enum": ["metric", "imperial"] },
           "title": { "type": "text", "default": "Weather" }
         },
@@ -302,8 +303,8 @@ public enum DefaultPresets {
           "when": ". != null",
           "children": [
             { "type": "row", "gap": 12, "children": [
-              { "type": "text", "text": "{{ .location | titlecase }}", "style": { "size": 13, "weight": "medium" } },
-              { "type": "text", "text": "{{ .condition }}", "style": { "size": 13, "color": "subtle" } },
+              { "type": "text", "text": "{{ .location | titlecase }}", "lines": 1, "style": { "size": 13, "weight": "medium" } },
+              { "type": "text", "text": "{{ .condition }}", "lines": 1, "style": { "size": 13, "color": "subtle" } },
               { "type": "text", "text": "{{ .temp }}", "style": { "size": 13, "weight": "semibold", "font": "mono" } }
             ] },
             { "type": "row", "gap": 16, "when": ".sunrise != null or .sunset != null", "children": [
@@ -325,8 +326,8 @@ public enum DefaultPresets {
       "systemBar": {
         "description": "A row of system stats, with the privacy toggle at the right end",
         "params": {
-          "show": { "type": "array", "default": [], "description": "uptime, disk, battery, claudeUsage, codexUsage, network, privacy; empty shows every item but codexUsage" },
-          "privacy": { "type": "object", "description": "{command: [argv], stateFile: path}" },
+          "show": { "type": "array", "default": [], "description": "uptime, disk, battery, cpu, memory, temperature, claudeUsage, codexUsage, network, privacy; empty shows uptime, disk, battery, claudeUsage, network and privacy" },
+          "privacy": { "type": "object", "default": {}, "description": "{command: [argv], stateFile: path}" },
           "claudeSource": { "type": "source", "default": "claude", "description": "What the claudeUsage item reads" },
           "codexSource": { "type": "source", "default": "codex", "description": "What the codexUsage item reads" },
           "privacyKey": { "type": "string", "description": "The privacy toggle's key" },
@@ -335,7 +336,7 @@ public enum DefaultPresets {
         "widget": {
           "type": "row", "gap": 16, "height": 24, "width": "fill", "spaceBefore": 28,
           "source": "system", "loading": "show",
-          "vars": { "items": "(if ($show | length) == 0 then [\"uptime\", \"disk\", \"battery\", \"claudeUsage\", \"network\", \"privacy\"] else $show end) | map(select(. == \"uptime\" or . == \"disk\" or . == \"battery\" or . == \"claudeUsage\" or . == \"codexUsage\" or . == \"network\" or . == \"privacy\")) | uniq_by(.)" },
+          "vars": { "items": "(if ($show | length) == 0 then [\"uptime\", \"disk\", \"battery\", \"claudeUsage\", \"network\", \"privacy\"] else $show end) | uniq_by(.)" },
           "children": [
             {
               "type": "list", "direction": "row", "gap": 16,
@@ -361,13 +362,25 @@ public enum DefaultPresets {
                     "text": "{{ if .charging then \"charging\" else (.remaining / 60 | floor | if . >= 60 then \"\\(. / 60 | floor)h \\(. % 60)m\" else \"\\(.)m\" end) end }}",
                     "style": { "size": 11, "color": "dim" } }
                 ] },
+                "cpu": { "type": "row", "gap": 5, "input": "$data", "children": [
+                  { "type": "icon", "name": "cpu", "size": 10, "color": "dim" },
+                  { "type": "text", "text": "{{ if .cpu.percent == null then \"–\" else \"\\(.cpu.percent | round)%\" end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                ] },
+                "memory": { "type": "row", "gap": 5, "input": "$data", "children": [
+                  { "type": "icon", "name": "memory", "size": 10, "color": "dim" },
+                  { "type": "text", "text": "{{ if .memory.percent == null then \"–\" else \"\\(.memory.percent | round)%\" end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                ] },
+                "temperature": { "type": "row", "gap": 5, "input": "$data", "when": ".temperature.cpu != null", "children": [
+                  { "type": "icon", "name": "thermometer-simple", "size": 10, "color": "dim" },
+                  { "type": "text", "text": "{{ .temperature.cpu | round }}°", "style": { "size": 12, "font": "mono", "color": { "expr": "if .temperature.cpu >= 80 then \"bad\" else \"subtle\" end" } } }
+                ] },
                 "claudeUsage": { "type": "claudeItem", "source": { "param": "claudeSource" }, "loading": "show" },
                 "codexUsage": { "type": "claudeItem", "icon": "terminal-window", "source": { "param": "codexSource" }, "loading": "show" },
                 "network": { "type": "row", "gap": 5, "input": "$data", "children": [
                   { "type": "icon", "name": "arrow-down", "size": 9, "color": "dim" },
-                  { "type": "text", "text": "{{ .network.rx // 0 | fmt_rate }}", "style": { "size": 12, "font": "mono", "color": "subtle" } },
+                  { "type": "text", "text": "{{ if .network.rx == null then \"–\" else (.network.rx | fmt_rate) end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } },
                   { "type": "icon", "name": "arrow-up", "size": 9, "color": "dim" },
-                  { "type": "text", "text": "{{ .network.tx // 0 | fmt_rate }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
+                  { "type": "text", "text": "{{ if .network.tx == null then \"–\" else (.network.tx | fmt_rate) end }}", "style": { "size": 12, "font": "mono", "color": "subtle" } }
                 ] }
               } }
             },

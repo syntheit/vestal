@@ -151,7 +151,7 @@ secrets:
 
 `--json` gives the same as data: `sources.<type>.{backend, ok, detail}` (plus `players` for media and `null`, the `system` fields this machine can't read), `icons`, `screenshot.supported`, `hotkey.supported`, `programs[].{program, found, path, usedBy}`, `missing` and `secrets.<name>.{kind, ok, detail, usedBy}` (never a value). `vestal capabilities` tells you, before you write anything, whether `media` has a player (and which names work), whether the calendar has a backend, whether `wpctl` or `playerctl` is missing, whether each declared secret and `ics` file can be read, and whether `vestal screenshot` can draw here. Read it first: a widget over a source that can't work here only wastes the user's screen.
 
-Without any config, the dashboard shows the defaults: `clock`, `systemBar`, `media`, `agenda`, `systems`, `weather` in view `main`, from the sources `system`, `media`, `calendar` and `weather` (`claude` and `codex` are defined too, for plan usage: `vestal docs ai-usage`).
+Without any config, the dashboard shows the defaults: `clock`, `systemBar`, `media`, `agenda`, `systems`, `weather` and `sourceProblems` (the sources that fail, hidden when all is well) in view `main`, from the sources `system`, `media`, `calendar` and `weather` (`claude` and `codex` are defined too, for plan usage: `vestal docs ai-usage`).
 
 ### Step 2: inspect the data
 
@@ -373,7 +373,7 @@ Widgets (`vestal docs widgets`, `vestal docs widget/<type>`):
 |---|---|
 | Containers | `stack`, `row`, `grid`, `list`, `table`, `switch` |
 | Primitives | `text`, `icon`, `progress`, `gauge`, `sparkline`, `keyValue`, `divider`, `spacer`, the charts `bars`, `stackedBar`, `heatmap`, `timeline`, `image`, the clocks `analog`, `flip`, `matrix` and the moon's phase `moon` |
-| Presets | `section`, `stat`, `badge`, `clock`, `systemBar`, `media`, `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage`, `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, and for developers `reviewQueue`, `ciStatus`, `commitActivity`, `flakeInputs`, and for a home server `containers`, `tailnet`, `uptimeMonitors`, `backups`, `transfers`, and for feeds and markets `headlines`, `cryptoTicker`, `watchlist`, `homeAssistant`, `nowPlaying`, and for the day `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits` (GitHub ones read the `github` secret: `gh auth token` unless defined; `vestal docs presets`) |
+| Presets | `section`, `stat`, `badge`, `clock`, `systemBar`, `media`, `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage`, `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, `problems`, and for developers `reviewQueue`, `ciStatus`, `commitActivity`, `flakeInputs`, and for a home server `containers`, `tailnet`, `uptimeMonitors`, `backups`, `transfers`, and for feeds and markets `headlines`, `cryptoTicker`, `watchlist`, `homeAssistant`, `nowPlaying`, and for the day `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits` (GitHub ones read the `github` secret: `gh auth token` unless defined; `vestal docs presets`) |
 
 Every widget takes `source`, `input`, `vars`, `when`, `style`, `width`/`height` (`"fill"`), `spaceBefore`, `action`, `key`.
 
@@ -759,7 +759,7 @@ User (on Linux): *"Show my work calendar (synced by vdirsyncer) and the family c
     }
   },
   "widgets": {
-    "agenda": { "type": "agendaList", "source": "calendar", "title": "Today", "maxEvents": 6 }
+    "agenda": { "type": "agendaList", "source": "calendar", "title": "Agenda", "maxEvents": 6 }
   },
   "views": { "main": { "children": ["clock", "systemBar", "agenda", "weather"] } }
 }
@@ -1405,7 +1405,7 @@ Anywhere a color goes:
 | Form | Example |
 |---|---|
 | A palette name | `"accent"`, `"good"`, `"warn"`, `"bad"`, `"subtle"`, `"dim"`, `"blue"`, `"purple"` |
-| Hex, optionally with alpha | `"#7aa1f7"`, `"#7aa1f780"` |
+| Hex, optionally with alpha | `"#7aa1f7"`, `"#7aa1f780"`, `"#fff"`, `"#fff8"` |
 | A color at an opacity | `"accent@0.15"` |
 | Thresholds | `{"steps": [[0, "good"], [70, "warn"], [90, "bad"]]}`: the last step at or under the value |
 | An expression | `{"expr": "if .ok then \"good\" else \"bad\" end"}` |
@@ -1663,7 +1663,7 @@ For every widget, vestal records the sources it reads (its `source`, `$sources.<
 }
 ```
 
-Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function. A function may call the others; a cycle is an error.
+Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function, except one that came after 0.5.0: then yours wins, with an info note. A function may call the others; a cycle is an error.
 
 ## Trying an expression
 
@@ -1939,6 +1939,7 @@ Arguments see the piped input, not the row: inside `now | fmt_time("HH:mm"; …)
 | `meeting_link` | a calendar entry (`url`, `location`, `notes`) or text → the link that joins the meeting, or `null`. Links to Zoom, Google Meet, Microsoft Teams, Webex and a few other call services win, wherever they are, else the first `http(s)` link; fields are scanned in the order url, location, notes. | `{url: null, notes: "Join: https://us02web.zoom.us/j/123."} \| meeting_link` → `"https://us02web.zoom.us/j/123"` |
 | `pct(part; whole)` | `100 * part / whole`, `null` when `whole` is 0 | `pct(.used; .total)` |
 | `meta(name)` | a source's metadata, as `$meta`: `{name, fetchedAt, age, ok, error, stale, loaded}` | `meta("weather").age` |
+| `problems` | the sources that fail among those that a view, popup, key or the background can read: `[{name, label, error, fetchedAt, age}]`, sorted by `label` (the `name`, or for an inline source its host, file or program). It doesn't count as reading them. The [`problems`](presets.md#problems) preset draws it | `problems \| length` |
 | `history(source; name)` | the same as `$history[source][name]` | `history("stats"; "cpu") \| last` |
 | `history_times(source; name)` | the epoch times of those samples | |
 | `path_get(path)` | resolves a dot path (`rates.EUR`, `list[0].x`) against the input | `path_get("rates.EUR")` |
@@ -2081,7 +2082,7 @@ Where bindings come from, highest precedence first:
 4. the top-level `keys`, and the views' `key` shorthands;
 5. `left` and `right`, which go to the previous and next page, and `tab` and `shift+tab`, which cycle the pages (`vestal docs views`).
 
-`escape` (close the popup, else hide the dashboard) and `alt+i` (the info popup) are reserved: binding them is an error.
+`escape` (close the popup, else hide the dashboard) and `alt+i` (the info popup: version, config file and the sources that fail) are reserved: binding them is an error.
 
 Holding a key runs its action once, except for moving through the pages, `view` actions and volume steps, which go on. For another action to go on, such as a brightness command, give it `"repeat": true` (`vestal docs actions`).
 
@@ -2103,13 +2104,13 @@ The presets are templates that ship with vestal, written in the same config lang
 
 Every preset ships a sample (its config and data, drawn by `vestal gallery`): `vestal docs samples`, and `docs/reference/samples.md` for the format. A new preset must ship one.
 
-A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole.
+A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole (a preset that came after 0.5.0 gives way without it).
 
 ## General-purpose
 
 ### `section`
 
-A titled block: the title in upper case (size 11, bold, `dim`, tracking 1.5) followed by a thin rule, then `children`. It fills the width.
+A titled block: the title in upper case (size 11, bold, `dim`, tracking 1.5) followed by a thin rule, then `children`. It fills the width. When none of its children is drawn, because their data has not arrived for example, the title is hidden too; a `section` written without `children` is a title by itself.
 
 ```json
 { "type": "section", "title": "Disks", "source": "system", "children": [
@@ -2135,7 +2136,7 @@ A small pill: `text` (size 10, semibold) in `color`, on `color` at 15%, with an 
 
 ## System
 
-Widgets over the detail fields of the `system` source (`vestal docs source/system`). All but `topProcesses` take `source` (default `system`: any source in the `system` shape, such as a named copy or a remote host mapped to it) and hide themselves when the machine can't give their data.
+Widgets over the detail fields of the `system` source (`vestal docs source/system`), and `problems`. All but `topProcesses` and `problems` take `source` (default `system`: any source in the `system` shape, such as a named copy or a remote host mapped to it) and hide themselves when the machine can't give their data.
 
 ### `cpuCores`
 
@@ -2198,20 +2199,19 @@ programs.vestal.settings = {
 
 ### `networkRates`
 
-Download and upload: the rate with its unit (`4.8 MB/s`) and a sparkline of the last `minutes` minutes (a sample every 3 seconds, kept across restarts), then a line with today's totals (`today 18.2 GB down, 1.4 GB up`), the interface's name when the source names exactly one `interfaces`, and the history's length. The histories record on the source, which samples only while the dashboard is shown.
+Download and upload: the rate with its unit (`4.8 MB/s`) and a sparkline of the last `samples` (one every 3 seconds, kept across restarts), then a line with today's totals (`today 18.2 GB down, 1.4 GB up`), the interface's name when the source names exactly one `interfaces`, and the history's length (`last 3m`, right for a source that refreshes at least every 3 seconds, as `system` does). The histories record on the source, which samples only while the dashboard is shown.
 
 | Parameter | Default | |
 |---|---|---|
 | `source` | `system` | |
-| `minutes` | `3` | Only the label: the history's length is `samples`. |
-| `samples` | `60` | Samples kept per sparkline, at most 10000 (20 per minute). |
+| `samples` | `60` | Samples kept per sparkline, at most 10000 (20 per minute). `minutes`, which only changed the label, is accepted and ignored. |
 
 ```json
 { "type": "networkRates" }
 ```
 
 ```nix
-programs.vestal.settings.views.main.children = [ { type = "networkRates"; minutes = 10; samples = 200; } ];
+programs.vestal.settings.views.main.children = [ { type = "networkRates"; samples = 200; } ];
 ```
 
 ### `topProcesses`
@@ -2246,6 +2246,24 @@ A ring with the charge and "On battery", "Charging" or "Plugged in" under it; th
 
 ```nix
 programs.vestal.settings.views.main.children = [ { type = "batteryPower"; } ];
+```
+
+### `problems`
+
+The sources that fail, one per row: its name, the reason, and the age of the data still shown when that is a minute or more. A widget without data is hidden, so this is where you see that it is broken and not empty. It lists only sources that something on your dashboard can read, on any view, and never makes vestal fetch one. Hidden when all is well.
+
+The default dashboard and the first or main page of every starter end with it, as the widget `sourceProblems`; `"widgets": {"sourceProblems": null}` removes it. In a view with its own `children`, add `"sourceProblems"` at the end. `alt+i` shows the same rows.
+
+| Parameter | Default | |
+|---|---|---|
+| `limit` | `5` | At most this many sources; the rest are counted. |
+
+```json
+{ "type": "problems" }
+```
+
+```nix
+programs.vestal.settings.views.main.children = [ "clock" "agenda" "sourceProblems" ];
 ```
 
 ## Developer widgets
@@ -2360,11 +2378,11 @@ These are the original widget types, kept as presets.
 
 The local time (size 56, ultralight, mono), the date, and `worldClocks` under them: `[{"label": "NYC", "tz": "America/New_York"}]`. A world clock in the local zone, or with an unknown zone, is skipped. Times are 24-hour on every system (`13:46:38`); `hour12: true` shows `1:46:38 PM`, and `hour12: "auto"` follows the system's 12 or 24 hour setting (macOS: the user's time format; Linux: `LC_ALL`, `LC_TIME` or `LANG`). The date follows the locale.
 
-`face` picks the look. The text faces (`mono` through `breathe`) are built from `text`, `row`, `stack`, `list`, `progress` and `icon`, shows the world clocks, and sets its time in the `display` font role (`vestal docs styling`): the theme's `display` family (a `typeface` or `theme.fonts.display`) when it sets one, else the face's own, which ships with vestal. `theme.density: "compact"` draws every face, about two thirds the size (flip on smaller tiles, analog and ring about 120 points across), with the date and up to three world clocks on one line; `worldStyle: "chips"` draws a plain row there.
+`face` picks the look. The text faces (`mono` through `breathe`) are built from `text`, `row`, `stack`, `list`, `progress` and `icon`. Each shows the world clocks and sets its time in the `display` font role (`vestal docs styling`): the theme's `display` family (a `typeface` or `theme.fonts.display`) when it sets one, else the face's own, which ships with vestal. `theme.density: "compact"` draws every face, about two thirds the size (flip on smaller tiles, analog and ring about 120 points across), with the date and up to three world clocks on one line; `worldStyle: "chips"` draws a plain row there.
 
 | `face` | Looks like | Own family (point size) | Parameters it reads |
 |---|---|---|---|
-| `mono` | Today's clock: time with seconds, the date, world clocks. The default. | the `mono` role (56) | `seconds`, `date`, `hour12` |
+| `mono` | Today's clock: time with seconds, the date, world clocks. The default. | the `mono` role (56) | `seconds`, `date`, `size`, `hour12` |
 | `thin` | Hairline hours and minutes, the date in spaced capitals. | Inter Tight 100 (168) | `seconds`, `date`, `size`, `hour12` |
 | `stacked` | Hours over minutes, the minutes in `minutesColor`; weekday, date, a seconds bar and a column of world clocks beside. | Space Grotesk 300 (128) | `minutesColor`, `secondsBar`, `date`, `size`, `hour12` |
 | `serif` | A magazine time; `date: "words"` writes the date out; world cities set like a byline. | Instrument Serif (136) | `date`, `seconds`, `size`, `hour12` |
@@ -2394,19 +2412,19 @@ The drawn faces (`analog`, `flip`, `ring`, `matrix`) are the same `face` paramet
 
 ### `systemBar`
 
-A row of this machine's stats from the `system` source. `show` lists the items left to right: `uptime`, `disk`, `battery`, `claudeUsage`, `codexUsage`, `network`, `privacy` (absent or empty: all but codexUsage; `privacy` only shows when it is configured). `privacy` is `{"command": [argv], "stateFile": "path"}`: a microphone and camera toggle drawn at the right end, green while the state file exists, which runs the command on click (and on `p`, in the default view). `claudeSource` and `codexSource` name the sources of the Claude and Codex usage items. `trailing` is a list of extra widgets drawn at the right end after the privacy toggle, such as per-device mic and camera toggles with their own `source`, `action` and `key`.
+A row of this machine's stats from the `system` source. `show` lists the items left to right: `uptime`, `disk`, `battery`, `cpu`, `memory`, `temperature` (of the CPU; hidden without a sensor), `claudeUsage`, `codexUsage`, `network`, `privacy` (absent or empty: `uptime`, `disk`, `battery`, `claudeUsage`, `network` and `privacy`; `privacy` only shows when it is configured). `privacy` is `{"command": [argv], "stateFile": "path"}`: a microphone and camera toggle drawn at the right end, green while the state file exists, which runs the command on click (and on `p`, in the default view). `claudeSource` and `codexSource` name the sources of the Claude and Codex usage items. `trailing` is a list of extra widgets drawn at the right end after the privacy toggle, such as per-device mic and camera toggles with their own `source`, `action` and `key`.
 
 ### `media`
 
-What a music player is playing, with play/pause (click the icon) and the output volume (click to mute). `player` (default `Spotify`) and `hideWhenOff` (default `true`). Alias: `spotify`. For player names on Linux, see `vestal docs source/media`.
+What a music player is playing, with play/pause (click the icon) and the output volume (click to mute). `player` (default `auto`: on Linux the first MPRIS player that plays, a browser too; on macOS Spotify, then Music) and `hideWhenOff` (default `true`). The type `spotify` is this one with `player` `Spotify`. For player names on Linux, see `vestal docs source/media`.
 
 ### `agendaList`
 
-The next `maxEvents` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. Hidden when there are no events left.
+The next `maxEvents` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
 
 ### `systemHealth`
 
-Hosts under `title` (`Systems`), each a row with CPU and RAM bars, temperature and uptime. `hosts`: `{"name", "url"}` for a remote host polled through `provider` (default `foyer`), `{"source": "local"}` for this machine, or `{"name", "source": "<a source>"}` whose data is a foyer health payload. Each row gets a key (the first free letter of its name, or `key`) that opens the host's detail popup (`hostDetail`), as does a click. An offline host shows a red dot.
+Hosts under `title` (`Systems`), each a row with CPU and RAM bars, temperature and uptime. `hosts`: `{"name", "url"}` for a remote host polled through `provider` (default `foyer`), `{"source": "local"}` for this machine, or `{"name", "source": "<a source>"}` whose data is a foyer health payload. Each row gets a key (`key`, or the first free letter of its name, never `p` or `i`) that opens the host's detail popup (`hostDetail`), as does a click. An offline host shows a red dot.
 
 ### `keyValueList`
 
@@ -2414,7 +2432,7 @@ Labeled values picked out of JSON sources with dot paths: `items` of `{label, so
 
 ### `weatherCard`
 
-Current weather from `source` with dot paths in `fields` (`location`, `region`, `condition`, `temp`, `sunrise`, `sunset`); `units` (`metric` or `imperial`) picks the °C or °F suffix.
+Current weather from `source` with dot paths in `fields` (`location`, `region`, `condition`, `temp`, `sunrise`, `sunset`). Without `fields` it reads the JSON of wttr.in; with them it shows those you give and no others. Hidden when none of the paths leads to anything. `units` (`metric` or `imperial`) only picks the °C or °F suffix.
 
 ### `claudeUsage`
 
@@ -2498,7 +2516,7 @@ Under Home Manager: `programs.vestal.settings.sources.forecast = { type = "openM
 
 ### `aiPlan`
 
-Claude and Codex plan windows, one full-width bar each: the label (`5 hours`, `Week`, and a `<model> week` for each of Claude's per-model windows), the percentage and when it resets (`resets 19:20` within a day, else `resets Wed`). The weekly bars carry a white tick where usage would be at an even pace through the week: the elapsed share of the window, found from `resetsAt` (the windows are 5 hours and 7 days long). A bar turns red from 90%. A plan badge follows the service's name when known: Codex says its plan; Claude's usage endpoint doesn't, so set `claudePlan`. A service with no data yet is left out. See `vestal docs ai-usage`.
+Claude and Codex plan windows, one full-width bar each: the label (`5 hours`, `Week`, and a `<model> week` for each of Claude's per-model windows), the percentage and when it resets (`resets 19:20` within a day, else `resets Wed`). The weekly bars carry a white tick where usage would be at an even pace through the week: the elapsed share of the window, found from `resetsAt` (the windows are 5 hours and 7 days long). A bar turns red from 90%. A plan badge follows the service's name when known: Codex says its plan; Claude's usage endpoint doesn't, so set `claudePlan`. A service with no data yet is left out; without any, so is the line about the tick. See `vestal docs ai-usage`.
 
 | Parameter | Default | |
 |---|---|---|
@@ -2883,7 +2901,7 @@ programs.vestal.settings = {
 
 ### `nextMeeting`
 
-The next timed event that has not ended, with the time left (`in 15m`, in the warning color from `warn` minutes before it, `now` while it runs), its times, `video call` or its location, and the first line of its notes. When the event has a call link, a Join button and a copy hint show: `J` opens the link (and hides the dashboard) and `C` copies it. Without a link there are no buttons and the keys are free. Hidden when nothing is left today.
+The next timed event that has not ended, with the time left (`in 15m`, in the warning color from `warn` minutes before it, `now` while it runs), its times (after `Tomorrow` or the weekday when it is not today), `video call` or its location, and the first line of its notes. When the event has a call link, a Join button and a copy hint show: `J` opens the link (and hides the dashboard) and `C` copies it. Without a link there are no buttons and the keys are free. Hidden when nothing is left in the days the source reads (`days`, 1).
 
 The link is found by `meeting_link` (`vestal docs functions`) in the event's `url`, `location` and `notes`: a link to Zoom, Google Meet, Microsoft Teams, Webex and a few other call services wins wherever it is, else the first `https` link. The calendar's own fields give them: EventKit's URL and notes, `.ics` `URL`, `CONFERENCE`, `X-GOOGLE-CONFERENCE` and `DESCRIPTION`, the same through CalDAV, and Thunderbird's URL and description. Notes are kept to 4000 characters.
 
@@ -3199,7 +3217,7 @@ vestal turns config and data into a resolved tree of nodes, and a UI only draws 
   "visible": true,
   "theme": {
     "background": "aurora",
-    "colors": { "text": "#ffffffff", "subtle": "#ffffff80", "dim": "#ffffff4d", "accent": "#7aa1f7ff", "…": "…" },
+    "colors": { "text": "#ffffffff", "subtle": "#ffffffa6", "dim": "#ffffff76", "accent": "#7aa1f7ff", "…": "…" },
     "fonts": { "sans": null, "mono": null, "rounded": null },
     "icons": { "set": "phosphor", "fonts": { "regular": "Phosphor", "fill": "Phosphor-Fill" } }
   },
@@ -3218,7 +3236,7 @@ vestal turns config and data into a resolved tree of nodes, and a UI only draws 
 | `theme.colors` | Every palette name a node may use, resolved to `#rrggbbaa`. |
 | `theme.fonts` | A family per role (`sans`, `mono`, `rounded`, and `display` when set: the clock and big-number family); `null` is the platform default. The config's `typeface` is already resolved into it. A text node's `font` is a role or a family name. |
 | `theme.icons` | The icon font family per weight; `mode` (`native` or `phosphor`) when the config sets `theme.icons`. |
-| `theme.dim` | The config's `theme.dim`, clamped to 0 to 1, when it sets one: the opacity of `bg` over the blurred desktop for `aurora` and `blur`. Absent: the UI's default (0.5 in the GTK UI; no tint in the macOS UI). |
+| `theme.dim` | The config's `theme.dim`, clamped to 0 to 1, when it sets one: the opacity of `bg` over the blurred desktop for `aurora` and `blur`. Absent: the UI's default (0.5 in the GTK UI, which then also limits how bright its own blur is; no tint in the macOS UI). |
 | `theme.backdrop` | The config's `theme.backdrop` (`self`, `compositor` or `none`) when it sets one. Absent: `self` in the GTK UI where the compositor can capture the screen; the macOS UI ignores it. |
 | `theme.blur` | The config's `theme.blur`, clamped to 0 to 200, when it sets one: the radius in points of the GTK UI's own blur. Absent: 48. |
 | `theme.background` | The background's name (`aurora`, `blur`, `none` or one of `vestal docs styling`). |
@@ -4106,7 +4124,7 @@ programs.vestal.starter = "agentops";
 | `background` | `aurora` | `aurora` (animated, over the blurred desktop), `blur` (the blurred desktop), `none` (the palette's `bg`), or a background of the library ([below](#backgrounds)) as a name or an object `{ "type": ..., ... }`. A UI that can't draw the aurora draws `blur`. |
 | `backgroundFPS` | `30` | Frames a second of the aurora or a library background, 1 to 60. |
 | `backgroundResolution` | per background | The share of the screen's pixels a library background renders at, 0.1 to 1, scaled up to fit. The default is in the table below. |
-| `dim` | Linux `0.5`, macOS none | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `aurora` and `blur`. About `0.75` to `0.85` hides busy windows behind the dashboard. macOS by default keeps the material's own tint; set, it adds `bg` over it. On Linux it lies over vestal's own blur (`backdrop` `self`), or over the compositor's (`compositor`), where it is the knob for how much shows through: Hyprland can't set blur strength per layer, and below its `ignore_alpha` (0.3 by default) it blurs only behind the aurora's ribbons, not the tint (check-config warns). Clamped to 0 to 1. |
+| `dim` | Linux `0.5`, macOS none | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `aurora` and `blur`. About `0.75` to `0.85` hides busy windows behind the dashboard. macOS by default keeps the material's own tint; set, it adds `bg` over it. On Linux it lies over vestal's own blur (`backdrop` `self`), or over the compositor's (`compositor`), where it is the knob for how much shows through: Hyprland can't set blur strength per layer, and below its `ignore_alpha` (0.3 by default) it blurs only behind the aurora's ribbons, not the tint (check-config warns). Over a bright desktop that is not enough to read by, so without `dim` vestal also darkens its own blur (`backdrop` `self`) to at most 30% brightness, unless the palette is light. Clamped to 0 to 1. |
 | `backdrop` | Linux `self` | Linux only (macOS ignores it). `self`: vestal captures the output it is about to cover right before it shows and blurs it itself, heavily, under `bg` at `dim` (the window is opaque). `compositor`: a translucent window over the compositor's blur. `none`: translucent, no blur. Without screen capture (`ext-image-copy-capture-v1` or `wlr-screencopy-unstable-v1`) a show falls back to `compositor`. |
 | `blur` | `48` | Linux, `backdrop` `self`: the blur radius in points, 0 to 200. |
 | `palettes` | none | Name → `{ "extends": "<palette>", "colors": { name: color } }`. |
@@ -4225,8 +4243,8 @@ Prefer the semantic names; they follow the palette. `tokyo-night`, the only buil
 | Name | Kind | Value |
 |---|---|---|
 | `text` | semantic | `#ffffff` |
-| `subtle` | semantic | `#ffffff80` (white 50%) |
-| `dim` | semantic | `#ffffff4d` (white 30%) |
+| `subtle` | semantic | `#ffffffa6` (white 65%) |
+| `dim` | semantic | `#ffffff76` (white 46%) |
 | `accent` | semantic | `#7aa1f7` |
 | `good` | semantic | `#73cf8f` (as `green`) |
 | `warn` | semantic | `#e3c975` (as `yellow`) |
@@ -4242,7 +4260,7 @@ Wherever a color goes (`color`, `background`, `trackColor`, `iconColor`, `fill`,
 | Form | Example | |
 |---|---|---|
 | name | `"good"`, `"brand"` | A palette name. An unknown one is a check-config error and draws as `text`. |
-| hex | `"#7aa1f7"`, `"#7aa1f780"`, `"#fff"` | sRGB, optional alpha. |
+| hex | `"#7aa1f7"`, `"#7aa1f780"`, `"#fff"`, `"#fff8"` | sRGB, optional alpha. |
 | with alpha | `"accent@0.15"`, `"#ffffff@0.2"` | Multiplies the alpha. |
 | steps | `{ "steps": [[0, "good"], [70, "warn"], [90, "bad"]], "of": ".cpu.percent" }` | The last stop whose threshold ≤ the number. `of` defaults to `$value`, the widget's own value. |
 | expr | `{ "expr": "if .ok then \"good\" else \"bad\" end" }` | Must give one of the forms above. |
@@ -4349,7 +4367,7 @@ Templates are expanded once, when the config loads, before anything is checked o
 5. Common widget fields on the instance (`source`, `when`, `width`, `spaceBefore`, `action`, …; `vestal docs widgets`) apply to the expanded root and win over the body's, except that `vars` merge, and a parameter named like a common field takes it instead.
 6. An instance key that is neither a parameter nor a common field is a warning with a did-you-mean. A missing `required` parameter or a value of the wrong type is an error, and that widget isn't shown.
 7. Templates may use templates, 16 deep at most. One that leads back to itself is an error; putting a `section` inside a `section` is not.
-8. A template may not take a primitive's name (`text`, `list`, …). A template named like a built-in is an error unless it sets `"override": true`, which replaces the built-in whole. To build on a preset, give yours a new name and use the preset inside it.
+8. A template may not take a primitive's name (`text`, `list`, …). A template named like a built-in is an error unless it sets `"override": true`, which replaces the built-in whole. Yours also wins over a built-in that came after 0.5.0; `check-config` then has an info note. To build on a preset, give yours a new name and use the preset inside it.
 
 Reserved variable names (`value`, `data`, `item`, …; `vestal docs expressions`) can't be data parameter names.
 
@@ -4480,7 +4498,7 @@ programs.vestal.settings = {
 
 ## Popups
 
-One popup at a time, opened by a `popup` action (`vestal docs actions`). The UI draws it centered over a `scrim` backdrop, in a card (`bg`, radius 14, a thin white border). Escape or a click on the backdrop closes it. Its content is an ordinary widget tree and updates live; its node ids start with `popup/`, so don't name a view `popup` (check-config warns).
+One popup at a time, opened by a `popup` action (`vestal docs actions`). The UI draws it centered over a `scrim` backdrop, in a card (`bg`, radius 14, a thin border of `text` at 10%). Escape or a click on the backdrop closes it. Its content is an ordinary widget tree and updates live; its node ids start with `popup/`, so don't name a view `popup` (check-config warns).
 
 """#,
         "widgets": #"""
@@ -4497,7 +4515,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | Charts | `bars`, `stackedBar`, `heatmap`, `timeline`, `image` |
 | Clocks | `analog`, `flip`, `matrix` (the faces of the `clock` preset) |
 | Sky | `moon` (the moon's phase) |
-| Built-in templates | `section`, `stat`, `badge`, and the original widgets `clock`, `systemBar`, `media` (alias `spotify`), `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage` (Claude and Codex plan usage), and the system presets `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, and the developer widgets `reviewQueue`, `ciStatus`, `commitActivity` and `flakeInputs`, and the homelab widgets `containers`, `tailnet`, `uptimeMonitors`, `backups` and `transfers`, and `headlines`, `cryptoTicker`, `watchlist`, `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits`, `homeAssistant` and `nowPlaying` (`vestal docs presets`) |
+| Built-in templates | `section`, `stat`, `badge`, and the original widgets `clock`, `systemBar`, `media` (alias `spotify`), `agendaList`, `systemHealth`, `keyValueList`, `weatherCard`, `claudeUsage`, `aiUsage` (Claude and Codex plan usage), and the system presets `cpuCores`, `memoryBreakdown`, `diskBreakdown`, `networkRates`, `topProcesses`, `batteryPower`, `problems` (the sources that fail), and the developer widgets `reviewQueue`, `ciStatus`, `commitActivity` and `flakeInputs`, and the homelab widgets `containers`, `tailnet`, `uptimeMonitors`, `backups` and `transfers`, and `headlines`, `cryptoTicker`, `watchlist`, `dayTimeline`, `nextMeeting`, `focusTimer`, `todoFile`, `habits`, `homeAssistant` and `nowPlaying` (`vestal docs presets`) |
 | Your templates | any name under `templates` (`vestal docs templates`) |
 
 ## Fields every widget takes
@@ -4515,7 +4533,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `minWidth`, `maxWidth`, `minHeight`, `maxHeight` | number | none | |
 | `padding` | number or `[top, right, bottom, left]` | `0` | |
 | `background` | color | none | Painted behind the padded frame. |
-| `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
+| `border` | object | none | `{"color": "accent@0.6", "width": 1}`: an outline along the padded frame, following `radius`. `color` defaults to `dim@0.65`, `width` to 1 (0 draws none); both may be `{"expr": …}`. |
 | `radius` | number | `0` | Corner radius of the background and the border. |
 | `opacity` | 0 to 1 | `1` | |
 | `clip` | boolean | `false` | Clip the children to the frame. |
@@ -4540,7 +4558,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 ### `stack`
 
-Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`).
+Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`). `hideEmpty: true` is for a stack whose first child is a heading: the stack is hidden when none of its other children is drawn. A heading written without other children stays.
 
 ```json
 { "type": "stack", "gap": 4, "align": "center", "children": [

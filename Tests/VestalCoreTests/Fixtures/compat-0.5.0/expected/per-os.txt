@@ -11,7 +11,7 @@ sources
   {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/media"],"when":"visible"}
   {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":[],"when":"always"}
 render --view main
-  {"diagnostics":[],"minor":3,"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"mono":"JetBrains Mono","rounded":null,"sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"name":"main","title":"Main"}],"visible":true}
+  {"diagnostics":[],"minor":3,"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"mono":"JetBrains Mono","rounded":null,"sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"name":"main","title":"Main"}],"visible":true}
   {"align":"center","gap":24,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"align":"center","gap":4,"id":"main/clock","spaceBefore":0,"type":"stack"}
       {"font":"mono","id":"main/clock/0","size":56,"text":"17:03:22","type":"text","weight":100}
@@ -47,21 +47,21 @@ render --view main
     {"gap":8,"id":"main/agenda","spaceBefore":24,"type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":8,"id":"main/agenda/0","type":"stack","width":"fill"}
         {"color":"dim","id":"main/agenda/0/0","size":11,"text":"TODAY","tracking":1.5,"type":"text","weight":700}
-        {"id":"main/agenda/0/1","type":"divider","width":"fill"}
+        {"color":"dim@0.65","id":"main/agenda/0/1","type":"divider","width":"fill"}
       {"gap":8,"id":"main/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"main/agenda/1/@Rent due%401790478000/1","text":"Rent due","type":"text","weight":500}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","lines":1,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":12,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":12,"text":"18:00","type":"text"}
-          {"id":"main/agenda/1/@Design review%401790532000/1","text":"Design review","type":"text","weight":500}
+          {"id":"main/agenda/1/@Design review%401790532000/1","lines":1,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":12,"text":"in 56m","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@1:1 with Ana%401790537400","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@1:1 with Ana%401790537400/0","size":12,"text":"19:30","type":"text"}
-          {"id":"main/agenda/1/@1:1 with Ana%401790537400/1","text":"1:1 with Ana","type":"text","weight":500}
+          {"id":"main/agenda/1/@1:1 with Ana%401790537400/1","lines":1,"text":"1:1 with Ana","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Dinner with Sam%401790546400","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Dinner with Sam%401790546400/0","size":12,"text":"22:00","type":"text"}
-          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","text":"Dinner with Sam","type":"text","weight":500}
+          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","lines":1,"text":"Dinner with Sam","type":"text","weight":500}
     {"action":true,"align":"center","axis":"h","gap":6,"id":"main/lock","type":"stack"}
       {"color":"subtle","glyph":"","id":"main/lock/0","name":"lock-simple","size":12,"type":"icon"}
       {"color":"subtle","id":"main/lock/1","size":12,"text":"Lock the screen","type":"text"}

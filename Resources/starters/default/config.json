@@ -15,7 +15,7 @@
     "calendar": {
       "type": "calendar",
       "refresh": "5m",
-      "days": 1
+      "days": 2
     },
     "weather": {
       "type": "http",
@@ -50,7 +50,7 @@
     },
     "agenda": {
       "type": "agendaList",
-      "title": "Today",
+      "title": "Agenda",
       "source": "calendar",
       "maxEvents": 5
     },
@@ -94,15 +94,7 @@
       "type": "weatherCard",
       "title": "Weather",
       "source": "weather",
-      "units": "metric",
-      "fields": {
-        "location": ".nearest_area[0].areaName[0].value",
-        "region": ".nearest_area[0].region[0].value",
-        "condition": ".current_condition[0].weatherDesc[0].value",
-        "temp": ".current_condition[0].temp_C",
-        "sunrise": ".weather[0].astronomy[0].sunrise",
-        "sunset": ".weather[0].astronomy[0].sunset"
-      }
+      "units": "metric"
     },
     "bigClock": {
       "type": "stack",
@@ -144,7 +136,8 @@
         "agenda",
         "systems",
         "exchange",
-        "weather"
+        "weather",
+        "sourceProblems"
       ]
     },
     "focus": {

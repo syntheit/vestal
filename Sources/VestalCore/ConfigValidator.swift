@@ -8,11 +8,11 @@ import Foundation
 // its JSON path. Warnings never stop the app.
 
 enum ConfigValidator {
-    static func validate(_ merged: AnyJSON, platform: ConfigPlatform = .current) -> [ConfigWarning] {
+    static func validate(_ merged: AnyJSON, platform: ConfigPlatform = .current, removedWidgets: Set<String> = []) -> [ConfigWarning] {
         guard case .object(let top) = merged else {
             return [ConfigWarning(kind: .invalidJSON, message: "the top level must be an object")]
         }
-        var walker = Walker(top: top, platform: platform)
+        var walker = Walker(top: top, platform: platform, removedWidgets: removedWidgets)
         walker.run()
         return walker.warnings
     }
@@ -82,9 +82,10 @@ private struct Walker {
     /// The top-level keys besides `platform`, which never reaches the merged tree.
     static let topLevelKeys = SchemaRegistry.topLevel.keyNames.filter { $0 != "platform" }
 
-    init(top: [String: AnyJSON], platform: ConfigPlatform) {
+    init(top: [String: AnyJSON], platform: ConfigPlatform, removedWidgets: Set<String>) {
         self.top = top
         v04 = V04Checker(top: top, platform: platform)
+        v04.removedWidgets = removedWidgets
         for (name, value) in top["sources"]?.objectValue ?? [:] {
             if let type = value.objectValue?["type"]?.stringValue {
                 sourceTypes[name] = SourceConfig.canonicalType(type)
@@ -167,6 +168,9 @@ private struct Walker {
         checkKeys(theme, keys("theme"), "theme", for: "theme")
         let palettes = ThemeConfig.palettes + (theme["palettes"]?.objectValue?.keys.sorted() ?? [])
         oneOf(theme["palette"], "theme.palette", palettes)
+        for name in (theme["palettes"]?.objectValue ?? [:]).keys.sorted() where NewerNames.current.palettes.contains(name) {
+            warnings.append(NewerNames.note("palette", name, path: "theme.palettes.\(name)"))
+        }
         oneOf(theme["icons"], "theme.icons", ["native", "phosphor"])
         for problem in RenderPalette(theme: value).problems where problem.hasPrefix("color") {
             add(.invalidValue, "theme.colors", problem, code: "unknown-color")
@@ -244,7 +248,7 @@ private struct Walker {
                         wrongType(entry, "\(path).colors[\(i)]", expected: "a string", "ignored")
                         continue
                     }
-                    if v04.palette.hexValue(text) == nil {
+                    if v04.palette.resolve(text) == nil {
                         add(.invalidValue, "\(path).colors[\(i)]", "unknown color \"\(text)\"; ignored", code: "unknown-color", found: text)
                     }
                 }
@@ -581,8 +585,6 @@ private struct Walker {
                             "unknown field (known: \(known.joined(separator: ", ")))",
                             suggestions: DidYouMean.suggestions(for: key, among: known))
                     }
-                } else if isAbsent(widget["fields"]) {
-                    add(.missingKey, path, "missing \"fields\"; the card stays empty")
                 }
                 oneOf(widget["units"], "\(path).units", OriginalWidgets.unitSystems)
             case "claudeUsage":
@@ -697,18 +699,21 @@ private struct Walker {
     }
 
     private mutating func hostKey(_ key: String, _ path: String) {
-        let letter = key.lowercased()
-        guard letter.count == 1, let ch = letter.first, ch.isASCII, ch.isLetter else {
-            add(.invalidValue, path, "\"\(key)\" is not a single letter; a key is assigned instead", code: "invalid-key", found: key)
-            return
-        }
-        if RenderKeyMap.autoReserved.contains(ch) {
-            add(.invalidValue, path, "\"\(letter)\" is reserved (p: privacy, i: info); a key is assigned instead",
-                code: "key-conflict", found: key)
-        } else if let other = hostKeys[letter] {
-            add(.invalidValue, path, "\"\(letter)\" is already the key of \(other)", code: "key-conflict", found: key)
+        v04.keyName(key, path: path, allowAuto: true, severity: .warning)
+        guard key != "auto" else { return }
+        let name = RenderKeyMap.normalize(key)
+        if let other = hostKeys[name] {
+            add(.invalidValue, path, "\"\(name)\" is already the key of \(other)", code: "key-conflict", found: key)
         } else {
-            hostKeys[letter] = String(path.dropLast(".key".count))
+            hostKeys[name] = String(path.dropLast(".key".count))
+        }
+        let privacyTakesP = (top["widgets"]?.objectValue ?? [:]).values.contains { value in
+            guard let bar = value.objectValue, bar["type"]?.stringValue == "systemBar", LegacyAdapter.privacyShows(bar) else { return false }
+            return bar["privacyKey"].map { $0.stringValue == "p" } ?? true
+        }
+        if name == "p", privacyTakesP {
+            add(.invalidValue, path, "\"p\" is the system bar's privacy key: it works for whichever of the two is drawn first",
+                code: "key-conflict", found: key)
         }
     }
 

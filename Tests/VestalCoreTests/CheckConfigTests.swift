@@ -80,16 +80,14 @@ final class CheckConfigTests: XCTestCase {
     }
 
     func testFindingsInTheDefaultsLayer() {
-        // Deleting a default widget leaves the default list naming it.
-        let deleted = diagnose(#"{"widgets": {"media": null}}"#, platform: .macos)
-        XCTAssertEqual(deleted.map(\.pointer), ["/views/main/children/2"])
-        XCTAssertEqual(deleted.map(\.layer), [.defaults])
-        XCTAssertNil(deleted[0].line, "no position outside the user's file")
-        XCTAssertEqual(deleted[0].code, "unknown-widget")
-        XCTAssertEqual(deleted[0].hint, "at /views/main/children/2 (in the built-in defaults)")
-        let restored = diagnose(#"{"widgets": {"media": null}, "views": {"main": {"children": null}}}"#, platform: .macos)
-        XCTAssertEqual(restored, deleted, "the default list, brought back")
-        XCTAssertEqual(deleted.map(\.severity), [.warning])
+        // The default list still names what `"widgets": null` deletes.
+        let all = diagnose(#"{"widgets": null}"#, platform: .macos)
+        XCTAssertEqual(all.first?.pointer, "/views/main/children/0")
+        XCTAssertEqual(Set(all.map(\.layer)), [.defaults])
+        XCTAssertNil(all.first?.line, "no position outside the user's file")
+        XCTAssertEqual(Set(all.map(\.code)), ["unknown-widget"])
+        XCTAssertEqual(all.first?.hint, "at /views/main/children/0 (in the built-in defaults)")
+        XCTAssertEqual(Set(all.map(\.severity)), [.warning])
 
         // A key the user deleted is theirs, at the null.
         let views = diagnose("{\n  \"views\": null\n}", platform: .macos)
@@ -105,6 +103,22 @@ final class CheckConfigTests: XCTestCase {
         let typeOnly = diagnose(#"{"sources": {"weather": {"type": "command"}}}"#, platform: .macos)
         XCTAssertEqual(typeOnly.map(\.pointer), ["/sources/weather/url", "/sources/weather"])
         XCTAssertEqual(typeOnly.map(\.layer), [.defaults, .user])
+    }
+
+    /// Deleting a widget deletes it from every view's list.
+    func testADeletedWidgetIsNoFindingInAView() {
+        for text in [
+            #"{"widgets": {"media": null}}"#,
+            #"{"widgets": {"media": null}, "views": {"main": {"children": null}}}"#,
+            #"{"widgets": {"media": null}, "views": {"main": {"children": ["clock", "media"]}, "two": {"order": ["media"]}}}"#,
+            #"{"platform": {"macos": {"widgets": {"media": null}}, "linux": {"widgets": {"media": null, "agenda": null}}}}"#,
+        ] {
+            XCTAssertEqual(diagnose(text, platform: .macos), [], text)
+        }
+        let used = diagnose(#"{"widgets": {"media": null, "s": {"type": "stack", "children": ["media"]}}}"#, platform: .macos)
+        XCTAssertEqual(used.map(\.pointer), ["/widgets/s/children/0"], "a widget that holds it is broken")
+        let other = diagnose(#"{"platform": {"linux": {"widgets": {"extra": null}}}, "views": {"main": {"children": ["extra"]}}}"#, platform: .macos)
+        XCTAssertEqual(other.filter { $0.warning.platform == nil }.map(\.code), ["unknown-widget"], "deleted only on Linux")
     }
 
     func testKeysWithDotsAndSlashes() {

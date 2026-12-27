@@ -256,7 +256,7 @@ final class ConfigLoaderTests: XCTestCase {
 
     /// `order`, the older name of a view's `children`, over the layers.
     func testAViewsListInEveryLayer() {
-        let defaults: [AnyJSON] = ["clock", "systemBar", "media", "agenda", "systems", "weather"].map(AnyJSON.string)
+        let defaults: [AnyJSON] = ["clock", "systemBar", "media", "agenda", "systems", "weather", "sourceProblems"].map(AnyJSON.string)
         func check(_ main: String, linux: String? = nil, _ expected: [AnyJSON]?, warning: String? = nil, line: UInt = #line) {
             let block = linux.map { #", "platform": { "linux": { "views": { "main": \#($0) } } }"# } ?? ""
             let loaded = ConfigLoader.load(data: Data(#"{ "views": { "main": \#(main) }\#(block) }"#.utf8), platform: .linux)
@@ -303,8 +303,8 @@ final class ConfigLoaderTests: XCTestCase {
         // Plus the media preset's inline source (v0.4 expansion).
         XCTAssertEqual(Set(config.sources.keys.filter { !$0.hasPrefix("inline:") }),
                        ["weather", "calendar", "system", "media", "claude", "codex"])
-        let spotify = SourceConfig(type: "media", player: ["Spotify"])
-        XCTAssertEqual(config.sources[spotify.inlineName], spotify)
+        let media = SourceConfig(type: "media", player: ["auto"])
+        XCTAssertEqual(config.sources[media.inlineName], media)
     }
 
     /// `examples/full.json` is 9c17bfc's DefaultConfig, value for value, plus

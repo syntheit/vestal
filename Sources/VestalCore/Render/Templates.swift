@@ -5,8 +5,8 @@ import Foundation
 // A template is a named, parameterized widget or source, used like a type:
 // `{"type": "<template>", "<param>": value, ...}`. The built-in ones
 // (DefaultPresets) sit in their own registry; the user's `templates` are
-// looked up first only when they don't clash with a built-in, or set
-// `"override": true` to replace it whole.
+// looked up first only when they don't clash with a built-in (but see
+// NewerNames), or set `"override": true` to replace it whole.
 
 /// The widget types the render engine draws itself.
 public enum WidgetTypes {
@@ -250,9 +250,8 @@ public struct TemplateRegistry: Equatable, Sendable {
         for (name, json) in DefaultPresets.tree.objectValue ?? [:] {
             result[name] = TemplateDefinition(name: name, json: json, builtin: true)
         }
-        // The clock's faces: `mono` is the body above; the others replace it.
         result["clock"]?.variantParam = "face"
-        result["clock"]?.variants = ClockFaces.bodies.filter { $0.key != ClockFaces.defaultFace }
+        result["clock"]?.variants = ClockFaces.bodies
         result["clock"]?.widget = ClockFaces.bodies[ClockFaces.defaultFace]
         result["clock"]?.params["face"]?.enumValues = ClockFaces.names.map(AnyJSON.string)
         return result
@@ -293,10 +292,13 @@ public struct TemplateRegistry: Equatable, Sendable {
                 continue
             }
             if builtins[name] != nil && !definition.override {
-                problems.append(ConfigWarning(kind: .invalidValue, path: path,
-                                              message: "\"\(name)\" is a built-in template; set \"override\": true to replace it, "
-                                              + "or use a new name", code: "template-name", severity: .error))
-                continue
+                guard NewerNames.current.templates.contains(name) else {
+                    problems.append(ConfigWarning(kind: .invalidValue, path: path,
+                                                  message: "\"\(name)\" is a built-in template; set \"override\": true to replace it, "
+                                                  + "or use a new name", code: "template-name", severity: .error))
+                    continue
+                }
+                problems.append(NewerNames.note("template", name, path: path))
             }
             if (definition.widget == nil) == (definition.source == nil) {
                 problems.append(ConfigWarning(kind: .missingKey, path: path,
@@ -321,9 +323,10 @@ public struct TemplateRegistry: Equatable, Sendable {
         }
     }
 
-    /// The template called `name`, the user's first.
+    /// The template called `name`, the user's first; `_name` is the built-in
+    /// one of a newer name (`NewerNames`).
     public func lookup(_ name: String) -> TemplateDefinition? {
-        user[name] ?? builtins[name]
+        user[name] ?? builtins[NewerNames.current.templates.first { "_" + $0 == name } ?? name]
     }
 
     /// Whether expanding `name` leads back to it.

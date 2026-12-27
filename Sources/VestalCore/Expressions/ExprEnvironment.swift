@@ -249,8 +249,9 @@ public final class ExprEnvironment: @unchecked Sendable {
     static let userFunctionName = try! NSRegularExpression(pattern: "^[a-z_][a-z0-9_]*$")
 
     /// Defines the user functions in dependency order. A name that is
-    /// invalid or shadows a builtin or vestal function, a body that doesn't
-    /// compile, and every function on a cycle, are left out with an error.
+    /// invalid or shadows a builtin or vestal function (but see NewerNames), a
+    /// body that doesn't compile, and every function on a cycle, are left out
+    /// with an error.
     static func defineUserFunctions(_ bodies: [String: String], base: JQFunctions)
         -> (JQFunctions, [String], [String: ExprError])
     {
@@ -261,7 +262,7 @@ public final class ExprEnvironment: @unchecked Sendable {
             if userFunctionName.firstMatch(in: name, range: range) == nil {
                 errors[name] = ExprError(kind: .compile, code: "invalid-value",
                                          message: "function name '\(name)' must match ^[a-z_][a-z0-9_]*$")
-            } else if (try? JQExpression(name, functions: base)) != nil {
+            } else if !NewerNames.current.functions.contains(name), (try? JQExpression(name, functions: base)) != nil {
                 errors[name] = ExprError(kind: .compile, code: "invalid-value",
                                          message: "function '\(name)' shadows a builtin or vestal function")
             } else {

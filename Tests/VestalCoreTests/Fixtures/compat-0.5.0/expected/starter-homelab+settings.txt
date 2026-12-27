@@ -1,14 +1,16 @@
 check-config --platform linux
-  {"counts":{"error":0,"info":1,"warning":1},"status":"warnings"}
-  {"code":"unknown-widget","column":200,"layer":"platform.linux","line":1,"message":"no widget named \"weather\"","pointer":"/platform/linux/views/old/order/2","severity":"warning"}
+  {"counts":{"error":0,"info":2,"warning":0},"status":"ok"}
   {"code":"legacy","column":2310,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
+  {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 check-config --platform macos
-  {"counts":{"error":0,"info":1,"warning":0},"status":"ok"}
+  {"counts":{"error":0,"info":2,"warning":0},"status":"ok"}
   {"code":"legacy","column":2310,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
+  {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 sources
   {"definition":{"days":2,"refresh":"5m","type":"eventkit"},"name":"calendar","origin":"config","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda","old/agenda"],"when":"always"}
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"inline:38c8c4dc","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"argv":["tailscale","status","--json"],"maxAge":"10m","refresh":"10s","timeout":"10s","transform":"def epoch: to_epoch | if . != null and . > 0 then . else null end; def hidden: .ShareeNode == true or (.ExitNodeOption == true and .ExitNode != true and (.DNSName // \"\" | endswith(\"mullvad.ts.net.\"))); def device($self): { name: ((.DNSName // \"\" | split(\".\")[0]) // .HostName // \"?\"), ip: ((.TailscaleIPs // []) | map(select(test(\"^[0-9]+\\\\.[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))) | first // null), os: .OS, online: (.Online == true), self: $self, active: (.Active == true), exitNode: (.ExitNodeOption == true), usingExit: (.ExitNode == true), subnet: ((.PrimaryRoutes // []) | length > 0), expired: (.Expired == true), tags: (.Tags // []), since: ([(.LastHandshake | epoch), (.LastWrite | epoch), (.LastSeen | epoch)] | map(select(. != null)) | max), lastSeen: (.LastSeen | epoch) }; { state: (.BackendState // \"Unknown\"), tailnet: (.CurrentTailnet.Name // null), devices: ( if .BackendState != \"Running\" then [] else ([.Self | device(true)] + [(.Peer // {}) | to_entries[] | .value | select(hidden | not) | device(false)]) | sort_by([(if .self then 0 elif .online then 1 else 2 end), (.name | ascii_downcase)]) end) }","type":"command","when":"visible"},"name":"inline:4fa30a5f","origin":"inline","refresh":"10s","status":"idle","type":"command","usedBy":["network/1","overview/overview"],"when":"visible"}
   {"definition":{"path":"~/.local/state/vestal/backups","refresh":"30s","type":"file","when":"visible"},"name":"inline:613e6403","origin":"inline","refresh":"30s","status":"idle","type":"file","usedBy":["nas/2","overview/overview"],"when":"visible"}
   {"definition":{"argv":["docker","ps","-a","--format","json"],"env":{"CONTAINER_HOST":"ssh://nas","DOCKER_HOST":"ssh://nas"},"maxAge":"10m","parse":"raw","refresh":"15s","timeout":"20s","transform":"def rows: . as $t | try ($t | fromjson | if type == \"array\" then . else [.] end) catch [$t | split(\"\\n\")[] | select(length > 0) | fromjson];def unit: {second: \"s\", minute: \"m\", hour: \"h\", day: \"d\", week: \"w\", month: \"mo\", year: \"y\"}[.]; def short: ascii_downcase | gsub(\"less than a second\"; \"<1s\") | gsub(\"about an? (?<u>second|minute|hour|day|week|month|year)\"; \"~1\" + (.u | unit)) | gsub(\"(?<n>[0-9]+) (?<u>second|minute|hour|day|week|month|year)s?\"; .n + (.u | unit)) | sub(\" \\\\(healthy\\\\)\"; \"\"); rows | map( (if (.Names | type) == \"array\" then .Names[0] else .Names end) as $name | (.Status // \"\") as $status | ((.State // \"\") | ascii_downcase | if . == \"stopped\" then \"exited\" else . end) as $state | ((($status | capture(\"\\\\((?<c>[0-9]+)\\\\)\")? | .c | tonumber) // .ExitCode) // null) as $code | { name: $name, image: .Image, state: $state, code: $code, text: ($status | short), kind: ( if $state == \"running\" then (if (($status | test(\"unhealthy\"; \"i\")) or .HealthStatus == \"unhealthy\") then \"unhealthy\" elif ($status | test(\"starting\"; \"i\")) then \"starting\" elif ($status | test(\"paused\"; \"i\")) then \"paused\" else \"up\" end) elif $state == \"restarting\" then \"restarting\" elif $state == \"paused\" then \"paused\" elif $state == \"exited\" then (if $code == null or $code == 0 or $code == 130 or $code == 143 then \"exited\" else \"failed\" end) elif $state == \"dead\" then \"failed\" else \"created\" end) })","type":"command","when":"visible"},"name":"inline:80f3e086","origin":"inline","refresh":"15s","status":"idle","type":"command","usedBy":["nas/1","overview/overview"],"when":"visible"}
@@ -21,7 +23,7 @@ sources
   {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":[],"when":"always"}
   {"definition":{"argv":["foyer-api","--host","https://nas.example.com","/api/health"],"maxAge":"30m","refresh":"5s","timeout":"10s","transform":"foyer_health","type":"command","when":"visible"},"name":"host:nas","origin":"health","refresh":"5s","status":"idle","type":"foyer","usedBy":["nas/nasHost","overview/overview"],"when":"visible"}
 render --view overview
-  {"diagnostics":[],"minor":3,"pages":{"index":0,"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"overview","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
+  {"diagnostics":[],"minor":3,"pages":{"index":0,"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"overview","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
   {"align":"center","gap":22,"id":"overview","maxWidth":1080,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"align":"center","id":"overview/clock","spaceBefore":0,"type":"stack"}
       {"align":"end","axis":"h","gap":8,"id":"overview/clock/0","type":"stack"}
@@ -105,7 +107,7 @@ render --view overview
                   {"id":"overview/overview/0/2/1/0/@%2F/0/2","type":"spacer","width":"fill"}
                   {"font":"mono","id":"overview/overview/0/2/1/0/@%2F/0/3","lines":1,"size":12,"text":"740 / 994 GB","type":"text"}
                 {"align":"stretch","alt":"stacked bar: Developer 268G 27%, Apps 112G 11%, Documents 141G 14%, Nix store 123G 12%, Other 96G 10%","gap":6,"id":"overview/overview/0/2/1/0/@%2F/1/=*","type":"stack","width":"fill"}
-                  {"height":8,"id":"overview/overview/0/2/1/0/@%2F/1/=*/0","segments":[{"color":"orange","value":0.26961770623742454},{"color":"accent","value":0.11267605633802817},{"color":"teal","value":0.14185110663983905},{"color":"cyan","value":0.12374245472837023},{"color":"#ffffff4d","value":0.096579476861167}],"type":"stackedBar","width":"fill"}
+                  {"height":8,"id":"overview/overview/0/2/1/0/@%2F/1/=*/0","segments":[{"color":"orange","value":0.26961770623742454},{"color":"accent","value":0.11267605633802817},{"color":"teal","value":0.14185110663983905},{"color":"cyan","value":0.12374245472837023},{"color":"dim","value":0.096579476861167}],"type":"stackedBar","width":"fill"}
                   {"align":"center","axis":"h","gap":12,"id":"overview/overview/0/2/1/0/@%2F/1/=*/1","type":"stack"}
                     {"align":"center","axis":"h","gap":4,"id":"overview/overview/0/2/1/0/@%2F/1/=*/1/0","type":"stack"}
                       {"color":"orange","height":8,"id":"overview/overview/0/2/1/0/@%2F/1/=*/1/0/0","radius":4,"trackColor":"orange","type":"bar","value":1,"width":8}
@@ -120,7 +122,7 @@ render --view overview
                       {"color":"cyan","height":8,"id":"overview/overview/0/2/1/0/@%2F/1/=*/1/3/0","radius":4,"trackColor":"cyan","type":"bar","value":1,"width":8}
                       {"color":"subtle","id":"overview/overview/0/2/1/0/@%2F/1/=*/1/3/1","lines":1,"size":10,"text":"Nix store 123G","type":"text"}
                     {"align":"center","axis":"h","gap":4,"id":"overview/overview/0/2/1/0/@%2F/1/=*/1/4","type":"stack"}
-                      {"color":"#ffffff4d","height":8,"id":"overview/overview/0/2/1/0/@%2F/1/=*/1/4/0","radius":4,"trackColor":"#ffffff4d","type":"bar","value":1,"width":8}
+                      {"color":"dim","height":8,"id":"overview/overview/0/2/1/0/@%2F/1/=*/1/4/0","radius":4,"trackColor":"dim","type":"bar","value":1,"width":8}
                       {"color":"subtle","id":"overview/overview/0/2/1/0/@%2F/1/=*/1/4/1","lines":1,"size":10,"text":"Other 96G","type":"text"}
             {"gap":6,"id":"overview/overview/0/2/1/1","type":"stack"}
               {"align":"center","axis":"h","gap":10,"id":"overview/overview/0/2/1/1/@%2FVolumes%2FMedia","type":"stack"}
@@ -187,7 +189,7 @@ render --view overview
                 {"gap":2,"id":"overview/overview/1/1/1/0/@Photos to nas/1","type":"stack","width":"fill"}
                   {"align":"baseline","axis":"h","gap":8,"id":"overview/overview/1/1/1/0/@Photos to nas/1/0","type":"stack"}
                     {"id":"overview/overview/1/1/1/0/@Photos to nas/1/0/0","text":"Photos to nas","type":"text","weight":500}
-                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Photos to nas/1/0/1","size":10.5,"text":"borg","type":"text"}
+                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Photos to nas/1/0/1","size":11,"text":"borg","type":"text"}
                   {"color":"bad","id":"overview/overview/1/1/1/0/@Photos to nas/1/1","lines":1,"size":11,"text":"failed 26h ago · lock held by pid 4410","type":"text"}
                 {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Photos to nas/2","size":11,"text":"next 17:18","type":"text"}
               {"align":"center","axis":"h","gap":10,"id":"overview/overview/1/1/1/0/@Postgres dump","type":"stack","width":"fill"}
@@ -195,14 +197,14 @@ render --view overview
                 {"gap":2,"id":"overview/overview/1/1/1/0/@Postgres dump/1","type":"stack","width":"fill"}
                   {"align":"baseline","axis":"h","gap":8,"id":"overview/overview/1/1/1/0/@Postgres dump/1/0","type":"stack"}
                     {"id":"overview/overview/1/1/1/0/@Postgres dump/1/0/0","text":"Postgres dump","type":"text","weight":500}
-                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Postgres dump/1/0/1","size":10.5,"text":"cron","type":"text"}
+                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Postgres dump/1/0/1","size":11,"text":"cron","type":"text"}
                   {"color":"warn","id":"overview/overview/1/1/1/0/@Postgres dump/1/1","lines":1,"size":11,"text":"2d ago · late by 1d","type":"text"}
               {"align":"center","axis":"h","gap":10,"id":"overview/overview/1/1/1/0/@Home to B2","type":"stack","width":"fill"}
                 {"color":"good","glyph":"","id":"overview/overview/1/1/1/0/@Home to B2/0","name":"check-circle","type":"icon","width":16}
                 {"gap":2,"id":"overview/overview/1/1/1/0/@Home to B2/1","type":"stack","width":"fill"}
                   {"align":"baseline","axis":"h","gap":8,"id":"overview/overview/1/1/1/0/@Home to B2/1/0","type":"stack"}
                     {"id":"overview/overview/1/1/1/0/@Home to B2/1/0/0","text":"Home to B2","type":"text","weight":500}
-                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Home to B2/1/0/1","size":10.5,"text":"restic","type":"text"}
+                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Home to B2/1/0/1","size":11,"text":"restic","type":"text"}
                   {"color":"subtle","id":"overview/overview/1/1/1/0/@Home to B2/1/1","lines":1,"size":11,"text":"3h ago · 1.2T","type":"text"}
                 {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Home to B2/2","size":11,"text":"next 02:00","type":"text"}
               {"align":"center","axis":"h","gap":10,"id":"overview/overview/1/1/1/0/@Time Machine","type":"stack","width":"fill"}
@@ -210,7 +212,7 @@ render --view overview
                 {"gap":2,"id":"overview/overview/1/1/1/0/@Time Machine/1","type":"stack","width":"fill"}
                   {"align":"baseline","axis":"h","gap":8,"id":"overview/overview/1/1/1/0/@Time Machine/1/0","type":"stack"}
                     {"id":"overview/overview/1/1/1/0/@Time Machine/1/0/0","text":"Time Machine","type":"text","weight":500}
-                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Time Machine/1/0/1","size":10.5,"text":"local","type":"text"}
+                    {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Time Machine/1/0/1","size":11,"text":"local","type":"text"}
                   {"color":"subtle","id":"overview/overview/1/1/1/0/@Time Machine/1/1","lines":1,"size":11,"text":"48 min ago · 640 GB free","type":"text"}
                 {"color":"dim","font":"mono","id":"overview/overview/1/1/1/0/@Time Machine/2","size":11,"text":"hourly","type":"text"}
         {"gap":8,"id":"overview/overview/1/2","type":"stack","width":"fill"}
@@ -257,7 +259,7 @@ render --view overview
                 {"id":"overview/overview/1/2/1/1/@100.88.1.4/4","type":"spacer","width":"fill"}
                 {"background":"#ebcb8b26","color":"warn","id":"overview/overview/1/2/1/1/@100.88.1.4/7","padding":[2,6,2,6],"radius":4,"size":10,"text":"key expired","type":"text","weight":600}
 render --view main
-  {"diagnostics":[],"minor":3,"pages":{"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
+  {"diagnostics":[],"minor":3,"pages":{"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
   {"align":"center","gap":12,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"align":"center","id":"main/clock","spaceBefore":0,"type":"stack"}
       {"align":"end","axis":"h","gap":8,"id":"main/clock/0","type":"stack"}
@@ -300,11 +302,11 @@ render --view main
       {"color":"dim","id":"main/agenda/0","size":9,"text":"NEXT","tracking":1.2,"type":"text","weight":600}
       {"gap":3,"id":"main/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"main/agenda/1/@Rent due%401790478000/1","size":12,"text":"Rent due","type":"text","weight":500}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","lines":1,"size":12,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":11,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":11,"text":"18:00","type":"text"}
-          {"id":"main/agenda/1/@Design review%401790532000/1","size":12,"text":"Design review","type":"text","weight":500}
+          {"id":"main/agenda/1/@Design review%401790532000/1","lines":1,"size":12,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":11,"text":"in 56m","type":"text","weight":500}
     {"gap":8,"id":"main/problems","type":"stack","width":"fill"}
       {"color":"dim","id":"main/problems/0","size":9,"text":"FULL DISKS","tracking":1.2,"type":"text","weight":600}
@@ -314,7 +316,7 @@ render --view main
         {"id":"main/problems/1/@2","text":"/Volumes/Scratch 95%","type":"text"}
     {"color":"frost","id":"main/stamp","text":"17.03","type":"text"}
 render --view nas
-  {"diagnostics":[],"minor":3,"pages":{"index":1,"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"nas","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
+  {"diagnostics":[],"minor":3,"pages":{"index":1,"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"nas","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
   {"align":"center","gap":12,"id":"nas","maxWidth":1080,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"gap":3,"id":"nas/nasHost","spaceBefore":16,"type":"stack","width":"fill"}
       {"action":true,"align":"center","axis":"h","gap":8,"id":"nas/nasHost/@nas","type":"stack","width":"fill"}
@@ -413,7 +415,7 @@ render --view nas
             {"gap":2,"id":"nas/2/1/0/@Photos to nas/1","type":"stack","width":"fill"}
               {"align":"baseline","axis":"h","gap":8,"id":"nas/2/1/0/@Photos to nas/1/0","type":"stack"}
                 {"id":"nas/2/1/0/@Photos to nas/1/0/0","text":"Photos to nas","type":"text","weight":500}
-                {"color":"dim","font":"mono","id":"nas/2/1/0/@Photos to nas/1/0/1","size":10.5,"text":"borg","type":"text"}
+                {"color":"dim","font":"mono","id":"nas/2/1/0/@Photos to nas/1/0/1","size":11,"text":"borg","type":"text"}
               {"color":"bad","id":"nas/2/1/0/@Photos to nas/1/1","lines":1,"size":11,"text":"failed 26h ago · lock held by pid 4410","type":"text"}
             {"color":"dim","font":"mono","id":"nas/2/1/0/@Photos to nas/2","size":11,"text":"next 17:18","type":"text"}
           {"align":"center","axis":"h","gap":10,"id":"nas/2/1/0/@Postgres dump","type":"stack","width":"fill"}
@@ -421,14 +423,14 @@ render --view nas
             {"gap":2,"id":"nas/2/1/0/@Postgres dump/1","type":"stack","width":"fill"}
               {"align":"baseline","axis":"h","gap":8,"id":"nas/2/1/0/@Postgres dump/1/0","type":"stack"}
                 {"id":"nas/2/1/0/@Postgres dump/1/0/0","text":"Postgres dump","type":"text","weight":500}
-                {"color":"dim","font":"mono","id":"nas/2/1/0/@Postgres dump/1/0/1","size":10.5,"text":"cron","type":"text"}
+                {"color":"dim","font":"mono","id":"nas/2/1/0/@Postgres dump/1/0/1","size":11,"text":"cron","type":"text"}
               {"color":"warn","id":"nas/2/1/0/@Postgres dump/1/1","lines":1,"size":11,"text":"2d ago · late by 1d","type":"text"}
           {"align":"center","axis":"h","gap":10,"id":"nas/2/1/0/@Home to B2","type":"stack","width":"fill"}
             {"color":"good","glyph":"","id":"nas/2/1/0/@Home to B2/0","name":"check-circle","type":"icon","width":16}
             {"gap":2,"id":"nas/2/1/0/@Home to B2/1","type":"stack","width":"fill"}
               {"align":"baseline","axis":"h","gap":8,"id":"nas/2/1/0/@Home to B2/1/0","type":"stack"}
                 {"id":"nas/2/1/0/@Home to B2/1/0/0","text":"Home to B2","type":"text","weight":500}
-                {"color":"dim","font":"mono","id":"nas/2/1/0/@Home to B2/1/0/1","size":10.5,"text":"restic","type":"text"}
+                {"color":"dim","font":"mono","id":"nas/2/1/0/@Home to B2/1/0/1","size":11,"text":"restic","type":"text"}
               {"color":"subtle","id":"nas/2/1/0/@Home to B2/1/1","lines":1,"size":11,"text":"3h ago · 1.2T","type":"text"}
             {"color":"dim","font":"mono","id":"nas/2/1/0/@Home to B2/2","size":11,"text":"next 02:00","type":"text"}
           {"align":"center","axis":"h","gap":10,"id":"nas/2/1/0/@Time Machine","type":"stack","width":"fill"}
@@ -436,11 +438,11 @@ render --view nas
             {"gap":2,"id":"nas/2/1/0/@Time Machine/1","type":"stack","width":"fill"}
               {"align":"baseline","axis":"h","gap":8,"id":"nas/2/1/0/@Time Machine/1/0","type":"stack"}
                 {"id":"nas/2/1/0/@Time Machine/1/0/0","text":"Time Machine","type":"text","weight":500}
-                {"color":"dim","font":"mono","id":"nas/2/1/0/@Time Machine/1/0/1","size":10.5,"text":"local","type":"text"}
+                {"color":"dim","font":"mono","id":"nas/2/1/0/@Time Machine/1/0/1","size":11,"text":"local","type":"text"}
               {"color":"subtle","id":"nas/2/1/0/@Time Machine/1/1","lines":1,"size":11,"text":"48 min ago · 640 GB free","type":"text"}
             {"color":"dim","font":"mono","id":"nas/2/1/0/@Time Machine/2","size":11,"text":"hourly","type":"text"}
 render --view network
-  {"diagnostics":[],"minor":3,"pages":{"index":2,"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"network","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
+  {"diagnostics":[],"minor":3,"pages":{"index":2,"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"network","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
   {"align":"center","gap":12,"id":"network","maxWidth":1080,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"gap":8,"id":"network/0","type":"stack","width":"fill"}
       {"color":"dim","id":"network/0/0","size":9,"text":"THROUGHPUT","tracking":1.2,"type":"text","weight":600}
@@ -457,7 +459,7 @@ render --view network
             {"font":"mono","id":"network/0/1/1/0/1","lines":1,"size":16,"text":"412","type":"text"}
             {"color":"subtle","id":"network/0/1/1/0/2","lines":1,"size":11,"text":"KB/s","type":"text"}
           {"color":"purple","dot":true,"fill":"#ba99f726","height":28,"id":"network/0/1/1/1","min":0,"type":"spark","values":[104858,144703,195035,268435,309330,379585,300941,294650,369099,394265,419430,354419,349176,307233,314573,326107,245367,197132,160432,230687,274727,218104,267387,206569,226492,163578,80740,142606,94372,46137,126878,189792,154141,231735,238027,268435,219152,292553,325059,402653,419430,385876,362807,306184,246415,174064,140509,158335,74449,104858,77595,45089,98566,95420,65012,61866,95420,22020,101712,20972],"width":280}
-        {"color":"dim","font":"mono","id":"network/0/1/2","lines":1,"size":10.5,"text":"en0 · today 18.2 GB down, 1.4 GB up · last 3 min","type":"text"}
+        {"color":"dim","font":"mono","id":"network/0/1/2","lines":1,"size":11,"text":"en0 · today 18.2 GB down, 1.4 GB up · last 3m","type":"text"}
     {"gap":8,"id":"network/1","type":"stack","width":"fill"}
       {"color":"dim","id":"network/1/0","size":9,"text":"TAILNET","tracking":1.2,"type":"text","weight":600}
       {"gap":8,"id":"network/1/1","type":"stack","width":"fill"}
@@ -531,7 +533,7 @@ render --view network
           {"id":"network/2/1/1/2","type":"spacer","width":"fill"}
           {"color":"dim","id":"network/2/1/1/3","size":11,"text":"last 45 checks","type":"text"}
 render --view old
-  {"diagnostics":[{"code":"unknown-widget","id":"old/weather","message":"no widget named \"weather\"","severity":"error"}],"minor":3,"pages":{"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"old","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
+  {"diagnostics":[],"minor":3,"pages":{"indicator":"dots","items":[{"key":"1","name":"overview","title":"Overview"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Inter Tight","mono":"JetBrains Mono","rounded":"Inter","sans":"Inter"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"old","views":[{"name":"main","title":"Main"},{"key":"2","name":"nas","title":"nas"},{"key":"3","name":"network","title":"Network"},{"key":"o","name":"old","title":"Old"},{"key":"1","name":"overview","title":"Overview"}],"visible":true}
   {"align":"center","gap":12,"id":"old","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"align":"center","axis":"h","gap":14,"height":18,"id":"old/systemBar","spaceBefore":16,"type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":14,"id":"old/systemBar/0","type":"stack"}
@@ -556,9 +558,9 @@ render --view old
       {"color":"dim","id":"old/agenda/0","size":9,"text":"NEXT","tracking":1.2,"type":"text","weight":600}
       {"gap":3,"id":"old/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":8,"id":"old/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"old/agenda/1/@Rent due%401790478000/1","size":12,"text":"Rent due","type":"text","weight":500}
+          {"id":"old/agenda/1/@Rent due%401790478000/1","lines":1,"size":12,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"old/agenda/1/@Rent due%401790478000/2/=allDay","size":11,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":8,"id":"old/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"old/agenda/1/@Design review%401790532000/0","size":11,"text":"18:00","type":"text"}
-          {"id":"old/agenda/1/@Design review%401790532000/1","size":12,"text":"Design review","type":"text","weight":500}
+          {"id":"old/agenda/1/@Design review%401790532000/1","lines":1,"size":12,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"old/agenda/1/@Design review%401790532000/2/=next","size":11,"text":"in 56m","type":"text","weight":500}

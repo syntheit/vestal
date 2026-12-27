@@ -39,7 +39,8 @@ final class TimePresetsTests: XCTestCase {
         session.os = "linux"
         var values: [String: JQValue] = [:]
         for (name, text) in sources { values[name] = (try? JQValue.parse(text)) ?? .null }
-        let snapshot = session.render(data: RenderData(sources: values, names: model.sourceNames), now: now)
+        let snapshot = session.render(data: RenderData(sources: values, metas: values.mapValues { ["loaded": .bool($0 != .null)] },
+                                                       names: model.sourceNames), now: now)
         XCTAssertEqual(snapshot.diagnostics.map(\.message), [])
         return snapshot
     }
@@ -175,6 +176,7 @@ final class TimePresetsTests: XCTestCase {
 
     func testAIPlanWindowThatHasResetIsZeroAndAServiceWithoutDataIsLeftOut() {
         let claude = #"{ "plan": null, "session": \#(window(80, -100)), "weekly": null, "extra": [] }"#
+        XCTAssertEqual(texts(render(#"{ "type": "aiPlan" }"#)), [], "no line about the tick without a bar")
         let snapshot = render(#"{ "type": "aiPlan", "hint": false }"#, sources: ["claude": claude])
         XCTAssertEqual(texts(snapshot), ["Claude", "5 hours", "0%", "new window"])
         XCTAssertEqual(bars(snapshot).map(\.value), [0])

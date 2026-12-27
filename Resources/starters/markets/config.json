@@ -90,8 +90,8 @@
           "value": ".[0].last",
           "delta": ".[0].change",
           "trend": "up-good",
-          "size": "lg",
-          "format": "decimal"
+          "size": "md",
+          "format": "thousands:2"
         },
         {
           "type": "stat",
@@ -100,8 +100,8 @@
           "value": ".[1].last",
           "delta": ".[1].change",
           "trend": "up-good",
-          "size": "lg",
-          "format": "decimal"
+          "size": "md",
+          "format": "thousands:2"
         },
         {
           "type": "stat",
@@ -110,8 +110,8 @@
           "value": ".[2].last",
           "delta": ".[2].change",
           "trend": "up-bad",
-          "size": "lg",
-          "format": "decimal"
+          "size": "md",
+          "format": "thousands:2"
         }
       ]
     },
@@ -169,15 +169,7 @@
       "type": "weatherCard",
       "title": "Weather",
       "source": "weather",
-      "units": "metric",
-      "fields": {
-        "location": ".nearest_area[0].areaName[0].value",
-        "region": ".nearest_area[0].region[0].value",
-        "condition": ".current_condition[0].weatherDesc[0].value",
-        "temp": ".current_condition[0].temp_C",
-        "sunrise": ".weather[0].astronomy[0].sunrise",
-        "sunset": ".weather[0].astronomy[0].sunset"
-      }
+      "units": "metric"
     }
   },
   "views": {
@@ -212,7 +204,8 @@
         "clock",
         "systemBar",
         "agenda",
-        "weather"
+        "weather",
+        "sourceProblems"
       ]
     }
   }

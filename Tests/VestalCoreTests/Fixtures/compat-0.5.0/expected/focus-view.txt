@@ -7,12 +7,12 @@ sources
   {"definition":{"type":"claude"},"name":"claude","origin":"builtin","refresh":"5m","status":"idle","type":"claude","usedBy":[],"when":"visible"}
   {"definition":{"type":"codex"},"name":"codex","origin":"builtin","refresh":"5m","status":"idle","type":"codex","usedBy":[],"when":"visible"}
   {"definition":{"parse":"lines","path":"~/notes/today.md","refresh":"30s","type":"file"},"name":"inline:07f67143","origin":"inline","refresh":"30s","status":"idle","type":"file","usedBy":["focus/todo"],"when":"always"}
-  {"definition":{"player":"Spotify","type":"media"},"name":"inline:8fd6137c","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
+  {"definition":{"player":"auto","type":"media"},"name":"inline:38c8c4dc","origin":"inline","refresh":"3s","status":"idle","type":"media","usedBy":["main/media"],"when":"visible"}
   {"definition":{"player":"auto","type":"media"},"name":"media","origin":"builtin","refresh":"3s","status":"idle","type":"media","usedBy":[],"when":"visible"}
   {"definition":{"type":"system"},"name":"system","origin":"builtin","refresh":"3s","status":"idle","type":"system","usedBy":["main/systemBar","main/media","main/systems"],"when":"visible"}
   {"definition":{"parse":"json","refresh":"30m","type":"http","url":"https://wttr.in/?m&format=j1"},"name":"weather","origin":"builtin","refresh":"30m","status":"idle","type":"http","usedBy":["main/weather"],"when":"always"}
 render --view main
-  {"diagnostics":[],"minor":3,"pages":{"index":0,"indicator":"dots","items":[{"key":"1","name":"main","title":"Main"},{"key":"2","name":"focus","title":"Focus"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"mono":null,"rounded":null,"sans":null},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"key":"2","name":"focus","title":"Focus"},{"key":"1","name":"main","title":"Main"}],"visible":true}
+  {"diagnostics":[],"minor":3,"pages":{"index":0,"indicator":"dots","items":[{"key":"1","name":"main","title":"Main"},{"key":"2","name":"focus","title":"Focus"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"mono":null,"rounded":null,"sans":null},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"key":"2","name":"focus","title":"Focus"},{"key":"1","name":"main","title":"Main"}],"visible":true}
   {"align":"center","gap":24,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"align":"center","gap":4,"id":"main/clock","spaceBefore":0,"type":"stack"}
       {"font":"mono","id":"main/clock/0","size":56,"text":"17:03:22","type":"text","weight":100}
@@ -48,25 +48,25 @@ render --view main
     {"gap":8,"id":"main/agenda","spaceBefore":24,"type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":8,"id":"main/agenda/0","type":"stack","width":"fill"}
         {"color":"dim","id":"main/agenda/0/0","size":11,"text":"TODAY","tracking":1.5,"type":"text","weight":700}
-        {"id":"main/agenda/0/1","type":"divider","width":"fill"}
+        {"color":"dim@0.65","id":"main/agenda/0/1","type":"divider","width":"fill"}
       {"gap":8,"id":"main/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"main/agenda/1/@Rent due%401790478000/1","text":"Rent due","type":"text","weight":500}
+          {"id":"main/agenda/1/@Rent due%401790478000/1","lines":1,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Rent due%401790478000/2/=allDay","size":12,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Design review%401790532000/0","size":12,"text":"18:00","type":"text"}
-          {"id":"main/agenda/1/@Design review%401790532000/1","text":"Design review","type":"text","weight":500}
+          {"id":"main/agenda/1/@Design review%401790532000/1","lines":1,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"main/agenda/1/@Design review%401790532000/2/=next","size":12,"text":"in 56m","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@1:1 with Ana%401790537400","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@1:1 with Ana%401790537400/0","size":12,"text":"19:30","type":"text"}
-          {"id":"main/agenda/1/@1:1 with Ana%401790537400/1","text":"1:1 with Ana","type":"text","weight":500}
+          {"id":"main/agenda/1/@1:1 with Ana%401790537400/1","lines":1,"text":"1:1 with Ana","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"main/agenda/1/@Dinner with Sam%401790546400","type":"stack"}
           {"color":"subtle","font":"mono","id":"main/agenda/1/@Dinner with Sam%401790546400/0","size":12,"text":"22:00","type":"text"}
-          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","text":"Dinner with Sam","type":"text","weight":500}
+          {"id":"main/agenda/1/@Dinner with Sam%401790546400/1","lines":1,"text":"Dinner with Sam","type":"text","weight":500}
     {"gap":8,"id":"main/systems","spaceBefore":24,"type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":8,"id":"main/systems/0","type":"stack","width":"fill"}
         {"color":"dim","id":"main/systems/0/0","size":11,"text":"SYSTEMS","tracking":1.5,"type":"text","weight":700}
-        {"id":"main/systems/0/1","type":"divider","width":"fill"}
+        {"color":"dim@0.65","id":"main/systems/0/1","type":"divider","width":"fill"}
       {"gap":8,"id":"main/systems/1","type":"stack","width":"fill"}
         {"action":true,"align":"center","axis":"h","gap":10,"id":"main/systems/1/@<host>","type":"stack","width":"fill"}
           {"font":"mono","id":"main/systems/1/@<host>/1","lines":1,"minWidth":"<w>","text":"<host>","type":"text","weight":600}
@@ -85,10 +85,10 @@ render --view main
     {"gap":8,"id":"main/weather","spaceBefore":24,"type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":8,"id":"main/weather/0","type":"stack","width":"fill"}
         {"color":"dim","id":"main/weather/0/0","size":11,"text":"WEATHER","tracking":1.5,"type":"text","weight":700}
-        {"id":"main/weather/0/1","type":"divider","width":"fill"}
+        {"color":"dim@0.65","id":"main/weather/0/1","type":"divider","width":"fill"}
       {"align":"center","axis":"h","gap":12,"id":"main/weather/1","type":"stack"}
-        {"id":"main/weather/1/0","text":"Lisbon, Lisboa","type":"text","weight":500}
-        {"color":"subtle","id":"main/weather/1/1","text":"Partly cloudy","type":"text"}
+        {"id":"main/weather/1/0","lines":1,"text":"Lisbon, Lisboa","type":"text","weight":500}
+        {"color":"subtle","id":"main/weather/1/1","lines":1,"text":"Partly cloudy","type":"text"}
         {"font":"mono","id":"main/weather/1/2","text":"18°C","type":"text","weight":600}
       {"align":"center","axis":"h","gap":16,"id":"main/weather/2","type":"stack"}
         {"align":"center","axis":"h","gap":4,"id":"main/weather/2/0","type":"stack"}
@@ -99,31 +99,31 @@ render --view main
           {"color":"subtle","font":"mono","id":"main/weather/2/1/1","size":12,"text":"19:24","type":"text"}
         {"color":"dim","id":"main/weather/2/2","size":12,"text":"sets in 2h 21m","type":"text"}
 render --view focus
-  {"diagnostics":[],"minor":3,"pages":{"index":1,"indicator":"dots","items":[{"key":"1","name":"main","title":"Main"},{"key":"2","name":"focus","title":"Focus"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff4d","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffff80","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"mono":null,"rounded":null,"sans":null},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"focus","views":[{"key":"2","name":"focus","title":"Focus"},{"key":"1","name":"main","title":"Main"}],"visible":true}
+  {"diagnostics":[],"minor":3,"pages":{"index":1,"indicator":"dots","items":[{"key":"1","name":"main","title":"Main"},{"key":"2","name":"focus","title":"Focus"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"mono":null,"rounded":null,"sans":null},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"focus","views":[{"key":"2","name":"focus","title":"Focus"},{"key":"1","name":"main","title":"Main"}],"visible":true}
   {"align":"center","gap":32,"id":"focus","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"alignSelf":"center","font":"mono","id":"focus/bigClock","size":120,"text":"17:03","type":"text","weight":200}
     {"gap":8,"id":"focus/agenda","spaceBefore":24,"type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":8,"id":"focus/agenda/0","type":"stack","width":"fill"}
         {"color":"dim","id":"focus/agenda/0/0","size":11,"text":"TODAY","tracking":1.5,"type":"text","weight":700}
-        {"id":"focus/agenda/0/1","type":"divider","width":"fill"}
+        {"color":"dim@0.65","id":"focus/agenda/0/1","type":"divider","width":"fill"}
       {"gap":8,"id":"focus/agenda/1","type":"stack"}
         {"align":"center","axis":"h","gap":10,"id":"focus/agenda/1/@Rent due%401790478000","type":"stack"}
-          {"id":"focus/agenda/1/@Rent due%401790478000/1","text":"Rent due","type":"text","weight":500}
+          {"id":"focus/agenda/1/@Rent due%401790478000/1","lines":1,"text":"Rent due","type":"text","weight":500}
           {"color":"accent","id":"focus/agenda/1/@Rent due%401790478000/2/=allDay","size":12,"text":"today","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"focus/agenda/1/@Design review%401790532000","type":"stack"}
           {"color":"subtle","font":"mono","id":"focus/agenda/1/@Design review%401790532000/0","size":12,"text":"18:00","type":"text"}
-          {"id":"focus/agenda/1/@Design review%401790532000/1","text":"Design review","type":"text","weight":500}
+          {"id":"focus/agenda/1/@Design review%401790532000/1","lines":1,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"focus/agenda/1/@Design review%401790532000/2/=next","size":12,"text":"in 56m","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"focus/agenda/1/@1:1 with Ana%401790537400","type":"stack"}
           {"color":"subtle","font":"mono","id":"focus/agenda/1/@1:1 with Ana%401790537400/0","size":12,"text":"19:30","type":"text"}
-          {"id":"focus/agenda/1/@1:1 with Ana%401790537400/1","text":"1:1 with Ana","type":"text","weight":500}
+          {"id":"focus/agenda/1/@1:1 with Ana%401790537400/1","lines":1,"text":"1:1 with Ana","type":"text","weight":500}
         {"align":"center","axis":"h","gap":10,"id":"focus/agenda/1/@Dinner with Sam%401790546400","type":"stack"}
           {"color":"subtle","font":"mono","id":"focus/agenda/1/@Dinner with Sam%401790546400/0","size":12,"text":"22:00","type":"text"}
-          {"id":"focus/agenda/1/@Dinner with Sam%401790546400/1","text":"Dinner with Sam","type":"text","weight":500}
+          {"id":"focus/agenda/1/@Dinner with Sam%401790546400/1","lines":1,"text":"Dinner with Sam","type":"text","weight":500}
     {"gap":8,"id":"focus/todo","type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":8,"id":"focus/todo/0","type":"stack","width":"fill"}
         {"color":"dim","id":"focus/todo/0/0","size":11,"text":"TODAY'S LIST","tracking":1.5,"type":"text","weight":700}
-        {"id":"focus/todo/0/1","type":"divider","width":"fill"}
+        {"color":"dim@0.65","id":"focus/todo/0/1","type":"divider","width":"fill"}
       {"gap":8,"id":"focus/todo/1","type":"stack"}
         {"align":"center","axis":"h","gap":8,"id":"focus/todo/1/@0","type":"stack"}
           {"color":"accent","glyph":"","id":"focus/todo/1/@0/icon","name":"circle","size":7,"type":"icon"}

@@ -234,7 +234,7 @@ extension DefaultPresets {
             },
             { "type": "text", "when": "$latest > 0",
               "text": "{{ if $fresh == 0 then \"market closed\" elif $fresh < ($times | length) then \"some markets open\" else \"market open\" end }} · last quote {{ $latest | fmt_time(\"HH:mm\") }} · may be delayed 15 min",
-              "style": { "size": 10.5, "font": "mono", "color": "dim" } }
+              "style": { "size": "sm", "font": "mono", "color": "dim" } }
           ]
         }
       },
@@ -273,7 +273,7 @@ extension DefaultPresets {
                 { "type": "text", "text": "{{ .label // $e.attributes.friendly_name // .id }}", "lines": 1, "style": { "size": 11, "color": "subtle" } }
               ] },
               { "type": "text", "text": "{{ $shown }}", "lines": 1, "style": { "size": 17, "color": { "expr": "$tint" } } },
-              { "type": "text", "text": "{{ $second }}", "when": "$second != null", "lines": 1, "style": { "size": 10.5, "color": "dim" } }
+              { "type": "text", "text": "{{ $second }}", "when": "$second != null", "lines": 1, "style": { "size": "sm", "color": "dim" } }
             ]
           }
         }

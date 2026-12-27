@@ -8,7 +8,7 @@ import { fitLabel, visibleTicks, arcPath, barSVG, barsSVG, heatmapSVG, moonSVG, 
 import { fillDefaults } from "./nodes.js";
 import { cssWeight, fontFamily } from "./text.js";
 import { FONT_FILES, fontFaceCSS } from "./typefaces.js";
-import { fragmentSource, shaderUrl, librarySource, libraryUniforms } from "./backgrounds.js";
+import { shaderUrl, librarySource, libraryUniforms } from "./backgrounds.js";
 
 const node = (type, fields) => fillDefaults({ type, ...fields });
 
@@ -115,9 +115,7 @@ test("font weights round to hundreds and families keep the theme's first", () =>
   assert.match(fontFamily("rounded", {}), /SF Pro Rounded/);
 });
 
-test("shader files: prelude added unless they bring their own version line", () => {
-  assert.match(fragmentSource("void main() { o = vec4(0.0); }"), /^#version 300 es\nprecision highp float;/);
-  assert.equal(fragmentSource("#version 300 es\nvoid main(){}"), "#version 300 es\nvoid main(){}");
+test("shader files: a URL per name", () => {
   assert.equal(shaderUrl("assets/shaders/", "mesh"), "assets/shaders/mesh.glsl");
   assert.equal(shaderUrl("x/", "a b"), "x/a%20b.glsl");
 });

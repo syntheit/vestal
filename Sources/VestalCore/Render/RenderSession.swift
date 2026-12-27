@@ -310,6 +310,7 @@ public final class RenderSession {
     private static func ticked(_ old: RenderedChild, _ new: RenderedChild) -> RenderedChild {
         var child = new
         child.sources.formUnion(old.sources)
+        child.asksFailures = new.asksFailures || old.asksFailures
         child.readsBoundKey = new.readsBoundKey || old.readsBoundKey
         return child
     }

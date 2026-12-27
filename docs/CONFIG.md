@@ -24,7 +24,7 @@ Merging works on the JSON:
 
 - Objects merge key by key, recursively. `{"theme": {"background": "blur"}}` changes the background and keeps the default palette. `sources`, `widgets`, `views`, `templates`, `functions`, `secrets` and `keys` are objects, so they merge by name.
 - Lists and plain values replace what the lower layer had. Lists are never concatenated: to add a widget to a view, write the view's whole `children` list.
-- An explicit `null` deletes the key. `{"widgets": {"media": null}}` removes the default media widget. The default `views.main.children` still names it (a key that names no widget shows nothing), so also list the view's widgets yourself.
+- An explicit `null` deletes the key. `{"widgets": {"media": null}}` removes the default media widget, also from the views that list it.
 - Inside an object a layer adds, `null` members are dropped. Inside lists, `null` stays (a `match` value can be `null`).
 - A value of a different kind replaces the old one, for example an object over a string.
 - Redefining a default source or widget under its own name merges too, even with another `type`: the default's other keys stay. `{"sources": {"weather": {"type": "command", "argv": ["~/bin/weather"]}}}` keeps the default `url` (and `check-config` warns about it). Use a new name, or delete the leftover with `"url": null`.
@@ -34,7 +34,7 @@ After merging, templates are expanded (the built-in presets and your own, see [T
 Decoding is permissive:
 
 - Unknown keys are ignored.
-- A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows every item, and `"children": "clock"` on `views.main` shows an empty dashboard.
+- A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows its default items, and `"children": "clock"` on `views.main` shows an empty dashboard.
 - A count below 1 (`maxEvents`, `days`) is treated as absent too.
 - An entry that cannot be used is dropped by itself: a source or widget without a `type`, a host without a `name` (only a local host may omit it), a world clock without `label` or `tz`, an item without `label`.
 - A widget that can't be drawn (an unknown type, a template missing a required parameter, an expression that doesn't compile) is left out; the rest of the dashboard draws.
@@ -95,7 +95,7 @@ A whole number above zero followed by `s`, `m`, `h` or `d`: `"30s"`, `"5m"`, `"4
 | `background` | string or object | `"aurora"` | `"aurora"`: the animated aurora over the blurred desktop. `"blur"`: the blurred desktop only. `"none"`: the palette's solid `bg`. A UI that can't draw the aurora draws `blur`. Or a background of the library: `"mesh"`, `"topo"`, `"stars"`, `"flow"`, `"rain"`, `"plasma"`, `"grain"`, `"sky"`, `"weather"`, `"load"`, `"artmesh"`, as a name or as `{"type": ..., "colors": ..., "source": ..., "value": ..., "condition": ..., "artwork": ...}` (`vestal docs styling`, Backgrounds). |
 | `backgroundFPS` | integer | `30` | Frames a second of the aurora or a library background, 1 to 60. |
 | `backgroundResolution` | number | per background | The share of the screen's pixels a library background renders at, 0.1 to 1. |
-| `dim` | number | `0.5` on Linux, none on macOS | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `"aurora"` and `"blur"` (the aurora draws over it). Higher hides more of what is behind: about `0.75` to `0.85` keeps busy windows (a terminal full of text) from showing through. macOS by default draws no extra tint (the HUD material's own); set, it lays `bg` at this opacity over the material. On Linux, with the default `backdrop` `"self"`, it is laid over vestal's own blur of the screen, and any value works. With `"compositor"` it is how opaque the window is over the compositor's blur: Hyprland can't set blur strength per layer, so this is the knob for the dashboard alone, and below Hyprland's `ignore_alpha` (0.3 by default, `programs.vestal.hyprland.ignoreAlpha`) Hyprland doesn't blur behind the tint (only behind the aurora's ribbons, where they are opaque enough); check-config warns. Outside 0 to 1 it is clamped, with a warning. Put it in a `platform` block to set one OS only. |
+| `dim` | number | `0.5` on Linux, none on macOS | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `"aurora"` and `"blur"` (the aurora draws over it). Higher hides more of what is behind: about `0.75` to `0.85` keeps busy windows (a terminal full of text) from showing through. macOS by default draws no extra tint (the HUD material's own); set, it lays `bg` at this opacity over the material. On Linux, with the default `backdrop` `"self"`, it is laid over vestal's own blur of the screen, and any value works. Without `dim`, vestal also darkens that blur to at most 30% brightness, so that text stays readable over a white window; with a light palette, or `dim` set, it does not. With `"compositor"` it is how opaque the window is over the compositor's blur: Hyprland can't set blur strength per layer, so this is the knob for the dashboard alone, and below Hyprland's `ignore_alpha` (0.3 by default, `programs.vestal.hyprland.ignoreAlpha`) Hyprland doesn't blur behind the tint (only behind the aurora's ribbons, where they are opaque enough); check-config warns. Outside 0 to 1 it is clamped, with a warning. Put it in a `platform` block to set one OS only. |
 | `backdrop` | string | `"self"` on Linux | Linux only; macOS ignores it (the window's HUD material always blurs). What is behind the dashboard for `"aurora"` and `"blur"`. `"self"`: right before it shows, vestal captures the output it is about to cover (the compositor's focused one, over the `ext-image-copy-capture-v1` or `wlr-screencopy-unstable-v1` protocol: Hyprland, sway, river, niri and most wlroots compositors), blurs the picture itself on the GPU as heavily as the macOS HUD material (`blur`), a little more saturated and darker, and draws it in an opaque window under `bg` at `dim` and the aurora. The picture is taken once per show, so windows that change behind the dashboard don't show through while it is up. `"compositor"`: a translucent window over whatever blur the compositor adds (Hyprland: the `blur` layer rule, which the Home Manager module adds only for this value). `"none"`: translucent, no blur asked for. When the compositor can't capture the screen (no protocol, several outputs and no way to learn the focused one, a rotated output, a failed or slow capture), a show falls back to `"compositor"`, logged once; with the Home Manager module's rules that is a translucent window without blur (the module adds Hyprland's `blur` rule only for an explicit `"compositor"`). |
 | `blur` | number | `48` | Linux, `backdrop` `"self"`: the blur's radius in points (about twice the Gaussian's standard deviation; scaled by the output's scale). `0` to `200`, clamped with a warning. Takes effect at the next show. |
 | `palettes` | object | none | Your palettes: name → `{"extends": "<palette>", "colors": {name: color}}`. `extends` defaults to `tokyo-night`. |
@@ -126,8 +126,8 @@ A whole number above zero followed by `s`, `m`, `h` or `d`: `"30s"`, `"5m"`, `"4
 | Name | Kind | Value |
 |---|---|---|
 | `text` | semantic | `#ffffff` |
-| `subtle` | semantic | `#ffffff80` (white 50%) |
-| `dim` | semantic | `#ffffff4d` (white 30%) |
+| `subtle` | semantic | `#ffffffa6` (white 65%) |
+| `dim` | semantic | `#ffffff76` (white 46%) |
 | `accent` | semantic | `#7aa1f7` |
 | `good`, `warn`, `bad` | semantic | `green`, `yellow`, `red` |
 | `bg` | semantic | `#1a1c26` |
@@ -140,7 +140,7 @@ Wherever a color goes (`color`, `background`, `trackColor`, a style's `color`, a
 | Form | Example | |
 |---|---|---|
 | a name | `"good"`, `"brand"` | A palette name. An unknown one is a `check-config` error and draws as `text`. |
-| hex | `"#7aa1f7"`, `"#7aa1f780"`, `"#fff"` | sRGB, with optional alpha. |
+| hex | `"#7aa1f7"`, `"#7aa1f780"`, `"#fff"`, `"#fff8"` | sRGB, with optional alpha. |
 | with alpha | `"accent@0.15"`, `"#ffffff@0.2"` | Multiplies the alpha. |
 | steps | `{"steps": [[0, "good"], [70, "warn"], [90, "bad"]], "of": ".cpu.percent"}` | The color of the last stop whose threshold is ≤ the value; `of` (an expression) defaults to the widget's own value, `$value`. |
 | expression | `{"expr": "if .ok then \"good\" else \"bad\" end"}` | Must give one of the forms above. |
@@ -218,7 +218,7 @@ Your own jq functions, with no arguments, callable from every expression:
 }
 ```
 
-`.used | gib`. Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function. A function may call the others; a cycle is an error.
+`.used | gib`. Names match `^[a-z_][a-z0-9_]*$` and may not shadow a jq builtin or a vestal function, except one that came after 0.5.0: then yours wins, with an info note. A function may call the others; a cycle is an error.
 
 ## Sources
 
@@ -463,7 +463,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 
 | Type | Main fields (defaults) | |
 |---|---|---|
-| `stack` | `children`, `gap` (8), `align` (`start`; `center`, `end`, `stretch`), `justify` (`start`; `center`, `end`, `between`) | Children top to bottom. |
+| `stack` | `children`, `gap` (8), `align` (`start`; `center`, `end`, `stretch`), `justify` (`start`; `center`, `end`, `between`), `hideEmpty` (`false`) | Children top to bottom. `hideEmpty`: the first child is a heading, and the stack is hidden when no other child is drawn. |
 | `row` | as `stack`; `align` defaults to `center` and also takes `baseline` | Children left to right. |
 | `grid` | `children`, `columns` (2: a count, or a list of `{width: number \| "fill" \| "fit", align}`), `gap` (12), `rowGap` (`gap`) | Children row by row in aligned columns. |
 | `list` | `items` (expr, or a JSON array), `filter`, `sortBy` (expr), `reverse`, `limit`, `row` (a widget; `.` is the item), `rowId` (expr, default the index), `direction` (`column`; `row`, `grid`), `columns` (2), `gap` (8), `empty` (text or widget; default hide) | An array as rows. Give `rowId` a real id (`.url`, `.id`) so a refresh redraws only the rows that changed. |
@@ -480,7 +480,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 | `gauge` | `value`, `max`, `min`, `text` (`{{ $value \| round }}`), `label`, `size` (64), `thickness` (6), `sweep` (270; 360 closes it, starting at the top), `color`, `trackColor`, `dot` (false), `dotColor`, `ticks` (0), `labels`, `center` (a widget), `textStyle`, `labelStyle` | A ring with center text and a label under it; `dot` marks the fill's end, `ticks` and `labels` the outside and inside. |
 | `sparkline` | `values` (expr: an array of numbers), or `value` + `history` (`{size, every}`); `min`, `max` (the data's own), `width` (`fill`), `height` (24), `color` (`accent`; may use `$value`, the last point), `fill`, `strokeWidth` (1.5), `dot` (false), `dotAt` (a dot at this fraction of the width, 0 to 1), `dotColor` | A line. Fewer than two points draws nothing. |
 | `keyValue` | `items` (a list of `{label, value` + `format` or `text, color, source, vars, when, action, key}`), `gap` (24), `align` (`center`), `labelStyle`, `valueStyle` | Labeled values side by side. An item whose source has no data, whose `when` is false, or whose value is `null` is skipped; with none left the widget is hidden. |
-| `divider` | `axis` (`h`; `v`), `thickness` (0.5), `color` (`dim`) | A rule that fills the width (or height). |
+| `divider` | `axis` (`h`; `v`), `thickness` (0.5), `color` (`dim@0.65`) | A rule that fills the width (or height). |
 | `spacer` | `min` (0); with `width` or `height` a fixed gap | Flexible space along the parent's axis. |
 | `bars` | `values` (expr: numbers, or `{value, label, color}`), `orientation` (`vertical`; `horizontal`), `max` (the largest), `labels` (false vertical, true horizontal), `color` (`accent`; may use `steps`), `barWidth`, `gap` (3 vertical, 6 horizontal), `format`, `labelWidth`, `width` (160 vertical), `height` (48 vertical), `placeholder` | A bar chart: columns, or a row per bar with label and value. |
 | `stackedBar` | `segments` (expr: `{value, label, color}`), `total` (the sum), `legend` (false), `color`, `trackColor` (`track`), `radius` (half the height), `height` (8), `placeholder` | One bar split into colored segments; what they leave is the track. |
@@ -498,7 +498,7 @@ Formats (`format` on `text`, `stat`, `keyValue` items and table columns) are sho
 
 | Type | Parameters (defaults) | |
 |---|---|---|
-| `section` | `title` (text), `children` (widgets), `gap` (8) | A titled block: the upper-case header with a rule, then the children. Width `fill`. |
+| `section` | `title` (text), `children` (widgets), `gap` (8) | A titled block: the upper-case header with a rule, then the children. Hidden when none of them is drawn; without `children` the title stays. Width `fill`. |
 | `stat` | `label`, `value` (expr, required), `format`, `prefix`, `suffix`, `delta` (expr), `deltaFormat` (`fixed:2`), `deltaSuffix` (`%`), `trend` (`up-good`; `up-bad`, `none`), `size` (`md`; `sm`, `lg`), `color` (`text`) | A big value with a label over it and an optional delta (`▲`/`▼`, colored by `trend`). |
 | `badge` | `text`, `icon`, `color` (`accent`) | A small pill: 10-point semibold text in `color` on `color` at 15%. |
 
@@ -554,7 +554,7 @@ Templates are expanded once, when the config loads:
 5. Fields of every widget (`source`, `when`, `width`, `spaceBefore`, …) set on the instance apply to the expanded root and win over the body's, except that `vars` merge; a parameter named like one of those fields takes it instead.
 6. An unknown instance key is a warning; a missing `required` parameter or a value of the wrong type is an error, and the widget is not shown.
 7. Templates may use templates, 16 deep at most; a cycle is an error.
-8. A template may not take a primitive's name. A built-in template's name needs `"override": true`. To build on a preset, give yours a new name and use the preset inside it.
+8. A template may not take a primitive's name. A built-in template's name needs `"override": true`, unless the built-in came after 0.5.0: then yours wins, with an info note, as for `functions` and `palettes`. To build on a preset, give yours a new name and use the preset inside it.
 
 `vestal print-config --expanded` shows what every template became, and `vestal schema --config <file>` adds your templates to the JSON Schema.
 
@@ -629,7 +629,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 4. the top-level `keys`, and the views' `key` shorthands;
 5. `left` and `right` paging, and `tab` and `shift+tab` view cycling.
 
-`escape` (close the popup, else hide) and `alt+i` (the info popup) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys); `$boundKey` is the letter it got. `vestal render --press <key>` shows what a key does to the model, without running commands.
+`escape` (close the popup, else hide) and `alt+i` (the info popup: version, config file and the sources that fail) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys); `$boundKey` is the letter it got. `vestal render --press <key>` shows what a key does to the model, without running commands.
 
 ```json
 {
@@ -715,7 +715,7 @@ A row of system stats, from the `system` source.
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `show` | list of strings | every item | Items, left to right in this order: `"uptime"`, `"disk"` (used and total space of the first of the `system` source's `disks`), `"battery"`, `"claudeUsage"` (see [claudeUsage](#claudeusage)), `"codexUsage"` (the same for Codex, from the [`codex` source](#codex)), `"network"` (download and upload rates). `"privacy"` is always drawn at the right end, wherever it is in the list. Unknown and repeated items are skipped. Absent or empty shows every item but `"codexUsage"`, which runs `codex app-server` and so is only drawn when listed. |
+| `show` | list of strings | see below | Items, left to right in this order: `"uptime"`, `"disk"` (used and total space of the first of the `system` source's `disks`), `"battery"`, `"cpu"`, `"memory"` (percentages), `"temperature"` (of the CPU; hidden without a sensor), `"claudeUsage"` (see [claudeUsage](#claudeusage)), `"codexUsage"` (the same for Codex, from the [`codex` source](#codex)), `"network"` (download and upload rates). `"privacy"` is always drawn at the right end, wherever it is in the list. Unknown and repeated items are skipped. Absent or empty shows `uptime`, `disk`, `battery`, `claudeUsage`, `network` and `privacy`. |
 | `privacy` | object | none | `command` (list of strings): run to toggle privacy mode, with the same rules as a [command source](#command)'s `argv`. `stateFile` (string): the file that exists while privacy mode is on; a leading `~/` expands. The privacy item, and its `p` key, only work when both are set. `p` toggles the first system bar in the default view that shows the item. |
 | `claudeSource` | source | `"claude"` | What the `claudeUsage` item reads. |
 | `codexSource` | source | `"codex"` | What the `codexUsage` item reads. |
@@ -747,16 +747,16 @@ Per-device mic and camera toggles at the right end (Linux, with a script that pr
 ```
 ### `media`
 
-What a music player is playing, with play/pause and the output volume. `"spotify"` is an alias of this type.
+What a music player is playing, with play/pause and the output volume. The type `"spotify"` is this one with `player` `"Spotify"`.
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `player` | string | `"Spotify"` | The player, by name, as for the [`media` source](#media): an AppleScript application on macOS, an MPRIS player through `playerctl` on Linux, matched without regard to case (`"Spotify"` finds `spotify`). The volume comes from the `system` source (CoreAudio, or `wpctl` on Linux). |
-| `hideWhenOff` | boolean | `true` | Hide the row while the player is not running or has nothing loaded. With `false` the row stays and shows the player's name. |
+| `player` | string | `"auto"` | The player, as for the [`media` source](#media): `"auto"`, the first one playing (on macOS Spotify, then Music), or its name: an AppleScript application on macOS, an MPRIS player through `playerctl` on Linux, matched without regard to case (`"Spotify"` finds `spotify`). The volume comes from the `system` source (CoreAudio, or `wpctl` on Linux). |
+| `hideWhenOff` | boolean | `true` | Hide the row while the player is not running or has nothing loaded. With `false` the row stays and shows the player's name, or `Nothing playing` for `"auto"`. |
 
 ### `agendaList`
 
-The next events from a calendar source.
+The next events from a calendar source. With `days` above 1 on the source, a small heading (`Tomorrow`, then the weekday and date) starts each later day.
 
 | Key | Type | Default | |
 |---|---|---|---|
@@ -782,7 +782,7 @@ A host:
 | `name` | string | required, except for a local host | Display name. A local host without one is named after the machine's short hostname (`swift` for `swift.local`), so one config serves every machine. |
 | `url` | string | none | The host's base URL for the provider, such as `"https://box.example.com"`. |
 | `source` | string | none | `"local"`: this machine (the `system` source). Its popup lists the root volume on macOS, and every disk-backed file system on Linux. Any other value names a source whose JSON is a foyer `/api/health` payload, used instead of `url`. |
-| `key` | string | first free letter of the name | Shortcut letter, `a` to `z`. `p` and `i` are reserved. Hosts with a usable `key` get it first (the first host naming a letter keeps it); then every other host, in dashboard order, gets the first free letter of its name. |
+| `key` | string | first free letter of the name | Shortcut key, such as a letter. Hosts with a `key` get it first (the first host naming a key keeps it, a second one gets none); then every host without one, in dashboard order, gets the first free letter of its name, never `p` or `i`. `check-config` warns about a key that can't work, and about `p` when a system bar's privacy toggle has it. |
 | `interval` | duration | `"5s"` | How often a `url` host's health is polled, counted from the end of the previous poll. Only while the dashboard is visible. The last good result is kept on disk (as `host:<name>.json` next to the sources') and shown at startup if it is less than 30 minutes old. A `source` host follows its source's `refresh`. |
 
 A host needs `url` or `source`. A host name listed twice, in one widget or two, shows the first entry's data and opens the first entry's popup.
@@ -817,7 +817,7 @@ Current weather from a JSON source. The fields are paths, so any weather API wor
 | Key | Type | Default | |
 |---|---|---|---|
 | `source` | string | required | A JSON source (`http` or `command`). |
-| `fields` | object of paths | required | Any of `location`, `region` (shown as `location, region`), `condition`, `temp`, `sunrise`, `sunset`, as dot paths. Sun times may read `06:15 AM` or `06:15`. |
+| `fields` | object of paths | those of wttr.in | Any of `location`, `region` (shown as `location, region`), `condition`, `temp`, `sunrise`, `sunset`, as dot paths. The ones you give stand alone: a value without a path is not shown. (The `weather` widget of the [defaults](#built-in-defaults) has all six, and yours is merged over it.) Sun times may read `06:15 AM` or `06:15`. |
 | `units` | string | `"metric"` | `"metric"` or `"imperial"`. This only picks the `°C` or `°F` suffix: point `fields.temp` at the matching value yourself (`.current_condition[0].temp_F` for wttr.in). |
 | `title` | string | `"Weather"` | Section title. |
 
@@ -979,6 +979,8 @@ A strip of `weeks` (5) days per habit from a JSON file `{"habits": [{"name", "co
 
 Six presets draw the detail fields of the [`system` source](#system) (`vestal docs presets` has their parameters; `vestal docs samples` lists their samples): `cpuCores` (load per core, performance and efficiency apart), `memoryBreakdown` (app, wired, compressed, cached, free, and the pressure state), `diskBreakdown` (the mounted volumes, and what fills the first by category when given a `diskUsage` source as `usage`), `networkRates` (down and up with three minutes of history and today's totals), `topProcesses` (the busiest processes by CPU; it reads its own `system` source with `processes` set) and `batteryPower` (charge, time left, watts over time, health, cycles, temperature). A widget whose data the machine can't give is hidden. `diskUsage` is a source template, described under [sources](#source-templates).
 
+`problems` lists the sources on your dashboard that fail, with the reason and the age of the data still shown, and is hidden when all is well. The default view and each starter end with it, as the widget `sourceProblems`.
+
 ### Homelab presets
 
 Five widgets for a home server or a few machines, each reading a data pack (a built-in source template). A widget whose program is missing, or whose server doesn't answer, stays hidden; `vestal check-config --commands` and `vestal capabilities` list the programs they run. `vestal docs presets` has the details, the formats and wrappers for backup tools; each has a sample (`vestal gallery --only containers tailnet uptimeMonitors backups transfers`).
@@ -1069,11 +1071,12 @@ The bottom layer (`Sources/VestalCore/DefaultConfig.swift`): a generic dashboard
         "sunrise": ".weather[0].astronomy[0].sunrise",
         "sunset": ".weather[0].astronomy[0].sunset"
       }
-    }
+    },
+    "sourceProblems": { "type": "problems" }
   },
   "views": {
     "main": {
-      "children": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
+      "children": ["clock", "systemBar", "media", "agenda", "systems", "weather", "sourceProblems"],
       "layout": "stack"
     }
   }

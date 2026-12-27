@@ -40,7 +40,7 @@ extension SchemaRegistry {
         SchemaKey("background", .any, since: "0.4", examples: [.string("track"), .string("accent@0.15")], computed: true,
                   "A color painted behind the padded frame."),
         SchemaKey("border", .any, since: "0.4", examples: [.object(["color": .string("accent@0.6"), "width": .int(1)])],
-                  "An outline around the padded frame, following the radius: {color (default dim), width (default 1)}."),
+                  "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}."),
         SchemaKey("radius", .number, default: .int(0), since: "0.4", examples: [.int(4)], computed: true,
                   "Corner radius of the background and the border."),
         SchemaKey("opacity", .number, default: .int(1), since: "0.4", examples: [.double(0.6)], computed: true, "0 to 1."),
@@ -104,7 +104,10 @@ extension SchemaRegistry {
 
     /// The engine's own widget types.
     public static let v04WidgetTypes: [SchemaEntityType] = [
-        SchemaEntityType("stack", since: "0.4", "Children top to bottom.", keys: containerKeys(gap: 8, align: "start", row: false)),
+        SchemaEntityType("stack", since: "0.4", "Children top to bottom.", keys: containerKeys(gap: 8, align: "start", row: false) + [
+            key("hideEmpty", .boolean, default: .bool(false), .bool(true), computed: true,
+                "For a stack whose first child is a heading: hide it when no other child is drawn. A heading written alone stays."),
+        ]),
         SchemaEntityType("row", since: "0.4", "Children left to right.", keys: containerKeys(gap: 8, align: "center", row: true)),
         SchemaEntityType("grid", since: "0.4", "Children row by row in aligned columns.", keys: [
             key("children", .list(.widget), default: .array([]), .array([.string("cpu")]), "Widgets, placed row by row. A child may set span."),
@@ -235,7 +238,7 @@ extension SchemaRegistry {
         SchemaEntityType("divider", since: "0.4", "A rule.", keys: [
             key("axis", .oneOf(["h", "v"]), default: .string("h"), .string("v"), computed: true, "h fills the width; v fills the height."),
             key("thickness", .number, default: .double(0.5), .int(1), computed: true, "Points."),
-            colorKey("color", "dim", "The rule's color."),
+            colorKey("color", "dim@0.65", "The rule's color."),
         ]),
         SchemaEntityType("spacer", since: "0.4", "Flexible space along the parent's axis (a fixed gap with width or height).", keys: [
             key("min", .number, default: .int(0), .int(8), computed: true, "The least space."),

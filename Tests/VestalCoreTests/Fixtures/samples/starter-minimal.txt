@@ -7,6 +7,6 @@ stack v gap=24 align=center w=fill maxWidth=680 [main]
       spacer h=0 [main/clock/2/empty]
   stack h gap=10 align=center spaceBefore=22 [main/next]
     text "18:00" size=15 font=mono color=subtle [main/next/0]
-    text "Design review" size=15 weight=500 [main/next/1]
+    text "Design review" size=15 weight=500 lines=1 [main/next/1]
     text "in 56m" size=15 weight=500 color=accent [main/next/2]
 diagnostics: 0

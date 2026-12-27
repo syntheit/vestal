@@ -53,6 +53,27 @@ final class SampleTests: XCTestCase {
         XCTAssertEqual(goldens.sorted(), Self.library.samples.map { $0.name + ".txt" }.sorted(), "one golden per sample")
     }
 
+    /// Each preset with only the parameters it requires, on its sample's data.
+    func testEveryPresetRendersWithOnlyItsRequiredParameters() throws {
+        let required = TemplateRegistry.standard.builtins.mapValues { Set($0.params.values.filter(\.required).map(\.name) + ["type"]) }
+        func bare(_ json: AnyJSON, _ preset: String) -> AnyJSON {
+            switch json {
+            case .array(let items): return .array(items.map { bare($0, preset) })
+            case .object(var members):
+                if members["type"]?.stringValue == preset { members = members.filter { required[preset]!.contains($0.key) } }
+                return .object(members.mapValues { bare($0, preset) })
+            default: return json
+            }
+        }
+        for sample in Self.library.samples {
+            guard let preset = sample.preset else { continue }
+            let config = try AnyJSON.parse(Data(contentsOf: URL(fileURLWithPath: sample.configPath))).get()
+            let loaded = ConfigLoader.load(data: bare(config, preset).canonicalData(), platform: .linux, otherPlatforms: false)
+            let snapshot = try FixtureRender(loaded, data: URL(fileURLWithPath: sample.dataPath)).render()
+            XCTAssertEqual(snapshot.diagnostics, [], sample.name)
+        }
+    }
+
     /// Every key a sample draws, as a key cap or before a headline, is the one that works.
     func testKeysDrawnAreTheKeysBound() throws {
         var drawn: [String: Int] = [:]

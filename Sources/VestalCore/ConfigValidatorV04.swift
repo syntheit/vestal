@@ -28,6 +28,8 @@ struct V04Checker {
     let palette: RenderPalette
     let sourceNames: Set<String>
     let widgetNames: Set<String>
+    /// See `ExpandedConfig`.
+    var removedWidgets: Set<String> = []
 
     /// Variables every widget expression may use.
     static let widgetVariables: Set<String> = ["value", "data", "sources", "meta", "history", "params", "widget",
@@ -162,6 +164,8 @@ struct V04Checker {
             if let error = environment.functionErrors[name] {
                 add(.invalidValue, "functions.\(name)", error.message, code: error.code, severity: .error,
                     suggestions: error.suggestion.map { [$0] } ?? [])
+            } else if NewerNames.current.functions.contains(name) {
+                warnings.append(NewerNames.note("function", name, path: "functions.\(name)"))
             }
         }
     }
@@ -207,6 +211,7 @@ struct V04Checker {
                 let childPath = "\(path).children[\(i)]"
                 if case .string(let key) = child {
                     if !widgetNames.contains(key) {
+                        if removedWidgets.contains(key) { continue }
                         add(.missingReference, childPath, "no widget named \"\(key)\"", code: "unknown-widget", severity: .error,
                             suggestions: DidYouMean.suggestions(for: key, among: Array(widgetNames)))
                     } else if !seen.insert(key).inserted {
@@ -620,19 +625,19 @@ struct V04Checker {
     ]).union((1...20).map { "f\($0)" })
     static let modifiers: Set<String> = ["cmd", "super", "command", "ctrl", "control", "alt", "opt", "option", "shift"]
 
-    mutating func keyName(_ key: String, path: String, allowAuto: Bool) {
+    mutating func keyName(_ key: String, path: String, allowAuto: Bool, severity: ConfigDiagnostic.Severity = .error) {
         if allowAuto && key == "auto" { return }
         let parts = key.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         let last = parts.last ?? ""
         let validLast = Self.namedKeys.contains(last) || (last.count == 1 && last.unicodeScalars.first.map { $0.value > 0x20 } == true)
         guard validLast, parts.dropLast().allSatisfy({ Self.modifiers.contains($0) }) else {
             add(.invalidValue, path, "\"\(key)\" is not a key (a letter, digit, tab, space, enter, left, f5, ... "
-                + "with cmd, ctrl, alt and shift joined by +)", code: "invalid-key", severity: .error, found: key)
+                + "with cmd, ctrl, alt and shift joined by +)", code: "invalid-key", severity: severity, found: key)
             return
         }
         if RenderKeyMap.reserved.contains(RenderKeyMap.normalize(key)) {
             add(.invalidValue, path, "\"\(key)\" is reserved (escape closes or hides, alt+i shows the info popup)",
-                code: "key-conflict", severity: .error, found: key)
+                code: "key-conflict", severity: severity, found: key)
         }
     }
 
@@ -682,7 +687,7 @@ struct V04Checker {
         case .string(let text)?:
             if palette.resolve(text) == nil {
                 add(.invalidValue, path, "unknown color \"\(text)\"", code: "unknown-color", severity: .error,
-                    suggestions: DidYouMean.suggestions(for: RenderPalette.baseName(text), among: palette.colors.keys.sorted()),
+                    suggestions: DidYouMean.suggestions(for: String(text.prefix { $0 != "@" }), among: palette.colors.keys.sorted()),
                     found: text)
             }
         case .object(let members)?:
@@ -699,7 +704,7 @@ struct V04Checker {
                 }
                 expr(members["of"], path: "\(path).of", scope: scope, inTemplate: inTemplate)
             } else {
-                add(.invalidValue, path, "not a color: a name, #rrggbb[aa], {\"steps\": …} or {\"expr\": …}",
+                add(.invalidValue, path, "not a color: a name, hex, {\"steps\": …} or {\"expr\": …}",
                     code: "unknown-color", severity: .error)
             }
         default:

@@ -567,6 +567,36 @@ final class PersonalDayPresetTests: XCTestCase {
         XCTAssertTrue(result.texts.contains("2 events"), "\(result.texts)")
     }
 
+    // MARK: agendaList
+
+    /// A heading before the first event of each later day, at both densities.
+    func testAgendaListTellsTheDaysApart() throws {
+        func event(_ title: String, _ start: String, _ end: String, allDay: Bool = false) throws -> String {
+            func epoch(_ text: String) throws -> Int { Int(try XCTUnwrap(ISO8601DateFormatter().date(from: text)).timeIntervalSince1970) }
+            return #"{"title": "\#(title)", "start": \#(try epoch(start)), "end": \#(try epoch(end)), "allDay": \#(allDay)}"#
+        }
+        func agenda(_ events: [String], _ density: String, at now: Date? = nil, zone: String = "UTC") throws -> [String] {
+            let config = #"{"theme": {"density": "\#(density)"}, "widgets": {"a": {"type": "agendaList", "source": "calendar", "title": "Agenda"}}, "views": {"main": {"children": ["a"]}}}"#
+            return try render(config, ["calendar": "[\(events.joined(separator: ", "))]"], at: now, zone: zone, locale: "en_US").texts
+        }
+        let trip = try event("Trip", "2026-09-26T00:00:00Z", "2026-09-28T00:00:00Z", allDay: true)
+        let lunch = try event("Lunch", "2026-09-27T12:00:00Z", "2026-09-27T13:00:00Z")
+        let holiday = try event("Holiday", "2026-09-28T00:00:00Z", "2026-09-29T00:00:00Z", allDay: true)
+        let standup = try event("Standup", "2026-09-28T09:30:00Z", "2026-09-28T09:45:00Z")
+        let dentist = try event("Dentist", "2026-09-29T13:00:00Z", "2026-09-29T14:00:00Z")
+        for density in ["comfortable", "compact"] {
+            XCTAssertEqual(try agenda([trip, lunch], density), ["AGENDA", "Trip", "today", "12:00", "Lunch", "in 1h 30m"], density)
+            XCTAssertEqual(try agenda([trip, lunch, holiday, standup], density),
+                           ["AGENDA", "Trip", "today", "12:00", "Lunch", "in 1h 30m", "Tomorrow", "Holiday", "all day", "09:30", "Standup"], density)
+            XCTAssertEqual(try agenda([dentist, standup, holiday], density),
+                           ["AGENDA", "Tomorrow", "Holiday", "all day", "09:30", "Standup", "in 23h", "Tue 29", "13:00", "Dentist"], density)
+            // The evening before the clocks change: tomorrow has 23 hours.
+            let brunch = try event("Brunch", "2026-03-08T11:00:00-04:00", "2026-03-08T12:00:00-04:00")
+            XCTAssertEqual(try agenda([brunch], density, at: ISO8601DateFormatter().date(from: "2026-03-07T23:30:00-05:00"), zone: "America/New_York"),
+                           ["AGENDA", "Tomorrow", "11:00", "Brunch", "in 10h 30m"], density)
+        }
+    }
+
     // MARK: nextMeeting
 
     func testNextMeetingShowsTheCountdownAndTheLink() throws {
@@ -595,6 +625,11 @@ final class PersonalDayPresetTests: XCTestCase {
         XCTAssertNil(result.session.binding(for: "j"))
         XCTAssertNil(result.session.binding(for: "c"))
         XCTAssertFalse(result.texts.contains("Join"))
+        // Not today: the day comes first.
+        for (days, day) in [(1.0, "Tomorrow"), (2, "Sun 27")] {
+            let early = try render(config, ["calendar": events], at: at.addingTimeInterval(-86400 * days))
+            XCTAssertTrue(early.texts.contains("\(day) 12:00–13:00 · Cafe, Main St"), "\(early.texts)")
+        }
         // Nothing left today: hidden.
         let none = try render(config, ["calendar": events], at: at.addingTimeInterval(6 * 3600))
         XCTAssertEqual(none.texts, [])
@@ -756,7 +791,7 @@ final class PersonalDayPresetTests: XCTestCase {
         XCTAssertEqual(border.width, 1.5)
         XCTAssertTrue(border.color.hasPrefix("#"), border.color)
         XCTAssertNil(result.snapshot.root.node(withId: "main/n")?.border, "width 0: none")
-        XCTAssertEqual(result.snapshot.root.node(withId: "main/d")?.border?.width, 1, "the default width")
+        XCTAssertEqual(result.snapshot.root.node(withId: "main/d")?.border, RenderBorder(color: "#ffffff4d", width: 1), "the defaults, `dim@0.65` and 1")
         let report = diagnostics(#"{"widgets": {"b": {"type": "spacer", "border": {"colour": "accent", "color": "nope"}}}, "views": {"main": {"children": ["b"]}}}"#)
         XCTAssertTrue(report.contains { $0.code == "unknown-color" }, "\(report)")
         XCTAssertTrue(report.contains { $0.pointer.hasSuffix("/border/colour") }, "\(report)")

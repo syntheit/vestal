@@ -103,7 +103,7 @@ extension DefaultPresets {
               { "type": "sparkline", "values": ".arc", "min": 0, "max": ".peak", "height": 56, "strokeWidth": 1.2,
                 "color": "text@0.3",
                 "dotAt": "if $up then (now - .sunrise) / (.sunset - .sunrise) else null end", "dotColor": "warn" },
-              { "type": "divider", "thickness": 0.5, "color": "dim" },
+              { "type": "divider" },
               { "type": "row", "width": "fill", "when": ".sunrise != null", "children": [
                 { "type": "text", "text": "{{ .sunrise | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "style": { "size": 9, "font": "mono", "color": "dim" } },
                 { "type": "spacer" },
@@ -123,7 +123,7 @@ extension DefaultPresets {
                 { "type": "moon", "phase": ".phase", "size": 22 },
                 { "type": "stack", "gap": 2, "children": [
                   { "type": "text", "text": "{{ .name }}", "style": { "size": 12 } },
-                  { "type": "text", "style": { "size": 10.5, "font": "mono", "color": "dim" },
+                  { "type": "text", "style": { "size": "sm", "font": "mono", "color": "dim" },
                     "text": "{{ .illumination | round }}% · {{ if .daysToFull <= .daysToNew then \"full in \" + (.daysToFull | ceil | tostring) else \"new in \" + (.daysToNew | ceil | tostring) end }}d" }
                 ] }
               ] }
@@ -250,6 +250,7 @@ extension DefaultPresets {
         },
         "widget": {
           "type": "stack", "gap": 12, "width": "fill",
+          "when": "$show | any((if . == \"claude\" then $claudeSource elif . == \"codex\" then $codexSource else null end) | if type == \"string\" then meta(.).loaded else . != null end)",
           "children": [
             { "type": "list", "gap": 12, "width": "fill", "rowId": ".",
               "items": "$show | map(select(. == \"claude\" or . == \"codex\")) | uniq_by(.)",
@@ -258,7 +259,7 @@ extension DefaultPresets {
                 "codex": { "type": "aiPlanService", "name": "Codex", "color": "teal", "plan": { "param": "codexPlan" }, "hour12": { "param": "hour12" }, "source": { "param": "codexSource" } }
               } }
             },
-            { "type": "text", "when": "$hint", "text": "White tick: where usage would be at an even pace through the week.", "style": { "size": 10.5, "color": "dim" } }
+            { "type": "text", "when": "$hint", "text": "White tick: where usage would be at an even pace through the week.", "style": { "size": "sm", "color": "dim" } }
           ]
         }
       }

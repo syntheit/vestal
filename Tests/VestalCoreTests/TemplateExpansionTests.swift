@@ -150,7 +150,7 @@ final class TemplateExpansionTests: XCTestCase {
         let e = expand("""
             { "widgets": { "c": { "type": "clock", "worldClocks": "NYC", "zone": "x" },
                            "w": { "type": "weatherCard", "source": "weather", "units": "kelvin", "fields": {} },
-                           "a": { "type": "weatherCard", "source": "weather" } } }
+                           "a": { "type": "weatherCard" } } }
             """)
         XCTAssertTrue(e.warnings.isEmpty, "\(e.warnings)")
         XCTAssertEqual(widget(e, "c")["type"], .string("stack"))
@@ -282,6 +282,15 @@ final class TemplateExpansionTests: XCTestCase {
         // The runtime sees them, and the adapter's host sources.
         for name in [media, "claude", "host:nas", "host:edge", "host:backup"] {
             XCTAssertNotNil(loaded.config.sources[name], name)
+        }
+    }
+
+    /// The media row reads any player unless one is named; the type `spotify` names it.
+    func testPlayersOfTheMediaWidget() {
+        for (widget, player) in [(#"{ "type": "media" }"#, "auto"), (#"{ "type": "media", "player": "mpv" }"#, "mpv"),
+                                 (#"{ "type": "spotify" }"#, "Spotify"), (#"{ "type": "spotify", "player": "auto" }"#, "auto")] {
+            let expanded = ConfigExpansion.expand(json(#"{ "widgets": { "m": \#(widget) }, "views": { "main": { "children": ["m"] } } }"#))
+            XCTAssertEqual(expanded.sources.values.filter { $0.type == "media" }.map(\.player), [[player]], widget)
         }
     }
 

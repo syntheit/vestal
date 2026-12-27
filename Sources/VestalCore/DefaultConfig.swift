@@ -12,6 +12,20 @@ import Foundation
 // two in step. A test checks that it parses and validates with no warnings.
 
 public enum DefaultConfig {
+    /// Where wttr.in's JSON has what a weatherCard shows. The preset's default
+    /// `fields`, and also in the `weather` widget below: a user file that sets
+    /// only some of its fields keeps the others.
+    static let weatherFields = """
+    {
+      "location": ".nearest_area[0].areaName[0].value",
+      "region": ".nearest_area[0].region[0].value",
+      "condition": ".current_condition[0].weatherDesc[0].value",
+      "temp": ".current_condition[0].temp_C",
+      "sunrise": ".weather[0].astronomy[0].sunrise",
+      "sunset": ".weather[0].astronomy[0].sunset"
+    }
+    """
+
     public static let json = """
     {
       "version": 1,
@@ -38,19 +52,13 @@ public enum DefaultConfig {
         "weather": {
           "type": "weatherCard",
           "source": "weather",
-          "fields": {
-            "location": ".nearest_area[0].areaName[0].value",
-            "region": ".nearest_area[0].region[0].value",
-            "condition": ".current_condition[0].weatherDesc[0].value",
-            "temp": ".current_condition[0].temp_C",
-            "sunrise": ".weather[0].astronomy[0].sunrise",
-            "sunset": ".weather[0].astronomy[0].sunset"
-          }
-        }
+          "fields": \(weatherFields)
+        },
+        "sourceProblems": { "type": "problems" }
       },
       "views": {
         "main": {
-          "children": ["clock", "systemBar", "media", "agenda", "systems", "weather"],
+          "children": ["clock", "systemBar", "media", "agenda", "systems", "weather", "sourceProblems"],
           "layout": "stack"
         }
       }

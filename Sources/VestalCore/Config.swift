@@ -470,10 +470,9 @@ public enum OriginalWidgets {
         aliases[type] ?? type
     }
 
-    static let systemBarItems = ["uptime", "disk", "battery", "claudeUsage", "codexUsage", "network", "privacy"]
-    /// What an absent or empty `show` shows: every item but codexUsage,
-    /// which runs a program (`codex app-server`) and is opt-in.
-    static let systemBarDefaultItems = systemBarItems.filter { $0 != "codexUsage" }
+    static let systemBarItems = ["uptime", "disk", "battery", "cpu", "memory", "temperature", "claudeUsage", "codexUsage", "network", "privacy"]
+    /// What an absent or empty `show` shows.
+    static let systemBarDefaultItems = ["uptime", "disk", "battery", "claudeUsage", "network", "privacy"]
     static let maxEvents = 5
     static let unitSystems = ["metric", "imperial"]
     /// A host's `source` that means this machine, read in-process.

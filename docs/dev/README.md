@@ -45,7 +45,7 @@ pointer 1280x720 wait 500 move 640 300 wait 100 down wait 50 up
 LD_PRELOAD=$tools/lib/count-measure.so vestal render-file model.json --patch patch.json --interval 3 --exit-after 6
 ```
 
-On macOS every pull request is compared with its base. `scripts/compare-macos.sh BEFORE AFTER DIR` draws all samples and backgrounds with both builds on one Mac, at a fixed time, size and scale, and reports nodes that moved by more than 0.01 points and pixels whose channels are off by more than 2 of 255. The job's summary lists what differs; the `macos-pictures` artifact has `after/` and `changes/` (before, after and the changed pixels in red, plus the moved nodes as text). Differences don't fail the job, so say in the pull request which ones you meant. It does fail when the branch can't draw a sample without diagnostics, or when a background is flat or the same as another. A changed sample is drawn by both builds, so it shows no difference.
+On macOS every pull request is compared with its base. `scripts/compare-macos.sh BEFORE AFTER DIR` draws all samples, all backgrounds and a popup (with the default palette and a light one) with both builds on one Mac, at a fixed time, size and scale, and reports nodes that moved by more than 0.01 points and pixels whose channels are off by more than 2 of 255. The job's summary lists what differs; the `macos-pictures` artifact has `after/` and `changes/` (before, after and the changed pixels in red, plus the moved nodes as text). Differences don't fail the job, so say in the pull request which ones you meant. It does fail when the branch can't draw a sample without diagnostics, or when a background is flat or the same as another. A changed sample is drawn by both builds, so it shows no difference.
 
 ## Run it without touching your account
 
@@ -92,7 +92,7 @@ Tried once on GitHub's `macos-15` runner (macOS 15.8, Apple M1 (Virtual), 3 core
 
 People run released versions, so within `version: 1`:
 
-- Every key, value, type, preset, parameter and jq function that shipped keeps working and keeps its meaning. New ones may be added. Removing one waits for `version: 2`.
+- Every key, value, type, preset, parameter and jq function that shipped keeps working and keeps its meaning. New ones may be added; a new built-in template, function or palette also goes in `Sources/VestalCore/NewerNames.swift`, so that a config's own one of that name keeps winning. Removing one waits for `version: 2`.
 - For a rename, the old name keeps working. When both are set the new one wins with a warning, as `children` does over `order`.
 - Looks (spacing, sizes, colors, wording) may change, with a line in [CHANGELOG.md](../../CHANGELOG.md).
 - A command or a Nix option may go, with a line in the changelog and, for an option, `lib.mkRemovedOptionModule`.
