@@ -146,8 +146,7 @@ public enum RenderCommands {
             // The time it prints for `--at`.
             options.at = Date(timeIntervalSince1970: (options.at ?? Date()).timeIntervalSince1970.rounded(.down))
         }
-        switch prepare(options, local: recording != nil, environment: environment, home: home, platform: platform, client: client,
-                       cache: cache) {
+        switch prepare(options, environment: environment, home: home, platform: platform, client: client, cache: cache) {
         case .failure(let failure):
             return failure.output
         case .success(let prepared):

@@ -42,7 +42,7 @@ extension RenderCommands {
                 + "[--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]\n")
         }
         guard let target else { return usage("give a widget key or a node id") }
-        if let option = rest.first(where: { ["--strict", "--format", "--record"].contains($0) }) {
+        if let option = rest.first(where: { ["--strict", "--format"].contains($0) }) {
             return usage("unknown argument '\(option)'")
         }
         let options: Options
