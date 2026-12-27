@@ -119,13 +119,6 @@ final class ConfigValidatorTests: XCTestCase {
         ])
     }
 
-    func testDeletingADefaultWidgetFlagsTheList() {
-        let found = warnings(#"{"widgets": {"media": null}}"#)
-        XCTAssertEqual(found.map(\.description), ["views.main.children[2]: no widget named \"media\""])
-        XCTAssertEqual(found.map(\.severity), [nil], "a warning")
-        XCTAssertEqual(warnings(#"{"widgets": {"media": null}, "views": {"main": {"order": ["clock"]}}}"#), [])
-    }
-
     func testSourceKindsMustFitTheWidget() {
         // An agenda may read an http or command source that returns events
         // (Linux has no calendar backend yet); the other widgets read JSON,

@@ -24,7 +24,7 @@ Merging works on the JSON:
 
 - Objects merge key by key, recursively. `{"theme": {"background": "blur"}}` changes the background and keeps the default palette. `sources`, `widgets`, `views`, `templates`, `functions`, `secrets` and `keys` are objects, so they merge by name.
 - Lists and plain values replace what the lower layer had. Lists are never concatenated: to add a widget to a view, write the view's whole `children` list.
-- An explicit `null` deletes the key. `{"widgets": {"media": null}}` removes the default media widget. The default `views.main.children` still names it (a key that names no widget shows nothing), so also list the view's widgets yourself.
+- An explicit `null` deletes the key. `{"widgets": {"media": null}}` removes the default media widget, also from the views that list it.
 - Inside an object a layer adds, `null` members are dropped. Inside lists, `null` stays (a `match` value can be `null`).
 - A value of a different kind replaces the old one, for example an object over a string.
 - Redefining a default source or widget under its own name merges too, even with another `type`: the default's other keys stay. `{"sources": {"weather": {"type": "command", "argv": ["~/bin/weather"]}}}` keeps the default `url` (and `check-config` warns about it). Use a new name, or delete the leftover with `"url": null`.

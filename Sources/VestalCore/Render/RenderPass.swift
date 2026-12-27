@@ -157,7 +157,7 @@ final class RenderPass {
                 var scope = baseScope()
                 scope.vars["widget"] = .string(key)
                 node = build(widget, id: "\(view)/\(Self.encode(key))", scope: scope, axis: axis)
-            } else {
+            } else if !model.expanded.removedWidgets.contains(key) {
                 report(id: "\(view)/\(key)", field: nil, severity: "error", code: "unknown-widget",
                        message: "no widget named \"\(key)\"")
             }

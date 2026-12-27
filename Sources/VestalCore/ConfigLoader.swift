@@ -288,18 +288,27 @@ public enum ConfigLoader {
 
     /// The views that the user's file and its platform block name; nil for none.
     static func userViews(of user: [String: AnyJSON], platform: ConfigPlatform) -> Set<String>? {
-        let block = user["platform"]?.objectValue?[platform.rawValue]?.objectValue
-        let names = [user, block].compactMap { $0?["views"]?.objectValue?.keys }.joined()
+        let names = objects("views", of: user, platform: platform).joined().map(\.key)
         return names.isEmpty ? nil : Set(names)
     }
 
+    /// The widgets that the user's file or its platform block sets to null.
+    private static func removedWidgets(of user: [String: AnyJSON], platform: ConfigPlatform) -> Set<String> {
+        Set(objects("widgets", of: user, platform: platform).joined().filter { $0.value == .null }.map(\.key))
+    }
+
+    /// `key` of the user's file and of its platform block.
+    private static func objects(_ key: String, of user: [String: AnyJSON], platform: ConfigPlatform) -> [[String: AnyJSON]] {
+        [user, user["platform"]?.objectValue?[platform.rawValue]?.objectValue].compactMap { $0?[key]?.objectValue }
+    }
+
     private static func validate(_ merged: AnyJSON, user: [String: AnyJSON], platform: ConfigPlatform) -> [ConfigWarning] {
-        ConfigValidator.validate(merged, platform: platform).map { asWritten($0, merged, user: user, platform: platform) }
+        ConfigValidator.validate(merged, platform: platform, removedWidgets: removedWidgets(of: user, platform: platform)).map { asWritten($0, merged, user: user, platform: platform) }
     }
 
     /// A finding in a view's list, named after the key the list is written
     /// under. A key in an `order` or in the defaults' own list that names no
-    /// widget (one the config deletes, say) is no error.
+    /// widget is no error.
     private static func asWritten(_ warning: ConfigWarning, _ merged: AnyJSON, user: [String: AnyJSON],
                                   platform: ConfigPlatform) -> ConfigWarning {
         let segments = ConfigDiagnostics.segments(of: warning.path, in: merged)
@@ -323,6 +332,7 @@ public enum ConfigLoader {
                      platform: ConfigPlatform = .current, userViews: Set<String>? = nil) -> LoadedConfig {
         var expanded = ConfigExpansion.expand(merged)
         expanded.userViews = userViews
+        expanded.removedWidgets = removedWidgets(of: user, platform: platform)
         let config = decode(expanded)
         // A top-level widget of a legacy type is checked by the validator, with
         // the original messages and severities; the expansion's findings about the

@@ -1,6 +1,5 @@
 check-config --platform linux
-  {"counts":{"error":0,"info":0,"warning":1},"status":"warnings"}
-  {"code":"unknown-widget","column":184,"layer":"platform.linux","line":1,"message":"no widget named \"weather\"","pointer":"/platform/linux/views/old/order/2","severity":"warning"}
+  {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
 check-config --platform macos
   {"counts":{"error":0,"info":0,"warning":0},"status":"ok"}
 sources
@@ -93,7 +92,7 @@ render --view focus
           {"id":"focus/agenda/1/@Design review%401790532000/1","lines":1,"text":"Design review","type":"text","weight":500}
           {"color":"accent","id":"focus/agenda/1/@Design review%401790532000/2/=next","size":12,"text":"in 56m","type":"text","weight":500}
 render --view old
-  {"diagnostics":[{"code":"unknown-widget","id":"old/weather","message":"no widget named \"weather\"","severity":"error"}],"minor":3,"pages":{"indicator":"dots","items":[{"key":"1","name":"main","title":"Main"},{"key":"2","name":"focus","title":"Focus"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"mono":null,"rounded":null,"sans":null},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"old","views":[{"key":"2","name":"focus","title":"Focus"},{"key":"1","name":"main","title":"Main"},{"key":"o","name":"old","title":"Old"}],"visible":true}
+  {"diagnostics":[],"minor":3,"pages":{"indicator":"dots","items":[{"key":"1","name":"main","title":"Main"},{"key":"2","name":"focus","title":"Focus"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"aurora","colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"mono":null,"rounded":null,"sans":null},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"old","views":[{"key":"2","name":"focus","title":"Focus"},{"key":"1","name":"main","title":"Main"},{"key":"o","name":"old","title":"Old"}],"visible":true}
   {"align":"center","gap":24,"id":"old","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"align":"center","axis":"h","gap":16,"height":24,"id":"old/systemBar","spaceBefore":28,"type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":16,"id":"old/systemBar/0","type":"stack"}

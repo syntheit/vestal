@@ -61,7 +61,6 @@ final class ConfigCommandsTests: XCTestCase {
         // The unknown key stays in the output and is reported on stderr.
         XCTAssertEqual(output.stderr, """
         vestal: \(path): zzz: unknown key (known: \(SchemaRegistry.topLevel.keyNames.joined(separator: ", ")))
-        vestal: \(path): views.main.children[2]: no widget named "media"
 
         """)
 
