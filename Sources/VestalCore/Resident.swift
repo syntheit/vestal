@@ -362,6 +362,14 @@ public final class Resident {
         surface?.hide()
     }
 
+    /// While the display sleeps, a dashboard left open fetches as if it were
+    /// hidden. It stays shown: the window, an open popup and the engine don't
+    /// change, and a `hide` or `show` meanwhile works as usual.
+    public func setPaused(_ paused: Bool) {
+        guard isVisible, !stopped else { return }
+        runtime.setVisible(!paused)
+    }
+
     // MARK: Pinch
 
     /// A pinch in progress that this resident accepted: together opens a
@@ -517,9 +525,11 @@ public final class Resident {
     }
 
     /// Watches the config's gesture, or none. An unknown name is a config
-    /// warning already, so it just watches nothing.
-    private func registerGesture() {
-        guard let gestures else { return }
+    /// warning already, so it just watches nothing. The trackpads are those
+    /// connected at this moment, so the platform calls it again when one
+    /// connects and after the machine slept.
+    public func registerGesture() {
+        guard let gestures, !stopped else { return }
         let name = loaded.config.gesture == "pinch" ? "pinch" : nil
         gestureProblem = gestures.register(name, handler: name == nil ? nil : gestureHandler)
             .map { "gesture \(name ?? ""): \($0)" }

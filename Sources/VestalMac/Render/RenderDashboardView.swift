@@ -4,30 +4,30 @@ import VestalCore
 
 // MARK: - Dashboard
 //
-// The window's content: the aurora (for `theme.background:
-// "aurora"`) or a background of the library (BackgroundView) over the window's blur (tinted by `theme.dim` when set) or
-// solid color, exactly as the original's
-// DashboardView draws it, and the render engine's model over that
-// (RenderStageView: the view's root centered, the popup with its scrim).
+// What the window shows over its blur or solid color: the tint of
+// `theme.dim`, the aurora or a background of the library (BackgroundView), and
+// the render engine's model over that (RenderStageView: the view's root
+// centered, the popup with its scrim).
 
 struct RenderDashboardView: View {
     @ObservedObject var store: RenderStore
-    /// `theme.background` is "aurora" (the default).
-    let aurora: Bool
 
     var body: some View {
+        // None before the first model: until then the store has the default
+        // theme, whose aurora would be made whatever the config says.
+        let background = store.snapshot == nil ? "none" : store.background.background
         ZStack {
             Color.clear
             // theme.dim: the palette's `bg` over the window's material,
             // under the aurora. Unset, nothing: the HUD material's own tint.
-            if let dim = store.style.theme.dim, store.style.theme.background != "none" {
+            if let dim = store.style.theme.dim, background != "none" {
                 store.style.rgba("bg").withAlpha(dim).color
                     .allowsHitTesting(false)
             }
-            if aurora {
+            if background == "aurora" {
                 AuroraView(theme: store.background)
                     .allowsHitTesting(false)
-            } else if Backgrounds.isLibrary(store.background.background) {
+            } else if Backgrounds.isLibrary(background) {
                 BackgroundView(theme: store.background)
                     .allowsHitTesting(false)
             }

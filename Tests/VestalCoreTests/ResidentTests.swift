@@ -42,6 +42,34 @@ final class ResidentTests: XCTestCase {
     }
 
     @MainActor
+    func testNothingIsFetchedWhileTheDisplaySleeps() async {
+        let (resident, surface, runtime) = make()
+        resident.start(hidden: true)
+        resident.setPaused(false)
+        XCTAssertFalse(runtime.isVisible, "a display that wakes doesn't start a hidden dashboard")
+
+        resident.show()
+        resident.setPaused(true)
+        XCTAssertFalse(runtime.isVisible)
+        XCTAssertTrue(resident.isVisible)
+        XCTAssertTrue(resident.engine.isVisible, "keys and an open popup stay")
+        resident.setPaused(false)
+        XCTAssertTrue(runtime.isVisible)
+        XCTAssertEqual(surface.calls, ["show"])
+
+        resident.setPaused(true)
+        resident.hide()
+        resident.setPaused(false)
+        XCTAssertFalse(runtime.isVisible, "hidden meanwhile")
+
+        resident.show()
+        resident.setPaused(true)
+        resident.hide()
+        resident.show()
+        XCTAssertTrue(runtime.isVisible, "shown again meanwhile")
+    }
+
+    @MainActor
     func testScreenshotWithoutARendererIsUnsupported() async {
         let (resident, surface, _) = make()
         defer { withExtendedLifetime(surface) {} }
@@ -96,14 +124,25 @@ final class ResidentTests: XCTestCase {
     // MARK: Pinch
 
     @MainActor
+    func testATrackpadThatConnectsLaterIsWatched() async {
+        let (resident, _, gestures) = makeWithPinch()
+        gestures.problem = "no trackpad found"
+        resident.start(hidden: true)
+        XCTAssertEqual(resident.status().warnings, ["gesture pinch: no trackpad found"])
+
+        gestures.problem = nil
+        resident.registerGesture()
+        XCTAssertNotNil(gestures.handler)
+        XCTAssertEqual(resident.status().warnings, [])
+
+        resident.shutdown()
+        resident.registerGesture()
+        XCTAssertNil(gestures.handler, "a wake while vestal quits")
+    }
+
+    @MainActor
     func testPinchTogetherOpensAndApartCloses() async {
-        let gestures = FakeGestures()
-        let surface = FakeSurface()
-        let loaded = loaded(gesture: "pinch")
-        let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
-        let resident = Resident(loaded: loaded, runtime: runtime, surface: surface, gestures: gestures,
-                                load: { loaded }, watchedPath: { "/c.json" })
-        surface.keep(resident)
+        let (resident, surface, gestures) = makeWithPinch()
         resident.start(hidden: true)
         surface.clear()
         guard let handler = gestures.handler else { return XCTFail("no handler") }
@@ -582,6 +621,18 @@ final class ResidentTests: XCTestCase {
         return (resident, surface, runtime)
     }
 
+    @MainActor
+    private func makeWithPinch() -> (Resident, FakeSurface, FakeGestures) {
+        let gestures = FakeGestures()
+        let surface = FakeSurface()
+        let loaded = loaded(gesture: "pinch")
+        let runtime = AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil)
+        let resident = Resident(loaded: loaded, runtime: runtime, surface: surface, gestures: gestures,
+                                load: { loaded }, watchedPath: { "/c.json" })
+        surface.keep(resident)
+        return (resident, surface, gestures)
+    }
+
     private func loaded(hotkey: String? = nil, gesture: String? = nil, extraSource: Bool = false) -> LoadedConfig {
         var config = Config(hotkey: hotkey, gesture: gesture)
         if extraSource { config.sources["extra"] = http("https://extra.example") }
@@ -627,9 +678,11 @@ private final class FakeSurface: ResidentSurface {
 @MainActor
 private final class FakeGestures: GestureRegistrar {
     private(set) var handler: GestureHandler?
+    var problem: String?
+
     func register(_ name: String?, handler: GestureHandler?) -> String? {
         self.handler = name == nil ? nil : handler
-        return nil
+        return name == nil ? nil : problem
     }
 }
 

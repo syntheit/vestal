@@ -107,29 +107,6 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
     }
 }
 
-extension ThemeConfig {
-    public static let defaultPalette = "tokyo-night"
-
-    /// `theme.background`. The config spells `solid` as "none".
-    public enum Background: String, CaseIterable, Sendable {
-        case aurora
-        case blur
-        case solid = "none"
-    }
-
-    /// `palette` if it names a known palette, else the default (check-config
-    /// warns about an unknown name).
-    public var paletteName: String {
-        Self.palettes.contains(palette) ? palette : Self.defaultPalette
-    }
-
-    /// `background`, or the aurora for an unknown value (check-config
-    /// warns). A background of the shader library is drawn over the blur.
-    public var backgroundStyle: Background {
-        Background(rawValue: background) ?? (Backgrounds.isLibrary(background) ? .blur : .aurora)
-    }
-}
-
 // MARK: - Source
 //
 // A data source is something widgets read from. Sources are fetched on their
