@@ -8,8 +8,8 @@ vestal turns config and data into a resolved tree of nodes, and a UI only draws 
 
 - `protocol` is the major version, `1`. A breaking change bumps it.
 - `minor` counts additive changes (new optional fields, new node types); it is `3`. Minor 1 added `pages` and the `page` input, and the node types `bars`, `stackedBar`, `heatmap`, `timeline` and `image`. Minor 2 added the node types `analog` and `flip`, the `display` role in `theme.fonts` (a client that predates it uses the role's family from `sans`), and the `ring` fields `dot`, `dotColor`, `ticks` and `labels` (a client that predates them draws a plain ring). Minor 3 added the node types `moon` and `matrix`, the `analog` value `ticks: "dots"` and field `nightFaceColor` (a client that predates them draws the dial without dots and one fill), and the `bar` fields `tickOverhang` and `gradient` (a client that predates the fields draws a plain bar).
-- Clients must ignore fields they don't know.
-- A subscriber that declares an older `minor` gets newer node types as `text` nodes carrying their `alt`.
+- Clients must ignore fields and patch ops they don't know, and should draw a node of an unknown type as its `alt`.
+- A subscriber that declares an older `minor`, or none, gets newer node types as `text` nodes carrying their `alt`.
 
 ## Snapshot
 

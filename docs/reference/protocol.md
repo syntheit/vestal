@@ -6,7 +6,7 @@ A UI in any language or toolkit can draw vestal: it connects to the running inst
 vestal subscribe [--view <name>] [--while-hidden] [--role ui|observer|control] [--control] [--minor <n>] [--input]
 ```
 
-It prints every message the instance sends, one JSON object per line, until the instance hangs up or Ctrl-C. It subscribes as an `observer` unless `--role` says otherwise. `--input` sends the JSON lines you type on stdin (`{"cmd":"key","key":"2"}`) to the instance; they count only for the primary `ui` or with `--control`. `--view` asks for that view (it implies `--control`; the switch happens while the dashboard is shown). Exit 0 when the instance ends the stream, 1 when none runs or it sent an `error`, 4 for an unknown view.
+It prints every message the instance sends, one JSON object per line, until the instance hangs up or Ctrl-C. It subscribes as an `observer` unless `--role` says otherwise. `--input` sends the JSON lines you type on stdin (`{"cmd":"key","key":"2"}`) to the instance; they count only for the primary `ui` or with `--control`. `--view` asks for that view (it implies `--control`; the switch happens while the dashboard is shown). Exit 0 when the instance ends the stream, 1 when none runs or it ended the stream with an `error`, 4 for an unknown view.
 
 Any vestal instance serves subscribers, including one without a window (`vestal daemon --headless`): it still evaluates the dashboard while it is "shown" (`vestal show`), so a UI in another process can draw it.
 
@@ -26,14 +26,14 @@ Any vestal instance serves subscribers, including one without a window (`vestal 
 |---|---|---|
 | `role` | `observer` | `ui` draws the dashboard; `observer` watches (status bars, debuggers); `control` is an observer with `control: true`. |
 | `protocol` | `[1]` | The major versions the client speaks. Without `1`: an `error` message, and the connection closes. |
-| `minor` | `1` | The minor version the client understands (the current one is `3`); newer node types come as `text` with their `alt`. A client that draws `bars`, `stackedBar`, `heatmap`, `timeline` and `image` asks for `1`; one that also draws `analog` and `flip` asks for `2`; `3` adds the `analog` value `ticks: "dots"` and field `nightFaceColor`, the node types `moon` and `matrix` (older clients get its `alt`, the phase name) and the `bar` fields `tickOverhang` and `gradient` (an older client draws the bar without them). |
+| `minor` | `0` | The minor version the client understands (the current one is `3`); newer node types come as `text` with their `alt`. A client that draws `bars`, `stackedBar`, `heatmap`, `timeline` and `image` asks for `1`; one that also draws `analog` and `flip` asks for `2`; `3` adds the `analog` value `ticks: "dots"` and field `nightFaceColor`, the node types `moon` and `matrix` (older clients get its `alt`, the phase name) and the `bar` fields `tickOverhang` and `gradient` (an older client draws the bar without them). |
 | `client` | none | A name for logs. |
 | `capabilities` | `[]` | What a `ui` can do: `copy` (set the clipboard), `notify` (show a transient message). A `copy` goes to the primary UI only when it lists `copy`; otherwise vestal's own UI takes it (macOS), or the headless daemon runs `wl-copy`. (`screenshot` delegation is specified but not implemented yet.) |
 | `whileHidden` | `false` | Keep evaluating and sending patches while the dashboard is hidden (debugging). |
 | `control` | `false` | Let an observer's `invoke`, `key`, `hide`, `view` and `page` count. |
 | `view` | none | Switch to this view, as a `view` command right after subscribing (primary UI or control only, while shown). |
 
-The connection then stays open. The server writes one JSON message per line; the client writes commands, one per line.
+The connection then stays open. The server writes one JSON message per line; the client writes commands, one per line of at most 16 KiB. The client must keep its write side open: closing it ends the stream. In a script use `vestal subscribe`.
 
 ## Server messages
 
@@ -45,7 +45,7 @@ The connection then stays open. The server writes one JSON message per line; the
 | `{"type": "visibility", "visible": true, "view": "main"}` | Show or hide the window. The core decides: `vestal toggle`, Escape and actions all go through it. |
 | `{"type": "effect", "effect": "copy", "text": "…"}` | Put the text on the clipboard. |
 | `{"type": "effect", "effect": "notify", "level": "error", "text": "…"}` | An optional transient message, such as a failed `run`. |
-| `{"type": "error", "code": "protocol", "message": "…", "supported": [1]}` | Then the connection closes. Other codes: `request` (a line that isn't a known command, or an unknown `role`), `unavailable` (this instance has no render engine). |
+| `{"type": "error", "code": "protocol", "message": "…", "supported": [1]}` | Then the connection closes, as after `request` (a line that isn't a JSON object, or an unknown `role`) and `unavailable` (this instance has no render engine). After `command` (an unknown command, or one without a field it needs) it stays open. |
 
 While the dashboard is hidden nothing is evaluated and no patches are sent (unless a subscriber set `whileHidden`). On show, every subscriber gets a fresh snapshot, then `visibility`.
 
@@ -63,7 +63,7 @@ While the dashboard is hidden nothing is evaluated and no patches are sent (unle
 ## Roles
 
 - The primary UI is the most recent `ui` subscriber still connected. When it disconnects, the previous `ui` subscriber becomes primary.
-- Only the primary UI receives effects, and only its `invoke`, `key`, `hide` and `view` count; another `ui`'s are ignored.
+- Only the primary UI receives effects, and only its `invoke`, `key`, `hide`, `view` and `page` count; another `ui`'s are ignored.
 - Observers get snapshots, patches and visibility; their commands are ignored unless they subscribed with `control: true`. `snapshot` always works.
 
 ## Backpressure
