@@ -9,8 +9,9 @@ import Foundation
 // template chain, source (name and `$meta`), `input`, each `vars` value, the
 // `when` result, the widget as written (expanded) and as rendered, its
 // dependencies (sources, `now`), its key and action, and its diagnostics.
-// A node id inside a widget (a list row, say) adds that node and its
-// action's scope.
+// A named widget is found wherever it is in the view, and a node id names the
+// innermost widget around it. What the widget did is noted by a render
+// (`WidgetTracer`), not worked out here.
 
 extension RenderCommands {
     public static func explain(
@@ -21,21 +22,12 @@ extension RenderCommands {
         client: Client,
         cache: SnapshotCache = SnapshotCache()
     ) -> Output {
-        var target: String?
-        var rest: [String] = []
-        var iterator = arguments.makeIterator()
-        while let argument = iterator.next() {
-            if ["--view", "--config", "--data", "--at", "--press", "--timeout"].contains(argument) {
-                rest.append(argument)
-                if let value = iterator.next() { rest.append(value) }
-            } else if argument.hasPrefix("-") && argument != "-" {
-                rest.append(argument)
-            } else if target == nil {
-                target = argument
-            } else {
-                rest.append(argument)
-            }
+        let takesValue = ["--view", "--config", "--data", "--at", "--press", "--timeout"]
+        var rest = arguments
+        let position = arguments.indices.first { index in
+            (arguments[index] == "-" || !arguments[index].hasPrefix("-")) && (index == 0 || !takesValue.contains(arguments[index - 1]))
         }
+        let target = position.map { rest.remove(at: $0) }
         func usage(_ message: String) -> Output {
             Output(status: 2, stderr: "vestal: \(message)\n"
                 + "usage: vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] "
@@ -64,160 +56,160 @@ extension RenderCommands {
         guard let session = prepared.session, let data = prepared.data else { return Output(status: 1) }
         let (model, view, now, snapshot) = (session.model, session.view, prepared.now, prepared.snapshot)
 
-        // The root widget the target belongs to.
-        let spec = model.views[view] ?? ViewSpec(name: view, json: [:], density: model.density)
-        let id: String
-        if model.widgets[target] != nil {
-            id = "\(view)/\(RenderPass.encode(target))"
-        } else {
-            id = target
-        }
-        var rootIndex: Int?
-        var rootKey: String?
-        for (index, entry) in spec.children.enumerated() {
-            let rootId: String
-            switch entry {
-            case .string(let key): rootId = "\(view)/\(RenderPass.encode(key))"
-            case .object(let o): rootId = o["id"]?.stringValue.map { "\(view)/\(RenderPass.encode($0))" } ?? "\(view)/\(index)"
-            default: continue
+        // Once more, noting what it does with the target.
+        let widget = model.widgets[target]?.objectValue
+        let tracer = WidgetTracer(target, isWidget: widget != nil)
+        session.tracer = tracer
+        _ = session.render(data: data, now: now)
+        func drawn(_ id: String) -> RenderNode? { snapshot.root.drawn(by: id) ?? snapshot.popup?.node.drawn(by: id) }
+
+        // The innermost widget around a node id, or itself.
+        var trace = tracer.traces.last
+        /// Nil for a widget that the render didn't come to.
+        var id: String? = target
+        var stopped: String?
+        var report: [String: AnyJSON] = [:]
+        if widget != nil {
+            let places = tracer.traces.filter { $0.widget["$widget"] == .string(target) }
+            trace = places.first { drawn($0.id) != nil } ?? places.first
+            id = trace?.id
+            if places.count > 1 { report["places"] = .int(places.count) }
+            if trace == nil { stopped = tracer.whyNotReached(in: view, model: model) }
+            if tracer.traces.isEmpty {
+                // Its steps all the same, with nothing around it.
+                let pass = RenderPass(model: model, data: data, now: now, view: view, locale: session.locale)
+                pass.tracer = tracer
+                _ = pass.renderRootChild(.string(target), index: 0)
+                trace = tracer.traces.first
             }
-            if id == rootId || id.hasPrefix(rootId + "/") {
-                rootIndex = index
-                if case .string(let key) = entry { rootKey = key }
-                break
-            }
-        }
-        let node = snapshot.root.node(withId: id) ?? snapshot.popup?.node.node(withId: id)
-        guard rootIndex != nil || node != nil || model.widgets[target] != nil else {
-            let candidates = Array(model.widgets.keys)
-            let close = DidYouMean.suggestions(for: target, among: candidates)
+        } else if trace == nil && drawn(target) == nil {
+            let close = DidYouMean.suggestions(for: target, among: Array(model.widgets.keys))
             return Output(status: 4, stderr: "vestal: no widget or node \"\(target)\" in view \"\(view)\""
                 + (close.isEmpty ? "" : "; did you mean \(close.map { "\"\($0)\"" }.joined(separator: " or "))?") + "\n")
         }
-
-        var report: [String: AnyJSON] = ["id": .string(id), "view": .string(view), "shown": .bool(node != nil)]
-        let pass = RenderPass(model: model, data: data, now: now, view: view, locale: session.locale)
-        let widgetKey = model.widgets[target] != nil ? target : rootKey
-        if let widgetKey, let widget = model.widgets[widgetKey]?.objectValue {
-            report["widget"] = .string(widgetKey)
-            report["templates"] = widget["$template"] ?? .array([])
-            report["written"] = .object(widget.filter { $0.key != "$params" && $0.key != "$template" && $0.key != "$widget" })
-            if let params = widget["$params"] { report["params"] = params }
-            report["trace"] = .object(pass.trace(widget, widgetKey: widgetKey))
+        let node = id.flatMap(drawn)
+        var steps = trace?.steps ?? [:]
+        if node == nil, stopped != nil || steps["stoppedAt"] == nil {
+            steps["stoppedAt"] = .string(stopped ?? "nothing to draw: no rows, no matching case, or a widget around it that hides when empty")
         }
-        if let rootIndex {
-            let child = pass.renderRootChild(spec.children[rootIndex], index: rootIndex)
-            report["dependencies"] = .object([
-                "sources": .array(child.sources.sorted().map(AnyJSON.string)),
-                "now": .bool(child.usesNow),
-            ])
+        report["id"] = id.map(AnyJSON.string)
+        report["view"] = .string(view)
+        report["shown"] = .bool(node != nil)
+        report["widget"] = widget != nil ? .string(target) : tracer.traces.last { $0.widget["$widget"] != nil }?.widget["$widget"]
+        report["trace"] = .object(steps)
+        if let written = trace?.widget ?? widget {
+            report["templates"] = written["$template"] ?? .array([])
+            report["written"] = .object(written.filter { !["$params", "$template", "$widget"].contains($0.key) })
+            report["params"] = written["$params"]
         }
-        if let node, let data = try? RenderJSON.encoder.encode(node), let json = AnyJSON.decode(data) {
-            report["resolved"] = json
+        if let child = trace?.child {
+            report["dependencies"] = .object(["sources": .array(child.sources.sorted().map(AnyJSON.string)), "now": .bool(child.usesNow)])
         }
-        if let binding = session.actions[id] {
-            var action: [String: AnyJSON] = ["action": binding.action, ".": binding.dot.anyJSON]
-            if let source = binding.source { action["source"] = .string(source) }
-            report["action"] = .object(action)
+        if let node {
+            report["resolved"] = RenderJSON.tree(node)
+            report["key"] = session.widgetKeys.first { $0.value == node.id }.map { .string($0.key) }
+            if let binding = session.actions[node.id] {
+                var action: [String: AnyJSON] = ["action": binding.action, ".": binding.dot.anyJSON]
+                action["source"] = binding.source.map(AnyJSON.string)
+                report["action"] = .object(action)
+            }
         }
-        if let key = session.widgetKeys.first(where: { $0.value == id })?.key { report["key"] = .string(key) }
-        let diagnostics = snapshot.diagnostics.filter { d in
-            guard let did = d.id else { return false }
-            return did == id || did.hasPrefix(id + "/")
-        }
-        report["diagnostics"] = .array(diagnostics.map { d in
-            var o: [String: AnyJSON] = ["severity": .string(d.severity), "code": .string(d.code), "message": .string(d.message)]
-            if let id = d.id { o["id"] = .string(id) }
-            if let field = d.field { o["field"] = .string(field) }
-            return .object(o)
-        })
+        let diagnostics = snapshot.diagnostics.filter { d in id.map { d.id == $0 || d.id?.hasPrefix($0 + "/") == true } ?? false }
+        report["diagnostics"] = RenderJSON.tree(diagnostics)
         if options.json {
             return Output(status: 0, stdout: AnyJSON.object(report).canonicalText(indent: 2) + "\n", stderr: prepared.notes)
         }
-        return Output(status: 0, stdout: explainText(report), stderr: prepared.notes)
+        return Output(status: 0, stdout: explainText(report, diagnostics), stderr: prepared.notes)
     }
 
-    static func explainText(_ report: [String: AnyJSON]) -> String {
+    private static func explainText(_ report: [String: AnyJSON], _ diagnostics: [RenderDiagnostic]) -> String {
+        let trace = report["trace"]?.objectValue ?? [:], vars = trace["vars"]?.objectValue ?? [:]
+        var lines = ["id", "widget", "shown", "places", "templates"].map { ($0, report[$0]) }
+        lines += ["source", "meta", "input"].map { ($0, trace[$0]) }
+        lines += vars.keys.sorted().map { ("vars.\($0)", vars[$0]) }
+        lines += [("when", trace["when"]), ("stopped at", trace["stoppedAt"]), ("params", report["params"]),
+                  ("depends on", report["dependencies"]), ("key", report["key"]), ("action", report["action"]),
+                  ("diagnostics", .int(diagnostics.count))]
+        let width = max(14, 1 + (lines.map(\.0.count).max() ?? 0))
         var out = ""
-        func line(_ label: String, _ value: AnyJSON?) {
-            guard let value else { return }
-            let text: String
-            if case .string(let s) = value { text = s } else { text = value.canonicalText() }
-            out += label.padding(toLength: 14, withPad: " ", startingAt: 0) + text + "\n"
+        for case (let label, let value?) in lines {
+            out += label.padding(toLength: width, withPad: " ", startingAt: 0) + (value.stringValue ?? value.canonicalText()) + "\n"
         }
-        line("id", report["id"])
-        line("widget", report["widget"])
-        line("shown", report["shown"])
-        line("templates", report["templates"])
-        if case .object(let trace)? = report["trace"] {
-            line("source", trace["source"])
-            line("meta", trace["meta"])
-            line("input", trace["input"])
-            if case .object(let vars)? = trace["vars"] {
-                for name in vars.keys.sorted() { line("vars.\(name)", vars[name]) }
-            }
-            line("when", trace["when"])
-            line("stopped at", trace["stoppedAt"])
-        }
-        line("params", report["params"])
-        line("depends on", report["dependencies"])
-        line("key", report["key"])
-        line("action", report["action"])
-        if case .array(let diagnostics)? = report["diagnostics"] {
-            out += "diagnostics   \(diagnostics.count)\n"
-            for d in diagnostics {
-                let o = d.objectValue ?? [:]
-                out += "  \(o["severity"]?.stringValue ?? "") \(o["code"]?.stringValue ?? "")"
-                    + " [\(o["id"]?.stringValue ?? "")] \(o["field"]?.stringValue ?? ""): \(o["message"]?.stringValue ?? "")\n"
-            }
-        }
+        for diagnostic in diagnostics { out += RenderText.line(diagnostic) }
         if let resolved = report["resolved"] { out += "resolved\n" + resolved.canonicalText(indent: 2) + "\n" }
         if let written = report["written"] { out += "written\n" + written.canonicalText(indent: 2) + "\n" }
         return out
     }
 }
 
-extension RenderPass {
-    /// A root widget's evaluation steps (source → input → vars → when), for
-    /// `vestal explain`.
-    func trace(_ w: [String: AnyJSON], widgetKey: String) -> [String: AnyJSON] {
-        var out: [String: AnyJSON] = [:]
-        var scope = baseScope()
-        scope.vars["widget"] = .string(widgetKey)
-        if case .object(let params)? = w["$params"] {
-            scope.vars["params"] = JQValue(AnyJSON.object(params))
-            for (name, value) in params { scope.vars[name] = JQValue(value) }
+/// What `RenderPass.build` did with one widget, as expanded.
+final class WidgetTrace {
+    let id: String
+    let widget: [String: AnyJSON]
+    /// `source`, `meta`, `input`, `vars`, `when` and, when it is hidden, `stoppedAt`.
+    var steps: [String: AnyJSON] = [:]
+    /// What the root child it is in depends on.
+    var child: (sources: Set<String>, usesNow: Bool)?
+
+    init(id: String, widget: [String: AnyJSON]) {
+        self.id = id
+        self.widget = widget
+    }
+}
+
+/// Traces the widget `target`, a key of `widgets` or a node id, and those
+/// around it, outermost first. A named one is traced wherever it is.
+final class WidgetTracer {
+    private let target: String
+    private let isWidget: Bool
+    private(set) var traces: [WidgetTrace] = []
+
+    init(_ target: String, isWidget: Bool) {
+        self.target = target
+        self.isWidget = isWidget
+    }
+
+    func begin(_ widget: [String: AnyJSON], id: String) -> WidgetTrace? {
+        guard isWidget ? Self.holds(.object(widget), target) : target == id || target.hasPrefix(id + "/"),
+              // The `loading` widget of the one before.
+              traces.last?.id != id else { return nil }
+        traces.append(WidgetTrace(id: id, widget: widget))
+        return traces.last
+    }
+
+    /// Why the render didn't come to the widget `target`.
+    func whyNotReached(in view: String, model: RenderConfigModel) -> String {
+        if let hidden = traces.first(where: { $0.steps["stoppedAt"] != nil }) {
+            return "it is in \(hidden.id), hidden: \(hidden.steps["stoppedAt"]?.stringValue ?? "")"
         }
-        let id = "\(view)/\(RenderPass.encode(widgetKey))"
-        if case .string(let name)? = w["source"] {
-            out["source"] = .string(name)
-            let loaded = bindSource(name, in: &scope)
-            out["meta"] = scope.vars["meta"]?.anyJSON ?? .null
-            if !loaded && w["loading"]?.stringValue != "show" && w["loading"]?.objectValue == nil {
-                out["stoppedAt"] = .string("source \"\(name)\" has no data yet (loading: hide)")
-                return out
-            }
+        if let outer = traces.last { return "it is in \(outer.id), which doesn't draw it now" }
+        if let widget = model.widgets[target]?.objectValue, widget["type"] == .string("$error") {
+            return widget["message"]?.stringValue ?? ""
         }
-        if case .string(let input)? = w["input"] {
-            scope.dot = eval(input, id: id, field: "input", scope: scope) ?? .null
-            out["input"] = scope.dot.anyJSON
+        let views = model.views.values.filter { spec in
+            spec.children.contains { $0 == .string(target) || Self.holds($0.stringValue.flatMap { model.widgets[$0] } ?? $0, target) }
         }
-        if case .object(let vars)? = w["vars"] {
-            var values: [String: AnyJSON] = [:]
-            for name in vars.keys.sorted() {
-                if case .string(let expression)? = vars[name] {
-                    let value = eval(expression, id: id, field: "vars.\(name)", scope: scope) ?? .null
-                    scope.vars[name] = value
-                    values[name] = value.anyJSON
-                }
-            }
-            out["vars"] = .object(values)
+        return views.isEmpty ? "it is in no view; if a popup has it, open that with --press"
+            : "it is not in view \"\(view)\" but in \(views.map { "\"\($0.name)\"" }.sorted().joined(separator: ", ")): give that with --view"
+    }
+
+    /// Whether `value` is the widget `key` or has it inside.
+    private static func holds(_ value: AnyJSON, _ key: String) -> Bool {
+        switch value {
+        case .object(let members): return members["$widget"] == .string(key) || members.values.contains { holds($0, key) }
+        case .array(let items): return items.contains { holds($0, key) }
+        default: return false
         }
-        if case .string(let when)? = w["when"] {
-            let result = eval(when, id: id, field: "when", scope: scope)
-            out["when"] = result?.anyJSON ?? .null
-            if !(result?.isTruthy ?? false) { out["stoppedAt"] = .string("when is \(result?.jsonText() ?? "null")") }
+    }
+}
+
+private extension RenderNode {
+    /// What the widget `id` drew: a `switch` is its case, `<id>/=<case>`.
+    func drawn(by id: String) -> RenderNode? {
+        if self.id == id || self.id.hasPrefix(id + "/=") { return self }
+        for child in children {
+            if let found = child.drawn(by: id) { return found }
         }
-        return out
+        return nil
     }
 }

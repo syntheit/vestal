@@ -54,10 +54,19 @@ struct RenderedChild {
     var readsBoundKey = false
     /// Its evaluations before the first that read the time, for the next tick.
     var memo: [RenderPass.MemoEntry] = []
+    var hidden: [HiddenWidget] = []
 
     func dependsOn(_ changed: Set<String>) -> Bool {
         asksFailures || sources.contains("*") || !sources.isDisjoint(with: changed)
     }
+}
+
+/// A widget that isn't drawn because its source has no data.
+public struct HiddenWidget: Equatable, Sendable, Codable {
+    public var id: String
+    public var source: String
+    /// Why, when it is known.
+    public var reason: String?
 }
 
 final class RenderPass {
@@ -78,6 +87,9 @@ final class RenderPass {
     /// Node id → its key as last assigned, for `$boundKey`.
     var boundKeys: [String: String] = [:]
     private var readsBoundKey = false
+    private var hidden: [HiddenWidget] = []
+    /// Notes what `build` does with some widgets, for `vestal explain`.
+    var tracer: WidgetTracer?
 
     /// One evaluation, as the next tick replays it.
     struct MemoEntry {
@@ -235,6 +247,7 @@ final class RenderPass {
         sources = []
         usesNow = false
         readsBoundKey = false
+        hidden = []
         self.replay = replay
         replayed = 0
         recorded = []
@@ -243,9 +256,11 @@ final class RenderPass {
     }
 
     private func finish(_ node: RenderNode?) -> RenderedChild {
-        RenderedChild(node: node, diagnostics: diagnostics, actions: actions, keys: keys,
-                      sources: sources.union(data.reads), asksFailures: data.asksFailures, usesNow: usesNow,
-                      readsBoundKey: readsBoundKey, memo: recorded)
+        let sources = sources.union(data.reads)
+        for trace in tracer?.traces ?? [] where trace.child == nil { trace.child = (sources, usesNow) }
+        return RenderedChild(node: node, diagnostics: diagnostics, actions: actions, keys: keys,
+                             sources: sources, asksFailures: data.asksFailures, usesNow: usesNow,
+                             readsBoundKey: readsBoundKey, memo: recorded, hidden: hidden)
     }
 
     // MARK: Widgets
@@ -260,6 +275,7 @@ final class RenderPass {
             scope.vars["params"] = JQValue(AnyJSON.object(params))
             for (name, value) in params { scope.vars[name] = JQValue(value) }
         }
+        let trace = tracer?.begin(w, id: id)
 
         // source → loading rule
         if let source = w["source"] {
@@ -283,6 +299,8 @@ final class RenderPass {
                 scope.vars["data"] = .null
                 scope.vars["meta"] = .null
             }
+            trace?.steps["source"] = scope.source.map(AnyJSON.string)
+            trace?.steps["meta"] = scope.vars["meta"]?.anyJSON
             if !loaded {
                 switch w["loading"] {
                 case .string("show")?:
@@ -290,24 +308,27 @@ final class RenderPass {
                 case .object(let alternative)?:
                     return build(alternative, id: id, scope: scope, axis: axis)
                 default:
+                    hide(id, scope)
+                    trace?.steps["stoppedAt"] = .string("source \(scope.source.map { "\"\($0)\" " } ?? "")has no data yet (loading: hide)")
                     return nil
                 }
             }
         }
         if case .string(let input)? = w["input"] {
             scope.dot = eval(input, id: id, field: "input", scope: scope) ?? .null
+            trace?.steps["input"] = scope.dot.anyJSON
         }
         if case .object(let vars)? = w["vars"] {
             bindVars(vars, id: id, scope: &scope)
+            trace?.steps["vars"] = .object(Dictionary(uniqueKeysWithValues: vars.keys.map { ($0, scope.vars[$0]?.anyJSON ?? .null) }))
         }
         if let when = w["when"] {
-            switch when {
-            case .string(let expression):
-                guard let result = eval(expression, id: id, field: "when", scope: scope), result.isTruthy else { return nil }
-            case .bool(false), .null:
+            var result = JQValue(when)
+            if case .string(let expression) = when { result = eval(expression, id: id, field: "when", scope: scope) ?? .null }
+            trace?.steps["when"] = result.anyJSON
+            guard result.isTruthy else {
+                trace?.steps["stoppedAt"] = .string("when is \(result.jsonText())")
                 return nil
-            default:
-                break
             }
         }
         // Widgets with a value apply their own style once it is known
@@ -850,7 +871,10 @@ final class RenderPass {
             let itemId = "\(id)/\(index)"
             var s = scope
             if case .string(let name)? = item["source"] {
-                guard bindSource(name, in: &s) else { continue }
+                guard bindSource(name, in: &s) else {
+                    hide(itemId, s)
+                    continue
+                }
             }
             if case .object(let vars)? = item["vars"] { bindVars(vars, id: itemId, scope: &s) }
             if case .string(let when)? = item["when"] {
@@ -1178,6 +1202,13 @@ final class RenderPass {
         scope.vars["data"] = scope.dot
         scope.vars["meta"] = data.meta(name) ?? .null
         return value != nil
+    }
+
+    /// Notes a widget that isn't drawn because its source has no data.
+    private func hide(_ id: String, _ scope: Scope) {
+        guard let source = scope.source else { return }
+        let error = scope.vars["meta"]?.anyJSON.objectValue?["error"]?.stringValue
+        hidden.append(HiddenWidget(id: id, source: source, reason: error))
     }
 
     /// `vars` in dependency order (a var may use the ones it names).

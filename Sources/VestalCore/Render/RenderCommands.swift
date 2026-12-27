@@ -150,8 +150,7 @@ public enum RenderCommands {
         case .failure(let failure):
             return failure.output
         case .success(let prepared):
-            var result = output(prepared.snapshot, now: prepared.now, options: options)
-            result.stderr = prepared.notes
+            var result = output(prepared, options: options)
             if let recording, let loader = prepared.loader {
                 do {
                     result.stderr += try loader.record(to: ScreenshotCommand.absolute(recording))
@@ -175,6 +174,8 @@ public enum RenderCommands {
         public var session: RenderSession?
         public var data: RenderData?
         var loader: RenderLoader?
+        /// The widgets left out because their source has no data, and why.
+        public var hidden: [HiddenWidget]
         /// A line for stderr for each source it read that has no data.
         public var notes: String
         public var now: Date
@@ -207,6 +208,9 @@ public enum RenderCommands {
         func failure(_ message: String, status: Int32 = 1) -> Result<Prepared, Failure> {
             .failure(Failure(output: Output(status: status, stderr: "vestal: \(message)\n")))
         }
+        func hidden(_ widgets: [HiddenWidget], _ missing: [String: String]) -> [HiddenWidget] {
+            widgets.map { HiddenWidget(id: $0.id, source: $0.source, reason: missing[$0.source] ?? $0.reason) }
+        }
         let loaded: LoadedConfig
         switch SourceCommands.load(options.configPath, environment: environment, home: home) {
         case .failure(let error): return failure(error.description)
@@ -228,8 +232,8 @@ public enum RenderCommands {
             request.at = options.at?.timeIntervalSince1970
             if let answer = SourceCommands.ask(request, timeout: options.timeout, fetching: !options.noNetwork, client: client),
                answer.response.ok, let snapshot = answer.response.data?.decoded(as: RenderSnapshot.self) {
-                return .success(Prepared(snapshot: snapshot, notes: RenderLoader.notes(answer.missing, model: model), now: now,
-                                         loaded: loaded, configErrors: configErrors))
+                return .success(Prepared(snapshot: snapshot, hidden: hidden(answer.response.hidden ?? [], answer.missing),
+                                         notes: RenderLoader.notes(answer.missing, model: model), now: now, loaded: loaded, configErrors: configErrors))
             }
         }
         let loader = RenderLoader(
@@ -251,19 +255,26 @@ public enum RenderCommands {
             missing = missing.mapValues { $0.replacingOccurrences(of: "draft: pass --allow-commands", with: "a dry run runs no commands") }
         }
         return .success(Prepared(snapshot: snapshot, session: session, data: loader.data, loader: loader,
+                                 hidden: hidden(session.hidden, missing),
                                  notes: RenderLoader.notes(missing, model: model), now: now, loaded: loaded,
                                  configErrors: configErrors))
     }
 
-    static func output(_ snapshot: RenderSnapshot, now: Date, options: Options) -> Output {
-        let output: String
+    private static func output(_ prepared: Prepared, options: Options) -> Output {
+        let snapshot = prepared.snapshot
+        var output = Output(status: options.strict && !snapshot.diagnostics.isEmpty ? 3 : 0, stderr: prepared.notes)
         switch options.format {
-        case "json": output = jsonText(snapshot) + "\n"
-        case "text": output = RenderText.picture(snapshot, now: now)
-        default: output = RenderText.tree(snapshot)
+        case "json":
+            var json = RenderJSON.tree(snapshot)?.objectValue ?? [:]
+            json["hidden"] = RenderJSON.tree(prepared.hidden)
+            output.stdout = AnyJSON.object(json).canonicalText() + "\n"
+        case "text":
+            output.stdout = RenderText.picture(snapshot, now: prepared.now)
+            output.stderr += RenderText.problems(snapshot, hidden: prepared.hidden)
+        default:
+            output.stdout = RenderText.tree(snapshot, hidden: prepared.hidden)
         }
-        let status: Int32 = options.strict && !snapshot.diagnostics.isEmpty ? 3 : 0
-        return Output(status: status, stdout: output)
+        return output
     }
 
     public static func jsonText(_ snapshot: RenderSnapshot) -> String {
