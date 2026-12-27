@@ -132,7 +132,7 @@ extension RenderCommands {
             return .object(o)
         })
         if options.json {
-            return Output(status: 0, stdout: AnyJSON.object(report).prettyPrinted() + "\n", stderr: prepared.notes)
+            return Output(status: 0, stdout: AnyJSON.object(report).canonicalText(indent: 2) + "\n", stderr: prepared.notes)
         }
         return Output(status: 0, stdout: explainText(report), stderr: prepared.notes)
     }
@@ -171,8 +171,8 @@ extension RenderCommands {
                     + " [\(o["id"]?.stringValue ?? "")] \(o["field"]?.stringValue ?? ""): \(o["message"]?.stringValue ?? "")\n"
             }
         }
-        if let resolved = report["resolved"] { out += "resolved\n" + resolved.prettyPrinted() + "\n" }
-        if let written = report["written"] { out += "written\n" + written.prettyPrinted() + "\n" }
+        if let resolved = report["resolved"] { out += "resolved\n" + resolved.canonicalText(indent: 2) + "\n" }
+        if let written = report["written"] { out += "written\n" + written.canonicalText(indent: 2) + "\n" }
         return out
     }
 }

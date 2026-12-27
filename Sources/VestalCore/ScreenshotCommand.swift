@@ -224,7 +224,7 @@ public enum ScreenshotCommand {
                 "diagnostics": .int(built.snapshot.diagnostics.count),
                 "frames": options.frames.map { .string(absolute($0)) } ?? .null,
             ])
-            return Output(status: failed ? 3 : 0, stdout: report.compactPrinted() + "\n", stderr: notes)
+            return Output(status: failed ? 3 : 0, stdout: report.canonicalText() + "\n", stderr: notes)
         }
         return Output(status: failed ? 3 : 0, stdout: (png ?? frames) + "\n", stderr: notes)
     }

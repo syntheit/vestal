@@ -66,7 +66,7 @@ final class ConfigCommandsTests: XCTestCase {
 
         let printed = output.stdout
         guard case .success(let tree) = AnyJSON.parse(Data(printed.utf8)) else { return XCTFail(printed) }
-        XCTAssertEqual(printed, tree.prettyPrinted() + "\n")
+        XCTAssertEqual(printed, tree.canonicalText(indent: 2) + "\n")
         let top = try XCTUnwrap(tree.objectValue)
         XCTAssertNil(top["platform"])
         XCTAssertNil(top["widgets"]?.objectValue?["media"])
@@ -95,7 +95,7 @@ final class ConfigCommandsTests: XCTestCase {
             "b": .array([.int(1), .string("a/b \"q\""), .object([:]), .array([])]),
             "a": .object(["y": .double(1.5), "x": .bool(true), "n": .null]),
         ])
-        XCTAssertEqual(value.prettyPrinted(), """
+        XCTAssertEqual(value.canonicalText(indent: 2), """
         {
           "a": {
             "n": null,

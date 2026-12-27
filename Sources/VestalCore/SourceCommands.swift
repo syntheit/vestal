@@ -210,7 +210,7 @@ public enum SourceCommands {
             return Output(status: 0, stdout: options.json ? SourceShape.jsonText(lines) : SourceShape.text(lines))
         }
         if options.raw, case .string(let text) = value { return Output(status: 0, stdout: text) }
-        return Output(status: 0, stdout: value.prettyPrinted() + "\n")
+        return Output(status: 0, stdout: value.canonicalText(indent: 2) + "\n")
     }
 
     private static func failure(_ message: String, code: Int32, options: FetchOptions) -> Output {
@@ -494,7 +494,7 @@ public enum SourceListing {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
         guard let data = try? encoder.encode(sources), let tree = AnyJSON.decode(data) else { return "[]\n" }
-        return tree.prettyPrinted() + "\n"
+        return tree.canonicalText(indent: 2) + "\n"
     }
 }
 
@@ -554,7 +554,7 @@ public enum SourceShape {
             if let length = line.length { object["length"] = .int(length) }
             return .object(object)
         }
-        return AnyJSON.array(items).prettyPrinted() + "\n"
+        return AnyJSON.array(items).canonicalText(indent: 2) + "\n"
     }
 
     static func describe(_ sample: AnyJSON) -> String {

@@ -547,8 +547,9 @@ public enum DefaultPresets {
         """#
     }
 
-    private static func jsonEscaped(_ text: String) -> String {
-        text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+    /// An expression as it appears inside a JSON string, on one line.
+    static func jsonEscaped(_ text: String) -> String {
+        String(AnyJSON.quoted(text.replacingOccurrences(of: "\n", with: " ")).dropFirst().dropLast())
     }
 
     /// `json` with the `@METRIC(…)@`, `@LABELED(…)@`, `@GB@` and `@MB@`

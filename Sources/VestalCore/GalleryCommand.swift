@@ -190,7 +190,7 @@ public enum GalleryCommand {
             "scale": .double(fixedSize ? options.scale ?? 2 : 1),
         ])
         do {
-            try Data((index.prettyPrinted() + "\n").utf8).write(to: URL(fileURLWithPath: out + "/index.json"))
+            try Data((index.canonicalText(indent: 2) + "\n").utf8).write(to: URL(fileURLWithPath: out + "/index.json"))
             try Data(readme(entries).utf8).write(to: URL(fileURLWithPath: out + "/README.md"))
         } catch {
             return Output(status: 1, stderr: "vestal: can't write to \(out): \(error.localizedDescription)\n")
@@ -205,7 +205,7 @@ public enum GalleryCommand {
         }
         stderr += problems
         if options.json {
-            return Output(status: status, stdout: index.compactPrinted() + "\n", stderr: stderr)
+            return Output(status: status, stdout: index.canonicalText() + "\n", stderr: stderr)
         }
         var summary = "\(entries.count) samples, \(drawn) images in \(out)\n"
         if drawn == 0 { summary = "\(entries.count) samples checked, no images (index.json and README.md in \(out))\n" }
