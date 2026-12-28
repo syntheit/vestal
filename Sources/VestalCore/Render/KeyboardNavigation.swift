@@ -10,11 +10,15 @@ extension RenderSession {
     // MARK: Selection
 
     /// What `up` and `down` go through, in tree order: the clickable nodes of
-    /// the open popup, else of the view.
+    /// the open popup, else of the view. Of a table's row, its first cell.
     var selectable: [String] {
-        var ids: [String] = []
+        var ids: [String] = [], rows: Set<String> = []
         for child in popupShows ? [popupChild].compactMap({ $0 }) : children {
-            child.node?.walk { if $0.action, !ids.contains($0.id) { ids.append($0.id) } }
+            child.node?.walk { node in
+                guard node.action else { return }
+                if let row = child.actions[node.id]?.row, !rows.insert(row).inserted { return }
+                ids.append(node.id)
+            }
         }
         return ids
     }
@@ -30,13 +34,18 @@ extension RenderSession {
         return [.selected(next)]
     }
 
-    /// Marks the selected node in `root`, which is a copy: what the session
-    /// keeps for the next render stays as it was.
+    /// Marks the selected node, or every cell of the selected table row, in
+    /// `root`, which is a copy: what the session keeps for the next render
+    /// stays as it was.
     func markSelected(in root: inout RenderNode) {
-        guard let selected, var node = root.node(withId: selected) else { return }
-        if node.background == nil { node.background = "accent@0.25" } else { node.border = RenderBorder(color: "accent", width: 1.5) }
-        if node.radius == 0, !node.drawsRadius { node.radius = 4 }
-        root.replace(id: selected, with: node)
+        guard let selected else { return }
+        let row = actions[selected]?.row
+        for id in row == nil ? [selected] : actions.filter({ $0.value.row == row }).map(\.key) {
+            guard var node = root.node(withId: id) else { continue }
+            if node.background == nil { node.background = "accent@0.25" } else { node.border = RenderBorder(color: "accent", width: 1.5) }
+            if node.radius == 0, !node.drawsRadius { node.radius = 4 }
+            root.replace(id: id, with: node)
+        }
     }
 
     // MARK: The list of keys
@@ -50,7 +59,8 @@ extension RenderSession {
     ]
 
     /// Every key bound now, with what it does: the widgets' in tree order,
-    /// then the view's, the global ones, the views' and vestal's own.
+    /// then the view's, the global ones, the views' and vestal's own. Not
+    /// those bound to an empty list, which are off.
     func keyList() -> [(key: String, label: String)] {
         let drawn = (popupChild?.keys ?? []) + children.flatMap(\.keys)
         let widgetKeys = self.widgetKeys
@@ -58,7 +68,7 @@ extension RenderSession {
         let configured = (model.views[view]?.keys.keys.sorted() ?? []) + model.keys.keys.sorted() + viewInfos.compactMap(\.key).sorted()
         var seen: Set<String> = []
         return (bound + configured.map(RenderKeyMap.normalize) + Self.ownKeys.map(\.key)).compactMap { key in
-            guard seen.insert(key).inserted, let binding = binding(for: key) else { return nil }
+            guard seen.insert(key).inserted, let binding = binding(for: key), binding.action != .array([]) else { return nil }
             if ["reserved", "tab", "page", "select", "help"].contains(binding.level) {
                 return (key, Self.ownKeys.first { $0.key == key }?.value ?? "")
             }
@@ -72,8 +82,7 @@ extension RenderSession {
         let members = (action.arrayValue?.first ?? action).objectValue ?? [:]
         if let name = members["view"]?.stringValue { return "Show \(viewInfos.first { $0.name == name }?.title ?? name)" }
         if members["popup"] != nil { return "Open a popup" }
-        guard let verb = ["open", "run", "copy", "refresh", "media", "audio", "timer", "toggleTodo", "close", "hide"]
-            .first(where: { members[$0] != nil }), let value = members[verb] else { return "" }
+        guard let verb = V04Checker.actionKeys.first(where: { members[$0] != nil }), let value = members[verb] else { return "" }
         return ([verb] + (value.arrayValue ?? [value]).compactMap(\.stringValue)).joined(separator: " ")
     }
 

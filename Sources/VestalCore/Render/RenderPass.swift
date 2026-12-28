@@ -28,6 +28,8 @@ public struct RenderActionBinding {
     public var variables: [String: JQValue]
     /// The nearest source (the widget's source for `refresh`, `media`).
     public var source: String?
+    /// The table row a cell belongs to: its cells have one action.
+    var row: String?
 }
 
 /// A widget key before assignment.
@@ -614,7 +616,7 @@ final class RenderPass {
                 var cell = textNode(id: "\(ids[index])/\(c)", text: content, style: cellStyle, lines: 1, align: Self.textAlign(spec))
                 if let action = w["rowAction"] {
                     cell.action = true
-                    actions[cell.id] = RenderActionBinding(action: action, dot: s.dot, variables: s.vars, source: s.source)
+                    actions[cell.id] = RenderActionBinding(action: action, dot: s.dot, variables: s.vars, source: s.source, row: ids[index])
                 }
                 cells.append(cell)
             }

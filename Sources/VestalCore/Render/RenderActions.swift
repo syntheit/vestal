@@ -140,8 +140,7 @@ extension RenderSession {
         let key = RenderKeyMap.normalize(key)
         actionReads = []
         guard let resolved = binding(for: key) else { return [] }
-        let isEnter = resolved.level == "select" && key == "enter"
-        if isRepeat, isEnter || ["reserved", "help"].contains(resolved.level) { return [] }
+        if isRepeat, ["reserved", "help"].contains(resolved.level) { return [] }
         if key == "escape" {
             let shown = popupShows
             closePopup()
@@ -151,7 +150,7 @@ extension RenderSession {
             openBuiltIn(name)
             return [.changed]
         }
-        if resolved.level == "select", !isEnter { return select(key == "down" ? 1 : -1) }
+        if resolved.level == "select", key != "enter" { return select(key == "down" ? 1 : -1) }
         if let id = resolved.id, let binding = actions[id] {
             return perform(binding, isRepeat: isRepeat, data: data, now: now)
         }

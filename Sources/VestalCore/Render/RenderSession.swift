@@ -217,6 +217,8 @@ public final class RenderSession {
         popupCode = code
         popupChild = nil
         builtInPopup = nil
+        // Every popup has the same ids: what was selected in the last one is not selected in this one.
+        if selected?.hasPrefix("popup") == true { selected = nil }
     }
 
     public func closePopup() {

@@ -45,11 +45,50 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(session.key("up", data: d, now: now), [], "the first one")
         // Held, the arrow moves on to the last and stays there; enter acts once.
         for _ in 0..<5 { _ = session.key("down", isRepeat: true, data: d, now: now) }
-        XCTAssertEqual(marked(session.render(data: d, now: now, changed: [])), ["main/more"])
+        let last = session.render(data: d, now: now, changed: [])
+        XCTAssertEqual(marked(last), ["main/more"])
+        // It keeps its own background and gets a border.
+        let more = try XCTUnwrap(last.root.node(withId: "main/more"))
+        XCTAssertEqual(more.background, "track")
+        XCTAssertEqual(more.border?.color, "accent")
         _ = session.key("up", isRepeat: true, data: d, now: now)
         XCTAssertEqual(session.binding(for: "enter")?.id, "main/list/@c")
         XCTAssertEqual(session.key("enter", data: d, now: now), [.copy("c")])
         XCTAssertEqual(session.key("enter", isRepeat: true, data: d, now: now), [])
+    }
+
+    func testAHeldEnterRepeatsWhatAKeyWould() throws {
+        let session = session("""
+            { "widgets": { "w": { "type": "text", "text": "Louder", "action": [{ "audio": "volumeUp" }, { "copy": "w" }] } },
+              "views": { "main": { "children": ["w"] } } }
+            """)
+        let d = RenderData(sources: [:], metas: [:], names: [])
+        _ = session.render(data: d, now: now)
+        _ = session.key("down", data: d, now: now)
+        XCTAssertEqual(session.key("enter", data: d, now: now), [.audio("volumeUp", source: nil), .copy("w")])
+        XCTAssertEqual(session.key("enter", isRepeat: true, data: d, now: now), [.audio("volumeUp", source: nil)])
+    }
+
+    func testATableRowIsOneStep() throws {
+        let session = session("""
+            { "sources": { "s": { "type": "file", "path": "/s" } },
+              "widgets": {
+                "table": { "type": "table", "source": "s", "items": ".", "rowId": ".", "rowAction": { "copy": "{{ . }}" }, "columns": [
+                  { "header": "A", "text": "{{ . }}" }, { "header": "B", "text": "b" }, { "header": "C", "text": "c" } ] },
+                "list": { "type": "list", "source": "s", "items": ".[:1]", "row": { "type": "row", "children": [
+                  { "type": "text", "text": "x", "action": { "copy": "x" } }, { "type": "text", "text": "y", "action": { "copy": "y" } } ] } } },
+              "views": { "main": { "children": ["table", "list"] } } }
+            """)
+        let d = try data(session)
+        _ = session.render(data: d, now: now)
+        for row in ["a", "b", "c"] {
+            XCTAssertEqual(session.key("down", data: d, now: now), [.selected("main/table/@\(row)/0")])
+            XCTAssertEqual(marked(session.render(data: d, now: now, changed: [])), (0..<3).map { "main/table/@\(row)/\($0)" })
+            XCTAssertEqual(session.key("enter", data: d, now: now), [.copy(row)])
+        }
+        // What a list's row holds is clicked one by one.
+        XCTAssertEqual(session.key("down", data: d, now: now), [.selected("main/list/@0/0")])
+        XCTAssertEqual(session.key("down", data: d, now: now), [.selected("main/list/@0/1")])
     }
 
     func testAPopupHasItsOwnSelection() throws {
@@ -70,6 +109,24 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(marked(session.render(data: d, now: now, changed: [])), ["popup/0/0"])
         _ = session.key("escape", data: d, now: now)
         XCTAssertEqual(marked(session.render(data: d, now: now)), [])
+    }
+
+    func testAPopupThatTakesAnothersPlaceHasNothingSelected() throws {
+        let session = session("""
+            { "widgets": { "w": { "type": "text", "text": "w", "key": "w", "action": { "popup": { "type": "stack", "children": [
+                { "type": "text", "text": "Restart", "action": { "popup": { "type": "stack", "children": [
+                  { "type": "text", "text": "Yes", "action": { "run": ["restart"] } } ] } } } ] } } } },
+              "views": { "main": { "children": ["w"] } } }
+            """)
+        let d = RenderData(sources: [:], metas: [:], names: [])
+        _ = session.render(data: d, now: now)
+        for key in ["w", "down", "enter"] {
+            _ = session.key(key, data: d, now: now)
+            _ = session.render(data: d, now: now, changed: [])
+        }
+        XCTAssertEqual(session.popupChild?.node?.allTexts, ["Yes"])
+        XCTAssertEqual(session.key("enter", data: d, now: now), [])
+        XCTAssertEqual(session.key("down", data: d, now: now), [.selected("popup/0/0")])
     }
 
     func testTheSelectionFollowsItsRowAndGoesWithIt() throws {
@@ -176,7 +233,7 @@ final class KeyboardTests: XCTestCase {
               "widgets": {
                 "a": { "type": "text", "source": "s", "text": "{{ .[0] }}", "key": "d", "action": { "copy": "d" } },
                 "b": { "type": "icon", "name": "x", "key": "b", "action": { "run": ["lights", "off"] } } },
-              "keys": { "r": { "refresh": "*" }, "d": { "copy": "never" }, "h": { "open": "https://a.example/{{ $view }}" }, "p": [ { "popup": { "type": "text", "text": "p", "key": "b", "action": { "close": true } } } ] },
+              "keys": { "up": [], "x": [], "r": { "refresh": "*" }, "d": { "copy": "never" }, "h": { "open": "https://a.example/{{ $view }}" }, "p": [ { "popup": { "type": "text", "text": "p", "key": "b", "action": { "close": true } } } ] },
               "views": { "main": { "key": "1", "children": ["a", "b"], "keys": { "z": { "view": "other" } } },
                          "other": { "key": "2", "title": "Second", "children": ["a"] } } }
             """)
@@ -193,6 +250,8 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(rows.prefix(8).map { "\($0.key): \($0.label)" }, [
             "d: {{ .[1] }} {{{", "b: run lights off", "z: Show Second", "h: open https://a.example/{{ $view }}", "p: Open a popup",
             "r: refresh *", "1: Show Main", "2: Show Second"])
+        XCTAssertFalse(rows.contains { ["up", "x"].contains($0.key) }, "they are off")
+        XCTAssertTrue(rows.contains { $0.key == "down" })
         XCTAssertEqual(session.key("?", data: d, now: now), [.changed])
         XCTAssertNil(session.popup, "? closes it again")
     }

@@ -8434,7 +8434,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -9002,7 +9002,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -9521,7 +9521,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -10026,7 +10026,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -10527,7 +10527,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -11033,7 +11033,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -11583,7 +11583,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -12227,7 +12227,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -12749,7 +12749,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -13301,7 +13301,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -13888,7 +13888,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -14368,7 +14368,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -14895,7 +14895,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -15374,7 +15374,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -15944,7 +15944,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -16529,7 +16529,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -17109,7 +17109,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -17646,7 +17646,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -18148,7 +18148,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -18659,7 +18659,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -19209,7 +19209,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -19753,7 +19753,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -20237,7 +20237,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -20743,7 +20743,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -21272,7 +21272,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -21780,7 +21780,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -22302,7 +22302,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -22820,7 +22820,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -23397,7 +23397,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -23954,7 +23954,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -24503,7 +24503,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -25045,7 +25045,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -25768,7 +25768,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -26275,7 +26275,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -26818,7 +26818,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -27395,7 +27395,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -28005,7 +28005,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -28551,7 +28551,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -29052,7 +29052,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -29598,7 +29598,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -30135,7 +30135,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -30653,7 +30653,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -31243,7 +31243,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -31827,7 +31827,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -32348,7 +32348,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -32849,7 +32849,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -33334,7 +33334,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -33838,7 +33838,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -34365,7 +34365,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -34871,7 +34871,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -36459,7 +36459,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -38500,7 +38500,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -39038,7 +39038,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -39745,7 +39745,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -40363,7 +40363,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -40851,7 +40851,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -41323,7 +41323,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -41900,7 +41900,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -42529,7 +42529,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -43005,7 +43005,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -43608,7 +43608,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -44169,7 +44169,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -44682,7 +44682,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -45171,7 +45171,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -45753,7 +45753,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -46326,7 +46326,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -46879,7 +46879,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -47664,7 +47664,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -48275,7 +48275,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -48792,7 +48792,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -49358,7 +49358,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -49871,7 +49871,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -50355,7 +50355,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -50865,7 +50865,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -51404,7 +51404,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],
@@ -51969,7 +51969,7 @@
           "x-vestal-since": "0.4"
         },
         "keyHint": {
-          "description": "Letters auto tries, in order. Default: the widget's first text.",
+          "description": "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text.",
           "examples": [
             "{{ .name }}"
           ],

@@ -185,6 +185,14 @@ final class RenderLoaderTests: XCTestCase {
         XCTAssertEqual(ran, [])
     }
 
+    func testPressingTheKeysThatSelectAndList() throws {
+        let config = try write("c.json", #"{ "views": { "main": { "children": [{ "type": "text", "text": "a", "action": { "copy": "a" } }] } } }"#)
+        XCTAssertTrue(run(["press", "down", "--dry-run"], config).stdout.contains("does: select main/0"))
+        XCTAssertTrue(run(["press", "?", "--dry-run"], config).stdout.contains("does: open the list of keys"))
+        XCTAssertFalse(run(["render", "--json"], config).stdout.contains("accent@0.25"))
+        XCTAssertTrue(run(["render", "--json", "--press", "down"], config).stdout.contains("accent@0.25"))
+    }
+
     func testASlowSourceEndsAtTheTimeout() throws {
         let config = try write("c.json", """
             { "sources": { \(command("a", "1")), "slow": { "type": "command", "argv": ["sleep", "30"], "timeout": "1m" } },
