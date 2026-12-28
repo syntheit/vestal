@@ -95,7 +95,7 @@ Tried once on GitHub's `macos-15` runner (macOS 15.8, Apple M1 (Virtual), 3 core
 
 People run released versions, so within `version: 1`:
 
-- Every key, value, type, preset, parameter and jq function that shipped keeps working and keeps its meaning. New ones may be added; a new built-in template, function or palette also goes in `Sources/VestalCore/NewerNames.swift`, so that a config's own one of that name keeps winning. Removing one waits for `version: 2`.
+- Every key, value, type, preset, parameter and jq function that shipped keeps working and keeps its meaning. New ones may be added; a new built-in template, function or palette also goes in `Sources/VestalCore/Config/NewerNames.swift`, so that a config's own one of that name keeps winning. Removing one waits for `version: 2`.
 - For a rename, the old name keeps working. When both are set the new one wins with a warning, as `children` does over `order`.
 - Looks (spacing, sizes, colors, wording) may change, with a line in [CHANGELOG.md](../../CHANGELOG.md).
 - A command or a Nix option may go, with a line in the changelog and, for an option, `lib.mkRemovedOptionModule`.
