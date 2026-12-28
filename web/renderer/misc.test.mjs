@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { makePalette, parseHex } from "./color.js";
 import { keyName, showsDots } from "./pages.js";
 import { fitLabel, visibleTicks, arcPath, barSVG, barsSVG, heatmapSVG, moonSVG, sparkSVG } from "./draw.js";
-import { accessibility } from "./dom.js";
+import { accessibility, syncNode } from "./dom.js";
 import { fillDefaults } from "./nodes.js";
 import { cssWeight, fontFamily } from "./text.js";
 import { FONT_FILES, fontFaceCSS } from "./typefaces.js";
@@ -119,6 +119,30 @@ test("clickable nodes are buttons and drawn ones pictures, named by their alt", 
   assert.deepEqual(a11y("text", { text: "Docs" }), [null, null]);
   assert.deepEqual(a11y("analog", { alt: "clock" }), [null, null]); // the face says the time too
   assert.deepEqual(a11y("hologram", { alt: "3D" }), [null, null]); // drawn as that text
+});
+
+test("role and name reach the element, and go when the node has none", () => {
+  const element = () => ({
+    style: {}, dataset: {}, children: [], attributes: {}, classList: { add() {}, remove() {} },
+    setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; },
+    appendChild(child) { this.children.push(child); }, insertBefore(child) { this.children.push(child); }, remove() {},
+  });
+  globalThis.document = { createElement: element, createElementNS: element };
+  try {
+    const sync = (n, el) => {
+      const pal = makePalette({}), frames = new Map([[n, { x: 0, y: 0, w: 14, h: 14 }]]);
+      return syncNode(n, { frames, pal, theme: {}, drawEnv: { pal, theme: {} } }, el);
+    };
+    const drawn = (el) => el.children[0].children[0].attributes["aria-hidden"];
+    const icon = sync(node("icon", { id: "a", glyph: "x", action: true, alt: "play" }));
+    assert.deepEqual(icon.attributes, { role: "button", "aria-label": "play" });
+    assert.equal(drawn(icon), "true");
+    assert.deepEqual(sync(node("icon", { id: "a", glyph: "x" }), icon).attributes, {});
+    assert.equal(drawn(sync(node("spark", { id: "b", values: [1, 2] }))), "true");
+    assert.equal(drawn(sync(node("analog", { id: "c", size: 14 }))), undefined); // its face has the name
+  } finally {
+    delete globalThis.document;
+  }
 });
 
 // MARK: text and shaders
