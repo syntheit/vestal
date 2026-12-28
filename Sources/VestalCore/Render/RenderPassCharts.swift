@@ -26,10 +26,7 @@ extension RenderPass {
     func dataArray(_ value: AnyJSON?, id: String, field: String, scope: Scope) -> [AnyJSON]? {
         switch value {
         case .string(let expression)?:
-            guard let outputs = evalAll(expression, id: id, field: field, scope: scope) else { return nil }
-            if outputs.count == 1, case .array(let array) = outputs[0] { return array.map(\.anyJSON) }
-            let present = outputs.filter { $0 != .null }
-            return present.isEmpty ? nil : present.map(\.anyJSON)
+            return outputs(expression, id: id, field: field, scope: scope)?.map(\.anyJSON)
         case .array(let items)?:
             return items
         case .object?:
@@ -40,12 +37,8 @@ extension RenderPass {
     }
 
     static func number(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let n)?: return Double(n)
-        case .double(let d)?: return d.isFinite ? d : nil
-        case .string(let s)?: return Double(s.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? $0 : nil }
-        default: return nil
-        }
+        if case .string(let s)? = value { return Double(s.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? $0 : nil } }
+        return value?.numberValue
     }
 
     /// A label from a string or a number.
@@ -77,11 +70,8 @@ extension RenderPass {
     func placeholderNode(_ w: [String: AnyJSON], id: String, scope: Scope, width: RenderLength? = nil,
                          height: RenderLength? = nil) -> RenderNode? {
         guard case .string(let text)? = w["placeholder"] else { return nil }
-        var style = scope.style
-        style.size = 11 * scope.style.scale
-        style.color = "dim"
-        var node = textNode(id: id, text: renderText(text, id: id, field: "placeholder", scope: scope), style: style, lines: 1,
-                            align: .start)
+        var node = textNode(id: id, text: renderText(text, id: id, field: "placeholder", scope: scope),
+                            style: partStyle(nil, size: 11, color: "dim", id: id, scope: scope), lines: 1, align: .start)
         node.width = length(w["width"], id: id, field: "width", scope: scope) ?? width
         node.height = length(w["height"], id: id, field: "height", scope: scope) ?? height
         return node
@@ -89,8 +79,7 @@ extension RenderPass {
 
     /// A color field for one value (`$value` is it), or `fallback`.
     func chartColor(_ spec: AnyJSON?, id: String, field: String, scope: Scope, value: Double?, fallback: String) -> String {
-        guard let spec else { return fallback }
-        return color(spec, id: id, field: field, scope: scope, value: value.map { .number($0) } ?? .null) ?? fallback
+        color(spec, id: id, field: field, scope: scope, value: value.map { .number($0) } ?? .null) ?? fallback
     }
 
     private static let cycle = ["accent", "purple", "cyan", "teal", "orange", "good", "warn", "bad"]
@@ -109,11 +98,9 @@ extension RenderPass {
         let present = entries.compactMap(\.value)
         var top = numeric(w["max"], id: id, field: "max", scope: scope) ?? present.max() ?? 0
         if !(top > 0) { top = 1 }
-        let colors = entries.map { item -> String in
-            if let own = item.color {
-                return chartColor(.string(own), id: id, field: "values.color", scope: scope, value: item.value, fallback: "accent")
-            }
-            return chartColor(w["color"], id: id, field: "color", scope: scope, value: item.value, fallback: "accent")
+        let colors = entries.map { item in
+            chartColor(item.color.map(AnyJSON.string) ?? w["color"], id: id, field: item.color == nil ? "color" : "values.color",
+                       scope: scope, value: item.value, fallback: "accent")
         }
         let summary = entries.map { item in item.value.map(Self.shortNumber) ?? "–" }.joined(separator: ", ")
 
@@ -138,11 +125,7 @@ extension RenderPass {
             return node
         }
         node.width = .fill
-        var labelStyle = scope.style
-        labelStyle.size = 9 * scale
-        labelStyle.weight = 400
-        labelStyle.color = "dim"
-        labelStyle = style(w["labelStyle"], over: labelStyle, id: id, scope: scope, value: nil)
+        let labelStyle = partStyle(w["labelStyle"], size: 9, weight: 400, color: "dim", id: id, scope: scope)
         let texts = labels.enumerated().map { index, label -> RenderNode in
             var text = textNode(id: "\(id)/1/\(index)", text: label, style: labelStyle, lines: 1, align: .center)
             text.width = barWidth.map { .points($0) } ?? .fill
@@ -163,17 +146,8 @@ extension RenderPass {
         let showLabels = (bool(w["labels"], id: id, field: "labels", scope: scope) ?? true) && entries.contains { $0.label != nil }
         let thickness = max(1, number(w["barWidth"], id: id, field: "barWidth", scope: scope) ?? 6) * scale
         let rowGap = max(0, number(w["gap"], id: id, field: "gap", scope: scope) ?? 6) * scale
-        var labelStyle = scope.style
-        labelStyle.size = 10 * scale
-        labelStyle.weight = 400
-        labelStyle.color = "subtle"
-        labelStyle = style(w["labelStyle"], over: labelStyle, id: id, scope: scope, value: nil)
-        var valueStyle = scope.style
-        valueStyle.size = 10 * scale
-        valueStyle.weight = 400
-        valueStyle.font = "mono"
-        valueStyle.color = "subtle"
-        valueStyle = style(w["valueStyle"], over: valueStyle, id: id, scope: scope, value: nil)
+        let labelStyle = partStyle(w["labelStyle"], size: 10, weight: 400, color: "subtle", id: id, scope: scope)
+        let valueStyle = partStyle(w["valueStyle"], size: 10, weight: 400, font: "mono", color: "subtle", id: id, scope: scope)
         let labelWidth = number(w["labelWidth"], id: id, field: "labelWidth", scope: scope).flatMap { $0 > 0 ? $0 * scale : nil }
 
         var columns: [RenderNode.Grid.Column] = []
@@ -230,12 +204,8 @@ extension RenderPass {
         var segments: [RenderNode.StackedBar.Segment] = []
         for (index, item) in entries.enumerated() {
             let fallback = Self.cycle[index % Self.cycle.count]
-            let color: String
-            if let own = item.color {
-                color = chartColor(.string(own), id: id, field: "segments.color", scope: scope, value: item.value, fallback: fallback)
-            } else {
-                color = chartColor(w["color"], id: id, field: "color", scope: scope, value: item.value, fallback: fallback)
-            }
+            let color = chartColor(item.color.map(AnyJSON.string) ?? w["color"], id: id, field: item.color == nil ? "color" : "segments.color",
+                                   scope: scope, value: item.value, fallback: fallback)
             segments.append(.init(value: whole > 0 ? (item.value ?? 0) / whole : 0, color: color))
         }
 
@@ -243,7 +213,7 @@ extension RenderPass {
         let heightPoints: Double
         if case .points(let h) = height { heightPoints = h } else { heightPoints = 8 * scale }
         let radius = number(w["radius"], id: id, field: "radius", scope: scope).map { $0 * scale } ?? heightPoints / 2
-        let track = w["trackColor"].flatMap { color($0, id: id, field: "trackColor", scope: scope, value: nil) } ?? "track"
+        let track = color(w["trackColor"], id: id, field: "trackColor", scope: scope) ?? "track"
         let legend = bool(w["legend"], id: id, field: "legend", scope: scope) ?? false
         let alt = "stacked bar: " + zip(entries, segments).map { item, segment in
             "\(item.label.map { "\($0) " } ?? "")\(Int((segment.value * 100).rounded()))%"
@@ -260,11 +230,7 @@ extension RenderPass {
             return bar
         }
         bar.width = .fill
-        var textStyle = scope.style
-        textStyle.size = 10 * scale
-        textStyle.weight = 400
-        textStyle.color = "subtle"
-        textStyle = style(w["labelStyle"], over: textStyle, id: id, scope: scope, value: nil)
+        let textStyle = partStyle(w["labelStyle"], size: 10, weight: 400, color: "subtle", id: id, scope: scope)
         let entriesNodes = labelled.map { index, item -> RenderNode in
             let base = "\(id)/1/\(index)"
             var dot = RenderNode(id: "\(base)/0", .bar(.init(value: 1, color: segments[index].color,
@@ -293,7 +259,7 @@ extension RenderPass {
         let cell = max(1, number(w["cell"], id: id, field: "cell", scope: scope) ?? 8) * scale
         let gap = max(0, number(w["gap"], id: id, field: "gap", scope: scope) ?? 2) * scale
         let radius = max(0, number(w["radius"], id: id, field: "radius", scope: scope) ?? 2) * scale
-        let track = w["trackColor"].flatMap { color($0, id: id, field: "trackColor", scope: scope, value: nil) } ?? "track"
+        let track = color(w["trackColor"], id: id, field: "trackColor", scope: scope) ?? "track"
 
         let present = values.compactMap { $0 }
         let low = numeric(w["min"], id: id, field: "min", scope: scope) ?? present.min() ?? 0
@@ -318,7 +284,7 @@ extension RenderPass {
             var table: [(threshold: Double, color: String)] = []
             for stop in stops {
                 guard case .array(let pair) = stop, pair.count == 2, let threshold = TextStyle.size(pair[0]) else { continue }
-                let color = color(pair[1], id: id, field: "steps", scope: scope, value: nil) ?? "accent"
+                let color = color(pair[1], id: id, field: "steps", scope: scope) ?? "accent"
                 table.append((threshold, color))
             }
             return { value in
@@ -398,7 +364,7 @@ extension RenderPass {
             let fraction = (floor(current / 60) * 60 - from) / span
             if fraction >= 0, fraction <= 1 { timeline.now = Self.round(fraction) }
         }
-        timeline.nowColor = w["nowColor"].flatMap { color($0, id: id, field: "nowColor", scope: scope, value: nil) } ?? "accent"
+        timeline.nowColor = color(w["nowColor"], id: id, field: "nowColor", scope: scope) ?? "accent"
         var node = RenderNode(id: id, .timeline(timeline))
         node.width = .fill
         node.height = .points(36 * scale)
@@ -416,10 +382,8 @@ extension RenderPass {
         switch value {
         case nil, .null?:
             return nil
-        case .int(let n)?:
-            return Double(n)
-        case .double(let d)?:
-            return d.isFinite ? d : nil
+        case .int?, .double?:
+            return value?.numberValue
         case .string(let text)?:
             if let literal = CivilDate.time(text) { return literal }
             return timeValue(eval(text, id: id, field: field, scope: scope).map(\.anyJSON), id: id, field: field)
@@ -493,24 +457,7 @@ extension RenderPass {
             origin = .data(literalPrefix: "")
         default: break
         }
-        source = source?.trimmingCharacters(in: .whitespaces)
-        var path: String?
-        if let source, !source.isEmpty {
-            if ImageCache.isRemote(source) {
-                let cache = ImageCache.shared
-                if ImageGuard.allowsRemote(source, origin: origin) {
-                    path = cache.cachedPath(for: source, origin: origin)
-                    if path == nil {
-                        // Draws empty until the fetch lands; then `image:<key>`
-                        // changes and this widget renders again.
-                        sources.insert(ImageCache.sourcePrefix + ImageCache.key(for: source, origin: origin))
-                        cache.request(source, origin: origin)
-                    }
-                }
-            } else {
-                path = ImageCache.localFile(source, origin: origin)
-            }
-        }
+        let path = source.flatMap { picturePath($0, origin: origin) }
         let fit = string(w["fit"], id: id, field: "fit", scope: scope) == "contain" ? "contain" : "cover"
         let radius = max(0, number(w["radius"], id: id, field: "radius", scope: scope) ?? 6) * scope.style.scale
         var node = RenderNode(id: id, .image(.init(path: path, fit: fit, radius: radius)))

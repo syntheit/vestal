@@ -5,7 +5,7 @@ import VestalCore
 
 // MARK: - Stage
 //
-// The window's content, bottom to top: the aurora, the view's root node
+// The window's content, bottom to top: the background, the view's root node
 // (`min(maxWidth, window width)` wide, centered both ways, and shrunk when
 // taller than the window), and while a popup is open, the scrim and the
 // popup's card.
@@ -20,7 +20,7 @@ struct PageMotionRequest {
 }
 
 final class StageView: NodeView {
-    let aurora: AuroraArea
+    let background: BackgroundArea
     private(set) var root: NodeView?
     private(set) var scrim: ScrimView?
     private(set) var card: CardView?
@@ -34,9 +34,7 @@ final class StageView: NodeView {
             gtk_widget_queue_draw(widget)
         }
     }
-    private var showsDots: Bool {
-        pages.map { $0.indicator == "dots" && $0.items.count > 1 } ?? false
-    }
+    private var showsDots: Bool { pages?.showsDots == true }
     /// How far a swipe has dragged the current page, in points.
     var dragOffset = 0.0 {
         didSet { gtk_widget_queue_draw(widget) }
@@ -46,10 +44,10 @@ final class StageView: NodeView {
     private var motionProgress = 1.0
     private var animationTick: guint = 0
 
-    init(context: RenderContext, aurora: AuroraArea) {
-        self.aurora = aurora
+    init(context: RenderContext, background: BackgroundArea) {
+        self.background = background
         super.init(chrome: "stage", context: context)
-        gtk_widget_set_parent(aurora.widget, widget)
+        gtk_widget_set_parent(background.widget, widget)
         // The window clips anyway; this keeps an overflowing root inside.
         gtk_widget_set_overflow(widget, GTK_OVERFLOW_HIDDEN)
         installClicks()
@@ -100,8 +98,8 @@ final class StageView: NodeView {
         let old = root
         old?.forget()
         let view = NodeView(node: node, context: context, parent: nil)
-        // Above the aurora, below the scrim.
-        gtk_widget_insert_after(view.widget, widget, old?.widget ?? aurora.widget)
+        // Above the background, below the scrim.
+        gtk_widget_insert_after(view.widget, widget, old?.widget ?? background.widget)
         root = view
         guard let old else { return }
         if let motion {
@@ -179,16 +177,13 @@ final class StageView: NodeView {
     /// Where a layer is drawn and how opaque: nil at rest.
     private func layerMotion(_ view: WidgetPtr) -> (offset: Double, opacity: Double)? {
         let width = Double(gtk_widget_get_width(widget))
-        let p = motionProgress
         if let motion, let outgoing, view == outgoing.widget {
-            if motion.slides {
-                return (motionStart * (1 - p) - Double(motion.direction) * width * p, 1)
-            }
-            return (0, 1 - p)
+            return PageMotion.layer(arriving: false, slides: motion.slides, direction: motion.direction, from: motionStart,
+                                    progress: motionProgress, width: width)
         }
         if let motion, let root, view == root.widget {
-            if motion.slides { return (Double(motion.direction) * width * (1 - p), 1) }
-            return (0, p)
+            return PageMotion.layer(arriving: true, slides: motion.slides, direction: motion.direction,
+                                    progress: motionProgress, width: width)
         }
         if let root, view == root.widget, dragOffset != 0 { return (dragOffset, 1) }
         return nil
@@ -196,11 +191,11 @@ final class StageView: NodeView {
 
     private func drawDots(_ snapshot: OpaquePointer) {
         guard let pages, showsDots else { return }
-        let size = 7.0, spacing = 10.0, bottom = 28.0
+        let size = PageMotion.dotSize, spacing = PageMotion.dotSpacing
         let width = Double(gtk_widget_get_width(widget)), height = Double(gtk_widget_get_height(widget))
         let total = Double(pages.items.count) * size + Double(pages.items.count - 1) * spacing
         var x = ((width - total) / 2).rounded()
-        let y = (height - bottom - size).rounded()
+        let y = (height - PageMotion.dotMargin - size).rounded()
         for index in pages.items.indices {
             let color = context.theme.color(index == pages.index ? "accent" : "dim")
             fillRounded(snapshot, Rect(x: x, y: y, width: size, height: size), radius: size / 2, color: color)
@@ -230,7 +225,7 @@ final class StageView: NodeView {
     }
 
     override func allocate(width: Double, height: Double) {
-        place(aurora.widget, Rect(x: 0, y: 0, width: width, height: height))
+        place(background.widget, Rect(x: 0, y: 0, width: width, height: height))
         if let outgoing { placeRoot(outgoing, width: width, height: height) }
         if let root { placeRoot(root, width: width, height: height) }
         if let scrim { place(scrim.widget, Rect(x: 0, y: 0, width: width, height: height)) }

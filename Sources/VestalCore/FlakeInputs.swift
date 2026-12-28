@@ -96,16 +96,12 @@ public enum FlakeInputs {
         let fields = compared(inputs).compactMap { index -> String? in
             let input = inputs[index]
             guard let owner = input.owner, let repo = input.repo, let rev = input.rev else { return nil }
-            let branch = input.ref.map { "ref(qualifiedName: \(quoted($0)))" } ?? "defaultBranchRef"
-            return "i\(index): repository(owner: \(quoted(owner)), name: \(quoted(repo))) { "
-                + "\(branch) { name compare(headRef: \(quoted(rev))) { behindBy } } }"
+            let branch = input.ref.map { "ref(qualifiedName: \(AnyJSON.quoted($0)))" } ?? "defaultBranchRef"
+            return "i\(index): repository(owner: \(AnyJSON.quoted(owner)), name: \(AnyJSON.quoted(repo))) { "
+                + "\(branch) { name compare(headRef: \(AnyJSON.quoted(rev))) { behindBy } } }"
         }
         guard !fields.isEmpty else { return nil }
         return AnyJSON.object(["query": .string("query { " + fields.joined(separator: " ") + " }")]).canonicalData()
-    }
-
-    private static func quoted(_ text: String) -> String {
-        AnyJSON.string(text).compactPrinted()
     }
 
     /// `inputs` with `behind` filled in from the answer to `behindRequest`;

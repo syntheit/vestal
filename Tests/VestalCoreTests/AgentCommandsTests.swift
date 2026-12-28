@@ -59,7 +59,7 @@ final class AgentCommandsTests: XCTestCase {
         let host = CapabilitiesCommand.Host(os: "linux", ui: "GTK", screenshot: .init(false, "no Wayland"),
                                             hotkey: .init(false, "bind it"), platform: SourcePlatform())
         let output = CapabilitiesCommand.run(["--json", "--config", path], host: host, environment: environment,
-                                             home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
+                                             home: "/nonexistent-home", client: { _ in throw IPCError.notRunning(path: "/x") })
         XCTAssertEqual(output.status, 0, output.stderr)
         guard case .success(let report) = AnyJSON.parse(Data(output.stdout.utf8)), let top = report.objectValue else {
             return XCTFail(output.stdout)
@@ -89,11 +89,11 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertTrue(top["missing"]?.arrayValue?.contains(.string("definitely-not-a-program-xyz")) == true)
 
         let text = CapabilitiesCommand.run(["--config", path], host: host, environment: environment,
-                                           home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
+                                           home: "/nonexistent-home", client: { _ in throw IPCError.notRunning(path: "/x") })
         XCTAssertTrue(text.stdout.contains("\nsources:\n  system "), text.stdout)
         XCTAssertTrue(text.stdout.contains("definitely-not-a-program-xyz  MISSING on PATH"), text.stdout)
         XCTAssertTrue(text.stdout.contains("\n  gone  no  file ~/gone.token: no such file  (source \"nas\")\n"), text.stdout)
-        XCTAssertEqual(CapabilitiesCommand.run(["--nope"], host: host, client: { _, _ in throw IPCError.notRunning(path: "/x") }).status, 2)
+        XCTAssertEqual(CapabilitiesCommand.run(["--nope"], host: host, client: { _ in throw IPCError.notRunning(path: "/x") }).status, 2)
     }
 
     func testCapabilitiesTellAnOutputWithoutAVolumeFromNoOutput() throws {
@@ -101,7 +101,7 @@ final class AgentCommandsTests: XCTestCase {
             let platform = SourcePlatform(system: SystemSampler(stats: FixedStats(), audio: FixedAudio(reading), os: "macos"))
             let host = CapabilitiesCommand.Host(os: "macos", ui: "SwiftUI", screenshot: .init(true, ""), hotkey: .init(true, ""), platform: platform)
             let output = CapabilitiesCommand.run(["--json"], host: host, environment: ["PATH": "/usr/bin:/bin"],
-                                                 home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
+                                                 home: "/nonexistent-home", client: { _ in throw IPCError.notRunning(path: "/x") })
             let audio = try JSONDecoder().decode(AnyJSON.self, from: Data(output.stdout.utf8)).objectValue?["sources"]?.objectValue?["audio"]
             XCTAssertEqual(audio?.objectValue?["ok"], .bool(ok), output.stdout)
         }
@@ -129,14 +129,14 @@ final class AgentCommandsTests: XCTestCase {
 
     func testScreenshotOnLinuxRefusesSizeOptions() {
         let output = ScreenshotCommand.run(["a.png", "--size", "800x600"], platform: SourcePlatform(),
-                                           client: { _, _ in throw IPCError.notRunning(path: "/x") },
+                                           client: { _ in throw IPCError.notRunning(path: "/x") },
                                            renderer: { _ in 0 }, fixedSize: false)
         XCTAssertEqual(output.status, 2)
         XCTAssertTrue(output.stderr.contains("macOS-only"), output.stderr)
     }
 
     func testScreenshotWithoutARendererExitsFive() {
-        let output = ScreenshotCommand.run(["a.png"], platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "/x") },
+        let output = ScreenshotCommand.run(["a.png"], platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "/x") },
                                            renderer: nil, unsupported: "needs a Wayland session")
         XCTAssertEqual(output.status, 5)
         XCTAssertTrue(output.stderr.contains("needs a Wayland session"), output.stderr)
@@ -148,7 +148,7 @@ final class AgentCommandsTests: XCTestCase {
             try Data(#"{"widgets": {"w": {"type": "text", "text": "\#(text)"}}, "views": {"main": {"children": ["w"]}}}"#.utf8).write(to: config)
             for strict in [false, true] {
                 let output = ScreenshotCommand.run(["-", "--frames", config.path + ".frames", "--config", config.path] + (strict ? ["--strict"] : []),
-                                                   platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "/x") },
+                                                   platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "/x") },
                                                    renderer: { _ in 0 }, fixedSize: false)
                 XCTAssertEqual(output.status, strict ? status : 0, text + output.stderr)
             }
@@ -166,7 +166,7 @@ final class AgentCommandsTests: XCTestCase {
             [directory + "/a.png", "--config", config, "--data", Self.fixtures, "--at", "2026-09-27T14:03:22Z",
              "--size", "100x50", "--scale", "2", "--background-time", "3.5", "--json"],
             environment: ["TZ": "UTC"], platform: SourcePlatform(),
-            client: { _, _ in throw IPCError.notRunning(path: "/x") },
+            client: { _ in throw IPCError.notRunning(path: "/x") },
             renderer: { arguments in
                 seen = arguments
                 model = try? RenderJSON.decoder.decode(RenderSnapshot.self, from: Data(contentsOf: URL(fileURLWithPath: arguments[0])))

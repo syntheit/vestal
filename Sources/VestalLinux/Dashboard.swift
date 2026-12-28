@@ -20,9 +20,8 @@ import VestalCore
 // layer, anchored to every edge, exclusive zone -1, namespace `vestal`, with
 // the keyboard while shown until the user turns to another monitor, and
 // none while hidden (see `setKeyboard`). Hidden means unmapped: no surface,
-// no frames, no aurora, no timers. The compositor
-// chooses the output each time it is mapped (no output is set), which on
-// Hyprland and Sway is the focused one; gtk4-layer-shell can't ask where the
+// no frames, no timers. The compositor chooses the output each time it is
+// mapped (no output is set), which on Hyprland and Sway is the focused one; gtk4-layer-shell can't ask where the
 // pointer is. With a self-blurred backdrop (`theme.backdrop: "self"`, the
 // default, SelfBlur.swift) a show first captures the compositor's focused
 // output, then pins the window there. Without layer-shell (GNOME), it is an
@@ -42,7 +41,7 @@ public final class LinuxDashboard {
         // opaque swapchain when the driver's Wayland surface lacks
         // premultiplied alpha, which would hide the desktop and the blur
         // behind the translucent `bg`. The GL renderer's EGL surface keeps
-        // the alpha, and the aurora is GL already (no GL-to-Vulkan texture
+        // the alpha, and the background is GL already (no GL-to-Vulkan texture
         // import each frame). A GSK_RENDERER the user set wins.
         setenv("GSK_RENDERER", "gl", 0)
         FontRendering.prepare()
@@ -78,7 +77,7 @@ public final class LinuxDashboard {
     private var gtkWindow: UnsafeMutablePointer<GtkWindow> { cast(window) }
     private let context: RenderContext
     private let stage: StageView
-    private let aurora = AuroraArea()
+    private let background = BackgroundArea()
     private let css = gtk_css_provider_new()!
     /// Bumped by every show and hide, so a stale fade's completion does
     /// nothing (as the macOS app does).
@@ -99,7 +98,7 @@ public final class LinuxDashboard {
     /// keeps it focused (Hyprland; see `setKeyboard`).
     private let focusedOnMap: Bool
     /// This show draws its own blurred capture of the output (the window's
-    /// CSS is then clear; the aurora's GL area is the whole background).
+    /// CSS is then clear; the GL area is the whole background).
     private var selfBackdrop = false
     /// The compositor can't capture the screen: `self` is `compositor` for
     /// the rest of the process.
@@ -113,7 +112,7 @@ public final class LinuxDashboard {
     /// consume itself, and `hide` when the window goes away on its own.
     public init(send: @escaping (RenderInput) -> Void) {
         context = RenderContext(theme: ThemeState(RenderTheme()), send: send)
-        stage = StageView(context: context, aurora: aurora)
+        stage = StageView(context: context, background: background)
         window = gtk_window_new()
         usesLayerShell = gtk_layer_is_supported() != 0
         // Hyprland advertises hyprland_surface_manager_v1 to every client.
@@ -151,15 +150,15 @@ public final class LinuxDashboard {
         installSwipe()
         installPointerLeave()
         installCloseRequest()
-        aurora.tint = context.theme.backdropTint
-        aurora.cap = context.theme.theme.backdropCap
-        aurora.onFailure = { [weak self] in self?.backdropUnavailable() }
-        aurora.onBackdropBlurred = { [weak self] milliseconds in self?.logBackdrop(blurred: milliseconds) }
+        background.tint = context.theme.backdropTint
+        background.cap = context.theme.theme.backdropCap
+        background.onFailure = { [weak self] in self?.backdropUnavailable() }
+        background.onBackdropBlurred = { [weak self] milliseconds in self?.logBackdrop(blurred: milliseconds) }
         applyThemeCSS()
     }
 
     deinit {
-        aurora.stop()
+        background.stop()
         if fadeTick != 0 { gtk_widget_remove_tick_callback(stage.widget, fadeTick) }
         gtk_style_context_remove_provider_for_display(gdk_display_get_default(), OpaquePointer(css))
         g_object_unref(UnsafeMutableRawPointer(css))
@@ -224,13 +223,13 @@ public final class LinuxDashboard {
                 // A background that follows data (the load, the weather):
                 // only the background changes, not the look of the nodes.
                 if let before = snapshot?.theme, backgroundOnly(before, theme) {
-                    aurora.library = LibrarySettings(theme, still: Self.reducedMotion)
+                    background.settings = BackgroundSettings(theme, still: Self.reducedMotion)
                     continue
                 }
                 setTheme(theme)
                 stage.setRoot(model.root)
                 stage.setPopup(model.popup)
-            case .views, .diagnostics, .unknown:
+            case .diagnostics, .unknown:
                 break
             }
         }
@@ -265,22 +264,19 @@ public final class LinuxDashboard {
 
     private func setTheme(_ theme: RenderTheme) {
         context.theme = ThemeState(theme)
-        aurora.fps = theme.backgroundFPS ?? Backgrounds.defaultFPS
-        aurora.ribbons = theme.background == "aurora"
-        aurora.library = LibrarySettings(theme, still: Self.reducedMotion)
-        aurora.tint = context.theme.backdropTint
-        aurora.cap = context.theme.theme.backdropCap
+        background.settings = BackgroundSettings(theme, still: Self.reducedMotion)
+        background.tint = context.theme.backdropTint
+        background.cap = context.theme.theme.backdropCap
         // A reload away from `self` while shown drops the backdrop now; one
         // to `self` (or a new `blur`) takes effect at the next show, which
         // captures before it maps.
         if selfBackdrop, theme.linuxBackdrop != "self" {
             selfBackdrop = false
-            aurora.clearBackdrop()
+            background.clearBackdrop()
         }
         applyThemeCSS()
-        updateAuroraVisibility()
-        // A reload that changes the background while shown: animate or stop now.
-        if isVisible { aurora.animates || aurora.library != nil || selfBackdrop ? aurora.start() : aurora.stop() }
+        updateBackgroundVisibility()
+        if isVisible { background.start() }
     }
 
     private func applyThemeCSS() {
@@ -290,10 +286,10 @@ public final class LinuxDashboard {
         gtk_css_provider_load_from_string(css, context.theme.theme.linuxWindowCSS(selfBackdrop: selfBackdrop))
     }
 
-    /// The GL area draws the aurora, the self backdrop, or both.
-    private func updateAuroraVisibility() {
-        let wanted = (context.theme.theme.background == "aurora" || aurora.library != nil || selfBackdrop) && !aurora.failed
-        gtk_widget_set_visible(aurora.widget, wanted ? 1 : 0)
+    /// The GL area draws the background, the self backdrop, or both.
+    private func updateBackgroundVisibility() {
+        let wanted = (background.settings != nil || selfBackdrop) && !background.failed
+        gtk_widget_set_visible(background.widget, wanted ? 1 : 0)
     }
 
     // MARK: Visibility
@@ -325,7 +321,7 @@ public final class LinuxDashboard {
     }
 
     private var wantsSelfBackdrop: Bool {
-        usesLayerShell && !captureUnsupported && !aurora.failed && context.theme.theme.linuxBackdrop == "self"
+        usesLayerShell && !captureUnsupported && !background.failed && context.theme.theme.linuxBackdrop == "self"
     }
 
     /// Maps (or keeps) the window and fades the content in, over `backdrop`
@@ -338,11 +334,11 @@ public final class LinuxDashboard {
         } else if gtk_widget_get_visible(window) == 0 {
             // No capture: the compositor's blur, on the output it chooses.
             selfBackdrop = false
-            aurora.clearBackdrop()
+            background.clearBackdrop()
             if usesLayerShell { gtk_layer_set_monitor(gtkWindow, nil) }
             applyThemeCSS()
         }
-        updateAuroraVisibility()
+        updateBackgroundVisibility()
         // A screenshot taken while hidden may have the window mapped
         // invisibly and without input; showing ends that.
         gtk_widget_set_opacity(window, 1)
@@ -356,7 +352,8 @@ public final class LinuxDashboard {
         }
         gtk_widget_set_visible(window, 1)
         gtk_window_present(gtkWindow)
-        if aurora.animates || aurora.library != nil || selfBackdrop { aurora.start() }
+        background.settings?.still = Self.reducedMotion
+        background.start()
         fade(to: 1, duration: animated ? 0.2 : 0, easeOut: true, then: nil)
     }
 
@@ -366,7 +363,7 @@ public final class LinuxDashboard {
     /// GL area; on any failure, this show uses the compositor's blur.
     private func useBackdrop(_ result: Result<OutputCapture, CaptureFailure>) {
         selfBackdrop = false
-        aurora.clearBackdrop()
+        background.clearBackdrop()
         defer { applyThemeCSS() }
         let capture: OutputCapture
         switch result {
@@ -389,7 +386,7 @@ public final class LinuxDashboard {
         let scale = Double(capture.width) / width
         let radius = context.theme.theme.blur ?? RenderTheme.linuxBlur
         gtk_layer_set_monitor(gtkWindow, monitor)
-        aurora.setBackdrop(capture, radius: radius * scale)
+        background.setBackdrop(capture, radius: radius * scale)
         selfBackdrop = true
         backdropLog = "\(capture.output) \(capture.width)x\(capture.height) over \(capture.protocolName), "
             + "captured in \(Format.printf("%.1f", capture.milliseconds)) ms, blur radius \(Format.printf("%g", radius)) pt"
@@ -417,7 +414,7 @@ public final class LinuxDashboard {
         guard selfBackdrop else { return }
         selfBackdrop = false
         applyThemeCSS()
-        updateAuroraVisibility()
+        updateBackgroundVisibility()
     }
 
     private func hide(animated: Bool) {
@@ -430,15 +427,15 @@ public final class LinuxDashboard {
         isVisible = false
         fade(to: 0, duration: animated ? 0.15 : 0, easeOut: false) { [weak self] in
             guard let self, generation == self.fadeGeneration else { return }
-            self.aurora.stop()
+            self.background.stop()
             gtk_widget_set_visible(self.window, 0)
             self.setKeyboard(interactive: false)
             // The capture's texture goes; the next show captures again.
             if self.selfBackdrop {
                 self.selfBackdrop = false
-                self.aurora.clearBackdrop()
+                self.background.clearBackdrop()
                 self.applyThemeCSS()
-                self.updateAuroraVisibility()
+                self.updateBackgroundVisibility()
             }
         }
     }
@@ -615,7 +612,7 @@ public final class LinuxDashboard {
         // The content only, drawn now: unlike a GtkWidgetPaintable of the
         // window (which reuses the node of the last frame), this works while
         // the window itself draws nothing (opacity 0, see `capture`).
-        let complete = aurora.freeze(at: backgroundTime) { gtk_widget_snapshot_child(window, stage.widget, snap) }
+        let complete = background.freeze(at: backgroundTime) { gtk_widget_snapshot_child(window, stage.widget, snap) }
         guard let node = gtk_snapshot_free_to_node(snap) else { return .failed }
         defer { gsk_render_node_unref(node) }
         guard complete else { return .noBackground }
@@ -669,7 +666,7 @@ public final class LinuxDashboard {
             // window mid-capture. The capture unmaps instead.
             fadeGeneration += 1
             if fadeTick != 0 { gtk_widget_remove_tick_callback(stage.widget, fadeTick); fadeTick = 0 }
-            aurora.stop()
+            background.stop()
             // The canceled fade would have given the keyboard back.
             setKeyboard(interactive: false)
             gtk_widget_set_opacity(window, 0)
@@ -719,7 +716,7 @@ public final class LinuxDashboard {
                                           frames: self.frames()))
             }
             if offscreen, !self.isVisible {
-                self.aurora.stop()
+                self.background.stop()
                 gtk_widget_set_visible(self.window, 0)
                 gtk_widget_set_opacity(self.stage.widget, 0)
                 gtk_widget_set_opacity(self.window, 1)

@@ -138,7 +138,7 @@ public final class RenderEngine {
         self.model = model
         let initial = view.flatMap { model.views[$0] != nil ? $0 : nil } ?? model.defaultView
         currentView = initial
-        worker = Worker(model: model, view: initial)
+        worker = Worker(session: RenderSession(model: model, view: initial))
         runtime.setView(initial)
         runtimeObservation = runtime.observe { [weak self] name in self?.sourceChanged(name) }
         // A live dashboard fetches the pictures of `image` widgets.
@@ -221,12 +221,12 @@ public final class RenderEngine {
         if target != currentView, model.enabledExpressions[target] != nil {
             pendingView = target
             let generation = self.generation, revision = showRevision
-            let inputs = collectInputs(), now = self.now(), hidden = !isVisible
+            let data = collectData(), now = self.now(), hidden = !isVisible
             // `enabled` may depend on the local time.
             if hidden { NSTimeZone.resetSystemTimeZone() }
             queue.async { [worker, weak self] in
                 if hidden { worker.followSystem() }
-                let data = worker.data(inputs)
+                let data = data()
                 worker.session.refreshEnabled(data: data, now: now, changed: nil, tick: false)
                 let enabled = worker.session.isActive(target)
                 if enabled { worker.session.setView(target); worker.session.closePopup() }
@@ -265,7 +265,7 @@ public final class RenderEngine {
         model = RenderConfigModel(loaded: fresh)
         if model.views[currentView] == nil { currentView = model.defaultView }
         let model = self.model, view = currentView
-        queue.async { [worker] in worker.reset(model: model, view: view) }
+        queue.async { [worker] in worker.session = RenderSession(model: model, view: view) }
         fullPending = true
         if isEvaluating { schedule() }
         if let pendingView { show(view: pendingView) }
@@ -310,11 +310,11 @@ public final class RenderEngine {
     /// Also while a `show(view:)` is pending: its view is ahead on the queue.
     private func interact(_ body: @escaping (RenderSession, RenderData, Date) -> [RenderActionEffect]) {
         guard isVisible || pendingView != nil else { return }
-        let inputs = collectInputs()
+        let data = collectData()
         let now = self.now()
         let generation = self.generation, revision = showRevision
         queue.async { [worker, weak self] in
-            let data = worker.data(inputs)
+            let data = data()
             let effects = body(worker.session, data, now)
             let view = worker.session.view
             Task { @MainActor [weak self] in
@@ -389,9 +389,8 @@ public final class RenderEngine {
         }
         var data = runtime.snapshot(source)?.data
         if case .raw(let replaced)? = optimistic[source]?.contents { data = replaced }
-        guard let json = data.flatMap(AnyJSON.decode), let changed = change(json), changed != json,
-              let encoded = try? JSONEncoder().encode(changed) else { return }
-        replace(source, .raw(encoded))
+        guard let json = data.flatMap(AnyJSON.decode), let changed = change(json), changed != json else { return }
+        replace(source, .raw(changed.canonicalData()))
     }
 
     /// A `media` reading with `state` flipped between playing and paused.
@@ -520,13 +519,13 @@ public final class RenderEngine {
         fullPending = false
         tickPending = false
         evaluating = true
-        let inputs = collectInputs(), notices = self.notices, failures = self.failures
+        let data = collectData(), notices = self.notices, failures = self.failures
         let now = self.now()
         let generation = self.generation, revision = showRevision
         queue.async { [worker, weak self] in
             if full { worker.followSystem() }
             worker.session.notices = notices
-            let data = worker.data(inputs)
+            let data = data()
             let next = worker.session.render(data: data, now: now, changed: full ? nil : changed, tick: isTick)
             let usesNow = worker.session.usesNow
             // A page came or went, or the current view with it: send the whole model.
@@ -632,8 +631,8 @@ public final class RenderEngine {
 
     // MARK: Data
 
-    /// The runtime's state for every source, raw: the worker transforms.
-    private func collectInputs() -> [RenderSourceInput] {
+    /// Every source's data now, to be parsed and transformed on the queue.
+    private func collectData() -> () -> RenderData {
         var inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
         for i in inputs.indices {
             switch optimistic[inputs[i].name]?.contents {
@@ -642,37 +641,19 @@ public final class RenderEngine {
             case nil: break
             }
         }
-        return inputs
+        return { [inputs, values = runtime.values, names = model.sourceNames] in values.data(for: inputs, names: names) }
     }
 
-    /// Owns the session and the transform cache, on the engine's queue.
+    /// Owns the session, on the engine's queue.
     private final class Worker: @unchecked Sendable {
         var session: RenderSession
-        var model: RenderConfigModel
-        var cache = RenderTransformCache()
 
-        init(model: RenderConfigModel, view: String) {
-            self.model = model
-            session = RenderSession(model: model, view: view)
-        }
-
-        func reset(model: RenderConfigModel, view: String) {
-            self.model = model
-            session = RenderSession(model: model, view: view)
-            cache = RenderTransformCache()
-        }
+        init(session: RenderSession) { self.session = session }
 
         /// Takes on the system's time zone and locale, before a full render.
         func followSystem() {
             session.locale = SystemLocale.time()
-            guard session.timeZone != .current else { return }
             session.timeZone = .current
-            // A `transform` may format times.
-            cache = RenderTransformCache()
-        }
-
-        func data(_ inputs: [RenderSourceInput]) -> RenderData {
-            cache.data(for: inputs, environment: model.environment, names: model.sourceNames)
         }
     }
 }

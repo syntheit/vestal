@@ -72,7 +72,7 @@ final class RenderGoldenTests: XCTestCase {
         try Data(config.utf8).write(to: path)
         let out = RenderCommands.explain(arguments + ["--config", path.path, "--json", "--data", dir.path],
                                          environment: [:], home: dir.path, platform: SourcePlatform(),
-                                         client: { _, _ in throw IPCError.notRunning(path: "/nowhere") },
+                                         client: { _ in throw IPCError.notRunning(path: "/nowhere") },
                                          cache: SnapshotCache(directory: dir.appendingPathComponent("cache").path))
         XCTAssertEqual(out.status, 0, out.stderr)
         guard case .success(let json) = AnyJSON.parse(Data(out.stdout.utf8)), let object = json.objectValue else {
@@ -113,7 +113,7 @@ final class RenderGoldenTests: XCTestCase {
     func testExplainUnknownTarget() throws {
         let dir = try makeTemporaryDirectory()
         let out = RenderCommands.explain(["nosuchwidget", "--data", dir.path], environment: [:], home: dir.path, platform: SourcePlatform(),
-                                         client: { _, _ in throw IPCError.notRunning(path: "/nowhere") },
+                                         client: { _ in throw IPCError.notRunning(path: "/nowhere") },
                                          cache: SnapshotCache(directory: dir.path))
         XCTAssertEqual(out.status, 4)
     }

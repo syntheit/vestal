@@ -31,7 +31,7 @@ public enum WidgetTypes {
     /// (`$params`; computed ones are in `$vars` until they join `vars`), the
     /// template chain (`$template`) and the `widgets` key it came from
     /// (`$widget`). Never written by users.
-    public static let internalKeys: Set<String> = ["$params", "$vars", "$template", "$widget", "$error"]
+    public static let internalKeys: Set<String> = ["$params", "$vars", "$template", "$widget"]
 }
 
 /// One parameter of a template.
@@ -126,6 +126,10 @@ public struct TemplateDefinition: Equatable, Sendable {
     /// A user template that replaces a built-in of the same name.
     public var override: Bool
 
+    /// Whether `title` is no parameter of its own but the header of a `section`
+    /// drawn around it (`Expander.titled`).
+    public private(set) var takesTitle = false
+
     public var isSource: Bool { source != nil }
 
     init(name: String, json: AnyJSON, builtin: Bool) {
@@ -139,8 +143,22 @@ public struct TemplateDefinition: Equatable, Sendable {
         self.params = params
         widget = object["widget"]
         source = object["source"]
+        if widget != nil, params["title"] == nil, name != "section" {
+            takesTitle = true
+            self.params["title"] = TemplateParam(name: "title", json: .object([
+                "type": .string("text"), "description": .string("A header with a rule over the widget, as in a section; hidden with it"),
+            ]))
+        }
         self.builtin = builtin
         override = object["override"] == .bool(true)
+    }
+
+    /// The default of a parameter in an instance with `values`: a
+    /// `{"param": "<name>"}` in it is what that other parameter is there
+    /// (one whose own default is plain).
+    func defaultValue(_ name: String, _ values: [String: AnyJSON] = [:]) -> AnyJSON? {
+        guard let value = params[name]?.defaultValue, value.objectValue != nil || value.arrayValue != nil else { return params[name]?.defaultValue }
+        return Expander.substitute(value, params.compactMapValues(\.defaultValue).merging(values) { $1 })
     }
 
     /// The bodies of a widget template.
@@ -219,7 +237,7 @@ public struct TemplateDefinition: Equatable, Sendable {
         var object: [String: AnyJSON] = [:]
         if let description { object["description"] = .string(description) }
         var params: [String: AnyJSON] = [:]
-        for (name, p) in self.params {
+        for (name, p) in self.params where !(takesTitle && name == "title") {
             var entry: [String: AnyJSON] = ["type": .string(p.type)]
             if let d = p.defaultValue { entry["default"] = d }
             if p.required { entry["required"] = .bool(true) }
@@ -245,35 +263,27 @@ public struct TemplateRegistry: Equatable, Sendable {
     /// The built-in presets alone.
     public static let standard = TemplateRegistry(userTemplates: nil)
 
-    static let builtinTemplates: [String: TemplateDefinition] = {
+    static let builtinTemplates = builtinTemplates(compact: false)
+    static let compactBuiltinTemplates = builtinTemplates(compact: true)
+
+    private static func builtinTemplates(compact: Bool) -> [String: TemplateDefinition] {
         var result: [String: TemplateDefinition] = [:]
-        for (name, json) in DefaultPresets.tree.objectValue ?? [:] {
+        for (name, json) in DefaultPresets.templates(compact: compact) {
             result[name] = TemplateDefinition(name: name, json: json, builtin: true)
         }
+        let faces = ClockFaces.bodies(compact: compact)
         result["clock"]?.variantParam = "face"
-        result["clock"]?.variants = ClockFaces.bodies
-        result["clock"]?.widget = ClockFaces.bodies[ClockFaces.defaultFace]
+        result["clock"]?.variants = faces
+        result["clock"]?.widget = faces[ClockFaces.defaultFace]
         result["clock"]?.params["face"]?.enumValues = ClockFaces.names.map(AnyJSON.string)
         return result
-    }()
+    }
 
-    /// `theme.density` `compact`: the same templates and parameters,
-    /// with the bodies of DefaultPresets.compactTree in place of the ones
-    /// it names.
-    static let compactBuiltinTemplates: [String: TemplateDefinition] = {
-        var result = builtinTemplates
-        for (name, body) in DefaultPresets.compactTree.objectValue ?? [:] {
-            result[name]?.widget = body
-            // The compact bodies have no variants: they draw one look.
-            result[name]?.variants = [:]
-        }
-        // Except the clock's: every face has a compact body (ClockFaceRegistryCompact.swift).
-        result["clock"]?.variants = ClockFaces.compactBodies
-        return result
-    }()
+    /// The compact bodies, by template name, of those that have one of their own.
+    static let compactBodies = compactBuiltinTemplates.compactMapValues(\.widget).filter { $0.value != builtinTemplates[$0.key]?.widget }
 
-    /// `density`: `theme.density` of the effective config; `compact` swaps
-    /// in the compact bodies, anything else keeps the standard ones.
+    /// `density`: `theme.density` of the effective config; `compact` takes
+    /// the compact bodies, anything else the standard ones.
     public init(userTemplates: AnyJSON?, density: String? = nil) {
         builtins = density == "compact" ? Self.compactBuiltinTemplates : Self.builtinTemplates
         user = [:]

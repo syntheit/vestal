@@ -234,11 +234,6 @@ public struct HotkeyParseError: Error, Equatable, CustomStringConvertible {
     public var input: String
     public var reason: Reason
 
-    public init(input: String, reason: Reason) {
-        self.input = input
-        self.reason = reason
-    }
-
     public var description: String {
         reason == .empty ? "hotkey is empty" : "hotkey '\(input)': \(detail)"
     }

@@ -163,18 +163,9 @@ public final class ExprEnvironment: @unchecked Sendable {
     /// Every function an expression can call (builtins, vestal and user),
     /// names only, for did-you-mean.
     public var functionNames: [String] {
-        var names = Set(functions.names.compactMap { $0.split(separator: "/").first.map(String.init) })
-        names.formUnion(Self.builtinNames)
-        return names.filter { !$0.hasPrefix("_") }.sorted()
+        Set((functions.names + JQBuiltins.publicNames).map { String($0.prefix { $0 != "/" }) })
+            .filter { !$0.hasPrefix("_") }.sorted()
     }
-
-    /// jq's builtins, by name.
-    static let builtinNames: Set<String> = {
-        guard let expression = try? JQExpression("[builtins[] | split(\"/\")[0]]"),
-              let list = try? expression.first(.null)?.arrayValue
-        else { return [] }
-        return Set(list.compactMap(\.stringValue))
-    }()
 
     // MARK: Evaluating
 
@@ -201,6 +192,14 @@ public final class ExprEnvironment: @unchecked Sendable {
             expression.limits = transformLimits
             return first(expression, input: data, variables: [:], context: JQEvalContext()).map { $0 ?? .null }
         }
+    }
+
+    /// A history's `value` for its source's `data`; a string may hold the number.
+    func number(_ source: String, _ data: JQValue) -> Double? {
+        guard case .success(let compiled) = compile(source),
+              case .success(let value?) = first(compiled, input: data, variables: [:], context: JQEvalContext())
+        else { return nil }
+        return (value.numberValue ?? value.stringValue.flatMap(Double.init)).flatMap { $0.isFinite ? $0 : nil }
     }
 
     /// The first output (a scalar field), nil when there is none.
@@ -272,7 +271,7 @@ public final class ExprEnvironment: @unchecked Sendable {
         // What each body calls among the other user functions: compile it
         // with the others as stand-ins.
         var stubs = base
-        for name in candidates { stubs.registerValue(name, arity: 0) { _, _ in .null } }
+        for name in candidates { stubs.register(name, arity: 0) { _, _, _ in .null } }
         var dependencies: [String: Set<String>] = [:]
         let names = Set(candidates)
         for name in candidates {
@@ -378,13 +377,6 @@ public struct TextTemplate: Equatable, Sendable {
     }
 
     public let parts: [Part]
-
-    public init(parts: [Part]) { self.parts = parts }
-
-    /// No holes: the text is used as it is.
-    public var isLiteral: Bool {
-        !parts.contains { if case .hole = $0 { return true }; return false }
-    }
 
     /// The expressions of the holes, with their offsets.
     public var holes: [(expression: String, offset: Int)] {

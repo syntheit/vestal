@@ -48,10 +48,12 @@ public struct Sample: Equatable, Sendable {
 
 public enum SampleLibrary {
     /// Built-in templates a user doesn't place by themselves: parts of other
-    /// presets (`claudeItem`, `aiWindow`), the host popup's body (`hostDetail`)
-    /// and sources (`foyer`, `diskUsage`). They are covered by the samples of the presets
+    /// presets and every source. They are covered by the samples of the presets
     /// that use them. Every other built-in template needs a sample.
-    public static let helpers: Set<String> = Set(["claudeItem", "aiWindow", "hostDetail", "foyer", "diskUsage", "aiPlanService", "clockAnalog", "clockFlip", "clockMatrix", "clockRing", "openMeteo", "github", "hackerNews", "lobsters", "rssFeed", "coingecko", "yahooQuotes", "haStates"]).union(DefaultPresets.labSources)
+    public static let helpers: Set<String> = {
+        let parts = ["claudeItem", "aiService", "aiWindow", "aiPlanService", "hostDetail", "clockAnalog", "clockFlip", "clockMatrix", "clockRing"]
+        return Set(TemplateRegistry.standard.builtins.filter { $0.value.isSource }.keys).union(parts)
+    }()
 
     /// The built-in templates a user places: each needs a sample.
     public static var userFacingPresets: [String] {
@@ -61,54 +63,22 @@ public enum SampleLibrary {
     /// Whether a preset has a compact body (`theme.density` "compact"), and so
     /// a `<name>-compact` sample.
     public static func hasCompactBody(_ preset: String) -> Bool {
-        DefaultPresets.compactTree.objectValue?[preset] != nil
-    }
-
-    // MARK: Finding the directory
-
-    /// Where the samples are: `$VESTAL_SAMPLES_DIR`, the app bundle's
-    /// `Contents/Resources/samples`, `share/vestal/samples` of an install, or
-    /// `Resources/samples` of the source tree a development build runs from.
-    public static func locate(environment: [String: String] = ProcessInfo.processInfo.environment,
-                              executable: String? = nil) -> String? {
-        var candidates: [String] = []
-        if let dir = environment["VESTAL_SAMPLES_DIR"], !dir.isEmpty { candidates.append(dir) }
-        let path = executable ?? Bundle.main.executablePath ?? CommandLine.arguments[0]
-        var url = URL(fileURLWithPath: path).resolvingSymlinksInPath().deletingLastPathComponent()
-        candidates.append(url.appendingPathComponent("../Resources/samples").standardized.path)
-        for up in ["..", "../.."] {
-            candidates.append(url.appendingPathComponent(up).appendingPathComponent("share/vestal/samples").standardized.path)
-        }
-        for _ in 0..<6 {
-            candidates.append(url.appendingPathComponent("Resources/samples").path)
-            url.deleteLastPathComponent()
-        }
-        return candidates.first { FileManager.default.fileExists(atPath: $0 + "/dashboard-default/sample.json") }
+        TemplateRegistry.compactBodies[preset] != nil
     }
 
     // MARK: Loading
 
-    public struct Loaded {
-        public var samples: [Sample]
-        /// Directories that are not valid samples, each with the reason.
-        public var problems: [String]
+    /// The samples' directory: `$VESTAL_SAMPLES_DIR` or the installed one.
+    public static func locate(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        InstalledFiles.library("samples", variable: "VESTAL_SAMPLES_DIR", marker: "dashboard-default/sample.json",
+                               environment: environment)
     }
 
-    /// Every sample under `directory`, by name.
-    public static func load(_ directory: String) -> Loaded {
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: directory)) ?? []).sorted()
-        var samples: [Sample] = []
-        var problems: [String] = []
-        for name in names {
-            let dir = directory + "/" + name
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: dir, isDirectory: &isDirectory), isDirectory.boolValue else { continue }
-            switch parse(name: name, directory: dir) {
-            case .success(let sample): samples.append(sample)
-            case .failure(let error): problems.append("\(name): \(error.description)")
-            }
-        }
-        return Loaded(samples: samples, problems: problems)
+    /// Every sample under `directory`, by name, and why any other directory
+    /// there is not one.
+    public static func load(_ directory: String) -> (samples: [Sample], problems: [String]) {
+        let (samples, problems) = InstalledFiles.load(directory, parse)
+        return (samples, problems)
     }
 
     static func parse(name: String, directory: String) -> Result<Sample, SourceError> {
@@ -209,31 +179,12 @@ public enum SampleLibrary {
         options.configPath = sample.configPath
         options.mode = .fixtures(sample.dataPath)
         options.at = at
-        switch RenderCommands.prepare(options, platform: platform, client: { _, _ in throw IPCError.notRunning(path: "") }) {
+        switch RenderCommands.prepare(options, platform: platform, client: { _ in throw IPCError.notRunning(path: "") }) {
         case .failure(let failure):
             report.failure = failure.output.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
         case .success(let prepared):
             report.diagnostics = prepared.snapshot.diagnostics
         }
         return report
-    }
-}
-
-extension AnyJSON {
-    /// An int or a double, as a Double.
-    var numberValue: Double? {
-        switch self {
-        case .int(let v): return Double(v)
-        case .double(let v): return v
-        default: return nil
-        }
-    }
-
-    var intValue: Int? {
-        switch self {
-        case .int(let v): return v
-        case .double(let v): return Int(exactly: v)
-        default: return nil
-        }
     }
 }

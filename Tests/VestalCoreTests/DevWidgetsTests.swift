@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// `reviewQueue`, `ciStatus`, `commitActivity` and `flakeInputs`: the `flake`
@@ -41,7 +41,7 @@ final class DevWidgetsTests: XCTestCase {
     }
 
     private func transformed(_ json: AnyJSON, by source: SourceConfig) throws -> AnyJSON {
-        try SourceData.transformed(json.canonicalData(), source: source)
+        try SourceData.value(json.canonicalData(), source).get().anyJSON
     }
 
     private func isGraphQL(_ source: SourceConfig) -> Bool { source.url == "https://api.github.com/graphql" }
@@ -54,7 +54,7 @@ final class DevWidgetsTests: XCTestCase {
         try Data(userConfig.utf8).write(to: config)
         let output = RenderCommands.render(
             ["--config", config.path, "--data", directory.path, "--at", at, "--format", "text"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stderr)
         return output.stdout
@@ -194,11 +194,11 @@ final class DevWidgetsTests: XCTestCase {
     func testHeadersOfAFlakeWithoutBehindAreNotResolved() async throws {
         let secrets = SecretStore(["github": SecretConfig(command: ["sh", "-c", "exit 1"])], allowCommands: true)
         let off = SourceConfig(type: "flake", headers: ["Authorization": "Bearer {{ $secrets.github }}"], path: "x", behind: false)
-        let resolved = try await secrets.resolve(off)
+        let resolved = try await secrets.sent(off)
         XCTAssertNil(resolved.headers, "no token is read for a flake that doesn't ask GitHub")
         let on = SourceConfig(type: "flake", headers: ["Authorization": "Bearer {{ $secrets.github }}"], path: "x", behind: true)
         do {
-            _ = try await secrets.resolve(on)
+            _ = try await secrets.sent(on)
             XCTFail("the secret's command fails")
         } catch {}
     }
@@ -374,19 +374,13 @@ final class DevWidgetsTests: XCTestCase {
         let counted = AnyJSON.array(days.map { .string("     10 \($0)") })
         // Only the steps are limited, so a slow machine passes too.
         let environment = ExprEnvironment(transformLimits: JQLimits(maxSteps: ExprEnvironment.transformLimits.maxSteps, maxDuration: nil))
-        let model = RenderConfigModel(loaded: loaded)
         for lines in [dates, counted] {
             let data = lines.canonicalData()
-            let fetched = try SourceData.transformed(data, source: source, expressions: SourceExpressions(environment: environment))
+            let fetched = try SourceData.value(data, source, environment).get().anyJSON
             let counts = try XCTUnwrap(fetched.objectValue?["days"]?.objectValue)
             XCTAssertEqual(counts.count, 200)
             XCTAssertTrue(counts.values.allSatisfy { $0 == .int(10) })
             XCTAssertEqual(counts["20723"], .int(10))
-
-            let input = RenderSourceInput(name: source.inlineName, definition: source, data: data, meta: nil)
-            let rendered = RenderTransformCache().data(for: [input], environment: environment, names: model.sourceNames)
-            XCTAssertEqual(rendered.problems, [:])
-            XCTAssertEqual(rendered.sources[source.inlineName]?.anyJSON, fetched)
         }
     }
 

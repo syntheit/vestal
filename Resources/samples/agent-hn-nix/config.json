@@ -11,11 +11,10 @@
   },
   "widgets": {
     "nix": {
-      "type": "section",
+      "type": "headlines",
       "title": "Nix on Hacker News",
-      "children": [
-        { "type": "headlines", "source": "nixNews", "limit": 5 }
-      ]
+      "source": "nixNews",
+      "limit": 5
     }
   },
   "views": { "main": { "children": ["nix"], "padding": 32 } }

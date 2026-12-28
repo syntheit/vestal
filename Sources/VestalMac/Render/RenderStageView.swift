@@ -22,7 +22,8 @@ public struct RenderStageView: View {
         StageLayout {
             if let change = store.pageChange {
                 // The page leaving, while the new one comes in.
-                let motion = PageLayerMotion.outgoing(change, progress: store.pageProgress, width: store.stageWidth)
+                let motion = PageMotion.layer(arriving: false, slides: change.slides, direction: change.direction,
+                                              from: change.startOffset, progress: store.pageProgress, width: store.stageWidth)
                 RenderNodeView(handle: change.outgoing, parentAxis: nil)
                     .offset(x: motion.offset)
                     .opacity(motion.opacity)
@@ -32,8 +33,10 @@ public struct RenderStageView: View {
                     .layoutValue(key: StageRoleKey.self, value: .root)
             }
             if let root = store.root {
-                let motion = store.pageChange.map { PageLayerMotion.incoming($0, progress: store.pageProgress, width: store.stageWidth) }
-                    ?? PageLayerMotion(offset: store.dragOffset, opacity: 1)
+                let motion = store.pageChange.map {
+                    PageMotion.layer(arriving: true, slides: $0.slides, direction: $0.direction,
+                                     progress: store.pageProgress, width: store.stageWidth)
+                } ?? (offset: store.dragOffset, opacity: 1)
                 RenderNodeView(handle: root, parentAxis: nil)
                     .offset(x: motion.offset)
                     .opacity(motion.opacity)

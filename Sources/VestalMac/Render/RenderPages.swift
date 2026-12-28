@@ -25,29 +25,6 @@ struct PageChange: Equatable {
     static func == (a: PageChange, b: PageChange) -> Bool { a.serial == b.serial }
 }
 
-/// How one layer of the stage moves at `progress` (0: the change begins, 1:
-/// it is done).
-struct PageLayerMotion {
-    var offset: Double
-    var opacity: Double
-
-    static let rest = PageLayerMotion(offset: 0, opacity: 1)
-
-    static func outgoing(_ change: PageChange, progress p: Double, width: Double) -> PageLayerMotion {
-        if change.slides {
-            return PageLayerMotion(offset: change.startOffset * (1 - p) - Double(change.direction) * width * p, opacity: 1)
-        }
-        return PageLayerMotion(offset: 0, opacity: 1 - p)
-    }
-
-    static func incoming(_ change: PageChange, progress p: Double, width: Double) -> PageLayerMotion {
-        if change.slides {
-            return PageLayerMotion(offset: Double(change.direction) * width * (1 - p), opacity: 1)
-        }
-        return PageLayerMotion(offset: 0, opacity: p)
-    }
-}
-
 // MARK: - Dots
 
 /// One dot per page, near the bottom of the screen: the current page in the
@@ -56,28 +33,19 @@ struct PageDots: View {
     let pages: RenderPages
     let style: RenderStyle
 
-    private static let size: CGFloat = 7
-    private static let spacing: CGFloat = 10
-    private static let bottom: CGFloat = 28
-
     var body: some View {
-        HStack(spacing: Self.spacing) {
+        HStack(spacing: PageMotion.dotSpacing) {
             ForEach(Array(pages.items.enumerated()), id: \.offset) { offset, _ in
                 Circle()
                     .fill(offset == pages.index ? style.color("accent") : style.color("dim"))
-                    .frame(width: Self.size, height: Self.size)
+                    .frame(width: PageMotion.dotSize, height: PageMotion.dotSize)
             }
         }
         .animation(.easeOut(duration: 0.2), value: pages.index)
-        .padding(.bottom, Self.bottom)
+        .padding(.bottom, PageMotion.dotMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .allowsHitTesting(false)
     }
-}
-
-extension RenderPages {
-    /// Whether the indicator is drawn.
-    var showsDots: Bool { indicator == "dots" && items.count > 1 }
 }
 
 // MARK: - Swipe

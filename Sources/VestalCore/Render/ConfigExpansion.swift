@@ -41,10 +41,6 @@ public struct ExpandedConfig: Equatable, Sendable {
     /// drawn without it.
     var removedWidgets: Set<String> = []
 
-    public init(tree: AnyJSON, registry: TemplateRegistry, warnings: [ConfigWarning], notes: [ConfigWarning]) {
-        self.tree = tree; self.registry = registry; self.warnings = warnings; self.notes = notes
-    }
-
     public var top: [String: AnyJSON] { tree.objectValue ?? [:] }
 
     /// The expanded sources, decoded (inline ones included).
@@ -161,9 +157,7 @@ public enum ConfigExpansion {
 
     /// A source definition decoded; nil when it has no `type`.
     static func decodeSource(_ json: AnyJSON) -> SourceConfig? {
-        guard case .object(let members) = json, members["type"]?.stringValue != nil,
-              let data = try? JSONEncoder().encode(json) else { return nil }
-        return try? JSONDecoder().decode(SourceConfig.self, from: data)
+        json.objectValue?["type"]?.stringValue == nil ? nil : json.decoded(as: SourceConfig.self)
     }
 
     /// Whether a source has its type's required key (`url`, `argv`, `path`).
@@ -267,6 +261,12 @@ public enum ConfigExpansion {
         var variables: [String: JQValue] = ["params": JQValue(.object(params))]
         for (name, value) in params { variables[name] = JQValue(value) }
         let names = Set(params.keys).union(["params"])
+        /// Each parameter that code reads, bound in front of it: `(value) as $name | …`.
+        func bindings(_ used: Set<String>) -> String {
+            used.intersection(names).sorted().map { name in
+                "(\((name == "params" ? .object(params) : params[name] ?? .null).canonicalText())) as $\(name) | "
+            }.joined()
+        }
         let environment = parameterEnvironment
         var readsComputed = false
         func note(_ expression: JQExpression) {
@@ -298,12 +298,7 @@ public enum ConfigExpansion {
                     } else if !used.isDisjoint(with: names) {
                         // Mixed with $secrets/$env: the parameters are bound
                         // inside the hole, for load time.
-                        var prefix = ""
-                        for name in used.intersection(names).sorted() {
-                            let value = name == "params" ? AnyJSON.object(params) : (params[name] ?? .null)
-                            prefix += "(\(value.canonicalText())) as $\(name) | "
-                        }
-                        out += "{{ \(prefix)\(expression) }}"
+                        out += "{{ \(bindings(used))\(expression) }}"
                         changed = true
                     } else {
                         out += "{{ \(expression) }}"
@@ -318,21 +313,12 @@ public enum ConfigExpansion {
             let bound = written.mapStrings(text)
             members[field] = readsComputed ? ComputedValue.mark(written) : bound
         }
-        // `transform` runs on every fetch, long after expansion: the
-        // parameters it reads are bound in front of it as `(value) as $name | …`.
+        // `transform` runs on every fetch, long after expansion.
         if case .string(let transform)? = members["transform"], case .success(let compiled) = environment.compile(transform) {
             readsComputed = false
             note(compiled)
-            var prefix = ""
-            for name in compiled.references.variableNames.intersection(names).sorted() {
-                let value = name == "params" ? AnyJSON.object(params) : (params[name] ?? .null)
-                prefix += "(\(value.canonicalText())) as $\(name) | "
-            }
-            if readsComputed {
-                members["transform"] = ComputedValue.mark(.string(transform))
-            } else if !prefix.isEmpty {
-                members["transform"] = .string(prefix + transform)
-            }
+            members["transform"] = readsComputed ? ComputedValue.mark(.string(transform))
+                : .string(bindings(compiled.references.variableNames) + transform)
         }
         return .object(members)
     }
@@ -467,7 +453,7 @@ struct Expander {
             return named(key)
         case .object(var members):
             guard let written = members["type"]?.stringValue else {
-                return error(path, "a widget needs a \"type\"", code: "missing-required")
+                return error(path, "a widget needs a \"type\"", code: "missing-type")
             }
             if written == "$error" { return value }
             let type = OriginalWidgets.canonicalType(written)
@@ -540,8 +526,16 @@ struct Expander {
         for (key, value) in members where key != "type" {
             if WidgetTypes.internalKeys.contains(key) {
                 carried[key] = value
-            } else if template.params[key] != nil {
-                values[key] = value
+            } else if let param = template.params[key] {
+                // `null` counts as absent, and on a legacy type or as a header a wrong value too.
+                let wrong = (legacy || template.takesTitle && key == "title") && (!param.accepts(value) || !ComputedValue.isExpression(value)
+                    && param.enumValues.map { !$0.contains(ComputedValue.raw(value)) } ?? false)
+                if value != .null, !wrong {
+                    values[key] = value
+                } else if value != .null, !legacy {
+                    warnings.append(ConfigWarning(kind: .wrongType, path: "\(path).title",
+                                                  message: "\"title\" must be text, found \(value.kindDescription); no header is drawn"))
+                }
             } else if WidgetTypes.commonFields.contains(key) {
                 common[key] = value
             } else if WidgetTypes.styleShorthands.contains(key) {
@@ -554,19 +548,18 @@ struct Expander {
                     suggestions: DidYouMean.suggestions(for: key, among: known)))
             }
         }
+        if values["source"] != nil, let fallback = template.params["source"]?.defaultValue?.objectValue {
+            for name in fallback.values.compactMap(Self.parameterReference).sorted() where values[name] != nil {
+                warnings.append(ConfigWarning(
+                    kind: .invalidValue, path: "\(path).\(name)",
+                    message: "\"\(name)\" is ignored: it is for the source a \(template.name) has by default; set it on the one in \"source\""))
+            }
+        }
         if template.name == "systemHealth" { values["hosts"] = remoteHosts(values, path: path) }
         var resolved: [String: AnyJSON] = [:]
         for name in template.params.keys.sorted() {
             let param = template.params[name]!
-            var value = values[name]
-            if value == .null { value = nil }
-            if legacy, let given = value,
-               !param.accepts(given) || (param.enumValues.map { !$0.contains(ComputedValue.raw(given)) } ?? false
-                   && !ComputedValue.isExpression(given)) {
-                value = nil
-            }
-            if value == nil { value = param.defaultValue }
-            guard let value else {
+            guard let value = values[name] ?? template.defaultValue(name, values) else {
                 if param.required {
                     if legacy { return errorNode("\(template.name) needs \"\(name)\"") }
                     return error(path, "\(template.name) needs \"\(name)\"", code: "missing-required")
@@ -596,12 +589,14 @@ struct Expander {
                 placed[name] = .object(["expr": .string("$\(name)")])
             }
         }
-        guard case .object(var root)? = substitute(chosen, placed) else {
+        guard case .object(var root)? = Self.substitute(chosen, placed) else {
             return errorNode("template \"\(template.name)\" expands to nothing")
         }
+        if template.takesTitle, let title = resolved["title"] { root = titled(root, title) }
         var params = carried["$params"]?.objectValue ?? [:], vars = carried["$vars"]?.objectValue ?? [:]
         for (name, value) in resolved where template.params[name]?.isData == true {
             ComputedValue.collectCode(value, into: &code)
+            if template.builtin, ExprEnvironment.reservedVariables.contains(name) { continue }  // clockAnalog's `tz`
             if var computed = template.expression(for: name, value) {
                 // On one root with the template around it, `$name` in it is that one's.
                 if TemplateDefinition.reads(name, in: .string(computed)),
@@ -631,6 +626,20 @@ struct Expander {
         root["$template"] = .array((carried["$template"]?.arrayValue ?? []) + [.string(template.name)])
         if let widget = carried["$widget"] { root["$widget"] = widget }
         return .object(root)
+    }
+
+    /// `root` in a `section`, which takes its place in the view and its data, so
+    /// that the title can read them. A section hides when nothing in it is drawn.
+    /// A root that is a preset with a `title` draws it itself.
+    private func titled(_ root: [String: AnyJSON], _ title: AnyJSON) -> [String: AnyJSON] {
+        if let type = root["type"]?.stringValue, registry.lookup(OriginalWidgets.canonicalType(type))?.params["title"] != nil {
+            return root.merging(["title": title]) { $1 }
+        }
+        if title == .string("") { return root }
+        let moved: Set<String> = ["source", "input", "vars", "when", "loading", "spaceBefore"]
+        return root.filter { moved.contains($0.key) }.merging([
+            "type": .string("section"), "title": title, "children": .array([.object(root.filter { !moved.contains($0.key) })]),
+        ]) { $1 }
     }
 
     /// The `hosts` of a systemHealth, with this machine's name on the local one.
@@ -704,7 +713,7 @@ struct Expander {
             let param = template.params[name]!
             var v = values[name]
             if v == .null { v = nil }
-            if v == nil { v = param.defaultValue }
+            if v == nil { v = template.defaultValue(name, values) }
             guard let v else {
                 if param.required {
                     warnings.append(ConfigWarning(kind: .missingKey, path: path, message: "\(type) needs \"\(name)\"",
@@ -720,7 +729,7 @@ struct Expander {
             }
             resolved[name] = v
         }
-        guard case .object(var root)? = substitute(body, resolved) else { return value }
+        guard case .object(var root)? = Self.substitute(body, resolved) else { return value }
         let data = resolved.filter { template.params[$0.key]?.isData == true }
         root = ConfigExpansion.bindParameters(.object(root), data).objectValue ?? root
         for (key, v) in overrides { root[key] = v }
@@ -758,7 +767,7 @@ struct Expander {
     /// Rule 1–3: `{"param": "name"}` (or `"name.key"`) replaced by the value;
     /// null or absent removes the key or element; an array value spliced into
     /// an array.
-    private func substitute(_ value: AnyJSON, _ values: [String: AnyJSON]) -> AnyJSON? {
+    static func substitute(_ value: AnyJSON, _ values: [String: AnyJSON]) -> AnyJSON? {
         switch value {
         case .object(let members):
             if let reference = Self.parameterReference(value) {
@@ -817,12 +826,12 @@ struct Expander {
 
     /// Problems check-config's validator reports itself (a widget's type,
     /// references to `widgets`); the expansion only draws nothing for them.
-    static let validatorCodes: Set<String> = ["unknown-type", "unknown-widget"]
+    static let validatorCodes: Set<String> = ["missing-type", "unknown-type", "unknown-widget"]
 
     private mutating func error(_ path: String, _ message: String, code: String,
                                 suggestions: [String] = [], expected: String? = nil, found: String? = nil) -> AnyJSON {
-        if Self.validatorCodes.contains(code) || message == "a widget needs a \"type\"" { return errorNode(message) }
-        warnings.append(ConfigWarning(kind: code == "unknown-type" ? .unknownType : .invalidValue, path: path,
+        if Self.validatorCodes.contains(code) { return errorNode(message) }
+        warnings.append(ConfigWarning(kind: .invalidValue, path: path,
                                       message: message + "; the widget is not shown", code: code, severity: .error,
                                       suggestions: suggestions, expected: expected, found: found))
         return errorNode(message)

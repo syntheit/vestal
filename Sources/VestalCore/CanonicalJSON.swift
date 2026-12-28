@@ -13,11 +13,17 @@ import Foundation
 // `claude`, `feed` parsing) store as their data.
 
 extension AnyJSON {
-    /// The canonical text (see above).
-    public func canonicalText() -> String {
+    /// The canonical text (see above). With an `indent`, the form for people:
+    /// a line for each member and element.
+    public func canonicalText(indent: Int = 0) -> String {
         var out = ""
-        writeCanonical(to: &out)
+        write(to: &out, line: indent == 0 ? "" : "\n", indent: String(repeating: " ", count: indent))
         return out
+    }
+
+    /// `text` as a JSON string, quotes included.
+    static func quoted(_ text: String) -> String {
+        AnyJSON.string(text).canonicalText()
     }
 
     /// `canonicalText()` as UTF-8.
@@ -31,7 +37,10 @@ extension AnyJSON {
         return value
     }
 
-    private func writeCanonical(to out: inout String) {
+    /// `line` is the line end and indentation around this value, empty for
+    /// compact text.
+    private func write(to out: inout String, line: String, indent: String) {
+        let inner = line + indent
         switch self {
         case .string(let s):
             Self.writeString(s, to: &out)
@@ -44,22 +53,21 @@ extension AnyJSON {
         case .null:
             out += "null"
         case .array(let items):
-            out += "["
+            if items.isEmpty { out += "[]"; return }
             for (i, item) in items.enumerated() {
-                if i > 0 { out += "," }
-                item.writeCanonical(to: &out)
+                out += (i == 0 ? "[" : ",") + inner
+                item.write(to: &out, line: inner, indent: indent)
             }
-            out += "]"
+            out += line + "]"
         case .object(let members):
-            out += "{"
-            let keys = members.keys.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
-            for (i, key) in keys.enumerated() {
-                if i > 0 { out += "," }
+            if members.isEmpty { out += "{}"; return }
+            for (i, key) in members.keys.sorted(by: jqStringLess).enumerated() {
+                out += (i == 0 ? "{" : ",") + inner
                 Self.writeString(key, to: &out)
-                out += ":"
-                members[key]!.writeCanonical(to: &out)
+                out += line.isEmpty ? ":" : ": "
+                members[key]!.write(to: &out, line: inner, indent: indent)
             }
-            out += "}"
+            out += line + "}"
         }
     }
 
@@ -72,10 +80,16 @@ extension AnyJSON {
         return "\(d)"
     }
 
-    /// RFC 8259 escaping: quote, backslash and control characters; the rest
-    /// as UTF-8.
-    static func writeString(_ s: String, to out: inout String) {
+    /// RFC 8259 escaping: quote, backslash and control characters (U+007F
+    /// too with `escapeDelete`); the rest as UTF-8.
+    static func writeString(_ s: String, to out: inout String, escapeDelete: Bool = false) {
         out += "\""
+        // Most strings need no escapes.
+        if s.utf8.allSatisfy({ $0 >= 0x20 && $0 != UInt8(ascii: "\"") && $0 != UInt8(ascii: "\\") && $0 != 0x7F }) {
+            out += s
+            out += "\""
+            return
+        }
         for scalar in s.unicodeScalars {
             switch scalar {
             case "\"": out += "\\\""
@@ -86,7 +100,7 @@ extension AnyJSON {
             case "\u{08}": out += "\\b"
             case "\u{0C}": out += "\\f"
             default:
-                if scalar.value < 0x20 {
+                if scalar.value < 0x20 || escapeDelete && scalar.value == 0x7F {
                     let hex = String(scalar.value, radix: 16)
                     out += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
                 } else {

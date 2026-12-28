@@ -59,11 +59,6 @@ public struct FetchResult: Equatable, Sendable {
     /// A part that `info` names is missing because the server wants other
     /// credentials (`SourceError.refused`).
     var refused = false
-
-    public init(data: Data, info: String? = nil) {
-        self.data = data
-        self.info = info
-    }
 }
 
 /// A failed fetch, worded for logs and `vestal status`.
@@ -158,35 +153,17 @@ public struct LiveFetcher: SourceFetcher {
         set { platform.calendar = newValue }
     }
     /// Where a calendar source's range starts, and `claude`'s windows end.
-    public var now: @Sendable () -> Date
+    public var now: @Sendable () -> Date = { Date() }
     /// False for a draft config: `command` sources
     /// fail with "not loaded (draft: pass --allow-commands)".
-    public var allowCommands: Bool
+    public var allowCommands: Bool = true
     /// False skips HTTP (`--no-network`).
-    public var allowNetwork: Bool
-    public var home: String
+    public var allowNetwork: Bool = true
+    public var home: String = CommandRunner.homeDirectory()
 
     /// The info note of a calendar source without `ics` where there is no
     /// calendar backend (Linux): it yields `[]`.
     public static let noCalendarBackend = "no calendar backend: set \"ics\" (.ics files, directories or URLs)"
-
-    public init(calendar: CalendarProvider? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
-        self.init(platform: SourcePlatform(calendar: calendar), now: now)
-    }
-
-    public init(
-        platform: SourcePlatform,
-        now: @escaping @Sendable () -> Date = { Date() },
-        allowCommands: Bool = true,
-        allowNetwork: Bool = true,
-        home: String = CommandRunner.homeDirectory()
-    ) {
-        self.platform = platform
-        self.now = now
-        self.allowCommands = allowCommands
-        self.allowNetwork = allowNetwork
-        self.home = home
-    }
 
     public func problem(with source: SourceConfig) -> String? {
         switch source.type {
@@ -646,11 +623,15 @@ public struct LiveFetcher: SourceFetcher {
         case "feed":
             return try FeedParser.parse(data).canonicalData()
         default:
-            guard (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil else {
-                throw SourceError("not valid JSON")
-            }
+            guard AnyJSON.decode(data) != nil else { throw SourceError("not valid JSON") }
             return data
         }
+    }
+}
+
+extension LiveFetcher {
+    public init(calendar: CalendarProvider? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
+        self.init(platform: SourcePlatform(calendar: calendar), now: now)
     }
 }
 
@@ -782,9 +763,7 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
     }
 
     func start(_ continuation: CheckedContinuation<(Data, URLResponse), Error>) {
-        lock.lock()
-        self.continuation = continuation
-        lock.unlock()
+        lock.withLock { self.continuation = continuation }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
@@ -818,9 +797,7 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
         let method = challenge.protectionSpace.authenticationMethod
         if !challenge.protectionSpace.isProxy(),
            method == NSURLAuthenticationMethodHTTPBasic || method == NSURLAuthenticationMethodHTTPDigest {
-            lock.lock()
-            challenged = true
-            lock.unlock()
+            lock.withLock { challenged = true }
             completionHandler(.cancelAuthenticationChallenge, nil)
         } else {
             completionHandler(.performDefaultHandling, nil)
@@ -856,9 +833,7 @@ private final class LimitedReceiver: NSObject, URLSessionDataDelegate, @unchecke
 
     /// The whole request's time is up; the caller cancels the task next.
     func expire() {
-        lock.lock()
-        expired = true
-        lock.unlock()
+        lock.withLock { expired = true }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
@@ -895,19 +870,19 @@ private final class PendingDataTask: @unchecked Sendable {
     private var cancelled = false
 
     func start(_ task: URLSessionDataTask) {
-        lock.lock()
-        self.task = task
-        let cancelled = self.cancelled
-        lock.unlock()
+        let cancelled = lock.withLock {
+            self.task = task
+            return self.cancelled
+        }
         task.resume()
         if cancelled { task.cancel() }
     }
 
     func cancel() {
-        lock.lock()
-        cancelled = true
-        let task = self.task
-        lock.unlock()
+        let task = lock.withLock {
+            cancelled = true
+            return self.task
+        }
         task?.cancel()
     }
 }

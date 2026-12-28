@@ -266,17 +266,11 @@ final class RenderPass {
             var loaded = false
             switch source {
             case .string(let name):
-                sources.insert(name)
                 if !model.sourceNames.contains(name) {
                     report(id: id, field: "source", severity: "error", code: "unknown-source",
                            message: "no source named \"\(name)\"")
                 }
-                let value = data.data(name)
-                loaded = value != nil
-                scope.source = name
-                scope.dot = value ?? .null
-                scope.vars["data"] = value ?? .null
-                scope.vars["meta"] = data.meta(name) ?? .null
+                loaded = bindSource(name, in: &scope)
             default:
                 // An inline source that isn't usable (a preset's optional
                 // file source left without a path): never loaded.
@@ -319,7 +313,7 @@ final class RenderPass {
         // Widgets with a value apply their own style once it is known
         // (style fields may use `$value`).
         if !Self.valueTypes.contains(type) {
-            scope.style = style(w["style"], over: scope.style, id: id, scope: scope, value: nil)
+            scope.style = style(w["style"], over: scope.style, id: id, scope: scope)
         }
 
         var node: RenderNode?
@@ -366,7 +360,7 @@ final class RenderPass {
         if case .array(let written)? = w["children"], written.count > 1,
            bool(w["hideEmpty"], id: id, field: "hideEmpty", scope: scope) == true {
             let heading = childId(written[0], 0, parent: id)
-            if children.allSatisfy({ $0.id == heading }) { return nil }
+            if children.allSatisfy({ $0.id == heading || Self.isBlank($0) }) { return nil }
         }
         let defaultAlign: RenderAlign = axis == .h ? .center : .start
         return RenderNode(id: id, .stack(.init(
@@ -375,6 +369,17 @@ final class RenderPass {
             align: align(w["align"], id: id, scope: scope) ?? defaultAlign,
             justify: RenderJustify(rawValue: string(w["justify"], id: id, field: "justify", scope: scope) ?? "") ?? .start,
             children: children)))
+    }
+
+    /// Whether a node is a stack without anything to see or click in it and no
+    /// height of its own, as a preset whose list has no rows.
+    private static func isBlank(_ node: RenderNode) -> Bool {
+        guard case .stack(let stack) = node.content, node.background == nil, node.border == nil, !node.action, node.minHeight == nil else { return false }
+        if case .points? = node.height { return false }
+        return stack.children.allSatisfy { child in
+            if case .spacer = child.content { return child.background == nil && child.border == nil }
+            return isBlank(child)
+        }
     }
 
     private func childId(_ child: AnyJSON, _ index: Int, parent: String) -> String {
@@ -421,19 +426,28 @@ final class RenderPass {
         let resolved = literal(value, id: id, field: "columns", scope: scope)
         if case .array(let specs)? = resolved {
             return specs.map { spec in
-                let object = spec.objectValue ?? [:]
-                let width: RenderNode.Grid.Column.Width
-                switch object["width"] {
-                case .string("fill")?: width = .fill
-                case .string("fit")?, nil: width = object["fill"] == .bool(true) ? .fill : .fit
-                case let other?: width = TextStyle.size(other).map { .points($0 * scope.style.scale) } ?? .fit
-                }
-                let align = RenderTextAlign(rawValue: object["align"]?.stringValue ?? "start") ?? .start
-                return RenderNode.Grid.Column(width: width, align: align)
+                let spec = spec.objectValue ?? [:]
+                return column(spec, fills: spec["fill"] == .bool(true), scope: scope)
             }
         }
         let count = Int(clamping: TextStyle.size(resolved) ?? Double(fallback), to: 1...100)
         return Array(repeating: RenderNode.Grid.Column(width: .fill), count: count)
+    }
+
+    /// One of a grid's or a table's `columns`. `fills`: it is as wide as
+    /// possible when its `width` doesn't say otherwise.
+    private func column(_ spec: [String: AnyJSON], fills: Bool, scope: Scope) -> RenderNode.Grid.Column {
+        let width: RenderNode.Grid.Column.Width
+        switch spec["width"] {
+        case .string("fill")?: width = .fill
+        case .string("fit")?, nil: width = fills ? .fill : .fit
+        case let other?: width = TextStyle.size(other).map { .points($0 * scope.style.scale) } ?? .fit
+        }
+        return .init(width: width, align: Self.textAlign(spec))
+    }
+
+    private static func textAlign(_ spec: [String: AnyJSON]) -> RenderTextAlign {
+        spec["align"]?.stringValue.flatMap(RenderTextAlign.init) ?? .start
     }
 
     /// `items`: every output collected; a single array output is used
@@ -442,8 +456,8 @@ final class RenderPass {
         var items: [JQValue]
         switch w["items"] {
         case .string(let expression)?:
-            guard let outputs = evalAll(expression, id: id, field: "items", scope: scope) else { return [] }
-            if outputs.count == 1, case .array(let array) = outputs[0] { items = array } else { items = outputs.filter { $0 != .null } }
+            guard let outputs = outputs(expression, id: id, field: "items", scope: scope) else { return [] }
+            items = outputs
         case .array(let array)?:
             items = array.map(JQValue.init)
         default:
@@ -510,40 +524,40 @@ final class RenderPass {
     private func list(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode? {
         let rows = items(w, id: id, scope: scope)
         let direction = string(w["direction"], id: id, field: "direction", scope: scope) ?? "column"
+        let axis: RenderAxis = direction == "row" ? .h : .v
         var children: [RenderNode] = []
         if let row = w["row"]?.objectValue {
             let ids = rowIds(rows, w: w, id: id, scope: scope)
             for (index, item) in rows.enumerated() {
-                if let node = build(row, id: ids[index], scope: rowScope(scope, item: item, index: index),
-                                    axis: direction == "row" ? .h : .v) {
+                if let node = build(row, id: ids[index], scope: rowScope(scope, item: item, index: index), axis: axis) {
                     children.append(node)
                 }
             }
         }
         if children.isEmpty {
-            switch w["empty"] {
-            case .string(let text)?:
-                children = [textNode(id: "\(id)/empty", text: renderText(text, id: id, field: "empty", scope: scope),
-                                     style: scope.style, lines: nil, align: .start)]
-            case .object(let widget)?:
-                if let node = build(widget, id: "\(id)/empty", scope: scope, axis: direction == "row" ? .h : .v) {
-                    children = [node]
-                }
-            default:
-                return nil
-            }
+            // One whose `empty` widget is hidden still takes its place.
+            guard w["empty"]?.stringValue != nil || w["empty"]?.objectValue != nil else { return nil }
+            children = emptyNode(w, id: id, scope: scope, axis: axis).map { [$0] } ?? []
         }
         let gap = number(w["gap"], id: id, field: "gap", scope: scope) ?? 8
-        switch direction {
-        case "row":
-            return RenderNode(id: id, .stack(.init(axis: .h, gap: gap, align: align(w["align"], id: id, scope: scope) ?? .center,
-                                                  children: children)))
-        case "grid":
+        if direction == "grid" {
             let columns = gridColumns(w["columns"], id: id, scope: scope, fallback: 2)
             return RenderNode(id: id, .grid(.init(columns: columns, gap: gap, rowGap: gap, children: children)))
+        }
+        let align = align(w["align"], id: id, scope: scope) ?? (axis == .h ? .center : .start)
+        return RenderNode(id: id, .stack(.init(axis: axis, gap: gap, align: align, children: children)))
+    }
+
+    /// What a list or a table without rows shows, if anything.
+    private func emptyNode(_ w: [String: AnyJSON], id: String, scope: Scope, axis: RenderAxis) -> RenderNode? {
+        switch w["empty"] {
+        case .string(let text)?:
+            return textNode(id: "\(id)/empty", text: renderText(text, id: id, field: "empty", scope: scope),
+                            style: scope.style, lines: nil, align: .start)
+        case .object(let widget)?:
+            return build(widget, id: "\(id)/empty", scope: scope, axis: axis)
         default:
-            return RenderNode(id: id, .stack(.init(axis: .v, gap: gap, align: align(w["align"], id: id, scope: scope) ?? .start,
-                                                  children: children)))
+            return nil
         }
     }
 
@@ -552,15 +566,11 @@ final class RenderPass {
         let rows = items(w, id: id, scope: scope)
         var cells: [RenderNode] = []
         if bool(w["header"], id: id, field: "header", scope: scope) ?? true {
-            var header = scope.style
-            header.size = 10 * header.scale
-            header.weight = 600
-            header.color = "dim"
+            var header = partStyle(nil, size: 10, weight: 600, color: "dim", id: id, scope: scope)
             header.textCase = "upper"
             for (c, spec) in specs.enumerated() {
                 let title = spec["header"]?.stringValue.map { renderText($0, id: id, field: "header", scope: scope) } ?? ""
-                cells.append(textNode(id: "\(id)/h/\(c)", text: title, style: header, lines: 1,
-                                      align: RenderTextAlign(rawValue: spec["align"]?.stringValue ?? "start") ?? .start))
+                cells.append(textNode(id: "\(id)/h/\(c)", text: title, style: header, lines: 1, align: Self.textAlign(spec)))
             }
         }
         let ids = rowIds(rows, w: w, id: id, scope: scope)
@@ -577,9 +587,8 @@ final class RenderPass {
                     content = renderText(spec["text"]?.stringValue ?? "", id: id, field: "columns[\(c)].text", scope: s)
                 }
                 var cellStyle = style(spec["style"], over: s.style, id: id, scope: s, value: value)
-                if let color = spec["color"] { cellStyle.color = self.color(color, id: id, field: "color", scope: s, value: value) ?? cellStyle.color }
-                var cell = textNode(id: "\(ids[index])/\(c)", text: content, style: cellStyle, lines: 1,
-                                    align: RenderTextAlign(rawValue: spec["align"]?.stringValue ?? "start") ?? .start)
+                cellStyle.color = color(spec["color"], id: id, field: "color", scope: s, value: value) ?? cellStyle.color
+                var cell = textNode(id: "\(ids[index])/\(c)", text: content, style: cellStyle, lines: 1, align: Self.textAlign(spec))
                 if let action = w["rowAction"] {
                     cell.action = true
                     actions[cell.id] = RenderActionBinding(action: action, dot: s.dot, variables: s.vars, source: s.source)
@@ -587,26 +596,9 @@ final class RenderPass {
                 cells.append(cell)
             }
         }
-        if rows.isEmpty {
-            switch w["empty"] {
-            case .string(let text)?:
-                return textNode(id: "\(id)/empty", text: renderText(text, id: id, field: "empty", scope: scope),
-                                style: scope.style, lines: nil, align: .start)
-            case .object(let widget)?:
-                return build(widget, id: "\(id)/empty", scope: scope, axis: .v)
-            default:
-                return nil
-            }
-        }
-        let columns = specs.map { spec -> RenderNode.Grid.Column in
-            let width: RenderNode.Grid.Column.Width
-            switch spec["width"] {
-            case .string("fill")?: width = .fill
-            case let other?: width = TextStyle.size(other).map { .points($0 * scope.style.scale) } ?? .fit
-            case nil: width = spec["fill"] == .bool(true) ? .fill : .fit
-            }
-            return .init(width: width, align: RenderTextAlign(rawValue: spec["align"]?.stringValue ?? "start") ?? .start)
-        }
+        if rows.isEmpty { return emptyNode(w, id: id, scope: scope, axis: .v) }
+        // Unlike in a grid, a written `"width": "fit"` beats `fill`.
+        let columns = specs.map { column($0, fills: $0["width"] == nil && $0["fill"] == .bool(true), scope: scope) }
         return RenderNode(id: id, .grid(.init(
             columns: columns, gap: number(w["gap"], id: id, field: "gap", scope: scope) ?? 12,
             rowGap: number(w["rowGap"], id: id, field: "rowGap", scope: scope) ?? 6, children: cells)))
@@ -668,7 +660,7 @@ final class RenderPass {
             return textNode(id: id, text: content, style: style, lines: lines, align: textAlign)
         }
         let iconSize = number(w["iconSize"], id: id, field: "iconSize", scope: s).map { $0 * style.scale } ?? style.size * 0.8
-        let iconColor = w["iconColor"].flatMap { color($0, id: id, field: "iconColor", scope: s, value: value) } ?? style.color
+        let iconColor = color(w["iconColor"], id: id, field: "iconColor", scope: s, value: value) ?? style.color
         let weight = string(w["iconWeight"], id: id, field: "iconWeight", scope: s) ?? "regular"
         let glyph = iconNode(id: "\(id)/icon", name: iconName, weight: weight, size: iconSize, color: iconColor)
         let label = textNode(id: "\(id)/text", text: content, style: style, lines: lines, align: textAlign)
@@ -697,8 +689,8 @@ final class RenderPass {
         let name = string(w["name"], id: id, field: "name", scope: scope) ?? ""
         let weight = string(w["weight"], id: id, field: "weight", scope: scope) ?? "regular"
         let size = number(w["size"], id: id, field: "size", scope: scope).map { $0 * scope.style.scale } ?? 13 * scope.style.scale
-        let color = w["color"].flatMap { self.color($0, id: id, field: "color", scope: scope, value: nil) }
-            ?? w["style"]?.objectValue?["color"].flatMap { self.color($0, id: id, field: "color", scope: scope, value: nil) }
+        let color = color(w["color"], id: id, field: "color", scope: scope)
+            ?? color(w["style"]?.objectValue?["color"], id: id, field: "color", scope: scope)
             ?? scope.style.color
         return iconNode(id: id, name: name, weight: weight, size: size, color: color)
     }
@@ -715,36 +707,40 @@ final class RenderPass {
         return RenderNode(id: id, .icon(.init(name: name, glyph: glyph, weight: weight, size: size, color: color)))
     }
 
-    private func progress(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode {
+    /// What a progress and a gauge share: the value; the scope with `$value`
+    /// and the widget's style; where a number is between `min` and `max`, 0
+    /// to 1; and the color.
+    private func meter(_ w: [String: AnyJSON], id: String, scope: Scope)
+        -> (value: Double?, scope: Scope, fraction: (Double?) -> Double?, color: String) {
         let value = numeric(w["value"], id: id, field: "value", scope: scope)
         var s = scope
         s.vars["value"] = value.map { .number($0) } ?? .null
         s.style = style(w["style"], over: scope.style, id: id, scope: s, value: s.vars["value"])
-        let scope = s
-        let min = numeric(w["min"], id: id, field: "min", scope: s) ?? 0
-        let max = numeric(w["max"], id: id, field: "max", scope: s) ?? 100
-        func fraction(_ v: Double?) -> Double? {
-            guard let v, max > min else { return nil }
-            return Swift.min(Swift.max((v - min) / (max - min), 0), 1)
-        }
-        let barColor = w["color"].flatMap { color($0, id: id, field: "color", scope: s, value: s.vars["value"]) } ?? "accent"
+        let low = numeric(w["min"], id: id, field: "min", scope: s) ?? 0
+        let high = numeric(w["max"], id: id, field: "max", scope: s) ?? 100
+        return (value, s, { $0.flatMap { high > low ? min(max(($0 - low) / (high - low), 0), 1) : nil } },
+                color(w["color"], id: id, field: "color", scope: s, value: s.vars["value"]) ?? "accent")
+    }
+
+    private func progress(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode {
+        let (value, scope, fraction, barColor) = meter(w, id: id, scope: scope)
         var bar = RenderNode.Bar(value: fraction(value) ?? 0,
-                                 radius: (number(w["radius"], id: id, field: "radius", scope: s) ?? 2) * scope.style.scale)
-        if let overlay = fraction(numeric(w["overlay"], id: id, field: "overlay", scope: s)), overlay > 0 {
+                                 radius: (number(w["radius"], id: id, field: "radius", scope: scope) ?? 2) * scope.style.scale)
+        if let overlay = fraction(numeric(w["overlay"], id: id, field: "overlay", scope: scope)), overlay > 0 {
             bar.overlay = overlay
-            bar.overlayColor = w["overlayColor"].flatMap { color($0, id: id, field: "overlayColor", scope: s, value: nil) } ?? "#ffffff33"
+            bar.overlayColor = color(w["overlayColor"], id: id, field: "overlayColor", scope: scope) ?? "#ffffff33"
         }
-        if let position = string(w["overlayPosition"], id: id, field: "overlayPosition", scope: s), position == "below" {
+        if let position = string(w["overlayPosition"], id: id, field: "overlayPosition", scope: scope), position == "below" {
             bar.overlayPosition = "below"
         }
-        if let start = fraction(numeric(w["start"], id: id, field: "start", scope: s)), start > 0 { bar.start = start }
-        if let tick = fraction(numeric(w["tick"], id: id, field: "tick", scope: s)) {
+        if let start = fraction(numeric(w["start"], id: id, field: "start", scope: scope)), start > 0 { bar.start = start }
+        if let tick = fraction(numeric(w["tick"], id: id, field: "tick", scope: scope)) {
             bar.tick = tick
-            bar.tickColor = w["tickColor"].flatMap { color($0, id: id, field: "tickColor", scope: s, value: nil) } ?? "#ffffff8c"
-            bar.tickOverhang = Swift.max(0, number(w["tickOverhang"], id: id, field: "tickOverhang", scope: s) ?? 0) * scope.style.scale
+            bar.tickColor = color(w["tickColor"], id: id, field: "tickColor", scope: scope) ?? "#ffffff8c"
+            bar.tickOverhang = max(0, number(w["tickOverhang"], id: id, field: "tickOverhang", scope: scope) ?? 0) * scope.style.scale
         }
         if case .array(let stops)? = w["gradient"] {
-            let colors = stops.compactMap { color($0, id: id, field: "gradient", scope: s, value: nil) }
+            let colors = stops.compactMap { color($0, id: id, field: "gradient", scope: scope) }
             if colors.count >= 2 {
                 bar.gradient = colors
             } else {
@@ -753,80 +749,60 @@ final class RenderPass {
             }
         }
         bar.color = barColor
-        bar.trackColor = w["trackColor"].flatMap { color($0, id: id, field: "trackColor", scope: s, value: nil) }
+        bar.trackColor = color(w["trackColor"], id: id, field: "trackColor", scope: scope)
             ?? model.palette.rgba(barColor)?.withAlpha(0.15).hex
         var barNode = RenderNode(id: "\(id)/1", .bar(bar))
-        barNode.width = length(w["width"], id: id, field: "width", scope: s) ?? .fill
-        barNode.height = length(w["height"], id: id, field: "height", scope: s) ?? .points(6 * scope.style.scale)
+        barNode.width = length(w["width"], id: id, field: "width", scope: scope) ?? .fill
+        barNode.height = length(w["height"], id: id, field: "height", scope: scope) ?? .points(6 * scope.style.scale)
         var children: [RenderNode] = []
         if let label = w["label"]?.stringValue {
-            var labelStyle = scope.style
-            labelStyle.size = 9 * scope.style.scale
-            labelStyle.weight = 600
-            labelStyle.color = "dim"
-            labelStyle = style(w["labelStyle"], over: labelStyle, id: id, scope: s, value: nil)
-            var node = textNode(id: "\(id)/0", text: renderText(label, id: id, field: "label", scope: s),
+            let labelStyle = partStyle(w["labelStyle"], size: 9, weight: 600, color: "dim", id: id, scope: scope)
+            var node = textNode(id: "\(id)/0", text: renderText(label, id: id, field: "label", scope: scope),
                                 style: labelStyle, lines: 1, align: .end)
-            node.minWidth = minimumWidth(w["labelWidth"], id: id, field: "labelWidth", scope: s)
+            node.minWidth = minimumWidth(w["labelWidth"], id: id, field: "labelWidth", scope: scope)
             children.append(node)
         }
         children.append(barNode)
         let textTemplate = w["text"]?.stringValue ?? "{{ $value | round }}%"
         if !textTemplate.isEmpty {
-            var textStyle = scope.style
-            textStyle.size = 10 * scope.style.scale
-            textStyle.font = "mono"
-            textStyle.color = "subtle"
-            textStyle.weight = 400
-            textStyle = style(w["textStyle"], over: textStyle, id: id, scope: s, value: s.vars["value"])
-            let content = value == nil ? "–" : renderText(textTemplate, id: id, field: "text", scope: s)
+            let textStyle = partStyle(w["textStyle"], size: 10, weight: 400, font: "mono", color: "subtle", id: id, scope: scope,
+                                      value: scope.vars["value"])
+            let content = value == nil ? "–" : renderText(textTemplate, id: id, field: "text", scope: scope)
             var node = textNode(id: "\(id)/2", text: content, style: textStyle, lines: 1, align: .start)
-            node.minWidth = minimumWidth(w["textWidth"], id: id, field: "textWidth", scope: s)
+            node.minWidth = minimumWidth(w["textWidth"], id: id, field: "textWidth", scope: scope)
             children.append(node)
         }
-        return RenderNode(id: id, .stack(.init(axis: .h, gap: number(w["gap"], id: id, field: "gap", scope: s) ?? 4,
+        return RenderNode(id: id, .stack(.init(axis: .h, gap: number(w["gap"], id: id, field: "gap", scope: scope) ?? 4,
                                               align: .center, children: children)))
     }
 
     private func gauge(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode {
-        let value = numeric(w["value"], id: id, field: "value", scope: scope)
-        var s = scope
-        s.vars["value"] = value.map { .number($0) } ?? .null
-        s.style = style(w["style"], over: scope.style, id: id, scope: s, value: s.vars["value"])
-        let scope = s
-        let min = numeric(w["min"], id: id, field: "min", scope: s) ?? 0
-        let max = numeric(w["max"], id: id, field: "max", scope: s) ?? 100
-        let fraction = value.map { v in max > min ? Swift.min(Swift.max((v - min) / (max - min), 0), 1) : 0 } ?? 0
-        let ringColor = w["color"].flatMap { color($0, id: id, field: "color", scope: s, value: s.vars["value"]) } ?? "accent"
-        var textStyle = scope.style
-        textStyle.size = 15 * scope.style.scale
-        textStyle.weight = 600
-        textStyle.font = "mono"
-        textStyle.color = "text"
-        textStyle = style(w["textStyle"], over: textStyle, id: id, scope: s, value: s.vars["value"])
-        let centerText = value == nil ? "–" : renderText(w["text"]?.stringValue ?? "{{ $value | round }}", id: id, field: "text", scope: s)
+        let (value, scope, fraction, ringColor) = meter(w, id: id, scope: scope)
+        let textStyle = partStyle(w["textStyle"], size: 15, weight: 600, font: "mono", color: "text", id: id, scope: scope,
+                                  value: scope.vars["value"])
+        let centerText = value == nil ? "–" : renderText(w["text"]?.stringValue ?? "{{ $value | round }}", id: id, field: "text", scope: scope)
         let center = textNode(id: "\(id)/0/0", text: centerText, style: textStyle, lines: 1, align: .center)
-        let size = (number(w["size"], id: id, field: "size", scope: s) ?? 64) * scope.style.scale
+        let size = (number(w["size"], id: id, field: "size", scope: scope) ?? 64) * scope.style.scale
         var ringContent = RenderNode.Ring(
-            value: fraction,
-            sweep: number(w["sweep"], id: id, field: "sweep", scope: s) ?? 270,
-            thickness: (number(w["thickness"], id: id, field: "thickness", scope: s) ?? 6) * scope.style.scale,
+            value: fraction(value) ?? 0,
+            sweep: number(w["sweep"], id: id, field: "sweep", scope: scope) ?? 270,
+            thickness: (number(w["thickness"], id: id, field: "thickness", scope: scope) ?? 6) * scope.style.scale,
             color: ringColor,
-            trackColor: w["trackColor"].flatMap { color($0, id: id, field: "trackColor", scope: s, value: nil) }
+            trackColor: color(w["trackColor"], id: id, field: "trackColor", scope: scope)
                 ?? model.palette.rgba(ringColor)?.withAlpha(0.15).hex,
             center: center)
         // A widget of its own in the middle (a time and a line under it).
         if case .object(let widget)? = w["center"] {
             ringContent.center = build(widget, id: "\(id)/0/0", scope: scope, axis: .v)
         }
-        if bool(w["dot"], id: id, field: "dot", scope: s) == true {
+        if bool(w["dot"], id: id, field: "dot", scope: scope) == true {
             ringContent.dot = true
-            ringContent.dotColor = w["dotColor"].flatMap { color($0, id: id, field: "dotColor", scope: s, value: s.vars["value"]) }
+            ringContent.dotColor = color(w["dotColor"], id: id, field: "dotColor", scope: scope, value: scope.vars["value"])
         }
-        ringContent.ticks = Int(clamping: number(w["ticks"], id: id, field: "ticks", scope: s) ?? 0, to: 0...120)
+        ringContent.ticks = Int(clamping: number(w["ticks"], id: id, field: "ticks", scope: scope) ?? 0, to: 0...120)
         if case .array(let labels)? = w["labels"] {
             ringContent.labels = labels.prefix(4).map { label in
-                label.stringValue.map { renderText($0, id: id, field: "labels", scope: s) } ?? ""
+                label.stringValue.map { renderText($0, id: id, field: "labels", scope: scope) } ?? ""
             }
         }
         var ring = RenderNode(id: "\(id)/0", .ring(ringContent))
@@ -834,12 +810,8 @@ final class RenderPass {
         ring.height = .points(size)
         var children = [ring]
         if let label = w["label"]?.stringValue {
-            var labelStyle = scope.style
-            labelStyle.size = 10 * scope.style.scale
-            labelStyle.weight = 600
-            labelStyle.color = "subtle"
-            labelStyle = style(w["labelStyle"], over: labelStyle, id: id, scope: s, value: nil)
-            children.append(textNode(id: "\(id)/1", text: renderText(label, id: id, field: "label", scope: s),
+            let labelStyle = partStyle(w["labelStyle"], size: 10, weight: 600, color: "subtle", id: id, scope: scope)
+            children.append(textNode(id: "\(id)/1", text: renderText(label, id: id, field: "label", scope: scope),
                                      style: labelStyle, lines: 1, align: .center))
         }
         return RenderNode(id: id, .stack(.init(axis: .v, gap: 4, align: .center, children: children)))
@@ -857,13 +829,13 @@ final class RenderPass {
         var spark = RenderNode.Spark(values: values)
         spark.min = numeric(w["min"], id: id, field: "min", scope: s)
         spark.max = numeric(w["max"], id: id, field: "max", scope: s)
-        spark.color = w["color"].flatMap { color($0, id: id, field: "color", scope: s, value: s.vars["value"]) } ?? "accent"
-        spark.fill = w["fill"].flatMap { color($0, id: id, field: "fill", scope: s, value: s.vars["value"]) }
+        spark.color = color(w["color"], id: id, field: "color", scope: s, value: s.vars["value"]) ?? "accent"
+        spark.fill = color(w["fill"], id: id, field: "fill", scope: s, value: s.vars["value"])
         spark.strokeWidth = (number(w["strokeWidth"], id: id, field: "strokeWidth", scope: s) ?? 1.5) * scope.style.scale
         spark.dot = bool(w["dot"], id: id, field: "dot", scope: s) ?? false
         if let at = numeric(w["dotAt"], id: id, field: "dotAt", scope: s) {
             spark.dotAt = Swift.min(Swift.max(at, 0), 1)
-            spark.dotColor = w["dotColor"].flatMap { color($0, id: id, field: "dotColor", scope: s, value: s.vars["value"]) }
+            spark.dotColor = color(w["dotColor"], id: id, field: "dotColor", scope: s, value: s.vars["value"])
         }
         var node = RenderNode(id: id, .spark(spark))
         node.width = .fill
@@ -878,12 +850,7 @@ final class RenderPass {
             let itemId = "\(id)/\(index)"
             var s = scope
             if case .string(let name)? = item["source"] {
-                sources.insert(name)
-                guard let value = data.data(name) else { continue }
-                s.source = name
-                s.dot = value
-                s.vars["data"] = value
-                s.vars["meta"] = data.meta(name) ?? .null
+                guard bindSource(name, in: &s) else { continue }
             }
             if case .object(let vars)? = item["vars"] { bindVars(vars, id: itemId, scope: &s) }
             if case .string(let when)? = item["when"] {
@@ -901,15 +868,9 @@ final class RenderPass {
             } else {
                 continue
             }
-            var labelStyle = scope.style
-            labelStyle.size = 10 * scope.style.scale
-            labelStyle.weight = 600
-            labelStyle.color = "subtle"
-            labelStyle = style(w["labelStyle"], over: labelStyle, id: id, scope: s, value: nil)
-            var valueStyle = scope.style
-            valueStyle.size = 14 * scope.style.scale
-            valueStyle = style(w["valueStyle"], over: valueStyle, id: id, scope: s, value: value)
-            if let color = item["color"] { valueStyle.color = self.color(color, id: itemId, field: "color", scope: s, value: value) ?? valueStyle.color }
+            let labelStyle = partStyle(w["labelStyle"], size: 10, weight: 600, color: "subtle", id: id, scope: s)
+            var valueStyle = partStyle(w["valueStyle"], size: 14, id: id, scope: s, value: value)
+            valueStyle.color = color(item["color"], id: itemId, field: "color", scope: s, value: value) ?? valueStyle.color
             var node = RenderNode(id: itemId, .stack(.init(
                 axis: .v, gap: 3, align: align(w["align"], id: id, scope: scope) ?? .center,
                 children: [
@@ -930,7 +891,7 @@ final class RenderPass {
         var node = RenderNode(id: id, .divider(.init(
             axis: axis,
             thickness: number(w["thickness"], id: id, field: "thickness", scope: scope) ?? 0.5,
-            color: w["color"].flatMap { color($0, id: id, field: "color", scope: scope, value: nil) } ?? "dim@0.65")))
+            color: color(w["color"], id: id, field: "color", scope: scope) ?? "dim@0.65")))
         if axis == .h { node.width = .fill }
         return node
     }
@@ -968,20 +929,15 @@ final class RenderPass {
         case nil:
             break
         }
-        if let background = w["background"] { node.background = color(background, id: id, field: "background", scope: scope, value: nil) }
+        node.background = color(w["background"], id: id, field: "background", scope: scope)
         if case .object(let border)? = w["border"] {
             let width = number(border["width"], id: id, field: "border.width", scope: scope) ?? 1
             if width > 0 {
-                let tint = color(border["color"] ?? .string("dim@0.65"), id: id, field: "border.color", scope: scope, value: nil) ?? "dim@0.65"
+                let tint = color(border["color"] ?? .string("dim@0.65"), id: id, field: "border.color", scope: scope) ?? "dim@0.65"
                 node.border = RenderBorder(color: tint, width: width)
             }
         }
-        if let v = number(w["radius"], id: id, field: "radius", scope: scope) {
-            switch node.content {
-            case .bar, .stackedBar, .heatmap, .image: break
-            default: node.radius = v * scale
-            }
-        }
+        if let v = number(w["radius"], id: id, field: "radius", scope: scope), !node.drawsRadius { node.radius = v * scale }
         if let v = number(w["opacity"], id: id, field: "opacity", scope: scope) { node.opacity = Swift.min(Swift.max(v, 0), 1) }
         if let v = bool(w["clip"], id: id, field: "clip", scope: scope) { node.clip = v }
         if let v = number(w["spaceBefore"], id: id, field: "spaceBefore", scope: scope) { node.spaceBefore = v }
@@ -1031,7 +987,7 @@ final class RenderPass {
     // MARK: Styles
 
     /// `style` over the inherited one. Fields may be `{"expr"}`.
-    func style(_ value: AnyJSON?, over base: TextStyle, id: String, scope: Scope, value current: JQValue?) -> TextStyle {
+    func style(_ value: AnyJSON?, over base: TextStyle, id: String, scope: Scope, value current: JQValue? = nil) -> TextStyle {
         guard case .object(let fields)? = value else { return base }
         var style = base
         var s = scope
@@ -1047,9 +1003,7 @@ final class RenderPass {
            let font = TextStyle.font(spec, display: model.theme.fonts.display) {
             style.font = font
         }
-        if let color = fields["color"].flatMap({ self.color($0, id: id, field: "style.color", scope: s, value: current) }) {
-            style.color = color
-        }
+        style.color = color(fields["color"], id: id, field: "style.color", scope: s, value: current) ?? style.color
         if let tracking = number(fields["tracking"], id: id, field: "style.tracking", scope: s) { style.tracking = tracking }
         if let textCase = string(fields["case"], id: id, field: "style.case", scope: s) { style.textCase = textCase }
         switch string(fields["emphasis"], id: id, field: "style.emphasis", scope: s) {
@@ -1061,6 +1015,18 @@ final class RenderPass {
         default: break
         }
         return style
+    }
+
+    /// The style of a widget's label, value or other text: the widget's own at
+    /// this size, with the field for it (`labelStyle`, …) on top.
+    func partStyle(_ field: AnyJSON?, size: Double, weight: Int? = nil, font: String? = nil, color: String? = nil,
+                   id: String, scope: Scope, value: JQValue? = nil) -> TextStyle {
+        var base = scope.style
+        base.size = size * base.scale
+        base.weight = weight ?? base.weight
+        base.font = font ?? base.font
+        base.color = color ?? base.color
+        return style(field, over: base, id: id, scope: scope, value: value)
     }
 
     /// `size`, `weight` and `color` given on a text directly.
@@ -1078,13 +1044,13 @@ final class RenderPass {
     /// in a template used with `"color": {"expr": …}`. That code runs only when
     /// it is written in the config, so fetched data can't add any, and `depth`
     /// stops data that leads back to the same expression.
-    func color(_ value: AnyJSON, id: String, field: String, scope: Scope, value current: JQValue?, depth: Int = 0) -> String? {
+    func color(_ value: AnyJSON?, id: String, field: String, scope: Scope, value current: JQValue? = nil, depth: Int = 0) -> String? {
         switch value {
-        case .string(let text):
+        case .string(let text)?:
             if let resolved = model.palette.resolve(text) { return resolved }
             report(id: id, field: field, severity: "warning", code: "unknown-color", message: "unknown color \"\(text)\"")
             return "text"
-        case .object(let members):
+        case .object(let members)?:
             if case .string(let expression)? = members["expr"] {
                 var s = scope
                 if let current { s.vars["value"] = current }
@@ -1105,7 +1071,7 @@ final class RenderPass {
                     if first == nil { first = pair[1] }
                     if x >= threshold { chosen = pair[1] }
                 }
-                return (chosen ?? first).flatMap { color($0, id: id, field: field, scope: scope, value: current, depth: depth) }
+                return color(chosen ?? first, id: id, field: field, scope: scope, value: current, depth: depth)
             }
             report(id: id, field: field, severity: "warning", code: "unknown-color", message: "not a color")
             return nil
@@ -1202,6 +1168,18 @@ final class RenderPass {
 
     // MARK: Expressions
 
+    /// Makes `name` the source of `scope`: `.`, `$data` and `$meta`. False
+    /// when it has no data yet.
+    func bindSource(_ name: String, in scope: inout Scope) -> Bool {
+        sources.insert(name)
+        let value = data.data(name)
+        scope.source = name
+        scope.dot = value ?? .null
+        scope.vars["data"] = scope.dot
+        scope.vars["meta"] = data.meta(name) ?? .null
+        return value != nil
+    }
+
     /// `vars` in dependency order (a var may use the ones it names).
     private func bindVars(_ vars: [String: AnyJSON], id: String, scope: inout Scope) {
         var pending = vars.keys.sorted()
@@ -1253,8 +1231,13 @@ final class RenderPass {
         return outputs.first
     }
 
-    func evalAll(_ expression: String, id: String, field: String, scope: Scope) -> [JQValue]? {
-        run(expression, id: id, field: field, scope: scope, all: true)
+    /// The array that is the only output of `expression`, else its outputs
+    /// other than null; nil without any or for an error (reported).
+    func outputs(_ expression: String, id: String, field: String, scope: Scope) -> [JQValue]? {
+        guard let outputs = run(expression, id: id, field: field, scope: scope, all: true) else { return nil }
+        if outputs.count == 1, case .array(let array) = outputs[0] { return array }
+        let present = outputs.filter { $0 != .null }
+        return present.isEmpty ? nil : present
     }
 
     private func run(_ expression: String, id: String, field: String, scope: Scope, all: Bool) -> [JQValue]? {
@@ -1339,12 +1322,7 @@ final class RenderPass {
                 report(id: nil, field: id + ".source", severity: "error", code: "unknown-source",
                        message: "no source named \"\(source)\"")
             }
-            let value = data.data(source)
-            scope.source = source
-            scope.dot = value ?? .null
-            scope.vars["data"] = value ?? .null
-            scope.vars["meta"] = data.meta(source) ?? .null
-            sources.insert(source)
+            _ = bindSource(source, in: &scope)
         }
         var params = RenderBackground(colors: spec.colors.isEmpty ? nil : spec.colors)
         let loaded = scope.dot != .null
@@ -1357,7 +1335,7 @@ final class RenderPass {
             if loaded, let condition = backgroundCondition(spec.condition, scope: scope) { params.condition = condition }
         case "artmesh":
             if loaded, case .string(let text)? = spec.artwork.flatMap({ literalOrExpression($0, field: "artwork", scope: scope) }) {
-                params.artwork = artworkPath(text)
+                params.artwork = picturePath(text, origin: .data(literalPrefix: ""))
             }
         default:
             break
@@ -1391,22 +1369,19 @@ final class RenderPass {
         return condition
     }
 
-    /// The local file of a picture named by path or URL (a URL is fetched
-    /// once, and the background renders again when it lands, as for `image`).
-    /// Always read as filled in from data (the field is an expression).
-    private func artworkPath(_ text: String) -> String? {
+    /// The local file of a picture named by path or URL. A URL is fetched once:
+    /// nil until it lands, when `image:<key>` changes and what asked renders
+    /// again.
+    func picturePath(_ text: String, origin: ImageOrigin) -> String? {
         let source = text.trimmingCharacters(in: .whitespaces)
-        guard !source.isEmpty else { return nil }
-        if ImageCache.isRemote(source) {
-            let cache = ImageCache.shared
-            let origin = ImageOrigin.data(literalPrefix: "")
-            guard ImageGuard.allowsRemote(source, origin: origin) else { return nil }
-            if let path = cache.cachedPath(for: source, origin: origin) { return path }
-            sources.insert(ImageCache.sourcePrefix + ImageCache.key(for: source, origin: origin))
-            cache.request(source, origin: origin)
-            return nil
+        guard ImageCache.isRemote(source) else {
+            return source.isEmpty ? nil : ImageCache.localFile(source, origin: origin)
         }
-        return ImageCache.localFile(source, origin: .data(literalPrefix: ""))
+        guard ImageGuard.allowsRemote(source, origin: origin) else { return nil }
+        if let path = ImageCache.shared.cachedPath(for: source, origin: origin) { return path }
+        sources.insert(ImageCache.sourcePrefix + ImageCache.key(for: source, origin: origin))
+        ImageCache.shared.request(source, origin: origin)
+        return nil
     }
 
     // MARK: Diagnostics

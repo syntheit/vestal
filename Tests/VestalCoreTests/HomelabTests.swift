@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The homelab presets (containers, tailnet, uptimeMonitors, backups,
@@ -17,7 +17,7 @@ final class HomelabTests: XCTestCase {
 
     /// What a widget sees of `fixture` through the source's `transform`.
     private func shaped(_ definition: String, _ fixture: String) throws -> AnyJSON {
-        try SourceData.transformed(try Fixture.data("labs/\(fixture)"), source: try source(definition))
+        try SourceData.value(try Fixture.data("labs/\(fixture)"), try source(definition)).get().anyJSON
     }
 
     private func list(_ value: AnyJSON?) -> [[String: AnyJSON]] { (value?.arrayValue ?? []).compactMap(\.objectValue) }
@@ -63,8 +63,8 @@ final class HomelabTests: XCTestCase {
 
     func testNoContainersIsAnEmptyList() throws {
         let packed = try source(#"{"type":"dockerPs"}"#)
-        XCTAssertEqual(try SourceData.transformed(Data("".utf8), source: packed), .array([]))
-        XCTAssertEqual(try SourceData.transformed(Data("\n".utf8), source: packed), .array([]))
+        XCTAssertEqual(try SourceData.value(Data("".utf8), packed).get().anyJSON, .array([]))
+        XCTAssertEqual(try SourceData.value(Data("\n".utf8), packed).get().anyJSON, .array([]))
     }
 
     func testContainerStats() throws {
@@ -161,7 +161,7 @@ final class HomelabTests: XCTestCase {
          {"heartbeatList":{"7":[{"status":1,"time":"2026-09-27 16:00:00.000"},{"status":2,"time":"2026-09-27 16:01:00.000"},{"status":0,"time":"2026-09-27 16:02:00.000"}]},"uptimeList":{}}]
         """#)
         let data = Data(both.canonicalData())
-        let page = try XCTUnwrap(try SourceData.transformed(data, source: try source(definition)).objectValue)
+        let page = try XCTUnwrap(try SourceData.value(data, try source(definition)).get().anyJSON.objectValue)
         let services = list(page["services"])
         let days = (services[0]["days"]?.arrayValue ?? []).compactMap(\.stringValue)
         XCTAssertEqual(days.count, 45)
@@ -292,8 +292,7 @@ final class HomelabTests: XCTestCase {
         """#
         let pack = try source(definition, secrets: #"{"aria":{"env":"ARIA_TOKEN"}}"#)
         let store = SecretStore(["aria": SecretConfig(env: "ARIA_TOKEN")], environment: ["ARIA_TOKEN": "s3cret"])
-        let resolved = try await store.resolve(pack)
-        _ = try await LiveFetcher().fetch(resolved)
+        _ = try await store.fetch(pack, with: LiveFetcher())
         let sent = try XCTUnwrap(server.requests.first)
         XCTAssertEqual(sent.method, "POST")
         XCTAssertEqual(sent.contentType, "application/json")
@@ -309,7 +308,7 @@ final class HomelabTests: XCTestCase {
         let directory = SampleTests.directory + "/" + sample
         var arguments = ["--config", directory + "/config.json", "--at", "2026-09-27T17:03:22Z", "--format", "text"]
         if data { arguments += ["--data", directory + "/data"] } else { arguments += ["--data", try makeTemporaryDirectory().path] }
-        let output = RenderCommands.render(arguments, platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+        let output = RenderCommands.render(arguments, platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
                                            cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stderr)
         return output.stdout
@@ -323,7 +322,7 @@ final class HomelabTests: XCTestCase {
         for (name, content) in files { try Data(content.utf8).write(to: directory.appendingPathComponent(name)) }
         let output = RenderCommands.render(
             ["--config", config.path, "--data", directory.path, "--at", "2026-09-27T17:03:22Z", "--format", "tree", "--strict"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stdout + output.stderr)
         return output.stdout
@@ -421,7 +420,7 @@ final class HomelabTests: XCTestCase {
             assertDrawn(picture, [line], not: ["late: degraded"])
         }
         let justDown = #"{"checks":[{"name":"n","status":"down","grace":3600,"last_ping":null,"next_ping":"2026-09-25T07:00:00+00:00"}]}"#
-        let page = try SourceData.transformed(Data(justDown.utf8), source: try self.source(#"{"type":"healthchecks","key":"k"}"#))
+        let page = try SourceData.value(Data(justDown.utf8), try self.source(#"{"type":"healthchecks","key":"k"}"#)).get().anyJSON
         XCTAssertEqual(number(list(page.objectValue?["services"])[0]["incident"]?.objectValue?["at"]), 1_790_319_600 + 3_600,
                        "due, plus its grace, until the server clears it")
     }
@@ -529,7 +528,7 @@ final class HomelabTests: XCTestCase {
         try put("aria2-batch.json", as: "downloads.json")
         let output = RenderCommands.render(
             ["--config", path.path, "--data", data.path, "--at", "2026-09-27T17:03:22Z", "--format", "text", "--strict"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stdout + output.stderr)
         for expected in ["jellyfin", "atlas", "Website", "Home to B2", "ubuntu-26.04-desktop-amd64.iso"] {
@@ -567,7 +566,7 @@ final class HomelabTests: XCTestCase {
         let host = CapabilitiesCommand.Host(os: "linux", ui: nil, screenshot: .init(false, "no"), hotkey: .init(false, "no"),
                                             platform: SourcePlatform())
         let output = CapabilitiesCommand.run(["--json", "--config", path.path], host: host, environment: ["PATH": "/usr/bin:/bin"],
-                                             home: "/nonexistent-home", client: { _, _ in throw IPCError.notRunning(path: "/x") })
+                                             home: "/nonexistent-home", client: { _ in throw IPCError.notRunning(path: "/x") })
         XCTAssertEqual(output.status, 0, output.stderr)
         let report = try XCTUnwrap(json(output.stdout).objectValue)
         XCTAssertEqual(report["missing"], .array([.string("vestal-no-such-docker")]))
@@ -576,7 +575,7 @@ final class HomelabTests: XCTestCase {
         // And with nothing fetched, nothing is drawn.
         let directory = try makeTemporaryDirectory()
         let picture = RenderCommands.render(["--config", path.path, "--data", directory.path, "--format", "text"],
-                                            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+                                            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
                                             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(picture.stdout.trimmingCharacters(in: .whitespacesAndNewlines), "")
     }

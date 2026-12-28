@@ -17,9 +17,9 @@ import Foundation
 //
 // `seq` counts per connection. Patches are coalesced to at most one per
 // client per 50 ms (a later `replace` of the same node or an ancestor
-// supersedes an earlier one), and a patch bigger than half a snapshot goes
-// out as a snapshot. While the dashboard is hidden nothing is evaluated and
-// nothing is sent but `visibility`, unless a subscriber asked for
+// supersedes an earlier one), and a patch bigger than half the last snapshot
+// goes out as a snapshot. While the dashboard is hidden nothing is evaluated
+// and nothing is sent but `visibility`, unless a subscriber asked for
 // `whileHidden` (the engine then keeps evaluating, with `visible: false`).
 // On show every subscriber gets a fresh snapshot, then `visibility`.
 //
@@ -31,8 +31,9 @@ import Foundation
 // `snapshot` (a resync) is honored from anyone.
 //
 // A client that asks for another protocol gets `{"type":"error","code":
-// "protocol",…,"supported":[1]}` and is closed. A client whose `minor` is
-// below the server's gets node types newer than its minor as `text` nodes
+// "protocol",…,"supported":[1]}` and is closed. An unknown or incomplete
+// command gets an error with code `command`, and the stream goes on. A
+// client whose `minor` is below the server's gets node types newer than its minor as `text` nodes
 // with their `alt` (minor 1 added bars, stackedBar, heatmap, timeline, image; minor 2 analog, flip and the ring's dot, ticks and labels; minor 3 the bar's tickOverhang and gradient).
 //
 // Everything runs on the main actor, like the engine. Writing never blocks:
@@ -60,8 +61,6 @@ public final class SubscriptionHub {
     /// `ui` subscribers, oldest first: the last is the primary UI.
     private var uis: [Int] = []
     private var nextID = 0
-    /// The size of the engine's current snapshot when encoded, by its seq.
-    private var snapshotSize: (seq: Int, bytes: Int)?
 
     public init() {}
 
@@ -88,17 +87,13 @@ public final class SubscriptionHub {
     /// How many subscribers are connected.
     public var count: Int { subscribers.count }
 
-    /// The primary UI's client name, if a UI is connected.
-    public var primaryClient: String? { uis.last.flatMap { subscribers[$0]?.client } }
-
     // MARK: Subscribing
 
     /// A `subscribe` request and its stream (IPCServer's subscription
     /// handler calls this on the main queue).
     public func add(_ request: IPCRequest, _ stream: IPCSubscription) {
         guard let engine else {
-            stream.send(line: Self.message(["type": .string("error"), "code": .string("unavailable"),
-                                            "message": .string("this instance has no render engine")]))
+            stream.send(line: Self.error("unavailable", "this instance has no render engine"))
             return stream.close()
         }
         let versions = request.protocols ?? [RenderProtocol.version]
@@ -119,8 +114,7 @@ public final class SubscriptionHub {
             role = .observer
             control = true
         case let other:
-            stream.send(line: Self.message(["type": .string("error"), "code": .string("request"),
-                                            "message": .string("unknown role '\(other)' (ui, observer or control)")]))
+            stream.send(line: Self.error("request", "unknown role '\(other)' (ui, observer or control)"))
             return stream.close()
         }
         nextID += 1
@@ -182,16 +176,15 @@ public final class SubscriptionHub {
 
     private func received(_ line: String, from id: Int) {
         guard let subscriber = subscribers[id] else { return }
-        guard case .success(let json) = AnyJSON.parse(Data(line.utf8)), let object = json.objectValue,
-              let cmd = object["cmd"]?.stringValue else {
-            return fail(subscriber, "request", "not a JSON object with a \"cmd\": \(line.prefix(80))")
+        guard case .success(let json) = AnyJSON.parse(Data(line.utf8)), let object = json.objectValue else {
+            send(Self.error("request", "not a JSON object: \(line.prefix(80))"), to: subscriber)
+            return subscriber.stream.close()
         }
-        // 8c (screenshot delegation) is not implemented; its answers are
-        // ignored rather than refused.
-        if cmd == "screenshot-done" { return }
-        guard let data = try? JSONEncoder().encode(json),
-              let input = try? JSONDecoder().decode(RenderInput.self, from: data) else {
-            return fail(subscriber, "request", "unknown or incomplete command '\(cmd)' (invoke, key, hide, view or snapshot)")
+        let cmd = object["cmd"]?.stringValue ?? ""
+        guard let input = json.decoded(as: RenderInput.self) else {
+            // A newer client may know commands this server lacks: go on.
+            return send(Self.error("command", "unknown or incomplete command '\(cmd.prefix(80))' (invoke, key, hide, view, page or snapshot)"),
+                        to: subscriber)
         }
         handle(input, from: subscriber)
     }
@@ -213,11 +206,6 @@ public final class SubscriptionHub {
         default:
             engine.handle(input)
         }
-    }
-
-    private func fail(_ subscriber: Subscriber, _ code: String, _ message: String) {
-        send(Self.message(["type": .string("error"), "code": .string(code), "message": .string(message)]), to: subscriber)
-        subscriber.stream.close()
     }
 
     // MARK: Engine updates
@@ -271,6 +259,7 @@ public final class SubscriptionHub {
         message.seq = subscriber.seq
         guard let data = try? RenderJSON.encoder.encode(message) else { return }
         subscriber.hasModel = true
+        subscriber.snapshotBytes = data.count
         send(data, to: subscriber)
     }
 
@@ -298,21 +287,14 @@ public final class SubscriptionHub {
         let ops = subscriber.pending.map { RenderDowngrade.op($0, toMinor: subscriber.minor) }
         let patch = RenderPatch(seq: subscriber.seq + 1, base: subscriber.seq, ops: ops)
         guard let data = try? RenderJSON.encoder.encode(patch) else { return }
-        // A patch bigger than half a snapshot: send the snapshot instead.
-        if let snapshot = engine?.snapshot, data.count * 2 > encodedSize(of: snapshot) {
+        // A patch bigger than half the last snapshot: send a snapshot instead.
+        if let snapshot = engine?.snapshot, data.count * 2 > subscriber.snapshotBytes {
             return sendSnapshot(snapshot, to: subscriber)
         }
         subscriber.pending = []
         subscriber.seq += 1
         subscriber.lastPatch = ProcessInfo.processInfo.systemUptime
         send(data, to: subscriber)
-    }
-
-    private func encodedSize(of snapshot: RenderSnapshot) -> Int {
-        if let cached = snapshotSize, cached.seq == snapshot.seq { return cached.bytes }
-        let bytes = (try? RenderJSON.encoder.encode(snapshot).count) ?? Int.max
-        snapshotSize = (snapshot.seq, bytes)
-        return bytes
     }
 
     private func send(_ line: String, to subscriber: Subscriber) {
@@ -323,6 +305,10 @@ public final class SubscriptionHub {
         var bytes = [UInt8](data)
         bytes.append(UInt8(ascii: "\n"))
         subscriber.stream.send(bytes)
+    }
+
+    private static func error(_ code: String, _ text: String) -> String {
+        message(["type": .string("error"), "code": .string(code), "message": .string(text)])
     }
 
     static func message(_ fields: [String: AnyJSON]) -> String {
@@ -346,6 +332,8 @@ public final class SubscriptionHub {
         var seq = 0
         /// A snapshot was sent and the client follows the engine's model.
         var hasModel = false
+        /// The size of the last snapshot sent.
+        var snapshotBytes = 0
         var pending: [RenderPatchOp] = []
         /// By the system's uptime, which a clock change leaves alone.
         var lastPatch: TimeInterval?
@@ -379,8 +367,7 @@ public enum RenderCoalescing {
     /// Appends `op` to `ops`, dropping what it supersedes: a `replace` drops
     /// earlier replaces of the same node and its descendants; `root` drops
     /// every earlier replace and root; `popup` earlier popups and replaces
-    /// inside the popup; `theme`, `views` and `diagnostics` their earlier
-    /// selves.
+    /// inside the popup; `theme` and `diagnostics` their earlier selves.
     public static func add(_ op: RenderPatchOp, to ops: inout [RenderPatchOp]) {
         switch op {
         case .replace(let id, _):
@@ -406,8 +393,6 @@ public enum RenderCoalescing {
             }
         case .theme:
             ops.removeAll { if case .theme = $0 { return true } else { return false } }
-        case .views:
-            ops.removeAll { if case .views = $0 { return true } else { return false } }
         case .diagnostics:
             ops.removeAll { if case .diagnostics = $0 { return true } else { return false } }
         case .unknown:

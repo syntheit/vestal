@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 // The data layer's agent-facing side: IPC requests with
@@ -33,14 +33,14 @@ final class IPCFetchRequestTests: XCTestCase {
     func testTheServerHandsOverTheArguments() throws {
         let path = try makeSocketPath()
         let queue = DispatchQueue(label: "test.handler")
-        let server = IPCServer.forRequests(paths: [path], queue: queue) { request, reply in
+        let server = IPCServer(paths: [path], queue: queue) { request, reply in
             reply(IPCResponse(ok: true, data: .string(request.source ?? "none")))
         }
         try server.start()
         addTeardownBlock { server.stop() }
         let fetched = try IPCClient.send(IPCRequest(.fetch, source: "weather"), paths: [path])
         XCTAssertEqual(fetched.data, .string("weather"))
-        let bare = try IPCClient.send(.status, path: path)
+        let bare = try IPCClient.send(.status, paths: [path])
         XCTAssertEqual(bare.data, .string("none"), "a bare word is a request without arguments")
     }
 }
@@ -91,7 +91,7 @@ final class ResidentSourceTests: XCTestCase {
 }
 
 final class SourceCommandsTests: XCTestCase {
-    private let notRunning: SourceCommands.Client = { _, _ in throw IPCError.notRunning(path: "/x") }
+    private let notRunning: SourceCommands.Client = { _ in throw IPCError.notRunning(path: "/x") }
 
     private func makeConfig(_ extra: String = "") throws -> (config: String, dir: URL) {
         let dir = try makeTemporaryDirectory()
@@ -182,7 +182,7 @@ final class SourceCommandsTests: XCTestCase {
 
         // An instance that loaded this very file answers the fetch itself.
         var sent: [IPCRequest] = []
-        let instance: SourceCommands.Client = { request, _ in
+        let instance: SourceCommands.Client = { request in
             sent.append(request)
             if request.command == .status {
                 return .status(IPCStatus(pid: 1, version: "", visible: false, configPath: config))
@@ -193,17 +193,6 @@ final class SourceCommandsTests: XCTestCase {
                                             home: dir.path, platform: SourcePlatform(), client: instance, cache: cache)
         XCTAssertEqual(answered.stdout, "{\n  \"from\": \"instance\"\n}\n")
         XCTAssertEqual(sent.last, IPCRequest(.fetch, source: "notes", timeout: 3))
-
-        // An instance from before v0.4 doesn't know `fetch`: fetched here.
-        let old: SourceCommands.Client = { request, _ in
-            request.command == .status
-                ? .status(IPCStatus(pid: 1, version: "", visible: false, configPath: config))
-                : .failure("unknown command '\(request.wireLine)' (expected one of toggle, show, hide, reload, status, quit)")
-        }
-        let fallback = SourceCommands.fetch(["notes", "--config", config], environment: [:], home: dir.path,
-                                            platform: SourcePlatform(), client: old, cache: cache)
-        XCTAssertEqual(fallback.status, 0, fallback.stderr)
-        XCTAssertTrue(fallback.stdout.contains("\"items\""))
     }
 
     func testAHostListsWhatItsProviderFetches() throws {

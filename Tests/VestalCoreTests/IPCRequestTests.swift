@@ -1,15 +1,64 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
-/// JSON requests on the socket (`{"cmd": "show", "view": "focus"}`) next to
-/// the v0.3 bare words, in both directions: an old client against a new
-/// server, and a new client against an old one.
+/// Request lines: bare words and JSON (`{"cmd": "show", "view": "focus"}`).
 final class IPCRequestTests: XCTestCase {
     func testWireForm() {
         XCTAssertEqual(IPCRequest(.show).wireLine, "show", "no arguments: the bare word every server knows")
         XCTAssertEqual(IPCRequest(.toggle, view: "focus").wireLine, #"{"cmd":"toggle","view":"focus"}"#)
         XCTAssertEqual(IPCRequest(.show, view: "a\"b").wireLine, #"{"cmd":"show","view":"a\"b"}"#)
+        var endless = IPCRequest(.render)
+        endless.at = .infinity
+        XCTAssertEqual(IPCRequest.parse(endless.wireLine), .failure(IPCRequestError("invalid request: \"at\" has the wrong type")))
+    }
+
+    /// The lines that the commands and the daemon of 0.5.0 (70cc196, headless)
+    /// wrote, with other paths, numbers and process ids: they parse, and are
+    /// written the same today.
+    func testTheLinesOf050() throws {
+        for line in try String(contentsOf: Fixture.url("ipc-0.5.0/requests.txt"), encoding: .utf8).split(separator: "\n") {
+            XCTAssertEqual(IPCRequest.parse(String(line)).map(\.wireLine), .success(String(line)))
+        }
+        for line in try String(contentsOf: Fixture.url("ipc-0.5.0/replies.txt"), encoding: .utf8).split(separator: "\n") {
+            XCTAssertEqual(try String(decoding: IPCResponse(jsonLine: Data(line.utf8)).jsonLine(), as: UTF8.self), line + "\n")
+        }
+    }
+
+    func testDeadlines() {
+        XCTAssertEqual(IPCRequest(.toggle).replyTimeout, 4)
+        XCTAssertEqual(IPCRequest(.render).replyTimeout, 14)
+        XCTAssertEqual(IPCRequest(.fetch).replyTimeout, 32)
+        XCTAssertEqual(IPCRequest(.fetch, timeout: 600).fetchTimeout, 300)
+        XCTAssertEqual(IPCRequest(.fetch, timeout: 600).replyTimeout, 302)
+        XCTAssertEqual(IPCRequest(.fetch, timeout: -1).replyTimeout, 2)
+    }
+
+    /// A server whose handler never replies.
+    private func startSilentServer(replyTimeout: TimeInterval? = nil) throws -> String {
+        let path = try makeSocketPath()
+        let server = IPCServer(paths: [path], queue: DispatchQueue(label: "vestal.tests.ipc-silent"), replyTimeout: replyTimeout) { _, _ in }
+        try server.start()
+        addTeardownBlock { server.stop() }
+        return path
+    }
+
+    func testTheServerGivesUpAtTheRequestsDeadlineBeforeTheClient() throws {
+        let path = try startSilentServer()
+        XCTAssertEqual(try IPCClient.send(IPCRequest(.fetch, timeout: 0), paths: [path]).code, IPCResponse.timedOut)
+    }
+
+    func testTheClientWaitsASecondLongerThanTheRequestsDeadline() throws {
+        let path = try startSilentServer(replyTimeout: 10)
+        XCTAssertThrowsError(try IPCClient.send(IPCRequest(.fetch, timeout: 0), paths: [path])) {
+            XCTAssertEqual($0 as? IPCError, .timedOut(seconds: 3))
+        }
+    }
+
+    func testAReplyIsReadAlthoughTheServerHungUpDuringTheRequest() throws {
+        let path = try startSilentServer()
+        let request = IPCRequest(.fetch, source: String(repeating: "x", count: 1 << 20))
+        XCTAssertEqual(try IPCClient.send(request, paths: [path]).error, "request too long (limit 16384 bytes)")
     }
 
     func testParsing() {
@@ -29,86 +78,31 @@ final class IPCRequestTests: XCTestCase {
                        .failure(IPCRequestError("invalid request: \"cmd\" must be a string (one of \(known))")))
         XCTAssertEqual(parse(#"{"cmd": "hide", "view": "x"}"#), .failure(IPCRequestError("'hide' takes no view")))
         XCTAssertEqual(parse(#"{"cmd": "show", "view": 3}"#),
-                       .failure(IPCRequestError("invalid request: \"view\" must be a string, not a number")))
-        XCTAssertEqual(parse("{nope"), .failure(IPCRequestError("invalid request: not a JSON object")))
+                       .failure(IPCRequestError("invalid request: \"view\" has the wrong type")))
+        for wrong in [#""at": "2020""#, #""press": "2""#, #""press": ["2", 3]"#, #""raw": 1"#, #""protocol": 1"#] {
+            let key = wrong.split(separator: "\"")[0]
+            XCTAssertEqual(parse(#"{"cmd": "render", \#(wrong)}"#), .failure(IPCRequestError("invalid request: \"\(key)\" has the wrong type")), wrong)
+        }
+        for bad in ["{nope", #"{"cmd": "subscribe", "minor": 1.5}"#] {
+            guard case .failure(let error) = parse(bad) else { XCTFail(bad); continue }
+            XCTAssertTrue(error.message.hasPrefix("invalid request: "), error.message)
+        }
         XCTAssertEqual(parse("[1]"), .failure(IPCRequestError("unknown command '[1]' (expected one of \(known))")))
     }
 
-    /// A v0.3 server: bare words only, as its request parser was.
-    private final class OldServer {
-        private(set) var lines: [String] = []
-
-        func exchange(_ request: Data) throws -> Data {
-            let text = String(decoding: request, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            lines.append(text)
-            let known = IPCCommand.allCases.map(\.rawValue).joined(separator: ", ")
-            let response = IPCCommand(rawValue: text) != nil
-                ? IPCResponse.ok
-                : .failure("unknown command '\(text)' (expected one of \(known))")
-            return response.jsonLine()
-        }
-    }
-
-    func testNewClientAgainstAnOldServer() throws {
-        let old = OldServer()
-        // Without arguments nothing changes: one bare word.
-        XCTAssertEqual(try IPCClient.send(IPCRequest(.show), through: old.exchange), .ok)
-        XCTAssertEqual(old.lines, ["show"])
-
-        // With a view, the old server refuses the JSON line; the bare word
-        // goes again and the view is said to be ignored.
-        let response = try IPCClient.send(IPCRequest(.toggle, view: "focus"), through: old.exchange)
-        XCTAssertEqual(response, IPCResponse(ok: true, message: "the running instance is an older build; it ignored the view"))
-        XCTAssertEqual(old.lines, ["show", #"{"cmd":"toggle","view":"focus"}"#, "toggle"])
-    }
-
-    func testNewClientAgainstANewServer() throws {
-        var seen: [IPCRequest] = []
-        let response = try IPCClient.send(IPCRequest(.show, view: "focus"), through: { line in
-            if case .success(let request) = IPCRequest.parse(String(decoding: line, as: UTF8.self)) { seen.append(request) }
-            return IPCResponse.ok.jsonLine()
-        })
-        XCTAssertEqual(response, .ok)
-        XCTAssertEqual(seen, [IPCRequest(.show, view: "focus")])
-        // A failure of a new server isn't retried.
-        var calls = 0
-        let refused = try IPCClient.send(IPCRequest(.show, view: "x"), through: { _ in
-            calls += 1
-            return IPCResponse.failure("no view named 'x'").jsonLine()
-        })
-        XCTAssertEqual(refused, .failure("no view named 'x'"))
-        XCTAssertEqual(calls, 1)
-    }
-
-    /// Over a real socket: bare words from an old client reach a handler
-    /// written for requests, and a JSON request reaches a handler written
-    /// for bare commands as its command.
     func testOverTheSocket() throws {
         let queue = DispatchQueue(label: "vestal.tests.ipc-request")
         let dir = try makeSocketDirectory()
 
         let seen = Locked<[IPCRequest]>([])
-        let server = IPCServer(paths: [dir + "/a.sock"], queue: queue, ioTimeout: 2, replyTimeout: 5,
-                               maxRequestLength: 256, maintenanceInterval: 60, requestHandler: { request, reply in
+        let server = IPCServer(paths: [dir + "/a.sock"], queue: queue) { request, reply in
             seen.append(request)
             reply(.ok)
-        })
+        }
         try server.start()
         addTeardownBlock { server.stop() }
-        // A v0.3 client writes "show\n", which is what `send(.show)` writes.
-        XCTAssertEqual(try IPCClient.send(.show, path: dir + "/a.sock"), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [dir + "/a.sock"]), .ok)
         XCTAssertEqual(try IPCClient.send(IPCRequest(.toggle, view: "focus"), paths: [dir + "/a.sock"]), .ok)
         XCTAssertEqual(seen.value, [IPCRequest(.show), IPCRequest(.toggle, view: "focus")])
-
-        let commands = Locked<[IPCRequest]>([])
-        let old = IPCServer(path: dir + "/b.sock", queue: queue) { command, reply in
-            commands.append(IPCRequest(command))
-            reply(.ok)
-        }
-        try old.start()
-        addTeardownBlock { old.stop() }
-        XCTAssertEqual(try IPCClient.send(IPCRequest(.show, view: "focus"), paths: [dir + "/b.sock"]), .ok)
-        XCTAssertEqual(try IPCClient.send(IPCRequest(.hide), paths: [dir + "/b.sock"]).ok, true)
-        XCTAssertEqual(commands.value, [IPCRequest(.show), IPCRequest(.hide)])
     }
 }

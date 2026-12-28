@@ -64,7 +64,7 @@ public enum ConfigCommands {
         guard let label = input.label else {
             let searched = ConfigLoader.searchPath(environment: environment, home: home)
             let note = "no config file (\(searched) does not exist); using the built-in defaults"
-            if json { return Output(status: 0, stdout: ConfigDiagnostics.report(file: nil, [], note: note).prettyPrinted() + "\n") }
+            if json { return Output(status: 0, stdout: ConfigDiagnostics.report(file: nil, [], note: note).canonicalText(indent: 2) + "\n") }
             return Output(status: 0, stdout: note + "\n")
         }
 
@@ -80,7 +80,7 @@ public enum ConfigCommands {
             status = 0
         }
         if json {
-            return Output(status: status, stdout: ConfigDiagnostics.report(file: label, diagnostics).prettyPrinted() + "\n")
+            return Output(status: status, stdout: ConfigDiagnostics.report(file: label, diagnostics).canonicalText(indent: 2) + "\n")
         }
 
         // The legacy lines, each followed by a hint line (pointer, did-you-mean).
@@ -141,7 +141,7 @@ public enum ConfigCommands {
                 "addresses": .array(addresses.map(\.json)),
                 "incomplete": .array(incomplete.sorted().map(AnyJSON.string)),
             ])
-            return Output(status: 0, stdout: document.prettyPrinted() + "\n")
+            return Output(status: 0, stdout: document.canonicalText(indent: 2) + "\n")
         }
         func section(_ entries: [ConfigReach.Entry], _ verb: String, _ noun: String, _ plural: String) -> String {
             let count = entries.isEmpty ? "no \(plural)" : "\(entries.count) \(entries.count == 1 ? noun : plural)"
@@ -198,12 +198,12 @@ public enum ConfigCommands {
                 entry["builtin"] = .bool(registry.user[name] == nil)
                 out[name] = .object(entry)
             }
-            return Output(status: 0, stdout: AnyJSON.object(out).prettyPrinted() + "\n", stderr: warnings)
+            return Output(status: 0, stdout: AnyJSON.object(out).canonicalText(indent: 2) + "\n", stderr: warnings)
         }
         if options.flags.contains("expanded") {
-            return Output(status: 0, stdout: loaded.expanded.tree.prettyPrinted() + "\n", stderr: warnings)
+            return Output(status: 0, stdout: loaded.expanded.tree.canonicalText(indent: 2) + "\n", stderr: warnings)
         }
-        return Output(status: 0, stdout: loaded.merged.prettyPrinted() + "\n", stderr: warnings)
+        return Output(status: 0, stdout: loaded.merged.canonicalText(indent: 2) + "\n", stderr: warnings)
     }
 
     /// `print-config --origins`: every leaf of `merged` (a scalar, or an
@@ -220,7 +220,7 @@ public enum ConfigCommands {
                 for (i, item) in items.enumerated() { visit(item, segments + [String(i)]) }
             default:
                 let origin = ConfigDiagnostics.origin(of: segments, user: user, platform: platform)
-                rows.append((origin.pointer, value.compactPrinted(), origin.layer.rawValue))
+                rows.append((origin.pointer, value.canonicalText(), origin.layer.rawValue))
             }
         }
         visit(merged, [])
@@ -299,10 +299,9 @@ public enum ConfigCommands {
                 // Unreadable: the loader says why.
                 return Input(label: label, loaded: ConfigLoader.load(path: label, platform: platform))
             }
-            let loaded = ConfigLoader.load(data: data, path: label, platform: platform, otherPlatforms: otherPlatforms)
-            var user: [String: AnyJSON]?
-            if case .success(let tree) = AnyJSON.parse(data) { user = tree.objectValue }
-            return Input(label: label, loaded: loaded, user: user, positions: user == nil ? nil : JSONPositions(data))
+            let document = JSONPositions.read(data), parsed = try? document.get()
+            return Input(label: label, loaded: ConfigLoader.load(document, path: label, platform: platform, otherPlatforms: otherPlatforms),
+                         user: parsed?.tree.objectValue, positions: parsed?.positions)
         }
     }
 
@@ -378,6 +377,6 @@ public enum ConfigCommands {
     static func errorJSON(_ code: String, _ message: String, suggestion: String? = nil) -> String {
         var error: [String: AnyJSON] = ["code": .string(code), "message": .string(message)]
         if let suggestion { error["suggestion"] = .string(suggestion) }
-        return AnyJSON.object(["error": .object(error)]).compactPrinted() + "\n"
+        return AnyJSON.object(["error": .object(error)]).canonicalText() + "\n"
     }
 }

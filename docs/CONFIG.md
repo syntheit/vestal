@@ -35,10 +35,10 @@ Decoding is permissive:
 
 - Unknown keys are ignored.
 - A value of the wrong JSON type is treated as absent: the key's default applies. The built-in defaults' value is not restored, because the merge has already replaced it: `"show": "uptime"` on `systemBar` shows its default items, and `"children": "clock"` on `views.main` shows an empty dashboard.
-- A count below 1 (`maxEvents`, `days`) is treated as absent too.
+- A count below 1 (`limit`, `days`) is treated as absent too.
 - An entry that cannot be used is dropped by itself: a source or widget without a `type`, a host without a `name` (only a local host may omit it), a world clock without `label` or `tz`, an item without `label`.
 - A widget that can't be drawn (an unknown type, a template missing a required parameter, an expression that doesn't compile) is left out; the rest of the dashboard draws.
-- If the file is not valid JSON, or its top level is not an object, the whole file is ignored and the built-in defaults apply. A trailing comma (`[1, 2,]` or `{"a": 1,}`) is invalid on every platform. A UTF-8 byte order mark at the start is fine.
+- If the file is not valid JSON, or its top level is not an object, the whole file is ignored and the built-in defaults apply. A trailing comma (`[1, 2,]` or `{"a": 1,}`) is invalid on every platform. A UTF-8 byte order mark at the start is fine. When an object has the same key twice, the last one counts, as in jq, and `check-config` warns.
 
 Nothing in the config stops vestal from starting. `vestal check-config` reports all of the above.
 
@@ -94,7 +94,7 @@ A whole number above zero followed by `s`, `m`, `h` or `d`: `"30s"`, `"5m"`, `"4
 | `palette` | string | `"tokyo-night"` | A built-in palette (only `tokyo-night` so far) or a key of `palettes`. An unknown name falls back to `tokyo-night`. |
 | `background` | string or object | `"aurora"` | `"aurora"`: the animated aurora over the blurred desktop. `"blur"`: the blurred desktop only. `"none"`: the palette's solid `bg`. A UI that can't draw the aurora draws `blur`. Or a background of the library: `"mesh"`, `"topo"`, `"stars"`, `"flow"`, `"rain"`, `"plasma"`, `"grain"`, `"sky"`, `"weather"`, `"load"`, `"artmesh"`, as a name or as `{"type": ..., "colors": ..., "source": ..., "value": ..., "condition": ..., "artwork": ...}` (`vestal docs styling`, Backgrounds). |
 | `backgroundFPS` | integer | `30` | Frames a second of the aurora or a library background, 1 to 60. |
-| `backgroundResolution` | number | per background | The share of the screen's pixels a library background renders at, 0.1 to 1. |
+| `backgroundResolution` | number | per background | The share of the screen's pixels a library background, and on Linux the aurora, renders at, 0.1 to 1. |
 | `dim` | number | `0.5` on Linux, none on macOS | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `"aurora"` and `"blur"` (the aurora draws over it). Higher hides more of what is behind: about `0.75` to `0.85` keeps busy windows (a terminal full of text) from showing through. macOS by default draws no extra tint (the HUD material's own); set, it lays `bg` at this opacity over the material. On Linux, with the default `backdrop` `"self"`, it is laid over vestal's own blur of the screen, and any value works. Without `dim`, vestal also darkens that blur to at most 30% brightness, so that text stays readable over a white window; with a light palette, or `dim` set, it does not. With `"compositor"` it is how opaque the window is over the compositor's blur: Hyprland can't set blur strength per layer, so this is the knob for the dashboard alone, and below Hyprland's `ignore_alpha` (0.3 by default, `programs.vestal.hyprland.ignoreAlpha`) Hyprland doesn't blur behind the tint (only behind the aurora's ribbons, where they are opaque enough); check-config warns. Outside 0 to 1 it is clamped, with a warning. Put it in a `platform` block to set one OS only. |
 | `backdrop` | string | `"self"` on Linux | Linux only; macOS ignores it (the window's HUD material always blurs). What is behind the dashboard for `"aurora"` and `"blur"`. `"self"`: right before it shows, vestal captures the output it is about to cover (the compositor's focused one, over the `ext-image-copy-capture-v1` or `wlr-screencopy-unstable-v1` protocol: Hyprland, sway, river, niri and most wlroots compositors), blurs the picture itself on the GPU as heavily as the macOS HUD material (`blur`), a little more saturated and darker, and draws it in an opaque window under `bg` at `dim` and the aurora. The picture is taken once per show, so windows that change behind the dashboard don't show through while it is up. `"compositor"`: a translucent window over whatever blur the compositor adds (Hyprland: the `blur` layer rule, which the Home Manager module adds only for this value). `"none"`: translucent, no blur asked for. When the compositor can't capture the screen (no protocol, several outputs and no way to learn the focused one, a rotated output, a failed or slow capture), a show falls back to `"compositor"`, logged once; with the Home Manager module's rules that is a translucent window without blur (the module adds Hyprland's `blur` rule only for an explicit `"compositor"`). |
 | `blur` | number | `48` | Linux, `backdrop` `"self"`: the blur's radius in points (about twice the Gaussian's standard deviation; scaled by the output's scale). `0` to `200`, clamped with a warning. Takes effect at the next show. |
@@ -463,7 +463,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 
 | Type | Main fields (defaults) | |
 |---|---|---|
-| `stack` | `children`, `gap` (8), `align` (`start`; `center`, `end`, `stretch`), `justify` (`start`; `center`, `end`, `between`), `hideEmpty` (`false`) | Children top to bottom. `hideEmpty`: the first child is a heading, and the stack is hidden when no other child is drawn. |
+| `stack` | `children`, `gap` (8), `align` (`start`; `center`, `end`, `stretch`), `justify` (`start`; `center`, `end`, `between`), `hideEmpty` (`false`) | Children top to bottom. `hideEmpty`: the first child is a heading, and the stack is hidden when no other child is drawn, or they draw nothing to see. |
 | `row` | as `stack`; `align` defaults to `center` and also takes `baseline` | Children left to right. |
 | `grid` | `children`, `columns` (2: a count, or a list of `{width: number \| "fill" \| "fit", align}`), `gap` (12), `rowGap` (`gap`) | Children row by row in aligned columns. |
 | `list` | `items` (expr, or a JSON array), `filter`, `sortBy` (expr), `reverse`, `limit`, `row` (a widget; `.` is the item), `rowId` (expr, default the index), `direction` (`column`; `row`, `grid`), `columns` (2), `gap` (8), `empty` (text or widget; default hide) | An array as rows. Give `rowId` a real id (`.url`, `.id`) so a refresh redraws only the rows that changed. |
@@ -487,7 +487,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 | `heatmap` | `values` (expr: numbers, `null` is an empty cell), `rows` (7), `direction` (`columns`; `rows`), `cell` (8), `gap` (2), `radius` (2), `scale` (`["accent@0.2", "accent"]`), `steps`, `min`, `max`, `trackColor` (`track`), `placeholder` | A grid of cells colored by value (contributions style). |
 | `timeline` | `from`, `to` (times: epoch seconds or ISO 8601; today), `items` (expr: `{start, end, label, color}`), `now` (true), `nowColor` (`accent`), `color` (`accent`), `height` (36), `placeholder` | A time axis with items as bars (no `end`: a marker), tick labels in the clock's 12 or 24 hour setting, and a line at the current time. |
 | `image` | `src` (text: a path or http(s) URL), `width` (48), `height` (48), `fit` (`cover`; `contain`), `radius` (6) | A picture; a URL is fetched once into the cache. Missing: an empty rounded rectangle. |
-| `analog` | `size` (236), `ticks` (`hours`; `none`, `minutes`, `dots`), `seconds` (`false`; `"step"`, `"sweep"`), `dateWindow` (false), `numerals` (false), `zone` (the system's), `color`, `faceColor`, `nightFaceColor`, `secondsColor` (`bad`), `pivotColor` (`accent`) | A round clock the UI draws and runs itself, only while shown. |
+| `analog` | `size` (236), `ticks` (`hours`; `none`, `minutes`, `dots`), `seconds` (`false`; `"step"`, `"sweep"`), `dateWindow` (false), `numerals` (false), `tz` (the system's), `color`, `faceColor`, `nightFaceColor`, `secondsColor` (`bad`), `pivotColor` (`accent`) | A round clock the UI draws and runs itself, only while shown. |
 | `flip` | `text`, `small`, `size` (90), `smallSize` (40), `color`, `tileColor`, `animate` (true) | Split-flap tiles; a changed character folds over. |
 | `matrix` | `text`, `cells` (`dots`; `segments`), `size` (84), `color` (`cyan`), `offColor` | A dot matrix or seven-segment display of the text; unlit cells faintly visible. |
 | `moon` | `phase` (0 new, 0.5 full, 1 new; an expression), `size` (22), `color` (`#e8e4d4`), `trackColor` (`text` at 8%) | The moon's phase: the lit part of a disc, right side while waxing, left while waning. |
@@ -699,7 +699,9 @@ Every action also takes `hide: true` or `false` to override the last column. `ve
 
 ## Presets
 
-The eight original widget types are built-in templates that keep their names, parameters and meaning ([Older configs](#older-configs)). They are written in the config language (`vestal docs preset/<name>` prints each one's JSON, and `vestal print-config --expanded` what an instance becomes). New configs can use them, or build the same things from the primitives. Each preset sets its own space before it: 28 points before `systemBar` and `claudeUsage`, 20 before `media`, 24 before the sections, none before `clock`.
+Every preset but `clock` takes `title`, a header drawn over it that hides with it (on `containers` it is a label), and the ones that bring their own source take `refresh`: see "Options they share" in `vestal docs presets`.
+
+The eight original widget types are built-in templates that keep their names, parameters and meaning ([Older configs](#older-configs)). They are written in the config language (`vestal docs preset/<name>` prints each one's JSON, and `vestal print-config --expanded` what an instance becomes). New configs can use them, or build the same things from the primitives. The original ones set their own space before them: 28 points before `systemBar` and `claudeUsage`, 20 before `media`, 24 before the sections, none before `clock`; of the others only `aiUsage` does (14).
 
 Two behaviors link separate widgets; a small legacy adapter keeps them, and reports each as an `info` finding with code `legacy`: the first `systemBar` in the default view whose privacy item shows gets the key `p`; and every `systemHealth` host with a `url` gets a source named `host:<name>` (`{"type": <provider>, "url": …, "refresh": <interval>}`), which any widget can read.
 
@@ -761,7 +763,7 @@ The next events from a calendar source. With `days` above 1 on the source, a sma
 | Key | Type | Default | |
 |---|---|---|---|
 | `source` | string | required | A `calendar` source, or a `command`, `http` or `file` source whose JSON is the same list of events (see [calendar](#calendar)). |
-| `maxEvents` | integer, at least 1 | `5` | At most this many events. |
+| `limit` | integer, at least 1 | `5` | At most this many events. `maxEvents` is its older name. |
 | `title` | string | `"Today"` | Section title. |
 | `hour12` | boolean | `false` | Start times as `1:46 PM` instead of `13:46`. |
 
@@ -841,7 +843,7 @@ Cities side by side: the time there, a sun or moon for day or night, the offset 
 
 | Key | Type | Default | |
 |---|---|---|---|
-| `cities` | list of `{label, zone}` | San Francisco, New York, London, Tokyo | IANA zones; unknown ones are skipped. |
+| `cities` | list of `{label, tz}` | San Francisco, New York, London, Tokyo | IANA zones; unknown ones are skipped. |
 | `workHours` | list of two numbers | `[9, 18]` | The city's own working hours. |
 | `columns` | integer | `4` | Cities per row. |
 | `hour12` | boolean | `false` | 12-hour times. |
@@ -914,6 +916,7 @@ Symbol, name, a day's line, price and 24-hour change per coin (CoinGecko, no key
 
 | Key | Type | Default | |
 |---|---|---|---|
+| `coins` | list of strings | `bitcoin`, `ethereum`, `solana` | CoinGecko ids, when there is no `source`. |
 | `source` | source | `coingecko` pack | A `coingecko` source: `[{id, symbol, name, price, currency, change24h, history}]`. |
 | `limit` | integer | `8` | Rows. |
 | `currency` | string | `"auto"` | Written before each price. `auto`: the sign of the data's currency. |
@@ -924,6 +927,7 @@ Symbol, the session's line, last price and day change per stock, and the market 
 
 | Key | Type | Default | |
 |---|---|---|---|
+| `symbols` | list of strings | five large caps | Tickers, when there is no `source`. |
 | `source` | source | `yahooQuotes` pack | A `yahooQuotes` source: `[{symbol, last, change, history, time}]`. |
 | `limit` | integer | `8` | Rows. |
 | `header` | boolean | `true` | The Symbol / Last / Day row. |
@@ -973,7 +977,7 @@ A strip of `weeks` (5) days per habit from a JSON file `{"habits": [{"name", "co
 
 ### Helpers
 
-`claudeItem` (an icon and `session% / weekly%` of a `claude` or `codex` source), `aiWindow` (one of `aiUsage`'s cells), `aiPlanService` (one block of `aiPlan`) and `hostDetail` (a host's popup: CPU, RAM, GPU, pools or mounts, network and services) are the presets' building blocks; `foyer` is the source template described under [sources](#source-templates).
+`claudeItem` (an icon and `session% / weekly%` of a `claude` or `codex` source), `aiService` (one service of `aiUsage`), `aiWindow` (one of its windows), `aiPlanService` (one block of `aiPlan`) and `hostDetail` (a host's popup: CPU, RAM, GPU, pools or mounts, network and services) are the presets' building blocks; `foyer` is the source template described under [sources](#source-templates).
 
 ### System presets
 

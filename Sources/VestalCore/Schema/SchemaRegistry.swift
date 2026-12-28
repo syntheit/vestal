@@ -123,10 +123,6 @@ public enum SchemaRegistry {
         return result
     }
 
-    public static func widgetType(_ name: String) -> SchemaEntityType? {
-        widgetTypes.first { $0.name == name || $0.aliases.contains(name) }
-    }
-
     /// A shape by name. Traps on a name that isn't declared (a programming
     /// error, caught by the tests).
     public static func shape(_ name: String) -> SchemaShape {
@@ -219,8 +215,8 @@ public enum SchemaRegistry {
                       examples: [.int(20)],
                       "Frames a second of the aurora or a library background. Lower is cheaper."),
             SchemaKey("backgroundResolution", .number, since: "0.4", examples: [.double(0.5)],
-                      "The share of the screen's pixels a library background renders at, 0.1 to 1; it is scaled up to fit. "
-                      + "Default: per background, from 0.25 (mesh, plasma) to 0.9 (grain)."),
+                      "The share of the screen's pixels a library background, and on Linux the aurora, renders at, 0.1 to 1; it is "
+                      + "scaled up to fit. Default: per background, from 0.25 (mesh, plasma) to 0.9 (grain)."),
             SchemaKey("palettes", .map(.shape("palette")), since: "0.4",
                       examples: [.object(["ember": .object(["extends": .string("tokyo-night"), "colors": .object(["accent": .string("#ff9e64")])])])],
                       "User palettes: name → extends and colors."),
@@ -568,7 +564,7 @@ public enum SchemaRegistry {
             SchemaKey("source", .string, required: true, examples: [.string("calendar")],
                       "A calendar source, or a command or http source whose JSON is the same list of events."),
             SchemaKey("maxEvents", .integer(minimum: 1), default: .int(OriginalWidgets.maxEvents), examples: [.int(3)],
-                      "At most this many events."),
+                      "The older name of limit."),
             title("Today"),
         ]),
         SchemaEntityType("systemHealth", "CPU, memory, temperature and uptime of hosts.", keys: [

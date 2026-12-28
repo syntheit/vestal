@@ -67,7 +67,7 @@ class NodeView {
 
     /// For subclasses that aren't a node (stage, scrim, card).
     init(chrome id: String, context: RenderContext) {
-        self.node = RenderNode(id: id, .spacer(.init()))
+        self.node = RenderNode(id: id, .unknown(type: ""))
         self.context = context
         self.padding = .zero
         widget = NodeWidget.make(for: self)
@@ -95,7 +95,7 @@ class NodeView {
         case .text(let text):
             attachLabel(text)
         case .unknown:
-            attachLabel(RenderNode.Text(text: node.alt ?? "", color: "subtle"))
+            attachLabel(node.altText)
         case .analog(let analog):
             startAnalog(analog)
         case .flip(let flip):

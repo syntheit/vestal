@@ -132,7 +132,7 @@ extension RenderCommands {
             return .object(o)
         })
         if options.json {
-            return Output(status: 0, stdout: AnyJSON.object(report).prettyPrinted() + "\n", stderr: prepared.notes)
+            return Output(status: 0, stdout: AnyJSON.object(report).canonicalText(indent: 2) + "\n", stderr: prepared.notes)
         }
         return Output(status: 0, stdout: explainText(report), stderr: prepared.notes)
     }
@@ -171,8 +171,8 @@ extension RenderCommands {
                     + " [\(o["id"]?.stringValue ?? "")] \(o["field"]?.stringValue ?? ""): \(o["message"]?.stringValue ?? "")\n"
             }
         }
-        if let resolved = report["resolved"] { out += "resolved\n" + resolved.prettyPrinted() + "\n" }
-        if let written = report["written"] { out += "written\n" + written.prettyPrinted() + "\n" }
+        if let resolved = report["resolved"] { out += "resolved\n" + resolved.canonicalText(indent: 2) + "\n" }
+        if let written = report["written"] { out += "written\n" + written.canonicalText(indent: 2) + "\n" }
         return out
     }
 }
@@ -191,12 +191,9 @@ extension RenderPass {
         let id = "\(view)/\(RenderPass.encode(widgetKey))"
         if case .string(let name)? = w["source"] {
             out["source"] = .string(name)
-            out["meta"] = data.meta(name)?.anyJSON ?? .null
-            let value = data.data(name)
-            scope.dot = value ?? .null
-            scope.vars["data"] = value ?? .null
-            scope.vars["meta"] = data.meta(name) ?? .null
-            if value == nil && w["loading"]?.stringValue != "show" && w["loading"]?.objectValue == nil {
+            let loaded = bindSource(name, in: &scope)
+            out["meta"] = scope.vars["meta"]?.anyJSON ?? .null
+            if !loaded && w["loading"]?.stringValue != "show" && w["loading"]?.objectValue == nil {
                 out["stoppedAt"] = .string("source \"\(name)\" has no data yet (loading: hide)")
                 return out
             }

@@ -22,8 +22,8 @@ import Foundation
 
 public enum SourceCommands {
     public typealias Output = ConfigCommands.Output
-    /// Sends a request to the running instance with a timeout (IPCClient).
-    public typealias Client = (IPCRequest, TimeInterval) throws -> IPCResponse
+    /// Sends a request to the running instance (IPCClient).
+    public typealias Client = (IPCRequest) throws -> IPCResponse
 
     // MARK: sources
 
@@ -49,7 +49,7 @@ public enum SourceCommands {
         }
         var listing: [IPCSourceInfo]?
         if target(configPath, environment: environment, home: home, client: client).instance {
-            if let response = try? client(IPCRequest(.sources), 5), response.ok { listing = response.sources ?? [] }
+            if let response = try? client(IPCRequest(.sources)), response.ok { listing = response.sources ?? [] }
         }
         if listing == nil {
             switch load(configPath, environment: environment, home: home) {
@@ -135,16 +135,11 @@ public enum SourceCommands {
         if !options.local && target.instance {
             let request = IPCRequest(.fetch, source: options.name, raw: options.raw ? true : nil,
                                      cached: options.cached ? true : nil, timeout: options.timeout)
-            let wait = (options.timeout ?? IPC.defaultFetchTimeout) + 5
             do {
-                let response = try client(request, wait)
+                let response = try client(request)
                 if response.ok { return print(response.data ?? .null, options: options) }
                 let message = response.error ?? "fetch failed"
-                // An older instance doesn't know `fetch`: fetch
-                // here instead.
-                if !message.hasPrefix("unknown command") {
-                    return failure(message, code: response.code == IPCResponse.notFound ? 4 : 1, options: options)
-                }
+                return failure(message, code: response.code == IPCResponse.notFound ? 4 : 1, options: options)
             } catch IPCError.notRunning {
                 // Below, in this process.
             } catch {
@@ -179,7 +174,7 @@ public enum SourceCommands {
         switch result {
         case .success(let fetched):
             var output = printData(fetched.data, source: source, config: config, options: options)
-            if let info = fetched.info { output.stderr += "vestal: \(options.name): \(secrets.scrub(info))\n" }
+            if let info = fetched.info { output.stderr += "vestal: \(options.name): \(info)\n" }
             return output
         case .failure(let error):
             return failure("\(options.name): \(error.description)", code: 1, options: options)
@@ -189,18 +184,9 @@ public enum SourceCommands {
     // MARK: Output
 
     private static func printData(_ data: Data, source: SourceConfig, config: Config, options: FetchOptions) -> Output {
-        if options.raw {
-            if source.parse == "raw" && !options.shape { return Output(status: 0, stdout: String(decoding: data, as: UTF8.self)) }
-            guard let json = SourceData.json(data, parse: source.parse) else {
-                return failure("\(options.name): not valid JSON", code: 1, options: options)
-            }
-            return print(json, options: options)
-        }
-        do {
-            return print(try SourceData.transformed(data, source: source, expressions: SourceExpressions(config: config)),
-                         options: options)
-        } catch {
-            return failure("\(options.name): \(AppRuntime.describe(error))", code: 1, options: options)
+        switch SourceData.fetched(data, source, raw: options.raw, .forConfig(config)) {
+        case .success(let value): return print(value, options: options)
+        case .failure(let error): return failure("\(options.name): \(error.message)", code: 1, options: options)
         }
     }
 
@@ -210,7 +196,7 @@ public enum SourceCommands {
             return Output(status: 0, stdout: options.json ? SourceShape.jsonText(lines) : SourceShape.text(lines))
         }
         if options.raw, case .string(let text) = value { return Output(status: 0, stdout: text) }
-        return Output(status: 0, stdout: value.prettyPrinted() + "\n")
+        return Output(status: 0, stdout: value.canonicalText(indent: 2) + "\n")
     }
 
     private static func failure(_ message: String, code: Int32, options: FetchOptions) -> Output {
@@ -309,7 +295,7 @@ public enum SourceCommands {
     /// nothing runs.
     private static func isRunningConfig(_ path: String, home: String, client: Client) -> Bool {
         guard path != "-" else { return false }
-        guard let response = try? client(IPCRequest(.status), 5), let running = response.status?.configPath else {
+        guard let response = try? client(IPCRequest(.status)), let running = response.status?.configPath else {
             return false
         }
         let expanded = CommandRunner.expandTilde(path, home: home)
@@ -328,7 +314,7 @@ public enum SourceCommands {
         var tried: [String: String] = [:]
         var round = 0
         while true {
-            guard let response = try? client(request, 15) else { return nil }
+            guard let response = try? client(request) else { return nil }
             let missing = response.missing ?? []
             let wanted = missing.filter { tried[$0] == nil }
             let left = RenderLoader.seconds(until: deadline)
@@ -346,7 +332,7 @@ public enum SourceCommands {
                     guard left > 0 else { return }
                     var error = "no data yet"
                     do {
-                        let response = try client(IPCRequest(.fetch, source: name, timeout: left), left + 5)
+                        let response = try client(IPCRequest(.fetch, source: name, timeout: left))
                         if let message = response.error {
                             error = RenderLoader.reason(message.hasPrefix("\(name): ") ? String(message.dropFirst(name.count + 2)) : message,
                                                         deadline: deadline, timeout: timeout)
@@ -375,22 +361,20 @@ public enum SourceCommands {
     }
 
     /// One fetch of `source` for a command, as `name`, failing after
-    /// `timeout`. The error holds no secret.
+    /// `timeout`.
     static func fetchOnce(_ source: SourceConfig, name: String, fetcher: LiveFetcher, secrets: SecretStore,
                           timeout: TimeInterval) async -> Result<FetchResult, SourceError> {
         do {
             return .success(try await withTimeout(timeout) {
-                let resolved = try await secrets.resolve(source)
-                if let problem = fetcher.problem(with: resolved) { throw SourceError(problem) }
                 if source.type == "system" {
                     // Two samples 500 ms apart, so CPU and rates are real
-                    _ = try await fetcher.fetchResult(resolved, name: name)
+                    _ = try await secrets.fetch(source, name: name, with: fetcher)
                     try await Task.sleep(nanoseconds: 500_000_000)
                 }
-                return try await fetcher.fetchResult(resolved, name: name)
+                return try await secrets.fetch(source, name: name, with: fetcher)
             })
         } catch {
-            return .failure(SourceError(secrets.scrub(AppRuntime.describe(error))))
+            return .failure(SourceError(AppRuntime.describe(error)))
         }
     }
 
@@ -447,21 +431,14 @@ public enum SourceListing {
     }
 
     /// A `fetch` reply: the data, after `transform` unless `raw`.
-    public static func reply(_ snapshot: SourceSnapshot, source: SourceConfig, raw: Bool,
-                             expressions: SourceExpressions = SourceExpressions()) -> IPCResponse {
-        guard let data = snapshot.data else { return .failure("no data yet") }
-        let value: AnyJSON
-        if raw {
-            guard let json = SourceData.json(data, parse: source.parse) else { return .failure("not valid JSON") }
-            value = json
-        } else {
-            do {
-                value = try SourceData.transformed(data, source: source, expressions: expressions)
-            } catch {
-                return .failure(AppRuntime.describe(error))
-            }
+    public static func reply(_ name: String, _ snapshot: SourceSnapshot, source: SourceConfig, raw: Bool,
+                             environment: ExprEnvironment = .standard) -> IPCResponse {
+        guard let data = snapshot.data else { return .failure("\(name): no data yet") }
+        switch SourceData.fetched(data, source, raw: raw, environment) {
+        case .success(let value):
+            return IPCResponse(ok: true, message: snapshot.info, data: value, fetchedAt: snapshot.fetchedAt)
+        case .failure(let error): return .failure("\(name): \(error.message)")
         }
-        return IPCResponse(ok: true, message: snapshot.info, data: value, fetchedAt: snapshot.fetchedAt)
     }
 
     /// The table, then one line per source with an
@@ -494,7 +471,7 @@ public enum SourceListing {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .secondsSince1970
         guard let data = try? encoder.encode(sources), let tree = AnyJSON.decode(data) else { return "[]\n" }
-        return tree.prettyPrinted() + "\n"
+        return tree.canonicalText(indent: 2) + "\n"
     }
 }
 
@@ -554,7 +531,7 @@ public enum SourceShape {
             if let length = line.length { object["length"] = .int(length) }
             return .object(object)
         }
-        return AnyJSON.array(items).prettyPrinted() + "\n"
+        return AnyJSON.array(items).canonicalText(indent: 2) + "\n"
     }
 
     static func describe(_ sample: AnyJSON) -> String {

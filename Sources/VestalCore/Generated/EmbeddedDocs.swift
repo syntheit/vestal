@@ -1129,7 +1129,7 @@ Every source (named, built-in, inline and the `host:<name>` of a `systemHealth` 
 
 `vestal fetch <name> [--config <path>] [--raw] [--shape] [--json] [--cached] [--local] [--timeout <duration>] [--allow-commands] [--no-network]`
 
-Fetches a source now and prints its data, after `transform`, as pretty JSON with sorted keys. It asks the running instance when there is one; `--local` fetches in this process (a draft always does). `--raw`: the data before `transform`. `--cached`: the last data, without fetching; the cache is kept by source name, so it may come from an older definition or another config. `--shape`: an outline of every path with its type and a sample value (`--shape --json`: `[{"path", "types", "nullable", "count", "sample"}]`). Exit 1 when the fetch fails (the error, with secrets scrubbed, on stderr), 4 for an unknown source.
+Fetches a source now and prints its data, after `transform`, as pretty JSON with sorted keys and whole numbers above 2^53 rounded, as widgets see them. It asks the running instance when there is one; `--local` fetches in this process (a draft always does). `--raw`: the data before `transform`, with whole numbers exact. `--cached`: the last data, without fetching; the cache is kept by source name, so it may come from an older definition or another config. `--shape`: an outline of every path with its type and a sample value (`--shape --json`: `[{"path", "types", "nullable", "count", "sample"}]`). `--timeout`: how long the source may take (30 s); the running instance stops at 5 minutes. Exit 1 when the fetch fails (the error, with secrets scrubbed, on stderr), 4 for an unknown source.
 
 ## Writing a config
 
@@ -1255,7 +1255,7 @@ Decoding is permissive, and nothing in the config stops vestal from starting:
 - A value of the wrong JSON type counts as absent, and the key's default applies (not the built-in layer's value, which the merge already replaced).
 - A count below 1 counts as absent.
 - An entry that can't be used is dropped by itself: a source or widget without `type`, a host without `name` (only a local host may omit it), a world clock without `label` or `tz`, an item without `label`.
-- A file that is not valid JSON, or whose top level is not an object, is ignored whole; the defaults apply. A trailing comma is invalid on every OS; a UTF-8 byte order mark is fine.
+- A file that is not valid JSON, or whose top level is not an object, is ignored whole; the defaults apply. A trailing comma is invalid on every OS; a UTF-8 byte order mark is fine. When an object has the same key twice, the last one counts, as in jq, and `check-config` warns.
 
 `vestal check-config` reports every one of these, with an RFC 6901 pointer into your file, the layer, a line and column, and a did-you-mean where one fits. `--json` gives the same as data.
 
@@ -2106,6 +2106,13 @@ Every preset ships a sample (its config and data, drawn by `vestal gallery`): `v
 
 A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole (a preset that came after 0.5.0 gives way without it).
 
+## Options they share
+
+- `title` draws a header with a rule over the preset, as a [`section`](#section) around it would, and hides with it: `{"type": "watchlist", "title": "Stocks"}`. It is text and can read the preset's data (`"Reviews ({{ length }})"`). Exceptions: on `containers`, `title` is the label before its badges, and `clock` has none. `agendaList`, `systemHealth`, `keyValueList` and `weatherCard` have a title by default; `"title": ""` leaves the header of any other preset out.
+- `refresh` is how often a preset asks the source it brings: `{"type": "headlines", "refresh": "1h"}`. `headlines`, `cryptoTicker`, `watchlist`, `homeAssistant`, `containers`, `tailnet`, `backups`, `reviewQueue`, `ciStatus`, `commitActivity`, `flakeInputs`, `todoFile`, `habits`, `topProcesses`, `media` and `nowPlaying` take it. It does nothing for a source of your own (`source`), which has its own `refresh`; `check-config` warns about that on `headlines`, `cryptoTicker` and `watchlist`, as about `coins` and `symbols`.
+- `source` replaces the source a preset reads. `uptimeMonitors` and `transfers` bring none, so they need it.
+- `limit` is how many rows to show, and `tz` an IANA time zone, wherever a preset has them. The older names `maxEvents` (`agendaList`), `count` (`topProcesses`) and `zone` (`worldClocks`, `clockAnalog`, and the `analog` widget) keep working; with both, `limit` and `tz` win.
+
 ## General-purpose
 
 ### `section`
@@ -2216,19 +2223,19 @@ programs.vestal.settings.views.main.children = [ { type = "networkRates"; sample
 
 ### `topProcesses`
 
-The busiest processes by CPU: name, CPU in percent of one core (`warn`-colored from `warn`), resident memory and a bar. It reads its own `system` source with `processes` set to `count`, so no process is read for configs that don't place it. Linux shows every process but kernel threads; macOS shows the current user's processes only (system daemons are not visible). The first reading after a start ranks by memory: CPU needs two.
+The busiest processes by CPU: name, CPU in percent of one core (`warn`-colored from `warn`), resident memory and a bar. It reads its own `system` source with `processes` set to `limit`, so no process is read for configs that don't place it. Linux shows every process but kernel threads; macOS shows the current user's processes only (system daemons are not visible). The first reading after a start ranks by memory: CPU needs two.
 
 | Parameter | Default | |
 |---|---|---|
-| `count` | `5` | Processes shown, at most 20. |
+| `limit` | `5` | Processes shown, at most 20. |
 | `warn` | `70` | The CPU percentage from which a row is `warn`-colored. |
 
 ```json
-{ "type": "topProcesses", "count": 8 }
+{ "type": "topProcesses", "limit": 8 }
 ```
 
 ```nix
-programs.vestal.settings.views.main.children = [ { type = "topProcesses"; count = 8; } ];
+programs.vestal.settings.views.main.children = [ { type = "topProcesses"; limit = 8; } ];
 ```
 
 ### `batteryPower`
@@ -2420,7 +2427,7 @@ What a music player is playing, with play/pause (click the icon) and the output 
 
 ### `agendaList`
 
-The next `maxEvents` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
+The next `limit` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
 
 ### `systemHealth`
 
@@ -2444,20 +2451,20 @@ Claude and Codex plan usage in one row: each service's 5-hour and weekly windows
 
 ### `worldClocks`
 
-Cities side by side: the time there, a sun or moon for day (07:00 to 19:00) or night, the offset from here (`+5h`, `−3h`, `local`) and `· working` in green while it is working hours in that city. `cities` is `[{label, zone}]` with IANA zones (a zone that isn't known is skipped, a label repeated shows once); the default is San Francisco, New York, London and Tokyo. The zones come from the system's time zone database, on Linux too (the Nix build points Foundation at tzdata).
+Cities side by side: the time there, a sun or moon for day (07:00 to 19:00) or night, the offset from here (`+5h`, `−3h`, `local`) and `· working` in green while it is working hours in that city. `cities` is `[{label, tz}]` with IANA zones (a zone that isn't known is skipped, a label repeated shows once); the default is San Francisco, New York, London and Tokyo. The zones come from the system's time zone database, on Linux too (the Nix build points Foundation at tzdata).
 
 | Parameter | Default | |
 |---|---|---|
-| `cities` | four cities | `[{label, zone}]`. |
+| `cities` | four cities | `[{label, tz}]`. |
 | `workHours` | `[9, 18]` | The city's own hours that count as working. |
 | `columns` | `4` | Cities per row. |
 | `hour12` | `false` | 12-hour times with AM/PM. |
 
 ```json
-{ "type": "worldClocks", "cities": [{ "label": "Lisbon", "zone": "Europe/Lisbon" }, { "label": "Sydney", "zone": "Australia/Sydney" }], "workHours": [8, 17], "columns": 2 }
+{ "type": "worldClocks", "cities": [{ "label": "Lisbon", "tz": "Europe/Lisbon" }, { "label": "Sydney", "tz": "Australia/Sydney" }], "workHours": [8, 17], "columns": 2 }
 ```
 
-Under Home Manager: `programs.vestal.settings.widgets.world = { type = "worldClocks"; cities = [ { label = "Lisbon"; zone = "Europe/Lisbon"; } ]; };`
+Under Home Manager: `programs.vestal.settings.widgets.world = { type = "worldClocks"; cities = [ { label = "Lisbon"; tz = "Europe/Lisbon"; } ]; };`
 
 ### `sunMoon`
 
@@ -2759,22 +2766,17 @@ A row per coin: symbol, name, a day's line (green up, red down) with its area, t
 
 | Parameter | Default | |
 |---|---|---|
+| `coins` | Bitcoin, Ethereum, Solana | CoinGecko coin ids, in the order to show. For the pack; a `source` of your own has its own. |
 | `source` | `coingecko` pack | A `coingecko` source, or any with `[{id, symbol, name, price, change24h, history}]`, and a `currency` code (`eur`) in each row for its sign. |
 | `limit` | `8` | Rows. |
 | `currency` | `auto` | Written before each price. `auto` follows the data's currency, which is the pack's `currency`: `$`, `€`, `£`, or the code (`CHF 84,000`); `$` when the data names none. |
 
 ```json
-{
-  "version": 1,
-  "sources": { "coins": { "type": "coingecko", "coins": ["bitcoin", "ethereum", "monero"] } },
-  "widgets": { "crypto": { "type": "cryptoTicker", "source": "coins" } },
-  "views": { "main": { "children": ["crypto"] } }
-}
+{ "type": "cryptoTicker", "title": "Crypto", "coins": ["bitcoin", "ethereum", "monero"] }
 ```
 
 ```nix
-programs.vestal.settings.sources.coins = { type = "coingecko"; coins = [ "bitcoin" "ethereum" ]; };
-programs.vestal.settings.widgets.crypto = { type = "cryptoTicker"; source = "coins"; };
+programs.vestal.settings.widgets.crypto = { type = "cryptoTicker"; coins = [ "bitcoin" "ethereum" ]; };
 ```
 
 ### `watchlist`
@@ -2783,22 +2785,17 @@ A short stock list: symbol, the session's line, the last price and the day's cha
 
 | Parameter | Default | |
 |---|---|---|
+| `symbols` | five large caps | Tickers, in the order to show. For the pack; a `source` of your own has its own. |
 | `source` | `yahooQuotes` pack | A `yahooQuotes` source, or any with `[{symbol, last, change, history, time}]`. |
 | `limit` | `8` | Rows. |
 | `header` | `true` | The header row. |
 
 ```json
-{
-  "version": 1,
-  "sources": { "quotes": { "type": "yahooQuotes", "symbols": ["AAPL", "MSFT", "VWRL.L"] } },
-  "widgets": { "stocks": { "type": "watchlist", "source": "quotes" } },
-  "views": { "main": { "children": ["stocks"] } }
-}
+{ "type": "watchlist", "symbols": ["AAPL", "MSFT", "VWRL.L"], "refresh": "15m" }
 ```
 
 ```nix
-programs.vestal.settings.sources.quotes = { type = "yahooQuotes"; symbols = [ "AAPL" "MSFT" ]; };
-programs.vestal.settings.widgets.stocks = { type = "watchlist"; source = "quotes"; };
+programs.vestal.settings.widgets.stocks = { type = "watchlist"; symbols = [ "AAPL" "MSFT" ]; };
 ```
 
 ### `homeAssistant`
@@ -3020,9 +3017,13 @@ programs.vestal.settings.widgets.habits = { type = "habits"; weeks = 8; };
 
 An icon (`icon`, default `hourglass`) and `session% / weekly%` of a `claude` or `codex` source; the system bar and `claudeUsage` use it.
 
+### `aiService`
+
+One service of `aiUsage`: `name` and `color`, reading the `claude` or `codex` shape of the widget's `source`.
+
 ### `aiWindow`
 
-One of `aiUsage`'s cells: `label`, `window` (an expression such as `.session`) and `color`.
+One window of `aiService`: `label`, `window` (an expression such as `.session`) and `color`.
 
 ### `aiPlanService`
 
@@ -3030,7 +3031,7 @@ One of `aiPlan`'s blocks: `name`, `color`, `plan` and `hour12`, reading the `cla
 
 ### `clockAnalog`, `clockFlip`, `clockMatrix`, `clockRing`
 
-The drawn faces of `clock` (above), as widgets of their own: `clockAnalog` (`size`, `ticks`, `seconds`, `dateWindow`, `numerals`, `zone`, `date`), `clockFlip` (`size`, `seconds`, `animate`, `hour12`, `date`), `clockMatrix` (`size`, `cells`, `color`, `seconds`, `hour12`, `date`) and `clockRing` (`size`, `span`, `hour12`); `hour12` takes `true`, `false` or `"auto"`, and `date: "none"` hides the date line (the clock's `date` parameter reaches them). `clock` picks one with its `face` param; a size of 0 is the face's own.
+The drawn faces of `clock` (above), as widgets of their own: `clockAnalog` (`size`, `ticks`, `seconds`, `dateWindow`, `numerals`, `tz`, `date`), `clockFlip` (`size`, `seconds`, `animate`, `hour12`, `date`), `clockMatrix` (`size`, `cells`, `color`, `seconds`, `hour12`, `date`) and `clockRing` (`size`, `span`, `hour12`); `hour12` takes `true`, `false` or `"auto"`, and `date: "none"` hides the date line (the clock's `date` parameter reaches them). `clock` picks one with its `face` param; a size of 0 is the face's own.
 
 ### `hostDetail`
 
@@ -3106,7 +3107,7 @@ A UI in any language or toolkit can draw vestal: it connects to the running inst
 vestal subscribe [--view <name>] [--while-hidden] [--role ui|observer|control] [--control] [--minor <n>] [--input]
 ```
 
-It prints every message the instance sends, one JSON object per line, until the instance hangs up or Ctrl-C. It subscribes as an `observer` unless `--role` says otherwise. `--input` sends the JSON lines you type on stdin (`{"cmd":"key","key":"2"}`) to the instance; they count only for the primary `ui` or with `--control`. `--view` asks for that view (it implies `--control`; the switch happens while the dashboard is shown). Exit 0 when the instance ends the stream, 1 when none runs or it sent an `error`, 4 for an unknown view.
+It prints every message the instance sends, one JSON object per line, until the instance hangs up or Ctrl-C. It subscribes as an `observer` unless `--role` says otherwise. `--input` sends the JSON lines you type on stdin (`{"cmd":"key","key":"2"}`) to the instance; they count only for the primary `ui` or with `--control`. `--view` asks for that view (it implies `--control`; the switch happens while the dashboard is shown). Exit 0 when the instance ends the stream, 1 when none runs or it ended the stream with an `error`, 4 for an unknown view.
 
 Any vestal instance serves subscribers, including one without a window (`vestal daemon --headless`): it still evaluates the dashboard while it is "shown" (`vestal show`), so a UI in another process can draw it.
 
@@ -3114,7 +3115,7 @@ Any vestal instance serves subscribers, including one without a window (`vestal 
 
 - The instance's unix socket: `$XDG_RUNTIME_DIR/vestal.sock` on Linux (else `/run/user/<uid>/vestal.sock`, else `vestal-<uid>.sock` in the temporary directory); `vestal-<uid>.sock` in the per-user temporary directory on macOS. The instance logs the path when it starts.
 - Only the owner's processes get in: the socket is `0600` and both ends check the peer's uid.
-- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none.
+- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. Keys the instance doesn't know are ignored. A known one of the wrong type is refused with an error: `"at": "2020"`, or a `protocol` that is not a list. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none.
 
 ## Subscribing
 
@@ -3126,14 +3127,14 @@ Any vestal instance serves subscribers, including one without a window (`vestal 
 |---|---|---|
 | `role` | `observer` | `ui` draws the dashboard; `observer` watches (status bars, debuggers); `control` is an observer with `control: true`. |
 | `protocol` | `[1]` | The major versions the client speaks. Without `1`: an `error` message, and the connection closes. |
-| `minor` | `1` | The minor version the client understands (the current one is `3`); newer node types come as `text` with their `alt`. A client that draws `bars`, `stackedBar`, `heatmap`, `timeline` and `image` asks for `1`; one that also draws `analog` and `flip` asks for `2`; `3` adds the `analog` value `ticks: "dots"` and field `nightFaceColor`, the node types `moon` and `matrix` (older clients get its `alt`, the phase name) and the `bar` fields `tickOverhang` and `gradient` (an older client draws the bar without them). |
+| `minor` | `0` | The minor version the client understands (the current one is `3`); newer node types come as `text` with their `alt`. A client that draws `bars`, `stackedBar`, `heatmap`, `timeline` and `image` asks for `1`; one that also draws `analog` and `flip` asks for `2`; `3` adds the `analog` value `ticks: "dots"` and field `nightFaceColor`, the node types `moon` and `matrix` (older clients get its `alt`, the phase name) and the `bar` fields `tickOverhang` and `gradient` (an older client draws the bar without them). |
 | `client` | none | A name for logs. |
 | `capabilities` | `[]` | What a `ui` can do: `copy` (set the clipboard), `notify` (show a transient message). A `copy` goes to the primary UI only when it lists `copy`; otherwise vestal's own UI takes it (macOS), or the headless daemon runs `wl-copy`. (`screenshot` delegation is specified but not implemented yet.) |
 | `whileHidden` | `false` | Keep evaluating and sending patches while the dashboard is hidden (debugging). |
 | `control` | `false` | Let an observer's `invoke`, `key`, `hide`, `view` and `page` count. |
 | `view` | none | Switch to this view, as a `view` command right after subscribing (primary UI or control only, while shown). |
 
-The connection then stays open. The server writes one JSON message per line; the client writes commands, one per line.
+The connection then stays open. The server writes one JSON message per line; the client writes commands, one per line of at most 16 KiB. The client must keep its write side open: closing it ends the stream. In a script use `vestal subscribe`.
 
 ## Server messages
 
@@ -3141,11 +3142,11 @@ The connection then stays open. The server writes one JSON message per line; the
 |---|---|
 | `{"type": "hello", "protocol": 1, "minor": 3, "server": "0.5.0 (abc1234)", "os": "linux", "role": "observer", "primary": false}` | First, after `subscribe`. `primary` says whether this subscriber is the primary UI. |
 | `snapshot` | The whole model (`vestal docs render-model`), with this connection's `seq` (1 for the first; every later snapshot or patch adds 1). `visible` in it is `false` for a `whileHidden` subscriber while the dashboard is hidden. |
-| `patch` | Changes since `base` (`vestal docs render-model`). At most one per 50 ms per subscriber; a patch bigger than half a snapshot is sent as a snapshot. |
+| `patch` | Changes since `base` (`vestal docs render-model`). At most one per 50 ms per subscriber; a change bigger than half the last snapshot sent comes as a new snapshot. |
 | `{"type": "visibility", "visible": true, "view": "main"}` | Show or hide the window. The core decides: `vestal toggle`, Escape and actions all go through it. |
 | `{"type": "effect", "effect": "copy", "text": "…"}` | Put the text on the clipboard. |
 | `{"type": "effect", "effect": "notify", "level": "error", "text": "…"}` | An optional transient message, such as a failed `run`. |
-| `{"type": "error", "code": "protocol", "message": "…", "supported": [1]}` | Then the connection closes. Other codes: `request` (a line that isn't a known command, or an unknown `role`), `unavailable` (this instance has no render engine). |
+| `{"type": "error", "code": "protocol", "message": "…", "supported": [1]}` | Then the connection closes, as after `request` (a line that isn't a JSON object, or an unknown `role`) and `unavailable` (this instance has no render engine). After `command` (an unknown command, or one without a field it needs) it stays open. |
 
 While the dashboard is hidden nothing is evaluated and no patches are sent (unless a subscriber set `whileHidden`). On show, every subscriber gets a fresh snapshot, then `visibility`.
 
@@ -3163,12 +3164,12 @@ While the dashboard is hidden nothing is evaluated and no patches are sent (unle
 ## Roles
 
 - The primary UI is the most recent `ui` subscriber still connected. When it disconnects, the previous `ui` subscriber becomes primary.
-- Only the primary UI receives effects, and only its `invoke`, `key`, `hide` and `view` count; another `ui`'s are ignored.
+- Only the primary UI receives effects, and only its `invoke`, `key`, `hide`, `view` and `page` count; another `ui`'s are ignored.
 - Observers get snapshots, patches and visibility; their commands are ignored unless they subscribed with `control: true`. `snapshot` always works.
 
 ## Backpressure
 
-The server never waits for a client. Each connection has its own outbound queue; a client that falls more than 4 MiB behind is disconnected and should reconnect and subscribe again (it gets a fresh snapshot).
+The server never waits for a client. Each connection has its own outbound queue; a client that falls more than 4 MiB behind is disconnected and should reconnect and subscribe again (it gets a fresh snapshot). An instance serves at most 32 subscribers; one more gets `{"error": "busy: too many subscribers", "ok": false}` and the connection closes. Commands such as `toggle` are answered all the same.
 
 ## Writing a UI
 
@@ -3201,8 +3202,8 @@ vestal turns config and data into a resolved tree of nodes, and a UI only draws 
 
 - `protocol` is the major version, `1`. A breaking change bumps it.
 - `minor` counts additive changes (new optional fields, new node types); it is `3`. Minor 1 added `pages` and the `page` input, and the node types `bars`, `stackedBar`, `heatmap`, `timeline` and `image`. Minor 2 added the node types `analog` and `flip`, the `display` role in `theme.fonts` (a client that predates it uses the role's family from `sans`), and the `ring` fields `dot`, `dotColor`, `ticks` and `labels` (a client that predates them draws a plain ring). Minor 3 added the node types `moon` and `matrix`, the `analog` value `ticks: "dots"` and field `nightFaceColor` (a client that predates them draws the dial without dots and one fill), and the `bar` fields `tickOverhang` and `gradient` (a client that predates the fields draws a plain bar).
-- Clients must ignore fields they don't know.
-- A subscriber that declares an older `minor` gets newer node types as `text` nodes carrying their `alt`.
+- Clients must ignore fields and patch ops they don't know, and should draw a node of an unknown type as its `alt`.
+- A subscriber that declares an older `minor`, or none, gets newer node types as `text` nodes carrying their `alt`.
 
 ## Snapshot
 
@@ -3346,10 +3347,9 @@ After a snapshot, changes come as patches:
 | `root` | `node`, `view` | A new root (a view switch or a reload). |
 | `popup` | `popup` (object or `null`) | |
 | `theme` | `theme` | After a reload that changed it. |
-| `views` | `views` | |
 | `diagnostics` | `diagnostics` | The full list. |
 
-The diff runs top-down: a node whose own fields or ordered child ids changed is replaced whole; otherwise its children are compared. Apply ops in order. When `base` isn't the last `seq` you applied, ask for a fresh snapshot.
+The diff runs top-down: a node whose own fields or ordered child ids changed is replaced whole; otherwise its children are compared. Apply ops in order. When `base` isn't the last `seq` you applied, ask for a fresh snapshot. A change of `views` or `pages` comes as a whole snapshot.
 
 ## Diagnostics
 
@@ -3437,7 +3437,7 @@ Keep the data realistic and generic: no personal names, hosts or places beyond a
 2. `vestal gallery --only <name> --out /tmp/gallery` and look at the PNG: nothing empty, clipped or showing placeholders.
 3. `swift test` (SampleTests): every user-facing preset has a sample, every config checks with no errors, and every render has no diagnostics and equals its text tree in `Tests/VestalCoreTests/Fixtures/samples`. `VESTAL_UPDATE_GOLDENS=1 swift test --filter SampleTests` writes that file: read its diff before committing it.
 
-Presets that are only parts of another preset (`claudeItem`, `aiWindow`, `aiPlanService`, `hostDetail`) or a source (`foyer`, `openMeteo`, `github`, the homelab data packs and `hackerNews`, `lobsters`, `rssFeed`, `coingecko`, `yahooQuotes`, `haStates`) have no sample of their own; the samples of the presets that use them cover them (`SampleLibrary.helpers`).
+Presets that are only parts of another preset (`claudeItem`, `aiService`, `aiWindow`, `aiPlanService`, `hostDetail`) or a source (`foyer`, `openMeteo`, `github`, the homelab data packs and `hackerNews`, `lobsters`, `rssFeed`, `coingecko`, `yahooQuotes`, `haStates`) have no sample of their own; the samples of the presets that use them cover them (`SampleLibrary.helpers`).
 
 """#,
         "sources": #"""
@@ -4123,7 +4123,7 @@ programs.vestal.starter = "agentops";
 | `palette` | `tokyo-night` | A built-in palette or a key of `palettes`. |
 | `background` | `aurora` | `aurora` (animated, over the blurred desktop), `blur` (the blurred desktop), `none` (the palette's `bg`), or a background of the library ([below](#backgrounds)) as a name or an object `{ "type": ..., ... }`. A UI that can't draw the aurora draws `blur`. |
 | `backgroundFPS` | `30` | Frames a second of the aurora or a library background, 1 to 60. |
-| `backgroundResolution` | per background | The share of the screen's pixels a library background renders at, 0.1 to 1, scaled up to fit. The default is in the table below. |
+| `backgroundResolution` | per background | The share of the screen's pixels a library background, and on Linux the aurora, renders at, 0.1 to 1, scaled up to fit. The default is in the table below; the aurora's is `0.35`. |
 | `dim` | Linux `0.5`, macOS none | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `aurora` and `blur`. About `0.75` to `0.85` hides busy windows behind the dashboard. macOS by default keeps the material's own tint; set, it adds `bg` over it. On Linux it lies over vestal's own blur (`backdrop` `self`), or over the compositor's (`compositor`), where it is the knob for how much shows through: Hyprland can't set blur strength per layer, and below its `ignore_alpha` (0.3 by default) it blurs only behind the aurora's ribbons, not the tint (check-config warns). Over a bright desktop that is not enough to read by, so without `dim` vestal also darkens its own blur (`backdrop` `self`) to at most 30% brightness, unless the palette is light. Clamped to 0 to 1. |
 | `backdrop` | Linux `self` | Linux only (macOS ignores it). `self`: vestal captures the output it is about to cover right before it shows and blurs it itself, heavily, under `bg` at `dim` (the window is opaque). `compositor`: a translucent window over the compositor's blur. `none`: translucent, no blur. Without screen capture (`ext-image-copy-capture-v1` or `wlr-screencopy-unstable-v1`) a show falls back to `compositor`. |
 | `blur` | `48` | Linux, `backdrop` `self`: the blur radius in points, 0 to 200. |
@@ -4193,7 +4193,7 @@ Fonts are also the usual reason for a `platform` block:
 
 ## Backgrounds
 
-`theme.background` takes `aurora`, `blur`, `none` and these, drawn over the blurred desktop (`theme.dim` tints it as for the aurora). Each is a fragment shader (`Resources/shaders`, the same on macOS and Linux) rendered at a reduced resolution and scaled up. None draws while the dashboard is hidden: the frame loop stops, so the cost is zero. With reduced motion on (macOS "Reduce motion", GTK animations off) a library background draws one still frame.
+`theme.background` takes `aurora`, `blur`, `none` and these, drawn over the blurred desktop (`theme.dim` tints it as for the aurora). Each is a fragment shader (`Resources/shaders`, the same on macOS and Linux) rendered at a reduced resolution and scaled up. None draws while the dashboard is hidden: the frame loop stops, so the cost is zero. With reduced motion on (macOS "Reduce motion", GTK animations off) the background is one still frame; the aurora on macOS still moves.
 
 | Name | Feel | Cost | Resolution | Parameters |
 |---|---|---|---|---|
@@ -4360,12 +4360,12 @@ Parameter types: data types `string`, `number`, `integer`, `boolean`, `array`, `
 
 Templates are expanded once, when the config loads, before anything is checked or drawn.
 
-1. An object that is exactly `{"param": "<name>"}` is replaced, anywhere in the body, by the parameter's value (or its `default`). `{"param": "privacy.command"}` reaches into an object parameter.
+1. An object that is exactly `{"param": "<name>"}` is replaced, anywhere in the body, by the parameter's value (or its `default`). `{"param": "privacy.command"}` reaches into an object parameter. A `default` may hold `{"param": …}` too: `"count": {"default": {"param": "limit"}}` takes the other parameter's value or its default, which must be a plain one, and a `source` can default to a definition made from the other parameters.
 2. When that value is `null` or absent, the enclosing key (or array element) is removed, as if never written.
 3. A `{"param": …}` array element whose value is an array is spliced in place: `"children": [header, {"param": "children"}]`.
 4. Data parameters are also bound as `$<name>` (and all together as `$params`) in every expression and text field of the body, and in its source-definition text. Code parameters (`expr`, `text`, `widget`, `widgets`) are only substituted, never bound, so an `expr` parameter named `value` doesn't hide the node's `$value`. A computed value (`{"expr": …}`, or a color's `steps` with `of`) that the body reads as `$<name>` is evaluated on the data of the instance, after its `source` and `input`, so it can't use `$value` (check-config warns). One that is only put in place with `{"param": …}` is evaluated there, and may. An expression given to an instance sees that instance's own parameters first, defaults included, and then those of the template around it. Only a computed parameter's own name is the one around it: `"color": {"expr": "$color"}` passes the outer `color` on.
 5. Common widget fields on the instance (`source`, `when`, `width`, `spaceBefore`, `action`, …; `vestal docs widgets`) apply to the expanded root and win over the body's, except that `vars` merge, and a parameter named like a common field takes it instead.
-6. An instance key that is neither a parameter nor a common field is a warning with a did-you-mean. A missing `required` parameter or a value of the wrong type is an error, and that widget isn't shown.
+6. `title` on an instance of a widget template without a parameter of that name draws a header over it, as in a `section`, and hides with it; where the body is a preset that has a `title`, it is that one's. A `title` that isn't text is left out with a warning. Any other key that is neither a parameter nor a common field is a warning with a did-you-mean. A missing `required` parameter or a value of the wrong type is an error, and that widget isn't shown.
 7. Templates may use templates, 16 deep at most. One that leads back to itself is an error; putting a `section` inside a `section` is not.
 8. A template may not take a primitive's name (`text`, `list`, …). A template named like a built-in is an error unless it sets `"override": true`, which replaces the built-in whole. Yours also wins over a built-in that came after 0.5.0; `check-config` then has an info note. To build on a preset, give yours a new name and use the preset inside it.
 
@@ -4558,7 +4558,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 ### `stack`
 
-Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`). `hideEmpty: true` is for a stack whose first child is a heading: the stack is hidden when none of its other children is drawn. A heading written without other children stays.
+Children top to bottom. `align` places them across (`start`, `center`, `end`, `stretch`); `justify` distributes leftover height (`start`, `center`, `end`, `between`). `hideEmpty: true` is for a stack whose first child is a heading: the stack is hidden when none of its other children is drawn, or they draw nothing to see. A heading written without other children stays.
 
 ```json
 { "type": "stack", "gap": 4, "align": "center", "children": [
@@ -4686,10 +4686,10 @@ A ring with center `text` (default `"{{ $value | round }}"`) and an optional `la
 
 ### `analog`
 
-A round clock the UI draws and runs by itself, from the time in `zone` (default: the system's): the render model carries the options once, and the UI moves the hands, so the core pushes nothing per frame. `size` is its diameter (default 236 without ticks, 260 with); `ticks` is `none` (a hairline ring, a dot at twelve, short hands), `hours` (twelve marks) or `minutes` (sixty, heavier at the hours) or `dots` (twelve dots and short plain hands, for a dial of about 64); `seconds` is `false`, `true` or `"step"` (the red hand moves once a second) or `"sweep"` (every frame, while the dashboard is shown; with reduced motion it steps); `dateWindow` shows the day of the month in a window at three o'clock; `numerals` draws 1 to 12. `color` (hands, ticks, numerals; `text`), `faceColor`, `nightFaceColor` (the fill while it is night in `zone`, 19:00 to 07:00), `secondsColor` (`bad`) and `pivotColor` (`accent`, or the seconds color with a seconds hand) are palette colors. A hidden dashboard runs nothing: no frames and no timers.
+A round clock the UI draws and runs by itself, from the time in `tz` (default: the system's; `zone` is its older name): the render model carries the options once, and the UI moves the hands, so the core pushes nothing per frame. `size` is its diameter (default 236 without ticks, 260 with); `ticks` is `none` (a hairline ring, a dot at twelve, short hands), `hours` (twelve marks) or `minutes` (sixty, heavier at the hours) or `dots` (twelve dots and short plain hands, for a dial of about 64); `seconds` is `false`, `true` or `"step"` (the red hand moves once a second) or `"sweep"` (every frame, while the dashboard is shown; with reduced motion it steps); `dateWindow` shows the day of the month in a window at three o'clock; `numerals` draws 1 to 12. `color` (hands, ticks, numerals; `text`), `faceColor`, `nightFaceColor` (the fill while it is night in `tz`, 19:00 to 07:00), `secondsColor` (`bad`) and `pivotColor` (`accent`, or the seconds color with a seconds hand) are palette colors. A hidden dashboard runs nothing: no frames and no timers.
 
 ```json
-{ "type": "analog", "size": 260, "ticks": "minutes", "seconds": "sweep", "dateWindow": true, "zone": "Asia/Tokyo" }
+{ "type": "analog", "size": 260, "ticks": "minutes", "seconds": "sweep", "dateWindow": true, "tz": "Asia/Tokyo" }
 ```
 
 ### `flip`

@@ -70,7 +70,7 @@ public enum ClaudeOAuthUsage {
         guard case .object(let root)? = AnyJSON.decode(data), let oauth = root["claudeAiOauth"]?.objectValue,
               let token = oauth["accessToken"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
               !token.isEmpty else { return nil }
-        let expires = AIUsage.number(oauth["expiresAt"]).map { Date(timeIntervalSince1970: $0 / 1000) }
+        let expires = oauth["expiresAt"]?.numberValue.map { Date(timeIntervalSince1970: $0 / 1000) }
         return Credentials(accessToken: token, expiresAt: expires)
     }
 
@@ -113,7 +113,7 @@ public enum ClaudeOAuthUsage {
         }
         func legacy(_ key: String) -> AIUsage.Window? {
             guard let w = root[key]?.objectValue else { return nil }
-            return window(percent: AIUsage.number(w["utilization"]), resets: w["resets_at"]?.stringValue)
+            return window(percent: w["utilization"]?.numberValue, resets: w["resets_at"]?.stringValue)
         }
         var limitSession: AIUsage.Window?
         var limitWeekly: AIUsage.Window?
@@ -121,7 +121,7 @@ public enum ClaudeOAuthUsage {
         if case .array(let limits)? = root["limits"] {
             for item in limits {
                 guard let l = item.objectValue,
-                      let w = window(percent: AIUsage.number(l["percent"]), resets: l["resets_at"]?.stringValue) else { continue }
+                      let w = window(percent: l["percent"]?.numberValue, resets: l["resets_at"]?.stringValue) else { continue }
                 switch l["kind"]?.stringValue {
                 case "session": limitSession = limitSession ?? w
                 case "weekly_all": limitWeekly = limitWeekly ?? w
@@ -162,10 +162,6 @@ public enum ClaudeOAuthUsage {
         public var body: Data
         /// Seconds from a Retry-After header, when there was one.
         public var retryAfter: TimeInterval?
-
-        public init(status: Int, body: Data, retryAfter: TimeInterval? = nil) {
-            self.status = status; self.body = body; self.retryAfter = retryAfter
-        }
     }
 
     /// Asks the endpoint. Throws for a network error; the error text never
@@ -205,12 +201,7 @@ public enum ClaudeOAuthUsage {
         public var now: Date
         public var token: @Sendable () async -> Credentials?
         public var get: @Sendable (Credentials) async throws -> Response
-        public var backoff: Backoff
-
-        public init(now: Date, token: @escaping @Sendable () async -> Credentials?,
-                    get: @escaping @Sendable (Credentials) async throws -> Response, backoff: Backoff = .shared) {
-            self.now = now; self.token = token; self.get = get; self.backoff = backoff
-        }
+        public var backoff: Backoff = .shared
 
         public static func live(home: String, now: Date,
                                 environment: [String: String] = ProcessInfo.processInfo.environment) -> Environment {

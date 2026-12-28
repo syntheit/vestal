@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The vestal function library: the examples of the spec, the Format-based
@@ -230,6 +230,17 @@ final class VestalFunctionsTests: XCTestCase {
         XCTAssertEqual(try one("pct(1; 4)"), .number(25))
         XCTAssertEqual(try one("pct(1; 0)"), .null)
         XCTAssertEqual(try one("pct(null; 4)"), .null)
+    }
+
+    /// A loop recurses, and stops at the stack's end, when one of its
+    /// arguments may give several values.
+    func testLoopsOverVestalFunctionsRunAsLoops() throws {
+        func run(_ expression: String) throws -> JQValue? {
+            try JQExpression(expression, functions: functions, limits: JQLimits(maxDuration: nil)).first(.null, context: context())
+        }
+        XCTAssertEqual(try run(#"0 | until(fmt_int == "20000"; . + 1)"#), .number(20_000))
+        XCTAssertEqual(try run("[0 | while(pct(.; 20000) < 100; . + 1)] | length"), .number(20_000))
+        XCTAssertEqual(try run("[0] | until((uniq_by(.) | .[0]) == 20000; map(. + 1))"), .array([.number(20_000)]))
     }
 
     func testMetaAndHistory() throws {

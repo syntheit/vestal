@@ -26,10 +26,11 @@ public enum Backgrounds {
     /// `theme.backgroundResolution`: the share of the screen's pixels.
     public static let resolutionRange = 0.1...1.0
 
-    /// The render scale each background looks right at.
+    /// The render scale each background looks right at (macOS draws the aurora
+    /// at full size).
     public static let resolutions: [String: Double] = [
-        "mesh": 0.25, "artmesh": 0.25, "plasma": 0.25, "load": 0.35, "sky": 0.5, "rain": 0.45, "topo": 0.6,
-        "flow": 0.6, "weather": 0.7, "stars": 0.8, "grain": 0.9,
+        "aurora": 0.35, "mesh": 0.25, "artmesh": 0.25, "plasma": 0.25, "load": 0.35, "sky": 0.5, "rain": 0.45,
+        "topo": 0.6, "flow": 0.6, "weather": 0.7, "stars": 0.8, "grain": 0.9,
     ]
 
     public static func defaultResolution(_ name: String) -> Double { resolutions[name] ?? 0.5 }
@@ -48,11 +49,7 @@ public enum Backgrounds {
 
     /// `theme.backgroundResolution` clamped.
     public static func resolution(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let n)?: return min(max(Double(n), resolutionRange.lowerBound), resolutionRange.upperBound)
-        case .double(let d)?: return d.isFinite ? min(max(d, resolutionRange.lowerBound), resolutionRange.upperBound) : nil
-        default: return nil
-        }
+        value?.numberValue.map { min(max($0, resolutionRange.lowerBound), resolutionRange.upperBound) }
     }
 
     // MARK: Defaults of the data-driven backgrounds
@@ -287,13 +284,6 @@ public struct RenderBackground: Equatable, Sendable, Codable {
     public var condition: String?
     /// The picture's local file (`artmesh`), whose colors the UI takes.
     public var artwork: String?
-
-    public init(colors: [String]? = nil, load: Double? = nil, condition: String? = nil, artwork: String? = nil) {
-        self.colors = colors
-        self.load = load
-        self.condition = condition
-        self.artwork = artwork
-    }
 }
 
 /// `theme.background` as written: a name, or an object with `type` and the

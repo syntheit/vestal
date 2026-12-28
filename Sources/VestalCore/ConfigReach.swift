@@ -80,7 +80,7 @@ public struct ConfigReach {
             case .program(let argv, let environment, let resolved):
                 if !environment.isEmpty { lines.append("  env: \(environment.joined(separator: ", "))") }
                 lines.append("  program: \(argv.first ?? "") (" + (resolved.map { "found: \($0)" } ?? "not found on PATH") + ")")
-                lines.append("  argv: \(AnyJSON.array(argv.map(AnyJSON.string)).compactPrinted())")
+                lines.append("  argv: \(AnyJSON.array(argv.map(AnyJSON.string)).canonicalText())")
             case .file(let path):
                 lines.append("  file: \(path)")
             case .address(let address):

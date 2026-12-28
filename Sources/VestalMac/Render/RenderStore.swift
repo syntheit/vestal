@@ -79,7 +79,6 @@ final class NodeHandle: ObservableObject, Identifiable {
 /// The popup being shown: its card width and its tree.
 @MainActor
 struct PopupState {
-    var id: String
     var width: Double
     var handle: NodeHandle
 }
@@ -137,7 +136,7 @@ public final class RenderStore: ObservableObject {
         index = [:]
         root = build(snapshot.root)
         if let previous, let outgoing, previous.view != snapshot.view { beginChange(outgoing: outgoing, to: snapshot) }
-        popup = snapshot.popup.map { PopupState(id: $0.id, width: $0.width, handle: build($0.node)) }
+        popup = snapshot.popup.map { PopupState(width: $0.width, handle: build($0.node)) }
     }
 
     /// Applies a patch's ops in order, replacing only the named subtrees.
@@ -161,7 +160,7 @@ public final class RenderStore: ObservableObject {
                 setPopup(new)
             case .theme(let theme):
                 setTheme(theme)
-            case .views, .diagnostics, .unknown:
+            case .diagnostics, .unknown:
                 break
             }
         }
@@ -223,7 +222,7 @@ public final class RenderStore: ObservableObject {
 
     private func setPopup(_ new: RenderPopup?) {
         if let old = popup { forgetTree(old.handle) }
-        popup = new.map { PopupState(id: $0.id, width: $0.width, handle: build($0.node)) }
+        popup = new.map { PopupState(width: $0.width, handle: build($0.node)) }
     }
 
     /// Swaps the subtree `id` for `node`, in place: the handle keeps its

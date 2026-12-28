@@ -63,10 +63,6 @@ public enum AIUsage {
         public var label: String
         public var window: Window
 
-        public init(label: String, window: Window) {
-            self.label = label; self.window = window
-        }
-
         var json: AnyJSON {
             var fields = window.fields
             fields["label"] = .string(label)
@@ -80,17 +76,11 @@ public enum AIUsage {
         /// The weekly window (all models).
         public var weekly: Window?
         /// Further windows, in the order the service lists them.
-        public var extra: [Extra]
+        public var extra: [Extra] = []
         public var updatedAt: Int
         /// "api" or "cli" (claude), or "codex".
         public var source: String
         public var plan: String?
-
-        public init(session: Window?, weekly: Window?, extra: [Extra] = [], updatedAt: Int, source: String,
-                    plan: String? = nil) {
-            self.session = session; self.weekly = weekly; self.extra = extra
-            self.updatedAt = updatedAt; self.source = source; self.plan = plan
-        }
 
         /// The source data.
         public var json: AnyJSON {
@@ -102,15 +92,6 @@ public enum AIUsage {
                 "source": .string(source),
                 "plan": plan.map(AnyJSON.string) ?? .null,
             ])
-        }
-    }
-
-    /// A JSON number as a Double (nil for anything else).
-    static func number(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let i)?: return Double(i)
-        case .double(let d)?: return d.isFinite ? d : nil
-        default: return nil
         }
     }
 }
@@ -162,9 +143,9 @@ public enum CodexRateLimits {
         var session: AIUsage.Window?
         var weekly: AIUsage.Window?
         for (index, key) in ["primary", "secondary"].enumerated() {
-            guard let w = limits[key]?.objectValue, let used = AIUsage.number(w["usedPercent"]) else { continue }
-            let window = AIUsage.Window(percent: used, resetsAt: AIUsage.number(w["resetsAt"]), now: now)
-            let short = AIUsage.number(w["windowDurationMins"]).map { $0 <= 24 * 60 } ?? (index == 0)
+            guard let w = limits[key]?.objectValue, let used = w["usedPercent"]?.numberValue else { continue }
+            let window = AIUsage.Window(percent: used, resetsAt: w["resetsAt"]?.numberValue, now: now)
+            let short = w["windowDurationMins"]?.numberValue.map { $0 <= 24 * 60 } ?? (index == 0)
             if short { session = session ?? window } else { weekly = weekly ?? window }
         }
         return AIUsage.Reading(session: session, weekly: weekly, updatedAt: Int(now.timeIntervalSince1970),

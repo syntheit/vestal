@@ -148,7 +148,7 @@ final class SecretsTests: XCTestCase {
 
         let source = SourceConfig(type: "http", url: "https://x.example/{{ $secrets.e }}",
                                   headers: ["Authorization": "Bearer {{ $secrets.f }}"])
-        let resolved = try await store.resolve(source)
+        let resolved = try await store.sent(source)
         XCTAssertEqual(resolved.url, "https://x.example/env-secret")
         XCTAssertEqual(resolved.headers, ["Authorization": "Bearer file-secret-value"])
     }
@@ -288,7 +288,7 @@ final class SecretsTests: XCTestCase {
         do {
             _ = try await store.fetch(source, with: LiveFetcher())
             XCTFail("the command fails")
-        } catch { XCTAssertEqual(store.scrub("\(error)"), "sh exited with status 1: bad credentials: Bearer <secret>") }
+        } catch { XCTAssertEqual("\(error)", "sh exited with status 1: bad credentials: Bearer <secret>") }
     }
 
     func testDraftsDontRunCommandSecretsAndUnknownSecretsFail() async {
@@ -309,11 +309,47 @@ final class SecretsTests: XCTestCase {
 }
 
 final class SourceDataTests: XCTestCase {
-    func testTransformedAppliesTheTransformAndKeepsRawText() throws {
-        let source = SourceConfig(type: "file", transform: ".a", path: "/x")
-        XCTAssertEqual(try SourceData.transformed(Data(#"{"a": [1]}"#.utf8), source: source), .array([.int(1)]))
-        let raw = SourceConfig(type: "file", parse: "raw", path: "/x")
-        XCTAssertEqual(try SourceData.transformed(Data("hello\n".utf8), source: raw), .string("hello\n"))
+    func testAValueIsParsedThenTransformed() throws {
+        func value(_ data: String, _ source: SourceConfig) throws -> String {
+            try SourceData.value(Data(data.utf8), source).get().jsonText()
+        }
+        XCTAssertEqual(try value(#"{"zeta": 1, "alpha": 2}"#, SourceConfig(type: "file", transform: "keys_unsorted", path: "/x")),
+                       #"["zeta","alpha"]"#, "keys keep the document's order")
+        XCTAssertEqual(try value("hello\n", SourceConfig(type: "file", parse: "raw", path: "/x")), #""hello\n""#)
+        for (data, transform, message) in [("{", ".", "not valid JSON"), ("{}", "error(\"odd\")", "transform: odd")] {
+            XCTAssertThrowsError(try value(data, SourceConfig(type: "file", transform: transform, path: "/x"))) {
+                XCTAssertEqual(($0 as? ExprError)?.message, message)
+            }
+        }
+    }
+
+    /// `vestal fetch` in this process and through an instance.
+    func testFetchPrintsWhatWidgetsSeeAndRawIsExact() throws {
+        let home = try makeTemporaryDirectory()
+        let data = Data(#"{"zeta": 1234567890123456789, "alpha": 1.0}"#.utf8)
+        try data.write(to: home.appendingPathComponent("data.json"))
+        let config = home.appendingPathComponent("config.json")
+        for (transform, seen) in [("null", #"{"alpha":1,"zeta":1234567890123456800}"#), (#""to_entries | map(.key)""#, #"["zeta","alpha"]"#)] {
+            try Data(#"{"version": 1, "sources": {"s": {"type": "file", "path": "~/data.json", "transform": \#(transform)}}}"#.utf8).write(to: config)
+            let source = try XCTUnwrap(ConfigLoader.load(path: config.path).config.sources["s"])
+            for (options, expected) in [([], seen), (["--raw"], #"{"alpha":1,"zeta":1234567890123456789}"#)] {
+                func fetch(_ client: @escaping SourceCommands.Client) -> ConfigCommands.Output {
+                    SourceCommands.fetch(["s"] + options, environment: ["VESTAL_CONFIG": config.path], home: home.path,
+                                         platform: SourcePlatform(), client: client, cache: SnapshotCache(directory: home.path + "/cache"))
+                }
+                let local = fetch { _ in throw IPCError.notRunning(path: "/nowhere") }
+                XCTAssertEqual(local.stderr, "")
+                XCTAssertEqual(AnyJSON.decode(Data(local.stdout.utf8))?.canonicalText(), expected)
+                let remote = fetch { request in
+                    if request.command == .status {
+                        return .status(IPCStatus(pid: 1, version: "", visible: false, configPath: config.path))
+                    }
+                    let reply = SourceListing.reply("s", SourceSnapshot(data: data), source: source, raw: request.raw ?? false)
+                    return try JSONDecoder().decode(IPCResponse.self, from: JSONEncoder().encode(reply))
+                }
+                XCTAssertEqual(remote.stdout, local.stdout, "\(options)")
+            }
+        }
     }
 }
 

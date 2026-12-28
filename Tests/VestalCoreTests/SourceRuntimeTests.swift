@@ -387,13 +387,13 @@ final class SourceRuntimeTests: XCTestCase {
         let store = SecretStore(["token": SecretConfig(env: "TOKEN")], environment: ["TOKEN": "hunter22"])
         var source = http("https://a.example")
         source.body = .string("token={{ $secrets.token }}")
-        let text = try await store.resolve(source)
+        let text = try await store.sent(source)
         XCTAssertEqual(text.body, .string("token=hunter22"))
         source.body = .object(["token": .string("{{ $secrets.token }}")])
-        let json = try await store.resolve(source)
+        let json = try await store.sent(source)
         XCTAssertEqual(json.body, .object(["token": .string("hunter22")]))
         source.body = .array([.object(["params": .array([.string("token:{{ $secrets.token }}"), .int(1)])])])
-        let nested = try await store.resolve(source)
+        let nested = try await store.sent(source)
         XCTAssertEqual(nested.body, .array([.object(["params": .array([.string("token:hunter22"), .int(1)])])]))
     }
 
@@ -417,6 +417,30 @@ final class SourceRuntimeTests: XCTestCase {
         let restarted = AppRuntime(config: configWithBar(["btc": source]), fetcher: fetcher, cache: cache,
                                    now: { clock.now })
         XCTAssertEqual(restarted.histories.values(source: "btc", name: "price"), [64000.5, 65000], "persisted")
+    }
+
+    /// `now` tells the evaluations of a transform apart.
+    @MainActor
+    func testAHistoryAndTheDashboardShareOneTransformPerChange() async throws {
+        let clock = FakeClock(), fetcher = FakeFetcher()
+        var source = http("https://a.example", refresh: "5m")
+        source.transform = "{n, at: now}"
+        source.history = ["at": HistorySpec(value: ".at")]
+        let runtime = AppRuntime(config: configWithBar(["a": source]), fetcher: fetcher, cache: nil, now: { clock.now })
+        func fetch(_ data: String) async -> (sampled: Double?, drawn: Double?) {
+            clock.advance(300)
+            fetcher.reply("https://a.example", .data(data))
+            _ = await runtime.fetchNow("a")
+            let inputs = RenderSources.inputs(runtime: runtime, names: ["a"], definitions: [:])
+            let drawn = runtime.values.data(for: inputs, names: ["a"]).sources["a"]
+            return (runtime.histories.values(source: "a", name: "at").last, drawn?.objectValue?["at"]?.numberValue)
+        }
+        let first = await fetch(#"{"n": 1}"#), same = await fetch(#"{"n": 1}"#), changed = await fetch(#"{"n": 2}"#)
+        XCTAssertNotNil(first.sampled)
+        XCTAssertEqual(first.sampled, first.drawn)
+        XCTAssertEqual(same.drawn, first.drawn)
+        XCTAssertEqual(changed.sampled, changed.drawn)
+        XCTAssertNotEqual(changed.drawn, first.drawn)
     }
 
     /// A fast source's file is written twice a minute, and has every sample

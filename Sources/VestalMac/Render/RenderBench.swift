@@ -86,7 +86,7 @@ public enum RenderBench {
         }
         let prepared: RenderCommands.Prepared
         switch RenderCommands.prepare(options, local: true, platform: VestalApp.sourcePlatform,
-                                      client: { try IPCClient.send($0, timeout: $1) }) {
+                                      client: { try IPCClient.send($0) }) {
         case .failure(let failure):
             FileHandle.standardError.write(Data(failure.output.stderr.utf8))
             return failure.output.status
@@ -151,7 +151,6 @@ public enum RenderBench {
                         case .root: return "(root)"
                         case .popup: return "(popup)"
                         case .theme: return "(theme)"
-                        case .views: return "(views)"
                         case .diagnostics: return "(diagnostics)"
                         case .unknown: return "(unknown)"
                         }

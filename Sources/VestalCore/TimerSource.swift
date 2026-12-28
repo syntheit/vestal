@@ -226,8 +226,7 @@ public final class TimerStore: @unchecked Sendable {
 
     /// Back to the start (tests).
     public func reset() {
-        lock.lock(); defer { lock.unlock() }
-        state = TimerState()
+        lock.withLock { state = TimerState() }
     }
 
     public static let commands = ["start", "pause", "toggle", "reset", "skip"]

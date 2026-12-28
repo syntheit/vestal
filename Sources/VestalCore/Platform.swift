@@ -17,11 +17,6 @@ import Foundation
 public struct MemoryInfo: Codable, Equatable, Sendable {
     public var ramPercent: Int       // used RAM as % of total
     public var pressurePercent: Int  // compressed memory as % of total
-
-    public init(ramPercent: Int, pressurePercent: Int) {
-        self.ramPercent = ramPercent
-        self.pressurePercent = pressurePercent
-    }
 }
 
 public struct BatteryInfo: Codable, Equatable, Sendable {
@@ -41,11 +36,6 @@ public struct BatteryInfo: Codable, Equatable, Sendable {
 public struct NetworkRate: Codable, Equatable, Sendable {
     public var bytesIn: Int64   // bytes per second
     public var bytesOut: Int64  // bytes per second
-
-    public init(bytesIn: Int64, bytesOut: Int64) {
-        self.bytesIn = bytesIn
-        self.bytesOut = bytesOut
-    }
 }
 
 public struct DiskUsage: Codable, Equatable, Sendable {
@@ -156,11 +146,6 @@ extension SystemStatsProvider {
 public struct CoreLoad: Codable, Equatable, Sendable {
     public var percent: Int
     public var kind: String?
-
-    public init(percent: Int, kind: String? = nil) {
-        self.percent = percent
-        self.kind = kind
-    }
 }
 
 /// RAM split into parts that add up to the total, in bytes. macOS: `app`
@@ -233,13 +218,6 @@ public struct ProcessUsage: Codable, Equatable, Sendable {
     public var name: String
     public var cpu: Double?
     public var memory: Int64
-
-    public init(pid: Int, name: String, cpu: Double?, memory: Int64) {
-        self.pid = pid
-        self.name = name
-        self.cpu = cpu
-        self.memory = memory
-    }
 }
 
 /// RAM in bytes.
@@ -258,12 +236,6 @@ public struct InterfaceRate: Codable, Equatable, Sendable {
     public var name: String
     public var bytesIn: Int64
     public var bytesOut: Int64
-
-    public init(name: String, bytesIn: Int64, bytesOut: Int64) {
-        self.name = name
-        self.bytesIn = bytesIn
-        self.bytesOut = bytesOut
-    }
 }
 
 /// Everything a `SystemStatsProvider` reports, read at once: what
@@ -283,22 +255,6 @@ public struct SystemStatsSample: Codable, Equatable, Sendable {
     public var uptime: TimeInterval
     /// The default output; nil when it can't be read.
     public var volume: VolumeInfo?
-
-    public init(
-        cpuPercent: Int, memory: MemoryInfo, temperature: Int, battery: BatteryInfo?,
-        network: NetworkRate, disk: DiskUsage?, mounts: [MountUsage], uptime: TimeInterval,
-        volume: VolumeInfo?
-    ) {
-        self.cpuPercent = cpuPercent
-        self.memory = memory
-        self.temperature = temperature
-        self.battery = battery
-        self.network = network
-        self.disk = disk
-        self.mounts = mounts
-        self.uptime = uptime
-        self.volume = volume
-    }
 
     /// Reads every value from `stats` once.
     public static func read(_ stats: SystemStatsProvider, volume: VolumeInfo? = nil) -> SystemStatsSample {
@@ -327,18 +283,6 @@ public struct NowPlaying: Codable, Equatable, Sendable {
     /// A local file path or an http(s) URL of the cover, for the `image`
     /// widget; nil when the player has none.
     public var artwork: String?
-
-    public init(title: String, artist: String, state: String,
-                album: String? = nil, position: Double? = nil, duration: Double? = nil,
-                artwork: String? = nil) {
-        self.title = title
-        self.artist = artist
-        self.state = state
-        self.album = album
-        self.position = position
-        self.duration = duration
-        self.artwork = artwork
-    }
 
     /// Player not running, or nothing loaded.
     public static let off = NowPlaying(title: "", artist: "", state: "off")

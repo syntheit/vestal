@@ -14,20 +14,13 @@ public struct PagesConfig: Equatable, Sendable {
 
     /// `pages.order` as written (nil: not set).
     public var order: [String]?
-    public var transition: String
-    public var indicator: String
-    public var swipe: Bool
-    public var wrap: Bool
+    public var transition: String = "slide"
+    public var indicator: String = "dots"
+    public var swipe: Bool = true
+    public var wrap: Bool = false
+}
 
-    public init(order: [String]? = nil, transition: String = "slide", indicator: String = "dots",
-                swipe: Bool = true, wrap: Bool = false) {
-        self.order = order
-        self.transition = transition
-        self.indicator = indicator
-        self.swipe = swipe
-        self.wrap = wrap
-    }
-
+extension PagesConfig {
     /// Reads `pages`; anything invalid falls back to its default.
     public init(_ json: AnyJSON?) {
         let object = json?.objectValue ?? [:]
@@ -57,30 +50,25 @@ public struct RenderPages: Equatable, Sendable, Codable {
     /// +1 when the last change of view went to a later page, -1 to an
     /// earlier one; absent when there was none or it had no direction.
     public var direction: Int?
-    public var transition: String
-    public var indicator: String
-    public var swipe: Bool
-    public var wrap: Bool
-
-    public init(items: [RenderViewInfo], index: Int?, direction: Int? = nil, transition: String = "slide",
-                indicator: String = "dots", swipe: Bool = true, wrap: Bool = false) {
-        self.items = items
-        self.index = index
-        self.direction = direction
-        self.transition = transition
-        self.indicator = indicator
-        self.swipe = swipe
-        self.wrap = wrap
-    }
+    public var transition: String = "slide"
+    public var indicator: String = "dots"
+    public var swipe: Bool = true
+    public var wrap: Bool = false
+    /// Whether the UI draws the page dots.
+    public var showsDots: Bool { indicator == "dots" && items.count > 1 }
 
     /// The page `step` away from the current one, or nil at an end without
     /// `wrap`, or when the current view is not a page.
     public func neighbor(_ step: Int) -> String? {
-        guard let index, items.count > 1 else { return nil }
+        Self.page(step, from: index, count: items.count, wrap: wrap).map { items[$0].name }
+    }
+
+    /// The index `step` pages on from `index`, or nil when there is none.
+    static func page(_ step: Int, from index: Int?, count: Int, wrap: Bool) -> Int? {
+        guard let index, count > 1 else { return nil }
         let target = index + step
-        if (0..<items.count).contains(target) { return items[target].name }
-        guard wrap else { return nil }
-        return items[((target % items.count) + items.count) % items.count].name
+        if (0..<count).contains(target) { return target }
+        return wrap ? ((target % count) + count) % count : nil
     }
 }
 
@@ -224,4 +212,17 @@ public enum PageMotion {
         default: return reduceMotion || (direction ?? 0) == 0 ? "fade" : "slide"
         }
     }
+
+    /// Where the page that leaves (or, `arriving`, the new one) is drawn at
+    /// `progress`, 0 to 1. `start`: how far a swipe had dragged the old page.
+    public static func layer(arriving: Bool, slides: Bool, direction: Int, from start: Double = 0,
+                             progress p: Double, width: Double) -> (offset: Double, opacity: Double) {
+        guard slides else { return (0, arriving ? p : 1 - p) }
+        let travel = Double(direction) * width
+        return (arriving ? travel * (1 - p) : start * (1 - p) - travel * p, 1)
+    }
+
+    /// The page dots, in points: each one's size, the gap between two, and
+    /// the space below.
+    public static let dotSize = 7.0, dotSpacing = 10.0, dotMargin = 28.0
 }

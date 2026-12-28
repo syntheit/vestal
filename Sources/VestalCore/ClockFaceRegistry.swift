@@ -14,8 +14,10 @@ import Foundation
 //   $clocks  the world clocks that apply (not the local zone, a known zone)
 //
 // To add a face, append a `Face` to `registry`: its JSON body is a widget
-// using those variables. A face the renderers draw themselves (analog, flip,
-// ring) registers the same way, with its own node type in the body.
+// using those variables, with `pair` where compact (`theme.density`) differs:
+// about two thirds the size, and the date and world clocks on one line. A face
+// the renderers draw themselves (analog, flip, ring) registers the same way,
+// with its own node type in the body.
 //
 // Faces name their family as `"display, <default>"`: the theme's `display`
 // font when it sets one, else the face's own family from Resources/fonts.
@@ -48,14 +50,14 @@ public enum ClockFaces {
 
     public static var names: [String] { registry.map(\.name) }
 
-    /// The widget bodies by face, parsed.
-    static let bodies: [String: AnyJSON] = {
+    /// The widget bodies by face, at one density.
+    static func bodies(compact: Bool) -> [String: AnyJSON] {
         var result: [String: AnyJSON] = [:]
         for face in registry {
-            if case .success(let tree) = AnyJSON.parse(Data(face.body.utf8)) { result[face.name] = tree }
+            if case .success(let tree) = AnyJSON.parse(Data(face.body.utf8)) { result[face.name] = DefaultPresets.resolved(tree, compact: compact) }
         }
         return result
-    }()
+    }
 
     // MARK: Pieces
 
@@ -94,10 +96,14 @@ public enum ClockFaces {
         return "{ \"type\": \"text\", \"text\": \"\(text)\"\(condition)\(extra), \"style\": { \(style.joined(separator: ", ")) } }"
     }
 
+    /// The comfortable and the compact value of something (`theme.density`), as
+    /// JSON; "null" leaves it out (`DefaultPresets.resolved`).
+    static func pair(_ comfortable: Any, _ compact: Any) -> String { "{ \"density\": [\(comfortable), \(compact)] }" }
+
     /// `{"expr": "$size // <default>"}`: the `size` parameter or the face's.
-    static func sized(_ fallback: Int, scale: Double? = nil) -> String {
-        guard let scale else { return "{ \"expr\": \"$size // \(fallback)\" }" }
-        return "{ \"expr\": \"\(scale) * ($size // \(fallback))\" }"
+    static func sized(_ comfortable: Int, _ compact: Int, scale: Double? = nil) -> String {
+        func expr(_ fallback: Int) -> String { scale.map { "\"\($0) * ($size // \(fallback))\"" } ?? "\"$size // \(fallback)\"" }
+        return "{ \"expr\": \(pair(expr(comfortable), expr(compact))) }"
     }
 
     /// The date line in the locale's form (`Sunday, September 27, 2026`).
@@ -124,7 +130,7 @@ public enum ClockFaces {
         + "if $th < 1 then (($th + days($y - 1)) / 7 | ceil) elif $th > days($y) then 1 else ($th / 7 | ceil) end"
 
     /// The world clocks as a list; `row` is one item's widget.
-    static func world(direction: String, gap: Int, spaceBefore: Int, id: String? = nil, when: String? = nil, row: String) -> String {
+    static func world(direction: String, gap: String, spaceBefore: String, id: String? = nil, when: String? = nil, row: String) -> String {
         let ident = id.map { "\"id\": \"\($0)\", " } ?? ""
         let condition = when.map { "\"when\": \"\($0)\", " } ?? ""
         return """
@@ -140,22 +146,51 @@ public enum ClockFaces {
         "{ \"type\": \"text\", \"text\": \"{{ now | fmt_time(if $h12 then \\\"h:mm a\\\" else \\\"HH:mm\\\" end; $item.tz) }}\", \"style\": \(style) }"
     }
 
+    /// The world clocks as a row of labels and times.
+    static func worldTimes(gap: String, spaceBefore: String, size: String, itemGap: Int = 4, font: String? = nil,
+                           id: String? = nil, when: String? = nil) -> String {
+        world(direction: "row", gap: gap, spaceBefore: spaceBefore, id: id, when: when, row: """
+        { "type": "row", "gap": \(itemGap), "children": [
+          \(text("{{ .label }}", size: size, weight: "semibold", font: font, color: "dim")),
+          \(zoneTime("{ \"size\": \(size), \"font\": \"\(font ?? "mono")\", \"color\": \"subtle\" }"))
+        ] }
+        """)
+    }
+
+    /// What is under the time: the date, then `worlds`. Compact, whose numbers
+    /// the other arguments are: both on one line, or more than three world
+    /// clocks on a second.
+    static func footer(date: String, worlds: String, spaceBefore: Int? = nil, size: Int, labelFont: String? = nil, timeFont: String,
+                       upper: Bool = false, tracking: String? = nil) -> String {
+        func compactWorlds(_ when: String) -> String {
+            """
+            { "type": "list", "direction": "row", "gap": 12, "align": "baseline", "when": "\(when)", "items": "$clocks", "rowId": ".label",
+              "row": { "type": "row", "gap": 4, "align": "baseline", "children": [
+                \(text("{{ .label }}", size: "\(size)", weight: "semibold", font: labelFont, color: "dim", tracking: tracking,
+                       textCase: upper ? "upper" : nil)),
+                \(zoneTime("{ \"size\": \(size), \"font\": \"\(timeFont)\", \"color\": \"subtle\"\(tracking.map { ", \"tracking\": \($0)" } ?? "") }"))
+              ] } }
+            """
+        }
+        let line = """
+        { "type": "row", "gap": 16, "align": "baseline"\(spaceBefore.map { ", \"spaceBefore\": \($0)" } ?? ""),
+          "when": "$dm != \\"none\\" or ($clocks | length) > 0",
+          "children": [ \(date), \(compactWorlds("$clocks | length > 0 and length <= 3")) ] }
+        """
+        return pair(date, line) + ", " + pair(worlds, compactWorlds("$clocks | length > 3"))
+    }
+
     // MARK: Faces
 
     /// Today's clock, node for node.
     static let mono = """
     {
-      "type": "stack", "gap": 4, "align": "center", "spaceBefore": 0,
+      "type": "stack", "gap": \(pair(4, 2)), "align": "center", "spaceBefore": 0,
       "vars": \(vars(seconds: true)),
       "children": [
-        \(text(clockText(ampm: true), size: sized(56), weight: "ultralight", font: "display, mono")),
-        \(text(fullDate, size: "15", font: "rounded", color: "subtle", when: "$dm != \"none\"")),
-        \(world(direction: "row", gap: 16, spaceBefore: 10, row: """
-        { "type": "row", "gap": 4, "children": [
-          \(text("{{ .label }}", size: "11", weight: "semibold", color: "dim")),
-          \(zoneTime("{ \"size\": 11, \"font\": \"mono\", \"color\": \"subtle\" }"))
-        ] }
-        """))
+        \(text(clockText(ampm: true), size: sized(56, 38), weight: "ultralight", font: "display, mono")),
+        \(footer(date: text(fullDate, size: pair(15, 13), font: "rounded", color: "subtle", when: "$dm != \"none\""),
+                 worlds: worldTimes(gap: "16", spaceBefore: "10", size: "11"), size: 11, timeFont: "mono"))
       ]
     }
     """
@@ -166,44 +201,40 @@ public enum ClockFaces {
       "vars": \(vars(seconds: false)),
       "children": [
         { "type": "row", "gap": 0, "align": "start", "children": [
-          \(text(clockText(), size: sized(168), weight: "ultralight", font: "display, Inter Tight", tracking: sized(168, scale: -0.035))),
-          \(text("{{ now | fmt_time(\\\"a\\\") }}", size: "24", weight: "light", font: "display, Inter Tight", color: "subtle",
-                 tracking: "2.4", when: "$h12", extra: ", \"padding\": [20, 0, 0, 12]"))
+          \(text(clockText(), size: sized(168, 112), weight: "ultralight", font: "display, Inter Tight", tracking: sized(168, 112, scale: -0.035))),
+          \(text("{{ now | fmt_time(\\\"a\\\") }}", size: pair(24, 16), weight: "light", font: "display, Inter Tight", color: "subtle",
+                 tracking: pair(2.4, 1.6), when: "$h12", extra: ", \"padding\": \(pair("[20, 0, 0, 12]", "[13, 0, 0, 8]"))"))
         ] },
-        \(text("{{ now | fmt_localized(\\\"EEEEMMMMd\\\") }}", size: "14", weight: "light", font: "sans", color: "subtle", tracking: "4.5",
-               textCase: "upper", when: "$dm != \"none\"", extra: ", \"spaceBefore\": 16")),
-        \(world(direction: "row", gap: 24, spaceBefore: 20, row: """
-        { "type": "row", "gap": 5, "children": [
-          \(text("{{ .label }}", size: "12", weight: "semibold", font: "sans", color: "dim")),
-          \(zoneTime("{ \"size\": 12, \"font\": \"sans\", \"color\": \"subtle\" }"))
-        ] }
-        """))
+        \(footer(date: text("{{ now | fmt_localized(\\\"EEEEMMMMd\\\") }}", size: pair(14, 10), weight: "light", font: "sans", color: "subtle",
+                            tracking: pair(4.5, 3), textCase: "upper", when: "$dm != \"none\"", extra: ", \"spaceBefore\": \(pair(16, "null"))"),
+                 worlds: worldTimes(gap: "24", spaceBefore: "20", size: "12", itemGap: 5, font: "sans"),
+                 spaceBefore: 8, size: 10, labelFont: "sans", timeFont: "sans"))
       ]
     }
     """
 
     static let stacked = """
     {
-      "type": "row", "gap": 26, "align": "center", "spaceBefore": 0,
+      "type": "row", "gap": \(pair(26, 18)), "align": "center", "spaceBefore": 0,
       "vars": \(vars(seconds: false)),
       "children": [
-        { "type": "stack", "gap": -34, "align": "end", "children": [
-          \(text("{{ now | fmt_time(if $h12 then \\\"h\\\" else \\\"HH\\\" end) }}", size: sized(128), weight: "light",
-                 font: "display, Space Grotesk", tracking: sized(128, scale: -0.045))),
-          \(text("{{ now | fmt_time(\\\"mm\\\") }}", size: sized(128), weight: "light", font: "display, Space Grotesk",
-                 color: "{ \"expr\": \"$minutesColor\" }", tracking: sized(128, scale: -0.045)))
+        { "type": "stack", "gap": \(pair(-34, -23)), "align": "end", "children": [
+          \(text("{{ now | fmt_time(if $h12 then \\\"h\\\" else \\\"HH\\\" end) }}", size: sized(128, 85), weight: "light",
+                 font: "display, Space Grotesk", tracking: sized(128, 85, scale: -0.045))),
+          \(text("{{ now | fmt_time(\\\"mm\\\") }}", size: sized(128, 85), weight: "light", font: "display, Space Grotesk",
+                 color: "{ \"expr\": \"$minutesColor\" }", tracking: sized(128, 85, scale: -0.045)))
         ] },
-        { "type": "divider", "axis": "v", "height": 112, "thickness": 1, "color": "text@0.14" },
-        { "type": "stack", "gap": 6, "align": "start", "minWidth": 160, "children": [
-          \(text("{{ now | fmt_localized(\\\"EEEE\\\") }}", size: "18", weight: "semibold", font: "sans", when: "$dm != \"none\"")),
-          \(text("{{ now | fmt_localized(\\\"dMMMM\\\") }}", size: "15", font: "sans", color: "subtle", when: "$dm != \"none\"")),
-          \(text("{{ now | fmt_time(\\\"a\\\") }}", size: "11", weight: "semibold", font: "sans", color: "dim", tracking: "1.5", when: "$h12")),
-          { "type": "progress", "when": "$secondsBar", "height": 3, "width": 120, "spaceBefore": 8,
+        { "type": "divider", "axis": "v", "height": \(pair(112, 75)), "thickness": 1, "color": "text@0.14" },
+        { "type": "stack", "gap": \(pair(6, 3)), "align": "start", "minWidth": \(pair(160, 110)), "children": [
+          \(text("{{ now | fmt_localized(\\\"EEEE\\\") }}", size: pair(18, 13), weight: "semibold", font: "sans", when: "$dm != \"none\"")),
+          \(text("{{ now | fmt_localized(\\\"dMMMM\\\") }}", size: pair(15, 11), font: "sans", color: "subtle", when: "$dm != \"none\"")),
+          \(text("{{ now | fmt_time(\\\"a\\\") }}", size: pair(11, 9), weight: "semibold", font: "sans", color: "dim", tracking: pair(1.5, 1), when: "$h12")),
+          { "type": "progress", "when": "$secondsBar", "height": \(pair(3, 2)), "width": \(pair(120, 80)), "spaceBefore": \(pair(8, 4)),
             "value": "((now | fmt_time(\\"s\\") | tonumber) + 1) / 60 * 100", "text": "", "color": "accent" },
-          \(world(direction: "column", gap: 5, spaceBefore: 6, row: """
-          { "type": "row", "gap": 6, "children": [
-            { "type": "text", "width": 34, "text": "{{ .label }}", "style": { "size": 12, "weight": "semibold", "font": "sans", "color": "dim" } },
-            \(zoneTime("{ \"size\": 12, \"font\": \"sans\", \"color\": \"subtle\" }"))
+          \(world(direction: "column", gap: pair(5, 3), spaceBefore: pair(6, 3), row: """
+          { "type": "row", "gap": \(pair(6, 5)), "children": [
+            { "type": "text", "width": \(pair(34, 26)), "text": "{{ .label }}", "style": { "size": \(pair(12, 10)), "weight": "semibold", "font": "sans", "color": "dim" } },
+            \(zoneTime("{ \"size\": \(pair(12, 10)), \"font\": \"sans\", \"color\": \"subtle\" }"))
           ] }
           """))
         ] }
@@ -213,24 +244,25 @@ public enum ClockFaces {
 
     static let serif = """
     {
-      "type": "stack", "gap": 8, "align": "center", "spaceBefore": 0,
+      "type": "stack", "gap": \(pair(8, 4)), "align": "center", "spaceBefore": 0,
       "vars": \(vars(seconds: false)),
       "children": [
-        { "type": "row", "gap": 10, "align": "baseline", "children": [
-          \(text(clockText(), size: sized(136), weight: "regular", font: "display, Instrument Serif", tracking: sized(136, scale: -0.015))),
-          \(text("{{ now | fmt_time(\\\"a\\\") | ascii_downcase }}", size: "46", weight: "regular", font: "display, Instrument Serif",
+        { "type": "row", "gap": \(pair(10, 7)), "align": "baseline", "children": [
+          \(text(clockText(), size: sized(136, 90), weight: "regular", font: "display, Instrument Serif", tracking: sized(136, 90, scale: -0.015))),
+          \(text("{{ now | fmt_time(\\\"a\\\") | ascii_downcase }}", size: pair(46, 30), weight: "regular", font: "display, Instrument Serif",
                  color: "subtle", when: "$h12"))
         ] },
+        \(footer(date: """
         { "type": "switch", "on": "$dm", "vars": { "dayWords": "\(dayWordsVar)" },
-          "default": \(text(shortDate, size: "24", weight: "regular", font: "display, Instrument Serif", color: "subtle")),
+          "default": \(text(shortDate, size: pair(24, 16), weight: "regular", font: "display, Instrument Serif", color: "subtle")),
           "cases": { "none": { "type": "spacer", "height": 0 },
-                     "words": \(text(wordsDate, size: "24", weight: "regular", font: "display, Instrument Serif", color: "subtle")) } },
-        \(world(direction: "row", gap: 26, spaceBefore: 18, row: """
+                     "words": \(text(wordsDate, size: pair(24, 16), weight: "regular", font: "display, Instrument Serif", color: "subtle")) } }
+        """, worlds: world(direction: "row", gap: "26", spaceBefore: "18", row: """
         { "type": "row", "gap": 7, "children": [
           \(text("{{ .label }}", size: "17", weight: "regular", font: "display, Instrument Serif", color: "subtle")),
           \(zoneTime("{ \"size\": 17, \"weight\": \"regular\", \"font\": \"display, Instrument Serif\" }"))
         ] }
-        """))
+        """), spaceBefore: 6, size: 12, labelFont: "display, Instrument Serif", timeFont: "display, Instrument Serif"))
       ]
     }
     """
@@ -240,25 +272,26 @@ public enum ClockFaces {
       "type": "stack", "gap": 0, "align": "center", "spaceBefore": 0,
       "vars": \(vars(seconds: true)),
       "children": [
-        { "type": "row", "gap": 12, "align": "end", "children": [
-          \(text("{{ now | fmt_time(if $h12 then \\\"h:mm\\\" else \\\"HH:mm\\\" end) }}", size: sized(212), weight: "thin",
-                 font: "display, Big Shoulders Display", tracking: "-1")),
-          { "type": "stack", "gap": 6, "align": "start", "padding": [0, 0, 8, 0], "children": [
-            \(text("{{ now | fmt_time(\\\"ss\\\") }}", size: "46", weight: "thin", font: "display, Big Shoulders Display", color: "subtle",
+        { "type": "row", "gap": \(pair(12, 8)), "align": "end", "children": [
+          \(text("{{ now | fmt_time(if $h12 then \\\"h:mm\\\" else \\\"HH:mm\\\" end) }}", size: sized(212, 140), weight: "thin",
+                 font: "display, Big Shoulders Display", tracking: pair(-1, -0.7))),
+          { "type": "stack", "gap": \(pair(6, 4)), "align": "start", "padding": [0, 0, \(pair(8, 5)), 0], "children": [
+            \(text("{{ now | fmt_time(\\\"ss\\\") }}", size: pair(46, 30), weight: "thin", font: "display, Big Shoulders Display", color: "subtle",
                    when: "$secs")),
-            \(text("{{ now | fmt_time(\\\"a\\\") }}", size: "18", weight: "semibold", font: "display, Big Shoulders Display", color: "subtle",
-                   tracking: "2.5", when: "$h12"))
+            \(text("{{ now | fmt_time(\\\"a\\\") }}", size: pair(18, 12), weight: "semibold", font: "display, Big Shoulders Display", color: "subtle",
+                   tracking: pair(2.5, 1.7), when: "$h12"))
           ] }
         ] },
-        \(text("{{ now | fmt_time(\\\"EEE dd MMM\\\") }} · week {{ $week }}", size: "17", weight: "semibold", font: "display, Big Shoulders Display",
-               color: "subtle", tracking: "5.1", textCase: "upper", when: "$dm != \"none\"",
-               extra: ", \"spaceBefore\": 18, \"vars\": { \"week\": \"\(isoWeek)\" }")),
-        \(world(direction: "row", gap: 26, spaceBefore: 12, row: """
+        \(footer(date: text("{{ now | fmt_time(\\\"EEE dd MMM\\\") }} · week {{ $week }}", size: pair(17, 12), weight: "semibold",
+                            font: "display, Big Shoulders Display", color: "subtle", tracking: pair(5.1, 3.4), textCase: "upper",
+                            when: "$dm != \"none\"", extra: ", \"spaceBefore\": \(pair(18, "null")), \"vars\": { \"week\": \"\(isoWeek)\" }"),
+                 worlds: world(direction: "row", gap: "26", spaceBefore: "12", row: """
         { "type": "row", "gap": 6, "children": [
           \(text("{{ .label }}", size: "16", weight: "semibold", font: "display, Big Shoulders Display", tracking: "1.9", textCase: "upper")),
           \(zoneTime("{ \"size\": 16, \"weight\": \"regular\", \"font\": \"display, Big Shoulders Display\", \"tracking\": 1.9 }"))
         ] }
-        """))
+        """), spaceBefore: 8, size: 11, labelFont: "display, Big Shoulders Display", timeFont: "display, Big Shoulders Display",
+                 upper: true, tracking: "1.3"))
       ]
     }
     """
@@ -268,23 +301,18 @@ public enum ClockFaces {
       "type": "stack", "gap": 0, "align": "center", "spaceBefore": 0,
       "vars": \(vars(seconds: true)),
       "children": [
-        { "type": "row", "gap": 4, "align": "baseline", "children": [
-          \(text("{{ now | fmt_time(if $h12 then \\\"h:mm\\\" else \\\"HH:mm\\\" end) }}", size: sized(108), weight: "light",
-                 font: "display, Nunito", tracking: sized(108, scale: -0.02))),
-          \(text(":{{ now | fmt_time(\\\"ss\\\") }}", size: "40", weight: "light", font: "display, Nunito", color: "subtle", when: "$secs")),
-          \(text("{{ now | fmt_time(\\\"a\\\") }}", size: "20", weight: "bold", font: "display, Nunito", color: "subtle", tracking: "0.8",
-                 when: "$h12", extra: ", \"padding\": [0, 0, 0, 6]"))
+        { "type": "row", "gap": \(pair(4, 3)), "align": "baseline", "children": [
+          \(text("{{ now | fmt_time(if $h12 then \\\"h:mm\\\" else \\\"HH:mm\\\" end) }}", size: sized(108, 72), weight: "light",
+                 font: "display, Nunito", tracking: sized(108, 72, scale: -0.02))),
+          \(text(":{{ now | fmt_time(\\\"ss\\\") }}", size: pair(40, 27), weight: "light", font: "display, Nunito", color: "subtle", when: "$secs")),
+          \(text("{{ now | fmt_time(\\\"a\\\") }}", size: pair(20, 13), weight: "bold", font: "display, Nunito", color: "subtle", tracking: pair(0.8, 0.5),
+                 when: "$h12", extra: ", \"padding\": [0, 0, 0, \(pair(6, 4))]"))
         ] },
-        \(text(shortDate, size: "17", weight: "medium", font: "display, Nunito", color: "subtle", when: "$dm != \"none\"",
-               extra: ", \"spaceBefore\": 8")),
+        \(footer(date: text(shortDate, size: pair(17, 12), weight: "medium", font: "display, Nunito", color: "subtle", when: "$dm != \"none\"",
+                            extra: ", \"spaceBefore\": \(pair(8, "null"))"), worlds: """
         { "type": "switch", "on": "$worldStyle",
-          "default": \(world(direction: "row", gap: 16, spaceBefore: 20, row: """
-          { "type": "row", "gap": 4, "children": [
-            \(text("{{ .label }}", size: "11", weight: "semibold", font: "sans", color: "dim")),
-            \(zoneTime("{ \"size\": 11, \"font\": \"sans\", \"color\": \"subtle\" }"))
-          ] }
-          """)),
-          "cases": { "chips": \(world(direction: "row", gap: 8, spaceBefore: 20, row: """
+          "default": \(worldTimes(gap: "16", spaceBefore: "20", size: "11", font: "sans")),
+          "cases": { "chips": \(world(direction: "row", gap: "8", spaceBefore: "20", row: """
           { "type": "row", "gap": 7, "height": 30, "padding": [0, 13, 0, 10], "radius": 15, "background": "text@0.08",
             "vars": { "day": "(now | fmt_time(\\"H\\"; $item.tz) | tonumber) as $h | $h >= 7 and $h < 19" },
             "children": [
@@ -293,32 +321,29 @@ public enum ClockFaces {
               \(zoneTime("{ \"size\": 13, \"weight\": \"semibold\", \"font\": \"display, Nunito\" }"))
           ] }
           """)) } }
+        """, spaceBefore: 6, size: 10, labelFont: "sans", timeFont: "sans"))
       ]
     }
     """
 
     static let breathe = """
     {
-      "type": "stack", "gap": 12, "align": "center", "spaceBefore": 0,
+      "type": "stack", "gap": \(pair(12, 6)), "align": "center", "spaceBefore": 0,
       "vars": \(vars(seconds: false)),
       "children": [
         { "type": "row", "gap": 0, "align": "baseline", "children": [
-          \(text("{{ now | fmt_time(if $h12 then \\\"h\\\" else \\\"HH\\\" end) }}", size: sized(132), weight: "thin",
-                 font: "display, Manrope", tracking: sized(132, scale: -0.03))),
-          \(text(":", size: sized(132), weight: "thin", font: "display, Manrope",
+          \(text("{{ now | fmt_time(if $h12 then \\\"h\\\" else \\\"HH\\\" end) }}", size: sized(132, 88), weight: "thin",
+                 font: "display, Manrope", tracking: sized(132, 88, scale: -0.03))),
+          \(text(":", size: sized(132, 88), weight: "thin", font: "display, Manrope",
                  color: "{ \"expr\": \"if $colon == \\\"static\\\" then \\\"text\\\" else [\\\"text@0.9\\\", \\\"text@0.62\\\", \\\"text@0.35\\\", \\\"text@0.62\\\"][(now | floor) % 4] end\" }")),
-          \(text("{{ now | fmt_time(if $secs then \\\"mm:ss\\\" else \\\"mm\\\" end) }}", size: sized(132), weight: "thin",
-                 font: "display, Manrope", tracking: sized(132, scale: -0.03))),
-          \(text("{{ now | fmt_time(\\\"a\\\") }}", size: "22", weight: "medium", font: "display, Manrope", color: "subtle", tracking: "0.9",
-                 when: "$h12", extra: ", \"padding\": [0, 0, 0, 12]"))
+          \(text("{{ now | fmt_time(if $secs then \\\"mm:ss\\\" else \\\"mm\\\" end) }}", size: sized(132, 88), weight: "thin",
+                 font: "display, Manrope", tracking: sized(132, 88, scale: -0.03))),
+          \(text("{{ now | fmt_time(\\\"a\\\") }}", size: pair(22, 15), weight: "medium", font: "display, Manrope", color: "subtle", tracking: pair(0.9, 0.6),
+                 when: "$h12", extra: ", \"padding\": [0, 0, 0, \(pair(12, 8))]"))
         ] },
-        \(text(shortDate, size: "16", font: "sans", color: "subtle", when: "$dm != \"none\"")),
-        \(world(direction: "row", gap: 20, spaceBefore: 16, row: """
-        { "type": "row", "gap": 5, "children": [
-          \(text("{{ .label }}", size: "12", weight: "semibold", font: "sans", color: "dim")),
-          \(zoneTime("{ \"size\": 12, \"font\": \"sans\", \"color\": \"subtle\" }"))
-        ] }
-        """))
+        \(footer(date: text(shortDate, size: pair(16, 11), font: "sans", color: "subtle", when: "$dm != \"none\""),
+                 worlds: worldTimes(gap: "20", spaceBefore: "16", size: "12", itemGap: 5, font: "sans"),
+                 spaceBefore: 2, size: 10, labelFont: "sans", timeFont: "sans"))
       ]
     }
     """
@@ -329,53 +354,46 @@ public enum ClockFaces {
     /// DefaultConfigPresetsClockFaces.swift, so the clock's `size`,
     /// `seconds`, `hour12` and so on reach it as that preset's parameters.
     /// The world clocks stay a row of text under it.
-    static func drawn(_ id: String, _ node: String, compact: Bool = false) -> String {
+    static func drawn(_ node: String) -> String {
         """
         {
-          "type": "stack", "gap": \(compact ? 3 : 4), "align": "center", "spaceBefore": 0,
+          "type": "stack", "gap": \(pair(4, 3)), "align": "center", "spaceBefore": 0,
           "vars": \(vars(seconds: false)),
-          "children": [
-            \(node.replacingOccurrences(of: "{ \"type\"", with: "{ \"id\": \"\(id)\", \"type\""
-            )),
-            \(world(direction: "row", gap: compact ? 12 : 16, spaceBefore: compact ? 3 : 10, id: "2", row: """
-            { "type": "row", "gap": 4, "children": [
-              \(text("{{ .label }}", size: compact ? "10" : "11", weight: "semibold", color: "dim")),
-              \(zoneTime("{ \"size\": \(compact ? 10 : 11), \"font\": \"mono\", \"color\": \"subtle\" }"))
-            ] }
-            """))
-          ]
+          "children": [ \(node), \(drawnWorldTimes()) ]
         }
         """
     }
+
+    static func drawnWorldTimes(when: String? = nil) -> String {
+        worldTimes(gap: pair(16, 12), spaceBefore: pair(10, 3), size: pair(11, 10), id: "2", when: when)
+    }
+
+    /// The hours from here to a world clock: "+4h", "local".
+    static let zoneOffset = "{{ if $delta == 0 then \\\"local\\\" else (if $delta > 0 then \\\"+\\\" else \\\"−\\\" end) + ($delta | fabs | tostring) + \\\"h\\\" end }}"
 
     /// The analog face; `subdials: "worldClocks"` puts a small dial per world
     /// clock under it instead of the row of times.
     static let analog = """
     {
-      "type": "stack", "gap": 4, "align": "center", "spaceBefore": 0,
+      "type": "stack", "gap": \(pair(4, 3)), "align": "center", "spaceBefore": 0,
       "vars": \(vars(seconds: false)),
       "children": [
         { "id": "analog", "type": "clockAnalog", "size": { "param": "size" }, "ticks": { "param": "ticks" }, "dateWindow": { "param": "dateWindow" },
           "numerals": { "param": "numerals" }, "seconds": { "param": "seconds" }, "date": { "param": "date" } },
-        \(world(direction: "row", gap: 16, spaceBefore: 10, id: "2", when: "$subdials != \\\"worldClocks\\\"", row: """
-          { "type": "row", "gap": 4, "children": [
-            \(text("{{ .label }}", size: "11", weight: "semibold", color: "dim")),
-            \(zoneTime("{ \"size\": 11, \"font\": \"mono\", \"color\": \"subtle\" }"))
-          ] }
-          """)),
-        \(world(direction: "row", gap: 22, spaceBefore: 14, id: "3", when: "$subdials == \\\"worldClocks\\\"", row: """
-          { "type": "row", "gap": 10, "align": "center",
+        \(drawnWorldTimes(when: "$subdials != \\\"worldClocks\\\"")),
+        \(world(direction: "row", gap: pair(22, 14), spaceBefore: pair(14, 4), id: "3", when: "$subdials == \\\"worldClocks\\\"", row: """
+          { "type": "row", "gap": \(pair(10, 6)), "align": "center",
             "vars": {
               "day": "(now | fmt_time(\\"H\\"; $item.tz) | tonumber) as $h | $h >= 7 and $h < 19",
               "delta": "((now | tz_offset($item.tz)) - (now | tz_offset(null))) / 3600"
             },
             "children": [
-              { "type": "analog", "size": 64, "ticks": "dots", "zone": "{{ $item.tz }}", "faceColor": "text@0.12", "nightFaceColor": "#00000052" },
-              { "type": "stack", "gap": 2, "align": "start", "children": [
-                \(text("{{ .label }}", size: "12", weight: "semibold", font: "sans")),
-                \(zoneTime("{ \"size\": 12, \"font\": \"mono\", \"color\": \"subtle\" }")),
-                \(text("{{ if $delta == 0 then \\\"local\\\" else (if $delta > 0 then \\\"+\\\" else \\\"−\\\" end) + ($delta | fabs | tostring) + \\\"h\\\" end }} · {{ if $day then \\\"day\\\" else \\\"night\\\" end }}",
-                       size: "10", font: "mono", color: "dim"))
+              { "type": "analog", "size": \(pair(64, 40)), "ticks": "dots", "zone": "{{ $item.tz }}", "faceColor": "text@0.12", "nightFaceColor": "#00000052" },
+              { "type": "stack", "gap": \(pair(2, 1)), "align": "start", "children": [
+                \(text("{{ .label }}", size: pair(12, 10), weight: "semibold", font: "sans")),
+                \(zoneTime("{ \"size\": \(pair(12, 10)), \"font\": \"mono\", \"color\": \"subtle\" }")),
+                { "type": "text", "text": \(pair("\"\(zoneOffset) · {{ if $day then \\\"day\\\" else \\\"night\\\" end }}\"", "\"\(zoneOffset)\"")),
+                  "style": { "size": \(pair(10, 9)), "font": "mono", "color": "dim" } }
               ] }
             ] }
           """))
@@ -383,17 +401,17 @@ public enum ClockFaces {
     }
     """
 
-    static let flip = drawn("flip", """
-    { "type": "clockFlip", "size": { "param": "size" },
+    static let flip = drawn("""
+    { "id": "flip", "type": "clockFlip", "size": { "param": "size" },
       "seconds": { "param": "seconds" }, "hour12": { "param": "hour12" }, "date": { "param": "date" } }
     """)
 
-    static let ring = drawn("ring", """
-    { "type": "clockRing", "size": { "param": "size" }, "span": { "param": "span" }, "hour12": { "param": "hour12" } }
+    static let ring = drawn("""
+    { "id": "ring", "type": "clockRing", "size": { "param": "size" }, "span": { "param": "span" }, "hour12": { "param": "hour12" } }
     """)
 
-    static let matrix = drawn("matrix", """
-    { "type": "clockMatrix", "size": { "param": "size" }, "cells": { "param": "cells" }, "color": { "param": "color" },
+    static let matrix = drawn("""
+    { "id": "matrix", "type": "clockMatrix", "size": { "param": "size" }, "cells": { "param": "cells" }, "color": { "param": "color" },
       "seconds": { "param": "seconds" }, "hour12": { "param": "hour12" }, "date": { "param": "date" } }
     """)
 }

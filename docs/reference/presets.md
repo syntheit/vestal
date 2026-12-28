@@ -6,6 +6,13 @@ Every preset ships a sample (its config and data, drawn by `vestal gallery`): `v
 
 A preset can't be edited in place: a template of your own with a preset's name is an error unless it sets `"override": true`, which replaces the preset whole (a preset that came after 0.5.0 gives way without it).
 
+## Options they share
+
+- `title` draws a header with a rule over the preset, as a [`section`](#section) around it would, and hides with it: `{"type": "watchlist", "title": "Stocks"}`. It is text and can read the preset's data (`"Reviews ({{ length }})"`). Exceptions: on `containers`, `title` is the label before its badges, and `clock` has none. `agendaList`, `systemHealth`, `keyValueList` and `weatherCard` have a title by default; `"title": ""` leaves the header of any other preset out.
+- `refresh` is how often a preset asks the source it brings: `{"type": "headlines", "refresh": "1h"}`. `headlines`, `cryptoTicker`, `watchlist`, `homeAssistant`, `containers`, `tailnet`, `backups`, `reviewQueue`, `ciStatus`, `commitActivity`, `flakeInputs`, `todoFile`, `habits`, `topProcesses`, `media` and `nowPlaying` take it. It does nothing for a source of your own (`source`), which has its own `refresh`; `check-config` warns about that on `headlines`, `cryptoTicker` and `watchlist`, as about `coins` and `symbols`.
+- `source` replaces the source a preset reads. `uptimeMonitors` and `transfers` bring none, so they need it.
+- `limit` is how many rows to show, and `tz` an IANA time zone, wherever a preset has them. The older names `maxEvents` (`agendaList`), `count` (`topProcesses`) and `zone` (`worldClocks`, `clockAnalog`, and the `analog` widget) keep working; with both, `limit` and `tz` win.
+
 ## General-purpose
 
 ### `section`
@@ -116,19 +123,19 @@ programs.vestal.settings.views.main.children = [ { type = "networkRates"; sample
 
 ### `topProcesses`
 
-The busiest processes by CPU: name, CPU in percent of one core (`warn`-colored from `warn`), resident memory and a bar. It reads its own `system` source with `processes` set to `count`, so no process is read for configs that don't place it. Linux shows every process but kernel threads; macOS shows the current user's processes only (system daemons are not visible). The first reading after a start ranks by memory: CPU needs two.
+The busiest processes by CPU: name, CPU in percent of one core (`warn`-colored from `warn`), resident memory and a bar. It reads its own `system` source with `processes` set to `limit`, so no process is read for configs that don't place it. Linux shows every process but kernel threads; macOS shows the current user's processes only (system daemons are not visible). The first reading after a start ranks by memory: CPU needs two.
 
 | Parameter | Default | |
 |---|---|---|
-| `count` | `5` | Processes shown, at most 20. |
+| `limit` | `5` | Processes shown, at most 20. |
 | `warn` | `70` | The CPU percentage from which a row is `warn`-colored. |
 
 ```json
-{ "type": "topProcesses", "count": 8 }
+{ "type": "topProcesses", "limit": 8 }
 ```
 
 ```nix
-programs.vestal.settings.views.main.children = [ { type = "topProcesses"; count = 8; } ];
+programs.vestal.settings.views.main.children = [ { type = "topProcesses"; limit = 8; } ];
 ```
 
 ### `batteryPower`
@@ -320,7 +327,7 @@ What a music player is playing, with play/pause (click the icon) and the output 
 
 ### `agendaList`
 
-The next `maxEvents` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
+The next `limit` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
 
 ### `systemHealth`
 
@@ -344,20 +351,20 @@ Claude and Codex plan usage in one row: each service's 5-hour and weekly windows
 
 ### `worldClocks`
 
-Cities side by side: the time there, a sun or moon for day (07:00 to 19:00) or night, the offset from here (`+5h`, `−3h`, `local`) and `· working` in green while it is working hours in that city. `cities` is `[{label, zone}]` with IANA zones (a zone that isn't known is skipped, a label repeated shows once); the default is San Francisco, New York, London and Tokyo. The zones come from the system's time zone database, on Linux too (the Nix build points Foundation at tzdata).
+Cities side by side: the time there, a sun or moon for day (07:00 to 19:00) or night, the offset from here (`+5h`, `−3h`, `local`) and `· working` in green while it is working hours in that city. `cities` is `[{label, tz}]` with IANA zones (a zone that isn't known is skipped, a label repeated shows once); the default is San Francisco, New York, London and Tokyo. The zones come from the system's time zone database, on Linux too (the Nix build points Foundation at tzdata).
 
 | Parameter | Default | |
 |---|---|---|
-| `cities` | four cities | `[{label, zone}]`. |
+| `cities` | four cities | `[{label, tz}]`. |
 | `workHours` | `[9, 18]` | The city's own hours that count as working. |
 | `columns` | `4` | Cities per row. |
 | `hour12` | `false` | 12-hour times with AM/PM. |
 
 ```json
-{ "type": "worldClocks", "cities": [{ "label": "Lisbon", "zone": "Europe/Lisbon" }, { "label": "Sydney", "zone": "Australia/Sydney" }], "workHours": [8, 17], "columns": 2 }
+{ "type": "worldClocks", "cities": [{ "label": "Lisbon", "tz": "Europe/Lisbon" }, { "label": "Sydney", "tz": "Australia/Sydney" }], "workHours": [8, 17], "columns": 2 }
 ```
 
-Under Home Manager: `programs.vestal.settings.widgets.world = { type = "worldClocks"; cities = [ { label = "Lisbon"; zone = "Europe/Lisbon"; } ]; };`
+Under Home Manager: `programs.vestal.settings.widgets.world = { type = "worldClocks"; cities = [ { label = "Lisbon"; tz = "Europe/Lisbon"; } ]; };`
 
 ### `sunMoon`
 
@@ -659,22 +666,17 @@ A row per coin: symbol, name, a day's line (green up, red down) with its area, t
 
 | Parameter | Default | |
 |---|---|---|
+| `coins` | Bitcoin, Ethereum, Solana | CoinGecko coin ids, in the order to show. For the pack; a `source` of your own has its own. |
 | `source` | `coingecko` pack | A `coingecko` source, or any with `[{id, symbol, name, price, change24h, history}]`, and a `currency` code (`eur`) in each row for its sign. |
 | `limit` | `8` | Rows. |
 | `currency` | `auto` | Written before each price. `auto` follows the data's currency, which is the pack's `currency`: `$`, `€`, `£`, or the code (`CHF 84,000`); `$` when the data names none. |
 
 ```json
-{
-  "version": 1,
-  "sources": { "coins": { "type": "coingecko", "coins": ["bitcoin", "ethereum", "monero"] } },
-  "widgets": { "crypto": { "type": "cryptoTicker", "source": "coins" } },
-  "views": { "main": { "children": ["crypto"] } }
-}
+{ "type": "cryptoTicker", "title": "Crypto", "coins": ["bitcoin", "ethereum", "monero"] }
 ```
 
 ```nix
-programs.vestal.settings.sources.coins = { type = "coingecko"; coins = [ "bitcoin" "ethereum" ]; };
-programs.vestal.settings.widgets.crypto = { type = "cryptoTicker"; source = "coins"; };
+programs.vestal.settings.widgets.crypto = { type = "cryptoTicker"; coins = [ "bitcoin" "ethereum" ]; };
 ```
 
 ### `watchlist`
@@ -683,22 +685,17 @@ A short stock list: symbol, the session's line, the last price and the day's cha
 
 | Parameter | Default | |
 |---|---|---|
+| `symbols` | five large caps | Tickers, in the order to show. For the pack; a `source` of your own has its own. |
 | `source` | `yahooQuotes` pack | A `yahooQuotes` source, or any with `[{symbol, last, change, history, time}]`. |
 | `limit` | `8` | Rows. |
 | `header` | `true` | The header row. |
 
 ```json
-{
-  "version": 1,
-  "sources": { "quotes": { "type": "yahooQuotes", "symbols": ["AAPL", "MSFT", "VWRL.L"] } },
-  "widgets": { "stocks": { "type": "watchlist", "source": "quotes" } },
-  "views": { "main": { "children": ["stocks"] } }
-}
+{ "type": "watchlist", "symbols": ["AAPL", "MSFT", "VWRL.L"], "refresh": "15m" }
 ```
 
 ```nix
-programs.vestal.settings.sources.quotes = { type = "yahooQuotes"; symbols = [ "AAPL" "MSFT" ]; };
-programs.vestal.settings.widgets.stocks = { type = "watchlist"; source = "quotes"; };
+programs.vestal.settings.widgets.stocks = { type = "watchlist"; symbols = [ "AAPL" "MSFT" ]; };
 ```
 
 ### `homeAssistant`
@@ -920,9 +917,13 @@ programs.vestal.settings.widgets.habits = { type = "habits"; weeks = 8; };
 
 An icon (`icon`, default `hourglass`) and `session% / weekly%` of a `claude` or `codex` source; the system bar and `claudeUsage` use it.
 
+### `aiService`
+
+One service of `aiUsage`: `name` and `color`, reading the `claude` or `codex` shape of the widget's `source`.
+
 ### `aiWindow`
 
-One of `aiUsage`'s cells: `label`, `window` (an expression such as `.session`) and `color`.
+One window of `aiService`: `label`, `window` (an expression such as `.session`) and `color`.
 
 ### `aiPlanService`
 
@@ -930,7 +931,7 @@ One of `aiPlan`'s blocks: `name`, `color`, `plan` and `hour12`, reading the `cla
 
 ### `clockAnalog`, `clockFlip`, `clockMatrix`, `clockRing`
 
-The drawn faces of `clock` (above), as widgets of their own: `clockAnalog` (`size`, `ticks`, `seconds`, `dateWindow`, `numerals`, `zone`, `date`), `clockFlip` (`size`, `seconds`, `animate`, `hour12`, `date`), `clockMatrix` (`size`, `cells`, `color`, `seconds`, `hour12`, `date`) and `clockRing` (`size`, `span`, `hour12`); `hour12` takes `true`, `false` or `"auto"`, and `date: "none"` hides the date line (the clock's `date` parameter reaches them). `clock` picks one with its `face` param; a size of 0 is the face's own.
+The drawn faces of `clock` (above), as widgets of their own: `clockAnalog` (`size`, `ticks`, `seconds`, `dateWindow`, `numerals`, `tz`, `date`), `clockFlip` (`size`, `seconds`, `animate`, `hour12`, `date`), `clockMatrix` (`size`, `cells`, `color`, `seconds`, `hour12`, `date`) and `clockRing` (`size`, `span`, `hour12`); `hour12` takes `true`, `false` or `"auto"`, and `date: "none"` hides the date line (the clock's `date` parameter reaches them). `clock` picks one with its `face` param; a size of 0 is the face's own.
 
 ### `hostDetail`
 

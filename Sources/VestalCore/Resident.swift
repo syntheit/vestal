@@ -201,12 +201,7 @@ public final class Resident {
 
     // MARK: Commands
 
-    /// Answers a command from the CLI.
-    public func handle(_ command: IPCCommand, reply: @escaping IPCReply) {
-        handle(IPCRequest(command), reply: reply)
-    }
-
-    /// Answers a request from the CLI, arguments included.
+    /// Answers a request from the CLI.
     public func handle(_ request: IPCRequest, reply: @escaping IPCReply) {
         switch request.command {
         case .show:
@@ -266,9 +261,9 @@ public final class Resident {
         let model = RenderConfigModel(loaded: loaded)
         if let view, model.views[view] == nil { return nil }
         let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
-        let notices = engine.notices
+        let values = runtime.values, notices = engine.notices
         return await Task.detached {
-            let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
+            let data = values.data(for: inputs, names: model.sourceNames)
             let session = RenderSession(model: model, view: view)
             session.notices = notices
             let (snapshot, reads) = session.render(data: data, now: now, pressing: press,
@@ -299,11 +294,11 @@ public final class Resident {
             return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(source, among: Array(model.sourceNames)),
                                      code: IPCResponse.notFound))
         }
-        let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
+        let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources), values = runtime.values
         let now = request.at.map { Date(timeIntervalSince1970: $0) } ?? Date()
         let source = request.source, template = request.template ?? false
         Task.detached {
-            let data = RenderTransformCache().data(for: inputs, environment: model.environment, names: model.sourceNames)
+            let data = values.data(for: inputs, names: model.sourceNames)
             let result = EvalCommand.evaluate(expression, template: template, source: source, model: model, data: data, now: now)
             let names = EvalCommand.names(expression, source: source, model: model).union(data.reads)
             reply(IPCResponse(ok: true, data: result, missing: data.missing(names)))
@@ -324,18 +319,15 @@ public final class Resident {
         }
         let raw = request.raw ?? false
         if request.cached == true {
-            guard let snapshot = runtime.snapshot(name), snapshot.data != nil else {
-                return reply(.failure("\(name): no data yet"))
-            }
-            return reply(SourceListing.reply(snapshot, source: source, raw: raw,
-                                              expressions: SourceExpressions(config: loaded.config)))
+            return reply(SourceListing.reply(name, runtime.snapshot(name) ?? SourceSnapshot(), source: source, raw: raw,
+                                             environment: runtime.values.environment))
         }
-        let timeout = min(request.timeout ?? IPC.defaultFetchTimeout, IPC.maxFetchTimeout)
-        let expressions = SourceExpressions(config: loaded.config)
+        let timeout = request.fetchTimeout
+        let environment = runtime.values.environment
         Task { [runtime] in
             switch await runtime.fetchNow(name, timeout: timeout) {
             case .success(let snapshot):
-                reply(SourceListing.reply(snapshot, source: source, raw: raw, expressions: expressions))
+                reply(SourceListing.reply(name, snapshot, source: source, raw: raw, environment: environment))
             case .failure(let error):
                 reply(.failure("\(name): \(error.description)"))
             }
@@ -544,10 +536,8 @@ public final class Resident {
 
     /// What `vestal status` prints.
     public func status() -> IPCStatus {
-        let sources = runtime.keys.map { name in
-            let snapshot = runtime.snapshot(name)
-            return IPCSourceStatus(name: name, type: runtime.source(name)?.type ?? "",
-                                   fetchedAt: snapshot?.fetchedAt, lastError: snapshot?.lastError)
+        let sources = SourceListing.live(config: loaded.config, runtime: runtime).map {
+            IPCSourceStatus(name: $0.name, type: $0.type, fetchedAt: $0.fetchedAt, lastError: $0.lastError)
         }
         var warnings = loaded.runtimeWarnings
         if let reloadProblem { warnings.append(reloadProblem) }
@@ -585,7 +575,7 @@ public final class ResidentInbox {
     /// that come in before the app is up wait in `shared`; the handler runs
     /// on the main queue.
     public nonisolated static func takeSocket(hidden: Bool) -> IPCServer {
-        let server = IPCServer.forRequests(queue: .main) { request, reply in
+        let server = IPCServer { request, reply in
             MainActor.assumeIsolated { shared.deliver(request, reply: reply) }
         }
         // `subscribe` streams the render model of the engine the app attaches
@@ -597,10 +587,6 @@ public final class ResidentInbox {
         case .run: return server
         case .exit(let output): CLI.emit(output)
         }
-    }
-
-    public func deliver(_ command: IPCCommand, reply: @escaping IPCReply) {
-        deliver(IPCRequest(command), reply: reply)
     }
 
     public func deliver(_ request: IPCRequest, reply: @escaping IPCReply) {

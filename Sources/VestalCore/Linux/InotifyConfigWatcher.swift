@@ -36,7 +36,6 @@ public enum Inotify {
     public static let moveSelf: UInt32 = 0x0000_0800
     public static let unmount: UInt32 = 0x0000_2000
     public static let queueOverflow: UInt32 = 0x0000_4000
-    public static let ignored: UInt32 = 0x0000_8000
     public static let onlyDirectory: UInt32 = 0x0100_0000
 
     /// What a directory watch asks for. Not `modify`: every write to a file
@@ -49,16 +48,9 @@ public enum Inotify {
     public struct Event: Equatable, Sendable {
         public var watch: Int32
         public var mask: UInt32
-        public var cookie: UInt32
+        public var cookie: UInt32 = 0
         /// The entry's name, for events inside a watched directory.
-        public var name: String
-
-        public init(watch: Int32, mask: UInt32, cookie: UInt32 = 0, name: String = "") {
-            self.watch = watch
-            self.mask = mask
-            self.cookie = cookie
-            self.name = name
-        }
+        public var name: String = ""
     }
 
     /// The `struct inotify_event` records in what one read() returned: wd,

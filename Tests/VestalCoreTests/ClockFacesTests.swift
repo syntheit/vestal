@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 // The drawn clock faces: `analog` and `flip` nodes, the ring's new fields,

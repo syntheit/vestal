@@ -162,7 +162,7 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
         // always asked.
         let notifies = Set(Self.notices.values).contains { $0.caseInsensitiveCompare(player) == .orderedSame }
         let started = Date()
-        let known = withLock { () -> NowPlaying? in
+        let known = lock.withLock { () -> NowPlaying? in
             guard listening else { return nil }
             // A player that quit starts over when it runs again.
             heard = heard.filter { entry in players.contains { $0.lowercased() == entry.key } }
@@ -174,7 +174,7 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
         // A script that failed (Automation not allowed yet, a timeout) is
         // asked again next time.
         if let answer, notifies {
-            withLock {
+            lock.withLock {
                 // A notification that came while the script ran is newer.
                 if listening, (heard[key]?.at ?? .distantPast) <= started { heard[key] = MediaHeard(playing: answer, at: started) }
             }
@@ -186,7 +186,7 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
     /// only silences `changed`, so the next show is answered from memory.
     /// Call on the main thread.
     func follow(_ wanted: [[String]], changed: @escaping @Sendable () -> Void) {
-        let first = withLock { () -> Bool in
+        let first = lock.withLock { () -> Bool in
             self.changed = wanted.isEmpty ? nil : changed
             if listening || wanted.isEmpty { return false }
             listening = true
@@ -200,7 +200,7 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
                 guard let self else { return }
                 let notice = Self.notice(note.userInfo)
                 let key = player.lowercased()
-                let changed = self.withLock { () -> (@Sendable () -> Void)? in
+                let changed = self.lock.withLock { () -> (@Sendable () -> Void)? in
                     guard let new = MediaHeard.hearing(notice, previous: self.heard[key], at: Date()) else { return nil }
                     self.heard[key] = new
                     return self.changed
@@ -217,12 +217,6 @@ final class AppleScriptBackend: MediaBackend, @unchecked Sendable {
                            artist: info?["Artist"] as? String, album: info?["Album"] as? String,
                            durationMilliseconds: number("Duration") ?? number("Total Time"),
                            position: number("Playback Position"))
-    }
-
-    private func withLock<T>(_ body: () -> T) -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return body()
     }
 
     /// Where Music's covers are written (one file per track, `MediaScript.track`):
@@ -284,7 +278,7 @@ final class EventKitCalendar: CalendarProvider, @unchecked Sendable {
 
     /// Without access yet, `requestAccess` starts watching once it has it.
     func follow(_ changed: (@Sendable () -> Void)?) {
-        withLock { self.changed = changed }
+        lock.withLock { self.changed = changed }
         DispatchQueue.global(qos: .utility).async {
             if EKEventStore.authorizationStatus(for: .event) == .fullAccess { self.watch() }
         }
@@ -293,7 +287,7 @@ final class EventKitCalendar: CalendarProvider, @unchecked Sendable {
     /// Once followed and with access: a store made before access was granted
     /// may never hear of a change.
     private func watch() {
-        let first = withLock { () -> Bool in
+        let first = lock.withLock { () -> Bool in
             if watching || changed == nil { return false }
             watching = true
             return true
@@ -305,29 +299,23 @@ final class EventKitCalendar: CalendarProvider, @unchecked Sendable {
         }
         // A store that never read may not be connected to the calendars.
         _ = store.calendars(for: .event)
-        withLock { watched = store }
+        lock.withLock { watched = store }
     }
 
     /// A sync says it many times over: one read, 2 s after the first.
     private func storeChanged() {
-        let first = withLock { () -> Bool in
+        let first = lock.withLock { () -> Bool in
             defer { pending = true }
             return !pending
         }
         guard first else { return }
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) { [self] in
-            let changed = withLock { () -> (@Sendable () -> Void)? in
+            let changed = lock.withLock { () -> (@Sendable () -> Void)? in
                 pending = false
                 return self.changed
             }
             changed?()
         }
-    }
-
-    private func withLock<T>(_ body: () -> T) -> T {
-        lock.lock()
-        defer { lock.unlock() }
-        return body()
     }
 
     func events(from start: Date, to end: Date, calendars names: [String]?) async throws -> [CalendarEntry] {

@@ -335,12 +335,13 @@ extension DefaultPresets {
               "title": { "type": "string", "default": "", "description": "A label before the badges, such as the host's name" },
               "program": { "type": "string", "default": "docker", "description": "docker, podman, or the path of either" },
               "host": { "type": "string", "description": "Another machine's Docker host URL, such as ssh://nas. Default: this machine" },
+              "refresh": { "type": "duration", "default": "15s", "description": "How often to ask, for the list and for its CPU and memory" },
               "stats": { "type": "boolean", "default": true, "description": "Show CPU and memory (docker stats, which runs only while the dashboard is shown)" },
               "limit": { "type": "integer", "default": 10, "description": "Rows shown; containers that failed or are unhealthy are kept first" }
             },
             "widget": {
               "type": "stack", "gap": 8, "width": "fill",
-              "source": { "type": "dockerPs", "program": { "param": "program" }, "host": { "param": "host" } },
+              "source": { "type": "dockerPs", "program": { "param": "program" }, "host": { "param": "host" }, "refresh": { "param": "refresh" } },
               "input": "if type == \"array\" then map(select(type == \"object\")) else [] end",
               "vars": {
                 "bad": "map(select(.kind == \"failed\" or .kind == \"unhealthy\" or .kind == \"restarting\"))",
@@ -379,7 +380,7 @@ extension DefaultPresets {
                       { "type": "text", "text": "{{ .text }}", "lines": 1, "width": "fill",
                         "style": { "color": { "expr": "{up: \"good\", starting: \"accent\", unhealthy: \"warn\", restarting: \"warn\", paused: \"warn\", failed: \"bad\"}[.kind] // \"subtle\"" } } },
                       { "type": "row", "gap": 10, "when": "$stats", "loading": "show",
-                        "source": { "type": "dockerStats", "program": { "param": "program" }, "host": { "param": "host" } },
+                        "source": { "type": "dockerStats", "program": { "param": "program" }, "host": { "param": "host" }, "refresh": { "param": "refresh" } },
                         "style": { "font": "mono", "color": "subtle" },
                         "children": [
                           { "type": "text", "width": 44, "align": "end",
@@ -398,11 +399,12 @@ extension DefaultPresets {
             "params": {
               "program": { "type": "string", "default": "tailscale", "description": "The CLI; on macOS with the app, /Applications/Tailscale.app/Contents/MacOS/Tailscale" },
               "showOffline": { "type": "boolean", "default": true, "description": "Also list devices that are offline (dimmed, after the online ones)" },
-              "limit": { "type": "integer", "default": 12, "description": "Devices shown" }
+              "limit": { "type": "integer", "default": 12, "description": "Devices shown" },
+              "refresh": { "type": "duration", "default": "10s" }
             },
             "widget": {
               "type": "stack", "gap": 8, "width": "fill",
-              "source": { "type": "tailscaleStatus", "program": { "param": "program" } },
+              "source": { "type": "tailscaleStatus", "program": { "param": "program" }, "refresh": { "param": "refresh" } },
               "input": "if type == \"object\" then . else {} end",
               "vars": {
                 "devices": "(.devices | if type == \"array\" then . else [] end) | map(select(type == \"object\" and ($showOffline or .online))) | .[:$limit]",
@@ -483,11 +485,12 @@ extension DefaultPresets {
             "params": {
               "dir": { "type": "string", "default": "~/.local/state/vestal/backups", "description": "The directory of status files, one .json per job" },
               "expectEvery": { "type": "string", "default": "1d", "description": "A job that has not run for longer than this is late (\"26h\", \"1d\", \"7d\"); a file's own expectEvery wins" },
-              "limit": { "type": "integer", "default": 8, "description": "Jobs shown, failed ones first" }
+              "limit": { "type": "integer", "default": 8, "description": "Jobs shown, failed ones first" },
+              "refresh": { "type": "duration", "default": "30s", "description": "How often the directory is read" }
             },
             "widget": {
               "type": "stack", "gap": 9, "width": "fill",
-              "source": { "type": "file", "path": { "param": "dir" }, "refresh": "30s", "when": "visible" },
+              "source": { "type": "file", "path": { "param": "dir" }, "refresh": { "param": "refresh" }, "when": "visible" },
               "vars": {
                 "jobs": "\#(jq(secondsDef)) (if type == \"array\" then map(select(type == \"object\")) else [] end) | map(((.lastRun // ._modified) | to_epoch) as $last | ((.expectEvery | secs) // ($expectEvery | secs) // 86400) as $every | (.ok != false) as $ok | . + {last: $last, good: $ok, late: ($last == null or (now - $last) > $every), over: (if $last != null then now - $last - $every else null end)}) | map(. + {rank: (if .good | not then 0 elif .late then 1 else 2 end), label: (.name // ._file // \"job\")}) | sort_by([.rank, (.label | ascii_downcase)]) | .[:$limit]"
               },
@@ -551,7 +554,4 @@ extension DefaultPresets {
         guard case .success(let tree) = AnyJSON.parse(Data(labJSON.utf8)) else { return .object([:]) }
         return tree
     }()
-
-    /// The source templates of this file: data packs, which have no sample of their own.
-    static let labSources: Set<String> = ["dockerPs", "dockerStats", "tailscaleStatus", "uptimeKuma", "healthchecks", "aria2"]
 }

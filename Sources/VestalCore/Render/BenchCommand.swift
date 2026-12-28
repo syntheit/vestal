@@ -35,7 +35,7 @@ public enum BenchCommand {
         guard case .fixtures = options.mode else { return fail("give the fixtures with --data") }
         let prepared: RenderCommands.Prepared
         switch RenderCommands.prepare(options, local: true, platform: platform,
-                                      client: { _, _ in throw SourceError("not asked") }) {
+                                      client: { _ in throw SourceError("not asked") }) {
         case .failure(let failure): return failure.output
         case .success(let p): prepared = p
         }

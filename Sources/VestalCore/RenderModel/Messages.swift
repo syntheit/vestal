@@ -28,12 +28,6 @@ public struct RenderViewInfo: Equatable, Sendable, Codable {
     public var name: String
     public var title: String?
     public var key: String?
-
-    public init(name: String, title: String? = nil, key: String? = nil) {
-        self.name = name
-        self.title = title
-        self.key = key
-    }
 }
 
 /// `theme` in a snapshot: the resolved palette, font families and icon fonts.
@@ -202,11 +196,7 @@ extension RenderTheme {
     /// `theme.dim` from the config: a number clamped to 0...1 (check-config
     /// warns outside it); nil when absent or not a finite number.
     public static func dim(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let n)?: return clampDim(Double(n))
-        case .double(let d)?: return d.isFinite ? clampDim(d) : nil
-        default: return nil
-        }
+        value?.numberValue.map(clampDim)
     }
 
     static func clampDim(_ value: Double) -> Double {
@@ -249,11 +239,7 @@ extension RenderTheme {
     /// (check-config warns outside it); nil when absent or not a finite
     /// number.
     public static func blur(_ value: AnyJSON?) -> Double? {
-        switch value {
-        case .int(let n)?: return clampBlur(Double(n))
-        case .double(let d)?: return d.isFinite ? clampBlur(d) : nil
-        default: return nil
-        }
+        value?.numberValue.map(clampBlur)
     }
 
     static func clampBlur(_ value: Double) -> Double {
@@ -293,14 +279,6 @@ public struct RenderDiagnostic: Equatable, Sendable, Codable {
     public var severity: String
     public var code: String
     public var message: String
-
-    public init(id: String? = nil, field: String? = nil, severity: String, code: String, message: String) {
-        self.id = id
-        self.field = field
-        self.severity = severity
-        self.code = code
-        self.message = message
-    }
 }
 
 /// The whole model at one moment.
@@ -382,12 +360,11 @@ public enum RenderPatchOp: Equatable, Sendable, Codable {
     case root(node: RenderNode, view: String)
     case popup(RenderPopup?)
     case theme(RenderTheme)
-    case views([RenderViewInfo])
     case diagnostics([RenderDiagnostic])
     /// An op this build doesn't know; ignored.
     case unknown(op: String)
 
-    private enum CodingKeys: String, CodingKey { case op, id, node, view, popup, theme, views, diagnostics }
+    private enum CodingKeys: String, CodingKey { case op, id, node, view, popup, theme, diagnostics }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -402,8 +379,6 @@ public enum RenderPatchOp: Equatable, Sendable, Codable {
             self = .popup(try c.decodeIfPresent(RenderPopup.self, forKey: .popup))
         case "theme":
             self = .theme(try c.decode(RenderTheme.self, forKey: .theme))
-        case "views":
-            self = .views(try c.decode([RenderViewInfo].self, forKey: .views))
         case "diagnostics":
             self = .diagnostics(try c.decode([RenderDiagnostic].self, forKey: .diagnostics))
         default:
@@ -428,9 +403,6 @@ public enum RenderPatchOp: Equatable, Sendable, Codable {
         case .theme(let theme):
             try c.encode("theme", forKey: .op)
             try c.encode(theme, forKey: .theme)
-        case .views(let views):
-            try c.encode("views", forKey: .op)
-            try c.encode(views, forKey: .views)
         case .diagnostics(let diagnostics):
             try c.encode("diagnostics", forKey: .op)
             try c.encode(diagnostics, forKey: .diagnostics)
@@ -510,8 +482,6 @@ extension RenderSnapshot {
             self.popup = popup
         case .theme(let theme):
             self.theme = theme
-        case .views(let views):
-            self.views = views
         case .diagnostics(let diagnostics):
             self.diagnostics = diagnostics
         case .unknown:

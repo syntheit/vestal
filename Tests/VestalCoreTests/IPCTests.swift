@@ -162,9 +162,9 @@ final class IPCTests: XCTestCase {
 
     func testStatusDecodingFillsInMissingKeys() throws {
         let response = try IPCResponse(jsonLine: Data(
-            "{\"ok\":true,\"status\":{\"pid\":7,\"sources\":[{\"name\":\"w\"}],\"new\":true}}".utf8))
+            "{\"ok\":true,\"status\":{\"pid\":7,\"sources\":[{\"name\":\"w\",\"type\":\"http\"}],\"new\":true}}".utf8))
         XCTAssertEqual(response.status, IPCStatus(pid: 7, version: "", visible: false,
-                                                  sources: [IPCSourceStatus(name: "w", type: "")]))
+                                                  sources: [IPCSourceStatus(name: "w", type: "http")]))
     }
 
     // MARK: Round trips
@@ -181,19 +181,19 @@ final class IPCTests: XCTestCase {
 
         let oneShot = IPCCommand.allCases.filter { $0 != .subscribe }
         for command in oneShot {
-            let response = try IPCClient.send(command, path: path)
+            let response = try IPCClient.send(command, paths: [path])
             XCTAssertEqual(response, command == .status ? .status(status) : .ok, "\(command)")
         }
         XCTAssertEqual(seen.value, oneShot)
         // A server without a subscription handler refuses a stream.
-        XCTAssertEqual(try IPCClient.send(.subscribe, path: path).ok, false)
+        XCTAssertEqual(try IPCClient.send(.subscribe, paths: [path]).ok, false)
     }
 
     func testFailureRepliesReachTheClient() throws {
         let path = try makeSocketPath()
         let server = makeServer(path) { _, reply in reply(.failure("config has errors")) }
         try server.start()
-        XCTAssertEqual(try IPCClient.send(.reload, path: path), .failure("config has errors"))
+        XCTAssertEqual(try IPCClient.send(.reload, paths: [path]), .failure("config has errors"))
     }
 
     func testHandlerRunsOnTheGivenQueue() throws {
@@ -206,14 +206,14 @@ final class IPCTests: XCTestCase {
             reply(.ok)
         }
         try server.start()
-        _ = try IPCClient.send(.show, path: path)
+        _ = try IPCClient.send(.show, paths: [path])
         XCTAssertEqual(seen.value, ["handler"])
     }
 
     func testDefaultQueueIsMain() throws {
         let path = try makeSocketPath()
         let seen = Locked<[String]>([])
-        let server = IPCServer(path: path) { _, reply in
+        let server = IPCServer(paths: [path]) { _, reply in
             seen.append(Thread.isMainThread ? "main" : "other")
             reply(.ok)
         }
@@ -225,7 +225,7 @@ final class IPCTests: XCTestCase {
         let done = expectation(description: "reply")
         let result = Locked<[String]>([])
         DispatchQueue.global().async {
-            result.append((try? IPCClient.send(.toggle, path: path)) == .ok ? "ok" : "failed")
+            result.append((try? IPCClient.send(.toggle, paths: [path])) == .ok ? "ok" : "failed")
             done.fulfill()
         }
         wait(for: [done], timeout: 10)
@@ -239,7 +239,7 @@ final class IPCTests: XCTestCase {
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { reply(.failure("later")) }
         }
         try server.start()
-        XCTAssertEqual(try IPCClient.send(.reload, path: path), .failure("later"))
+        XCTAssertEqual(try IPCClient.send(.reload, paths: [path]), .failure("later"))
     }
 
     func testOnlyTheFirstReplyCounts() throws {
@@ -249,8 +249,8 @@ final class IPCTests: XCTestCase {
             reply(.failure("second"))
         }
         try server.start()
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
-        XCTAssertEqual(try IPCClient.send(.hide, path: path), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)
+        XCTAssertEqual(try IPCClient.send(.hide, paths: [path]), .ok)
     }
 
     func testLargeReply() throws {
@@ -264,7 +264,7 @@ final class IPCTests: XCTestCase {
         let big = status
         let server = makeServer(path) { _, reply in reply(.status(big)) }
         try server.start()
-        let response = try IPCClient.send(.status, path: path, timeout: 20)
+        let response = try IPCClient.send(.status, paths: [path], timeout: 20)
         XCTAssertEqual(response.status?.sources.count, 10_000)
         XCTAssertEqual(response, .status(big))
     }
@@ -281,7 +281,7 @@ final class IPCTests: XCTestCase {
         DispatchQueue.concurrentPerform(iterations: 8) { _ in
             for _ in 0..<10 {
                 do {
-                    if try IPCClient.send(.status, path: path, timeout: 10) != .ok { failures.append("not ok") }
+                    if try IPCClient.send(.status, paths: [path], timeout: 10) != .ok { failures.append("not ok") }
                 } catch {
                     failures.append("\(error)")
                 }
@@ -350,7 +350,7 @@ final class IPCTests: XCTestCase {
         XCTAssertEqual(try exchangeRaw(atLimit + "\n", path: path), .ok)
 
         // The server is still fine.
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)
         XCTAssertEqual(seen.value, [.status, .show])
     }
 
@@ -365,7 +365,7 @@ final class IPCTests: XCTestCase {
         try server.start()
         XCTAssertTrue(IPCClient.isRunning(path: path))
         RawIPCSocket.connectAndClose(path)
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)
         XCTAssertEqual(seen.value, [.show])
     }
 
@@ -382,7 +382,7 @@ final class IPCTests: XCTestCase {
         let partial = try RawIPCSocket(connectingTo: path)
         partial.transmit("sta")
 
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)
         XCTAssertLessThan(Date().timeIntervalSince(start), 0.5, "served while the others hang")
 
         // At their deadline they are told why and hung up on.
@@ -416,7 +416,7 @@ final class IPCTests: XCTestCase {
 
         // Served well before the stuck write's deadline (1s after it began).
         let start = Date()
-        XCTAssertEqual(try IPCClient.send(.show, path: path, timeout: 10), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path], timeout: 10), .ok)
         XCTAssertLessThan(Date().timeIntervalSince(start), 0.8)
 
         // Past that deadline the server gives up: what fit in the socket
@@ -435,13 +435,13 @@ final class IPCTests: XCTestCase {
         try server.start()
         let idle = try (0..<32).map { _ in try RawIPCSocket(connectingTo: path) }
         Thread.sleep(forTimeInterval: 0.3)  // all accepted
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .failure("busy: too many connections"))
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .failure("busy: too many connections"))
         idle.forEach { $0.hangUp() }
         let deadline = Date().addingTimeInterval(3)
-        var response = try IPCClient.send(.show, path: path)
+        var response = try IPCClient.send(.show, paths: [path])
         while response != .ok && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.05)
-            response = try IPCClient.send(.show, path: path)
+            response = try IPCClient.send(.show, paths: [path])
         }
         XCTAssertEqual(response, .ok, "served again once they are gone")
     }
@@ -451,13 +451,13 @@ final class IPCTests: XCTestCase {
         let server = makeServer(path) { _, _ in }
         try server.start()
         let start = Date()
-        XCTAssertThrowsError(try IPCClient.send(.status, path: path, timeout: 0.3)) {
+        XCTAssertThrowsError(try IPCClient.send(.status, paths: [path], timeout: 0.3)) {
             XCTAssertEqual($0 as? IPCError, .timedOut(seconds: 0.3))
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 2)
 
         // A negative timeout means "don't wait", and is reported as such.
-        XCTAssertThrowsError(try IPCClient.send(.status, path: path, timeout: -1)) {
+        XCTAssertThrowsError(try IPCClient.send(.status, paths: [path], timeout: -1)) {
             XCTAssertEqual($0 as? IPCError, .timedOut(seconds: 0))
         }
     }
@@ -466,7 +466,7 @@ final class IPCTests: XCTestCase {
         let path = try makeSocketPath()
         let server = makeServer(path, replyTimeout: 0.3) { _, _ in }
         try server.start()
-        XCTAssertEqual(try IPCClient.send(.reload, path: path),
+        XCTAssertEqual(try IPCClient.send(.reload, paths: [path]),
                        IPCResponse(ok: false, error: "timed out waiting for vestal to reply", code: IPCResponse.timedOut))
     }
 
@@ -474,11 +474,11 @@ final class IPCTests: XCTestCase {
 
     func testClientReportsNotRunning() throws {
         let path = try makeSocketPath()
-        XCTAssertThrowsError(try IPCClient.send(.status, path: path)) {
+        XCTAssertThrowsError(try IPCClient.send(.status, paths: [path])) {
             XCTAssertEqual($0 as? IPCError, .notRunning(path: path), "no socket file")
         }
         try makeStaleSocket(at: path)
-        XCTAssertThrowsError(try IPCClient.send(.status, path: path)) {
+        XCTAssertThrowsError(try IPCClient.send(.status, paths: [path])) {
             XCTAssertEqual($0 as? IPCError, .notRunning(path: path), "a stale socket file")
         }
         XCTAssertFalse(IPCClient.isRunning(path: path))
@@ -491,7 +491,7 @@ final class IPCTests: XCTestCase {
 
         let server = makeServer(path) { _, reply in reply(.ok) }
         try server.start()
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)
     }
 
     func testSecondInstanceIsRefused() throws {
@@ -505,11 +505,11 @@ final class IPCTests: XCTestCase {
         }
         // The refused one never bound, so stopping it leaves the socket alone.
         second.stop()
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .failure("first"))
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .failure("first"))
 
         first.stop()
         try second.start()
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .failure("second"))
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .failure("second"))
     }
 
     func testAFileThatIsNotASocketIsLeftAlone() throws {
@@ -536,7 +536,7 @@ final class IPCTests: XCTestCase {
         }
         first.stop()
         try second.start()
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .failure("second"))
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .failure("second"))
     }
 
     func testAStartingInstanceIsNotMistakenForAStaleOne() throws {
@@ -619,7 +619,7 @@ final class IPCTests: XCTestCase {
         first.stop()
         try second.start()
         XCTAssertEqual(second.path, runtimePath)
-        XCTAssertEqual(try IPCClient.send(.show, path: runtimePath), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [runtimePath]), .ok)
     }
 
     // MARK: Other users
@@ -643,7 +643,7 @@ final class IPCTests: XCTestCase {
         XCTAssertFalse(IPCClient.isRunning(path: path), "still the stale one")
         server.ownUID = geteuid()
         server.checkSocket()
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok, "our own is replaced")
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok, "our own is replaced")
     }
 
     func testAnotherUsersLockFileIsRefused() throws {
@@ -682,7 +682,7 @@ final class IPCTests: XCTestCase {
         XCTAssertEqual(client.readToEOF(), [], "hung up without a reply")
         XCTAssertEqual(seen.value, [], "never reached the handler")
         server.ownUID = geteuid()
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok, "the owner still gets in")
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok, "the owner still gets in")
     }
 
     func testAProbeTellsAnotherUsersServer() throws {
@@ -749,7 +749,7 @@ final class IPCTests: XCTestCase {
         while !IPCClient.isRunning(path: path) && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.02)
         }
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)
     }
 
     func testAReplacedSocketIsBoundAgain() throws {
@@ -759,7 +759,7 @@ final class IPCTests: XCTestCase {
         XCTAssertEqual(unlink(path), 0)
         try makeStaleSocket(at: path)  // left by something that died
         server.checkSocket()
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)
     }
 
     func testADeletedLockFileIsTakenAgain() throws {
@@ -789,7 +789,7 @@ final class IPCTests: XCTestCase {
         first.checkSocket()
         handlerQueue.sync {}
         XCTAssertEqual(lost.value, [])
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .failure("first"))
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .failure("first"))
 
         _ = close(starting)  // it gave up
         XCTAssertFalse(lockIsHeld(path))
@@ -813,10 +813,10 @@ final class IPCTests: XCTestCase {
         first.checkSocket()
         wait(for: [lost], timeout: 5)
 
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .failure("second"))
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .failure("second"))
         first.stop()
         XCTAssertTrue(FileManager.default.fileExists(atPath: path), "the first leaves the second's socket alone")
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .failure("second"))
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .failure("second"))
     }
 
     func testTimestampsAreKeptFresh() throws {
@@ -849,7 +849,7 @@ final class IPCTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: path))
         server.stop()
         XCTAssertFalse(FileManager.default.fileExists(atPath: path))
-        XCTAssertThrowsError(try IPCClient.send(.show, path: path)) {
+        XCTAssertThrowsError(try IPCClient.send(.show, paths: [path])) {
             XCTAssertEqual($0 as? IPCError, .notRunning(path: path))
         }
         server.stop()  // idempotent
@@ -873,7 +873,7 @@ final class IPCTests: XCTestCase {
         try server.start()  // no-op while running
         server.stop()
         try server.start()
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)
     }
 
     func testReplyThenStopStillAnswers() throws {
@@ -886,7 +886,7 @@ final class IPCTests: XCTestCase {
         }
         box.server = server
         try server.start()
-        XCTAssertEqual(try IPCClient.send(.quit, path: path), .ok)
+        XCTAssertEqual(try IPCClient.send(.quit, paths: [path]), .ok)
         // The reply goes out first; stop() follows on the server's queue.
         let deadline = Date().addingTimeInterval(2)
         while FileManager.default.fileExists(atPath: path) && Date() < deadline {
@@ -907,7 +907,7 @@ final class IPCTests: XCTestCase {
         }
         box.server = server
         try server.start()
-        XCTAssertEqual(try IPCClient.send(.status, path: path, timeout: 20), .status(big))
+        XCTAssertEqual(try IPCClient.send(.status, paths: [path], timeout: 20), .status(big))
     }
 
     func testStopHangsUpOnOpenConnections() throws {
@@ -915,7 +915,7 @@ final class IPCTests: XCTestCase {
         let server = makeServer(path) { _, reply in reply(.ok) }
         try server.start()
         let idle = try RawIPCSocket(connectingTo: path)
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)  // the idle one is accepted by now
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)  // the idle one is accepted by now
         server.stop()
         XCTAssertEqual(idle.readToEOF(timeout: 2), [], "hung up without a reply")
     }
@@ -936,7 +936,7 @@ final class IPCTests: XCTestCase {
         let done = DispatchSemaphore(value: 0)
         DispatchQueue.global().async {
             do {
-                _ = try IPCClient.send(.toggle, path: path)
+                _ = try IPCClient.send(.toggle, paths: [path])
                 result.append("replied")
             } catch {
                 result.append("\(error)")
@@ -962,7 +962,7 @@ final class IPCTests: XCTestCase {
         let server = makeServer(long) { _, reply in reply(.ok) }
         XCTAssertThrowsError(try server.start()) { XCTAssertEqual($0 as? IPCError, expected) }
         XCTAssertFalse(FileManager.default.fileExists(atPath: long + ".lock"), "refused before creating anything")
-        XCTAssertThrowsError(try IPCClient.send(.status, path: long)) { XCTAssertEqual($0 as? IPCError, expected) }
+        XCTAssertThrowsError(try IPCClient.send(.status, paths: [long])) { XCTAssertEqual($0 as? IPCError, expected) }
         XCTAssertFalse(IPCClient.isRunning(path: long))
         XCTAssertTrue(expected.description.contains("over the limit of \(IPC.maxPathLength)"), expected.description)
         // Only where the environment picks the directory is it worth a hint.
@@ -981,7 +981,7 @@ final class IPCTests: XCTestCase {
         XCTAssertEqual(exact.utf8.count, IPC.maxPathLength)
         let server = makeServer(exact) { _, reply in reply(.ok) }
         try server.start()
-        XCTAssertEqual(try IPCClient.send(.show, path: exact), .ok)
+        XCTAssertEqual(try IPCClient.send(.show, paths: [exact]), .ok)
 
         let oneMore = directory + "/s2"
         XCTAssertThrowsError(try makeServer(oneMore) { _, reply in reply(.ok) }.start()) {
@@ -1006,7 +1006,7 @@ final class IPCTests: XCTestCase {
         let before = openFiles()
         try server.start()
         let idle = try RawIPCSocket(connectingTo: path)
-        XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)  // the idle one is accepted by now
+        XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)  // the idle one is accepted by now
 
         // The server closes the finished connection just after replying.
         func serverFiles() -> [OpenFile] {
@@ -1042,7 +1042,7 @@ final class IPCTests: XCTestCase {
         do {
             let server = makeServer(path) { _, reply in reply(.ok) }
             try server.start()
-            _ = try IPCClient.send(.show, path: path)
+            _ = try IPCClient.send(.show, paths: [path])
             server.stop()
         }
         Thread.sleep(forTimeInterval: 0.2)
@@ -1053,7 +1053,7 @@ final class IPCTests: XCTestCase {
         }
         try server.start()
         for _ in 0..<50 {
-            XCTAssertEqual(try IPCClient.send(.show, path: path), .ok)
+            XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)
         }
         RawIPCSocket.connectAndClose(path)
         _ = try exchangeRaw("bogus\n", path: path)
@@ -1062,7 +1062,7 @@ final class IPCTests: XCTestCase {
             let silent = try RawIPCSocket(connectingTo: path)
             XCTAssertNotNil(silent.readLine())  // timed out by the server
         }
-        _ = try? IPCClient.send(.reload, path: path, timeout: 0.1)  // never answered
+        _ = try? IPCClient.send(.reload, paths: [path], timeout: 0.1)  // never answered
         server.stop()
 
         // Descriptors close in cancel handlers, just after stop() returns.
@@ -1094,11 +1094,11 @@ final class IPCTests: XCTestCase {
         replyTimeout: TimeInterval = 5,
         maxRequestLength: Int = 256,
         maintenanceInterval: TimeInterval = 60,
-        handler: @escaping IPCHandler
+        handler: @escaping (IPCCommand, @escaping IPCReply) -> Void
     ) -> IPCServer {
-        let server = IPCServer(path: path, queue: handlerQueue, ioTimeout: ioTimeout,
+        let server = IPCServer(paths: [path], queue: handlerQueue, ioTimeout: ioTimeout,
                                replyTimeout: replyTimeout, maxRequestLength: maxRequestLength,
-                               maintenanceInterval: maintenanceInterval, handler: handler)
+                               maintenanceInterval: maintenanceInterval) { handler($0.command, $1) }
         addTeardownBlock { server.stop() }
         return server
     }

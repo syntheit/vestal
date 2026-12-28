@@ -1,6 +1,6 @@
 import Foundation
 import XCTest
-import VestalCore
+@testable import VestalCore
 
 /// The expression engine's API, errors, limits and the places where it
 /// deliberately differs from jq. jq semantics themselves are covered by
@@ -59,12 +59,7 @@ final class ExprTests: XCTestCase {
         let e = try JQExpression(".temp | round")
         XCTAssertEqual(try e.first(["temp": 21.6]), .number(22))
         XCTAssertEqual(try e.first(["temp": -3.2]), .number(-3))
-        XCTAssertEqual(try e.evaluate(["temp": 1.5]), [.number(2)])
-    }
-
-    func testContractCompileAndRun() throws {
-        let p = try JQExpression.compile("$x + .", variables: ["x"])
-        XCTAssertEqual(try p.run(input: 1, variables: ["x": 2], context: JQEvalContext()), [.number(3)])
+        XCTAssertEqual(try e.run(input: ["temp": 1.5]), [.number(2)])
     }
 
     func testDeclaredVariables() throws {
@@ -115,11 +110,12 @@ final class ExprTests: XCTestCase {
 
     func testReferencesListCallsWithLiteralArguments() throws {
         var functions = JQFunctions()
-        functions.registerValue("meta", arity: 1) { _, args in ["name": args[0]] }
+        functions.register("meta", arity: 1) { _, args, _ in ["name": args[0]] }
         let e = try JQExpression(#"meta("weather").name, (now | todate), def f: length; f"#, functions: functions)
         XCTAssertTrue(e.references.callsNow)
-        XCTAssertTrue(e.references.functionNames.isSuperset(of: ["meta/1", "now/0", "todate/0", "length/0"]))
-        XCTAssertFalse(e.references.functionNames.contains("f/0"))
+        let names = Set(e.references.calls.map(\.name))
+        XCTAssertTrue(names.isSuperset(of: ["meta", "now", "todate", "length"]))
+        XCTAssertFalse(names.contains("f"))
         let meta = e.references.calls.first { $0.name == "meta" }
         XCTAssertEqual(meta?.arguments, [.string("weather")])
         XCTAssertFalse(try JQExpression(".a").references.callsNow)
@@ -161,7 +157,7 @@ final class ExprTests: XCTestCase {
     /// The one vestal-style formatter in these tests: bytes to "1.2G"-ish.
     private static func bytesFunctions() -> JQFunctions {
         var functions = JQFunctions()
-        functions.registerValue("bytes", arity: 0) { input, _ in
+        functions.register("bytes", arity: 0) { input, _, _ in
             guard case .number(let n) = input else {
                 throw JQError.runtime("\(input.typeName) cannot be formatted as bytes")
             }
@@ -186,20 +182,18 @@ final class ExprTests: XCTestCase {
         XCTAssertEqual(try bad.first(.null), "string cannot be formatted as bytes")
     }
 
-    func testRegisteredFunctionGetsContextAndReturnsAStream() throws {
+    func testRegisteredFunctionGetsTheContext() throws {
         var functions = JQFunctions()
-        functions.register("repeat_n", arity: 1) { input, args, context in
-            let n = Int(args[0].numberValue ?? 0)
-            let tag = context.userInfo["tag"] as? String ?? ""
-            return Array(repeating: .string(tag + input.textValue), count: n)
+        functions.register("tagged", arity: 1) { input, args, context in
+            .string((context.userInfo["tag"] as? String ?? "") + input.textValue + args[0].textValue)
         }
-        let e = try JQExpression("[.a | repeat_n(2)]", functions: functions)
-        XCTAssertEqual(try e.first(["a": "x"], context: JQEvalContext(userInfo: ["tag": "#"])), ["#x", "#x"])
+        let e = try JQExpression("[.a | tagged(1, 2)]", functions: functions)
+        XCTAssertEqual(try e.first(["a": "x"], context: JQEvalContext(userInfo: ["tag": "#"])), ["#x1", "#x2"])
     }
 
     func testRegisteredArgumentsCombineLikeJQBuiltins() throws {
         var functions = JQFunctions()
-        functions.registerValue("pair", arity: 2) { _, args in .array(args) }
+        functions.register("pair", arity: 2) { _, args, _ in .array(args) }
         // The last argument varies slowest, as for jq's C builtins (pow).
         let e = try JQExpression("[pair(1, 2; 3, 4)]", functions: functions)
         XCTAssertEqual(try e.first(.null), [[1, 3], [2, 3], [1, 4], [2, 4]])
@@ -212,13 +206,13 @@ final class ExprTests: XCTestCase {
             var seen: [JQValue] = []
             var out: [JQValue] = []
             for item in input.arrayValue ?? [] {
-                let key = try args[0].first(item) ?? .null
+                let key = JQValue.array(try args[0].evaluate(item))
                 if !seen.contains(key) {
                     seen.append(key)
                     out.append(item)
                 }
             }
-            return [.array(out)]
+            return .array(out)
         }
         let e = try JQExpression("uniq_by(.k) | map(.v)", functions: functions)
         let input: JQValue = [["k": "b", "v": 1], ["k": "a", "v": 2], ["k": "b", "v": 3]]
@@ -228,7 +222,7 @@ final class ExprTests: XCTestCase {
     func testOtherErrorsFromRegisteredFunctionsBecomeRuntimeErrors() throws {
         struct Oops: Error {}
         var functions = JQFunctions()
-        functions.registerValue("oops", arity: 0) { _, _ in throw Oops() }
+        functions.register("oops", arity: 0) { _, _, _ in throw Oops() }
         XCTAssertThrowsError(try JQExpression("oops", functions: functions).first(.null)) { error in
             XCTAssertEqual((error as? JQError)?.kind, .runtime)
             XCTAssertTrue((error as? JQError)?.message.hasPrefix("oops: ") ?? false)
@@ -237,7 +231,7 @@ final class ExprTests: XCTestCase {
 
     func testRegisteredFunctionShadowsBuiltin() throws {
         var functions = JQFunctions()
-        functions.registerValue("length", arity: 0) { _, _ in 42 }
+        functions.register("length", arity: 0) { _, _, _ in 42 }
         XCTAssertEqual(try JQExpression("[1] | length", functions: functions).first(.null), .number(42))
         XCTAssertEqual(try one("[1] | length"), .number(1))
     }
@@ -466,7 +460,7 @@ final class ExprTests: XCTestCase {
 
     func testTimeSpentWaitingDoesNotCount() throws {
         var functions = JQFunctions()
-        functions.registerValue("nap", arity: 0) { v, _ in
+        functions.register("nap", arity: 0) { v, _, _ in
             Thread.sleep(forTimeInterval: 0.1)
             return v
         }
@@ -555,7 +549,6 @@ final class ExprTests: XCTestCase {
     func testDeepJSONIsRejectedWhenParsing() {
         let deep = String(repeating: "[", count: 300) + String(repeating: "]", count: 300)
         XCTAssertThrowsError(try JQValue.parse(deep))
-        XCTAssertNoThrow(try JQValue.parse(deep, maxDepth: 400))
         XCTAssertEqual(error(#""\#(deep)" | fromjson"#)?.kind, .runtime)
     }
 

@@ -335,7 +335,7 @@ final class FetchDemandTests: XCTestCase {
             """.utf8).write(to: config)
         let output = RenderCommands.render(
             ["--config", config.path, "--press", "o"], platform: SourcePlatform(),
-            client: { _, _ in throw IPCError.notRunning(path: "") }, cache: SnapshotCache(directory: directory.path))
+            client: { _ in throw IPCError.notRunning(path: "") }, cache: SnapshotCache(directory: directory.path))
         XCTAssertTrue(output.stdout.contains("seven 7"), output.stdout + output.stderr)
         let model = RenderConfigModel(loaded: ConfigLoader.load(path: config.path))
         XCTAssertEqual(TreeReaders(model: model, actions: false).sources(in: "main"), [])

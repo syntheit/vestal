@@ -45,14 +45,9 @@ public struct RenderInsets: Equatable, Sendable, Codable {
     public var left: Double
 
     public static let zero = RenderInsets(top: 0, right: 0, bottom: 0, left: 0)
+}
 
-    public init(top: Double, right: Double, bottom: Double, left: Double) {
-        self.top = top
-        self.right = right
-        self.bottom = bottom
-        self.left = left
-    }
-
+extension RenderInsets {
     public init(from decoder: Decoder) throws {
         let c = try decoder.singleValueContainer()
         let v = try c.decode([Double].self)
@@ -74,11 +69,6 @@ public struct RenderInsets: Equatable, Sendable, Codable {
 public struct RenderBorder: Equatable, Sendable, Codable {
     public var color: String
     public var width: Double
-
-    public init(color: String, width: Double) {
-        self.color = color
-        self.width = width
-    }
 }
 
 /// Cross-axis alignment in a stack (`baseline` only for `h`), and `alignSelf`.
@@ -110,19 +100,19 @@ public struct RenderNode: Equatable, Sendable, Codable {
     public var maxWidth: Double?
     public var minHeight: Double?
     public var maxHeight: Double?
-    public var padding: RenderInsets
+    public var padding: RenderInsets = .zero
     public var background: String?
-    public var radius: Double
+    public var radius: Double = 0
     public var border: RenderBorder?
-    public var opacity: Double
-    public var clip: Bool
+    public var opacity: Double = 1
+    public var clip: Bool = false
     /// Replaces the parent stack's `gap` before this node.
     public var spaceBefore: Double?
     public var alignSelf: RenderAlign?
     /// Grid columns this cell takes.
-    public var span: Int
+    public var span: Int = 1
     /// Clickable: a click sends `invoke` with this id.
-    public var action: Bool
+    public var action: Bool = false
     /// Plain-text rendition.
     public var alt: String?
     public var content: Content
@@ -152,23 +142,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
 
     public init(id: String, _ content: Content) {
         self.id = id
-        self.width = nil
-        self.height = nil
-        self.minWidth = nil
-        self.maxWidth = nil
-        self.minHeight = nil
-        self.maxHeight = nil
-        self.padding = .zero
-        self.background = nil
-        self.radius = 0
-        self.border = nil
-        self.opacity = 1
-        self.clip = false
-        self.spaceBefore = nil
-        self.alignSelf = nil
-        self.span = 1
-        self.action = false
-        self.alt = nil
         self.content = content
     }
 
@@ -218,6 +191,9 @@ public struct RenderNode: Equatable, Sendable, Codable {
         }
     }
 
+    /// What a UI draws for a type it doesn't know.
+    public var altText: Text { Text(text: alt ?? "", color: "subtle") }
+
     // MARK: Node types
 
     public struct Stack: Equatable, Sendable {
@@ -226,15 +202,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         public var align: RenderAlign = .start
         public var justify: RenderJustify = .start
         public var children: [RenderNode] = []
-
-        public init(axis: RenderAxis = .v, gap: Double = 0, align: RenderAlign = .start,
-                    justify: RenderJustify = .start, children: [RenderNode] = []) {
-            self.axis = axis
-            self.gap = gap
-            self.align = align
-            self.justify = justify
-            self.children = children
-        }
     }
 
     public struct Grid: Equatable, Sendable {
@@ -288,13 +255,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         public var gap: Double = 0
         public var rowGap: Double = 0
         public var children: [RenderNode] = []
-
-        public init(columns: [Column] = [], gap: Double = 0, rowGap: Double = 0, children: [RenderNode] = []) {
-            self.columns = columns
-            self.gap = gap
-            self.rowGap = rowGap
-            self.children = children
-        }
     }
 
     public struct Text: Equatable, Sendable {
@@ -308,19 +268,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         /// Nil: unlimited (wraps).
         public var lines: Int?
         public var textAlign: RenderTextAlign = .start
-
-        public init(text: String = "", size: Double = 13, weight: Int = 400, font: String = "sans",
-                    color: String = "text", tracking: Double = 0, lines: Int? = nil,
-                    textAlign: RenderTextAlign = .start) {
-            self.text = text
-            self.size = size
-            self.weight = weight
-            self.font = font
-            self.color = color
-            self.tracking = tracking
-            self.lines = lines
-            self.textAlign = textAlign
-        }
     }
 
     public struct Icon: Equatable, Sendable {
@@ -332,15 +279,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         public var weight: String = "regular"
         public var size: Double = 13
         public var color: String = "text"
-
-        public init(name: String = "", glyph: String? = nil, weight: String = "regular",
-                    size: Double = 13, color: String = "text") {
-            self.name = name
-            self.glyph = glyph
-            self.weight = weight
-            self.size = size
-            self.color = color
-        }
     }
 
     public struct Bar: Equatable, Sendable {
@@ -363,24 +301,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         /// Two or more colors the fill runs through, left to right across the
         /// fill itself; nil: `color`.
         public var gradient: [String]?
-
-        public init(value: Double = 0, overlay: Double? = nil, overlayPosition: String = "above",
-                    color: String? = nil, trackColor: String? = nil, overlayColor: String? = nil,
-                    radius: Double = 2, start: Double = 0, tick: Double? = nil, tickColor: String? = nil,
-                    tickOverhang: Double = 0, gradient: [String]? = nil) {
-            self.start = start
-            self.tick = tick
-            self.tickColor = tickColor
-            self.tickOverhang = tickOverhang
-            self.gradient = gradient
-            self.value = value
-            self.overlay = overlay
-            self.overlayPosition = overlayPosition
-            self.color = color
-            self.trackColor = trackColor
-            self.overlayColor = overlayColor
-            self.radius = radius
-        }
     }
 
     public struct Ring: Equatable, Sendable {
@@ -402,21 +322,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         /// Labels inside the arc at the quarters of the sweep, starting at
         /// the arc's start (up to four).
         public var labels: [String] = []
-
-        public init(value: Double = 0, sweep: Double = 270, thickness: Double = 6,
-                    color: String? = nil, trackColor: String? = nil, center: RenderNode? = nil,
-                    dot: Bool = false, dotColor: String? = nil, ticks: Int = 0, labels: [String] = []) {
-            self.value = value
-            self.sweep = sweep
-            self.thickness = thickness
-            self.color = color
-            self.trackColor = trackColor
-            self.center = center
-            self.dot = dot
-            self.dotColor = dotColor
-            self.ticks = ticks
-            self.labels = labels
-        }
     }
 
     public struct Spark: Equatable, Sendable {
@@ -431,39 +336,17 @@ public struct RenderNode: Equatable, Sendable, Codable {
         /// the last point); nil: none.
         public var dotAt: Double?
         public var dotColor: String?
-
-        public init(values: [Double] = [], min: Double? = nil, max: Double? = nil, color: String? = nil,
-                    fill: String? = nil, strokeWidth: Double = 1.5, dot: Bool = false,
-                    dotAt: Double? = nil, dotColor: String? = nil) {
-            self.dotAt = dotAt
-            self.dotColor = dotColor
-            self.values = values
-            self.min = min
-            self.max = max
-            self.color = color
-            self.fill = fill
-            self.strokeWidth = strokeWidth
-            self.dot = dot
-        }
     }
 
     public struct Divider: Equatable, Sendable {
         public var axis: RenderAxis = .h
         public var thickness: Double = 0.5
         public var color: String = "dim"
-
-        public init(axis: RenderAxis = .h, thickness: Double = 0.5, color: String = "dim") {
-            self.axis = axis
-            self.thickness = thickness
-            self.color = color
-        }
     }
 
     public struct Spacer: Equatable, Sendable {
         /// Minimum length along the parent stack's axis.
         public var min: Double = 0
-
-        public init(min: Double = 0) { self.min = min }
     }
 
     /// Vertical columns from the left edge, bottom-aligned.
@@ -478,14 +361,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         public var barWidth: Double?
         /// Between columns.
         public var gap: Double = 3
-
-        public init(values: [Double] = [], max: Double = 1, colors: [String] = [], barWidth: Double? = nil, gap: Double = 3) {
-            self.values = values
-            self.max = max
-            self.colors = colors
-            self.barWidth = barWidth
-            self.gap = gap
-        }
     }
 
     /// One horizontal bar split into segments, left to right; what the
@@ -495,23 +370,12 @@ public struct RenderNode: Equatable, Sendable, Codable {
             /// The segment's share of the whole bar, 0...1.
             public var value: Double
             public var color: String
-
-            public init(value: Double, color: String) {
-                self.value = value
-                self.color = color
-            }
         }
 
         public var segments: [Segment] = []
         public var trackColor: String = "track"
         /// The bar's corner radius.
         public var radius: Double = 4
-
-        public init(segments: [Segment] = [], trackColor: String = "track", radius: Double = 4) {
-            self.segments = segments
-            self.trackColor = trackColor
-            self.radius = radius
-        }
     }
 
     /// A grid of square cells.
@@ -527,17 +391,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         public var gap: Double = 2
         public var radius: Double = 2
         public var trackColor: String = "track"
-
-        public init(cells: [String?] = [], rows: Int = 7, direction: String = "columns", cell: Double = 8,
-                    gap: Double = 2, radius: Double = 2, trackColor: String = "track") {
-            self.cells = cells
-            self.rows = rows
-            self.direction = direction
-            self.cell = cell
-            self.gap = gap
-            self.radius = radius
-            self.trackColor = trackColor
-        }
 
         /// The number of columns the cells fill.
         public var columns: Int {
@@ -566,25 +419,12 @@ public struct RenderNode: Equatable, Sendable, Codable {
             public var label: String?
             public var color: String
             /// Overlapping items go on separate lanes, from 0 (the top).
-            public var lane: Int
-
-            public init(start: Double, end: Double? = nil, label: String? = nil, color: String, lane: Int = 0) {
-                self.start = start
-                self.end = end
-                self.label = label
-                self.color = color
-                self.lane = lane
-            }
+            public var lane: Int = 0
         }
 
         public struct Tick: Equatable, Sendable, Codable {
             public var at: Double
             public var label: String
-
-            public init(at: Double, label: String) {
-                self.at = at
-                self.label = label
-            }
         }
 
         public var items: [Item] = []
@@ -593,14 +433,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         /// The current time; nil outside the range or when `now` is off.
         public var now: Double?
         public var nowColor: String = "accent"
-
-        public init(items: [Item] = [], ticks: [Tick] = [], lanes: Int = 1, now: Double? = nil, nowColor: String = "accent") {
-            self.items = items
-            self.ticks = ticks
-            self.lanes = lanes
-            self.now = now
-            self.nowColor = nowColor
-        }
     }
 
     /// A picture from a file on this machine.
@@ -612,12 +444,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         public var fit: String = "cover"
         /// The picture's corner radius.
         public var radius: Double = 6
-
-        public init(path: String? = nil, fit: String = "cover", radius: Double = 6) {
-            self.path = path
-            self.fit = fit
-            self.radius = radius
-        }
     }
 
     /// A round clock the UI draws and keeps running itself, from the time in
@@ -645,22 +471,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         public var secondsColor: String = "bad"
         public var pivotColor: String = "accent"
 
-        public init(size: Double = 236, ticks: String = "hours", seconds: String = "none", dateWindow: Bool = false,
-                    numerals: Bool = false, zone: String? = nil, color: String = "text", faceColor: String? = nil,
-                    nightFaceColor: String? = nil, secondsColor: String = "bad", pivotColor: String = "accent") {
-            self.nightFaceColor = nightFaceColor
-            self.size = size
-            self.ticks = ticks
-            self.seconds = seconds
-            self.dateWindow = dateWindow
-            self.numerals = numerals
-            self.zone = zone
-            self.color = color
-            self.faceColor = faceColor
-            self.secondsColor = secondsColor
-            self.pivotColor = pivotColor
-        }
-
         public var geometry: AnalogGeometry {
             AnalogGeometry(size: size, ticks: ticks, seconds: seconds, dateWindow: dateWindow, numerals: numerals)
         }
@@ -685,18 +495,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         /// Fold changing tiles over; false: swap them.
         public var animate: Bool = true
 
-        public init(text: String = "", small: String = "", size: Double = 90, smallSize: Double = 40, color: String = "text",
-                    tile: String = "#2a2c35ff", tileBottom: String = "#1f212aff", animate: Bool = true) {
-            self.text = text
-            self.small = small
-            self.size = size
-            self.smallSize = smallSize
-            self.color = color
-            self.tile = tile
-            self.tileBottom = tileBottom
-            self.animate = animate
-        }
-
         public var layout: FlipLayout.Result {
             FlipLayout.layout(text: text, small: small, size: size, smallSize: smallSize)
         }
@@ -712,13 +510,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         /// The lit part, and the rest of the disc.
         public var color: String = "#e8e4d4ff"
         public var trackColor: String?
-
-        public init(phase: Double = 0, size: Double = 22, color: String = "#e8e4d4ff", trackColor: String? = nil) {
-            self.phase = phase
-            self.size = size
-            self.color = color
-            self.trackColor = trackColor
-        }
     }
 
     /// A dot matrix or seven-segment display of `text`, drawn by the UI from
@@ -734,14 +525,6 @@ public struct RenderNode: Equatable, Sendable, Codable {
         public var color: String = "cyan"
         public var offColor: String?
 
-        public init(text: String = "", cells: String = "dots", size: Double = 84, color: String = "cyan", offColor: String? = nil) {
-            self.text = text
-            self.cells = cells
-            self.size = size
-            self.color = color
-            self.offColor = offColor
-        }
-
         public var layout: MatrixGeometry.Result {
             MatrixGeometry.layout(text: text, segments: cells == "segments", size: size)
         }
@@ -749,374 +532,291 @@ public struct RenderNode: Equatable, Sendable, Codable {
 
     // MARK: Coding
 
-    private struct Key: CodingKey {
-        var stringValue: String
-        var intValue: Int? { nil }
-        init(_ s: String) { stringValue = s }
-        init?(stringValue: String) { self.stringValue = stringValue }
-        init?(intValue: Int) { nil }
-    }
-
     public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Key.self)
-        func opt<T: Decodable>(_ key: String, _ type: T.Type = T.self) throws -> T? {
-            try c.decodeIfPresent(T.self, forKey: Key(key))
-        }
-        /// Lenient enums: an unknown value is the default, not an error.
-        func lenient<T: Decodable>(_ key: String, _ fallback: T) -> T {
-            ((try? c.decodeIfPresent(T.self, forKey: Key(key))) ?? nil) ?? fallback
-        }
-
-        id = try c.decode(String.self, forKey: Key("id"))
-        width = try opt("width")
-        height = try opt("height")
-        minWidth = try opt("minWidth")
-        maxWidth = try opt("maxWidth")
-        minHeight = try opt("minHeight")
-        maxHeight = try opt("maxHeight")
-        padding = try opt("padding") ?? .zero
-        background = try opt("background")
-        radius = try opt("radius") ?? 0
-        border = try opt("border")
-        opacity = try opt("opacity") ?? 1
-        clip = try opt("clip") ?? false
-        spaceBefore = try opt("spaceBefore")
-        // `alignSelf` takes start, center, end or stretch; `baseline` is only
-        // a stack's `align`.
-        alignSelf = lenient("alignSelf", RenderAlign?.none).flatMap { $0 == .baseline ? nil : $0 }
-        span = try opt("span") ?? 1
-        action = try opt("action") ?? false
-        alt = try opt("alt")
-
-        let type = try c.decode(String.self, forKey: Key("type"))
-        switch type {
-        case "stack":
-            content = .stack(Stack(
-                axis: lenient("axis", RenderAxis.v),
-                gap: try opt("gap") ?? 0,
-                align: lenient("align", RenderAlign.start),
-                justify: lenient("justify", RenderJustify.start),
-                children: try opt("children") ?? []))
-        case "grid":
-            content = .grid(Grid(
-                columns: try opt("columns") ?? [],
-                gap: try opt("gap") ?? 0,
-                rowGap: try opt("rowGap") ?? 0,
-                children: try opt("children") ?? []))
-        case "text":
-            content = .text(Text(
-                text: try opt("text") ?? "",
-                size: try opt("size") ?? 13,
-                weight: Int(clamping: (try opt("weight", Double.self) ?? 400).rounded(), to: 1...1000),
-                font: try opt("font") ?? "sans",
-                color: try opt("color") ?? "text",
-                tracking: try opt("tracking") ?? 0,
-                lines: try opt("lines"),
-                textAlign: lenient("textAlign", RenderTextAlign.start)))
-        case "icon":
-            content = .icon(Icon(
-                name: try opt("name") ?? "",
-                glyph: try opt("glyph"),
-                weight: try opt("weight") ?? "regular",
-                size: try opt("size") ?? 13,
-                color: try opt("color") ?? "text"))
-        case "bar":
-            content = .bar(Bar(
-                value: try opt("value") ?? 0,
-                overlay: try opt("overlay"),
-                overlayPosition: try opt("overlayPosition") ?? "above",
-                color: try opt("color"),
-                trackColor: try opt("trackColor"),
-                overlayColor: try opt("overlayColor"),
-                radius: try opt("radius") ?? 2,
-                start: try opt("start") ?? 0,
-                tick: try opt("tick"),
-                tickColor: try opt("tickColor"),
-                tickOverhang: try opt("tickOverhang") ?? 0,
-                gradient: try opt("gradient")))
-            // `radius` is also a common field (the box's corner); for a bar it
-            // is the bar's own corner, default 2, and the box has none.
-            radius = 0
-        case "ring":
-            content = .ring(Ring(
-                value: try opt("value") ?? 0,
-                sweep: try opt("sweep") ?? 270,
-                thickness: try opt("thickness") ?? 6,
-                color: try opt("color"),
-                trackColor: try opt("trackColor"),
-                center: try opt("center"),
-                dot: try opt("dot") ?? false,
-                dotColor: try opt("dotColor"),
-                ticks: try opt("ticks") ?? 0,
-                labels: try opt("labels") ?? []))
-        case "spark":
-            content = .spark(Spark(
-                values: try opt("values") ?? [],
-                min: try opt("min"),
-                max: try opt("max"),
-                color: try opt("color"),
-                fill: try opt("fill"),
-                strokeWidth: try opt("strokeWidth") ?? 1.5,
-                dot: try opt("dot") ?? false,
-                dotAt: try opt("dotAt"),
-                dotColor: try opt("dotColor")))
-        case "divider":
-            content = .divider(Divider(
-                axis: lenient("axis", RenderAxis.h),
-                thickness: try opt("thickness") ?? 0.5,
-                color: try opt("color") ?? "dim"))
-        case "spacer":
-            content = .spacer(Spacer(min: try opt("min") ?? 0))
-        case "bars":
-            content = .bars(Bars(
-                values: try opt("values") ?? [],
-                max: try opt("max") ?? 1,
-                colors: try opt("colors") ?? [],
-                barWidth: try opt("barWidth"),
-                gap: try opt("gap") ?? 3))
-        case "stackedBar":
-            content = .stackedBar(StackedBar(
-                segments: try opt("segments") ?? [],
-                trackColor: try opt("trackColor") ?? "track",
-                radius: try opt("radius") ?? 4))
-            // The corner is the bar's own, as for `bar`.
-            radius = 0
-        case "heatmap":
-            content = .heatmap(Heatmap(
-                cells: try opt("cells") ?? [],
-                rows: Swift.max(1, (try opt("rows", Int.self)) ?? 7),
-                direction: lenient("direction", "columns") == "rows" ? "rows" : "columns",
-                cell: try opt("cell") ?? 8,
-                gap: try opt("gap") ?? 2,
-                radius: try opt("radius") ?? 2,
-                trackColor: try opt("trackColor") ?? "track"))
-            radius = 0
-        case "timeline":
-            content = .timeline(Timeline(
-                items: try opt("items") ?? [],
-                ticks: try opt("ticks") ?? [],
-                lanes: Swift.max(1, (try opt("lanes", Int.self)) ?? 1),
-                now: try opt("now"),
-                nowColor: try opt("nowColor") ?? "accent"))
-        case "image":
-            content = .image(Image(
-                path: try opt("path"),
-                fit: lenient("fit", "cover") == "contain" ? "contain" : "cover",
-                radius: try opt("radius") ?? 6))
-            radius = 0
-        case "analog":
-            content = .analog(Analog(
-                size: try opt("size") ?? 236,
-                ticks: lenient("ticks", "hours"),
-                seconds: lenient("seconds", "none"),
-                dateWindow: try opt("dateWindow") ?? false,
-                numerals: try opt("numerals") ?? false,
-                zone: try opt("zone"),
-                color: try opt("color") ?? "text",
-                faceColor: try opt("faceColor"),
-                nightFaceColor: try opt("nightFaceColor"),
-                secondsColor: try opt("secondsColor") ?? "bad",
-                pivotColor: try opt("pivotColor") ?? "accent"))
-        case "flip":
-            content = .flip(Flip(
-                text: try opt("text") ?? "",
-                small: try opt("small") ?? "",
-                size: try opt("size") ?? 90,
-                smallSize: try opt("smallSize") ?? 40,
-                color: try opt("color") ?? "text",
-                tile: try opt("tile") ?? "#2a2c35ff",
-                tileBottom: try opt("tileBottom") ?? "#1f212aff",
-                animate: try opt("animate") ?? true))
-        case "matrix":
-            content = .matrix(Matrix(
-                text: try opt("text") ?? "",
-                cells: lenient("cells", "dots"),
-                size: try opt("size") ?? 84,
-                color: try opt("color") ?? "cyan",
-                offColor: try opt("offColor")))
-        case "moon":
-            content = .moon(Moon(
-                phase: try opt("phase") ?? 0,
-                size: try opt("size") ?? 22,
-                color: try opt("color") ?? "#e8e4d4ff",
-                trackColor: try opt("trackColor")))
-        default:
-            content = .unknown(type: type)
-        }
+        let c = try decoder.container(keyedBy: FieldKey.self)
+        let type = try c.decode(String.self, forKey: "type")
+        self.init(id: try c.decode(String.self, forKey: "id"), Self.contents[type] ?? .unknown(type: type))
+        var fields = FieldReader(container: c)
+        try code(&fields)
     }
 
     public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: Key.self)
-        func put<T: Encodable>(_ key: String, _ value: T?) throws {
-            if let value { try c.encode(value, forKey: Key(key)) }
-        }
-        func put<T: Encodable & Equatable>(_ key: String, _ value: T, default d: T) throws {
-            if value != d { try c.encode(value, forKey: Key(key)) }
-        }
+        var c = encoder.container(keyedBy: FieldKey.self)
+        try c.encode(id, forKey: "id")
+        try c.encode(type, forKey: "type")
+        var fields = FieldWriter(container: c), copy = self
+        try copy.code(&fields)
+    }
 
-        try c.encode(id, forKey: Key("id"))
-        try c.encode(type, forKey: Key("type"))
-        try put("width", width)
-        try put("height", height)
-        try put("minWidth", minWidth)
-        try put("maxWidth", maxWidth)
-        try put("minHeight", minHeight)
-        try put("maxHeight", maxHeight)
-        try put("padding", padding, default: .zero)
-        try put("background", background)
-        try put("border", border)
-        try put("opacity", opacity, default: 1)
-        try put("clip", clip, default: false)
-        try put("spaceBefore", spaceBefore)
-        try put("alignSelf", alignSelf)
-        try put("span", span, default: 1)
-        try put("action", action, default: false)
-        try put("alt", alt)
+    /// Each node type with every field at its default.
+    private static let contents = Dictionary(uniqueKeysWithValues: [
+        Content.stack(.init()), .grid(.init()), .text(.init()), .icon(.init()), .bar(.init()), .ring(.init()), .spark(.init()),
+        .divider(.init()), .spacer(.init()), .bars(.init()), .stackedBar(.init()), .heatmap(.init()), .timeline(.init()),
+        .image(.init()), .analog(.init()), .flip(.init()), .moon(.init()), .matrix(.init()),
+    ].map { (RenderNode(id: "", $0).type, $0) })
+
+    /// Whether `radius` is the corner of what the node draws; the box then has
+    /// none of its own.
+    var drawsRadius: Bool {
+        switch content {
+        case .bar, .stackedBar, .heatmap, .image: return true
+        default: return false
+        }
+    }
+
+    /// Reads or writes every field but `id` and `type`.
+    private mutating func code<F: FieldCoder>(_ f: inout F) throws {
+        try f.field("width", &width)
+        try f.field("height", &height)
+        try f.field("minWidth", &minWidth)
+        try f.field("maxWidth", &maxWidth)
+        try f.field("minHeight", &minHeight)
+        try f.field("maxHeight", &maxHeight)
+        try f.field("padding", &padding, .zero)
+        try f.field("background", &background)
+        if !drawsRadius { try f.field("radius", &radius, 0) }
+        try f.field("border", &border)
+        try f.field("opacity", &opacity, 1)
+        try f.field("clip", &clip, false)
+        try f.field("spaceBefore", &spaceBefore)
+        try f.lenient("alignSelf", &alignSelf, nil)
+        // `baseline` is only a stack's `align`.
+        if alignSelf == .baseline { alignSelf = nil }
+        try f.field("span", &span, 1)
+        try f.field("action", &action, false)
+        try f.field("alt", &alt)
 
         switch content {
-        case .stack(let s):
-            try put("radius", radius, default: 0)
-            try put("axis", s.axis, default: .v)
-            try put("gap", s.gap, default: 0)
-            try put("align", s.align, default: .start)
-            try put("justify", s.justify, default: .start)
-            try put("children", s.children, default: [])
-        case .grid(let g):
-            try put("radius", radius, default: 0)
-            try put("columns", g.columns, default: [])
-            try put("gap", g.gap, default: 0)
-            try put("rowGap", g.rowGap, default: 0)
-            try put("children", g.children, default: [])
-        case .text(let t):
-            try put("radius", radius, default: 0)
-            try c.encode(t.text, forKey: Key("text"))
-            try put("size", t.size, default: 13)
-            try put("weight", t.weight, default: 400)
-            try put("font", t.font, default: "sans")
-            try put("color", t.color, default: "text")
-            try put("tracking", t.tracking, default: 0)
-            try put("lines", t.lines)
-            try put("textAlign", t.textAlign, default: .start)
-        case .icon(let i):
-            try put("radius", radius, default: 0)
-            try c.encode(i.name, forKey: Key("name"))
-            try put("glyph", i.glyph)
-            try put("weight", i.weight, default: "regular")
-            try put("size", i.size, default: 13)
-            try put("color", i.color, default: "text")
-        case .bar(let b):
-            try put("value", b.value, default: 0)
-            try put("overlay", b.overlay)
-            try put("overlayPosition", b.overlayPosition, default: "above")
-            try put("color", b.color)
-            try put("trackColor", b.trackColor)
-            try put("overlayColor", b.overlayColor)
-            try put("radius", b.radius, default: 2)
-            try put("start", b.start, default: 0)
-            try put("tick", b.tick)
-            try put("tickColor", b.tickColor)
-            try put("tickOverhang", b.tickOverhang, default: 0)
-            try put("gradient", b.gradient)
-        case .ring(let r):
-            try put("radius", radius, default: 0)
-            try put("value", r.value, default: 0)
-            try put("sweep", r.sweep, default: 270)
-            try put("thickness", r.thickness, default: 6)
-            try put("color", r.color)
-            try put("trackColor", r.trackColor)
-            try put("center", r.center)
-            try put("dot", r.dot, default: false)
-            try put("dotColor", r.dotColor)
-            try put("ticks", r.ticks, default: 0)
-            try put("labels", r.labels, default: [])
-        case .spark(let s):
-            try put("radius", radius, default: 0)
-            try put("values", s.values, default: [])
-            try put("min", s.min)
-            try put("max", s.max)
-            try put("color", s.color)
-            try put("fill", s.fill)
-            try put("strokeWidth", s.strokeWidth, default: 1.5)
-            try put("dot", s.dot, default: false)
-            try put("dotAt", s.dotAt)
-            try put("dotColor", s.dotColor)
-        case .divider(let d):
-            try put("radius", radius, default: 0)
-            try put("axis", d.axis, default: .h)
-            try put("thickness", d.thickness, default: 0.5)
-            try put("color", d.color, default: "dim")
-        case .spacer(let s):
-            try put("radius", radius, default: 0)
-            try put("min", s.min, default: 0)
-        case .bars(let b):
-            try put("radius", radius, default: 0)
-            try put("values", b.values, default: [])
-            try put("max", b.max, default: 1)
-            try put("colors", b.colors, default: [])
-            try put("barWidth", b.barWidth)
-            try put("gap", b.gap, default: 3)
-        case .stackedBar(let b):
-            try put("segments", b.segments, default: [])
-            try put("trackColor", b.trackColor, default: "track")
-            try put("radius", b.radius, default: 4)
-        case .heatmap(let h):
-            try put("cells", h.cells, default: [])
-            try put("rows", h.rows, default: 7)
-            try put("direction", h.direction, default: "columns")
-            try put("cell", h.cell, default: 8)
-            try put("gap", h.gap, default: 2)
-            try put("radius", h.radius, default: 2)
-            try put("trackColor", h.trackColor, default: "track")
-        case .timeline(let t):
-            try put("radius", radius, default: 0)
-            try put("items", t.items, default: [])
-            try put("ticks", t.ticks, default: [])
-            try put("lanes", t.lanes, default: 1)
-            try put("now", t.now)
-            try put("nowColor", t.nowColor, default: "accent")
-        case .image(let i):
-            try put("path", i.path)
-            try put("fit", i.fit, default: "cover")
-            try put("radius", i.radius, default: 6)
-        case .analog(let a):
-            try put("radius", radius, default: 0)
-            try put("size", a.size, default: 236)
-            try put("ticks", a.ticks, default: "hours")
-            try put("seconds", a.seconds, default: "none")
-            try put("dateWindow", a.dateWindow, default: false)
-            try put("numerals", a.numerals, default: false)
-            try put("zone", a.zone)
-            try put("color", a.color, default: "text")
-            try put("faceColor", a.faceColor)
-            try put("nightFaceColor", a.nightFaceColor)
-            try put("secondsColor", a.secondsColor, default: "bad")
-            try put("pivotColor", a.pivotColor, default: "accent")
-        case .flip(let f):
-            try put("radius", radius, default: 0)
-            try put("text", f.text, default: "")
-            try put("small", f.small, default: "")
-            try put("size", f.size, default: 90)
-            try put("smallSize", f.smallSize, default: 40)
-            try put("color", f.color, default: "text")
-            try put("tile", f.tile, default: "#2a2c35ff")
-            try put("tileBottom", f.tileBottom, default: "#1f212aff")
-            try put("animate", f.animate, default: true)
-        case .matrix(let m):
-            try put("radius", radius, default: 0)
-            try put("text", m.text, default: "")
-            try put("cells", m.cells, default: "dots")
-            try put("size", m.size, default: 84)
-            try put("color", m.color, default: "cyan")
-            try put("offColor", m.offColor)
-        case .moon(let m):
-            try put("radius", radius, default: 0)
-            try put("phase", m.phase, default: 0)
-            try put("size", m.size, default: 22)
-            try put("color", m.color, default: "#e8e4d4ff")
-            try put("trackColor", m.trackColor)
+        case .stack(var s):
+            let d = Stack()
+            try f.lenient("axis", &s.axis, d.axis)
+            try f.field("gap", &s.gap, d.gap)
+            try f.lenient("align", &s.align, d.align)
+            try f.lenient("justify", &s.justify, d.justify)
+            try f.field("children", &s.children, d.children)
+            content = .stack(s)
+        case .grid(var g):
+            let d = Grid()
+            try f.field("columns", &g.columns, d.columns)
+            try f.field("gap", &g.gap, d.gap)
+            try f.field("rowGap", &g.rowGap, d.rowGap)
+            try f.field("children", &g.children, d.children)
+            content = .grid(g)
+        case .text(var t):
+            let d = Text()
+            try f.required("text", &t.text, d.text)
+            try f.field("size", &t.size, d.size)
+            var weight = Double(t.weight)
+            try f.field("weight", &weight, Double(d.weight))
+            t.weight = Int(clamping: weight.rounded(), to: 1...1000)
+            try f.field("font", &t.font, d.font)
+            try f.field("color", &t.color, d.color)
+            try f.field("tracking", &t.tracking, d.tracking)
+            try f.field("lines", &t.lines)
+            try f.lenient("textAlign", &t.textAlign, d.textAlign)
+            content = .text(t)
+        case .icon(var i):
+            let d = Icon()
+            try f.required("name", &i.name, d.name)
+            try f.field("glyph", &i.glyph)
+            try f.field("weight", &i.weight, d.weight)
+            try f.field("size", &i.size, d.size)
+            try f.field("color", &i.color, d.color)
+            content = .icon(i)
+        case .bar(var b):
+            let d = Bar()
+            try f.field("value", &b.value, d.value)
+            try f.field("overlay", &b.overlay)
+            try f.field("overlayPosition", &b.overlayPosition, d.overlayPosition)
+            try f.field("color", &b.color)
+            try f.field("trackColor", &b.trackColor)
+            try f.field("overlayColor", &b.overlayColor)
+            try f.field("radius", &b.radius, d.radius)
+            try f.field("start", &b.start, d.start)
+            try f.field("tick", &b.tick)
+            try f.field("tickColor", &b.tickColor)
+            try f.field("tickOverhang", &b.tickOverhang, d.tickOverhang)
+            try f.field("gradient", &b.gradient)
+            content = .bar(b)
+        case .ring(var r):
+            let d = Ring()
+            try f.field("value", &r.value, d.value)
+            try f.field("sweep", &r.sweep, d.sweep)
+            try f.field("thickness", &r.thickness, d.thickness)
+            try f.field("color", &r.color)
+            try f.field("trackColor", &r.trackColor)
+            try f.field("center", &r.center)
+            try f.field("dot", &r.dot, d.dot)
+            try f.field("dotColor", &r.dotColor)
+            try f.field("ticks", &r.ticks, d.ticks)
+            try f.field("labels", &r.labels, d.labels)
+            content = .ring(r)
+        case .spark(var s):
+            let d = Spark()
+            try f.field("values", &s.values, d.values)
+            try f.field("min", &s.min)
+            try f.field("max", &s.max)
+            try f.field("color", &s.color)
+            try f.field("fill", &s.fill)
+            try f.field("strokeWidth", &s.strokeWidth, d.strokeWidth)
+            try f.field("dot", &s.dot, d.dot)
+            try f.field("dotAt", &s.dotAt)
+            try f.field("dotColor", &s.dotColor)
+            content = .spark(s)
+        case .divider(var v):
+            let d = Divider()
+            try f.lenient("axis", &v.axis, d.axis)
+            try f.field("thickness", &v.thickness, d.thickness)
+            try f.field("color", &v.color, d.color)
+            content = .divider(v)
+        case .spacer(var s):
+            try f.field("min", &s.min, Spacer().min)
+            content = .spacer(s)
+        case .bars(var b):
+            let d = Bars()
+            try f.field("values", &b.values, d.values)
+            try f.field("max", &b.max, d.max)
+            try f.field("colors", &b.colors, d.colors)
+            try f.field("barWidth", &b.barWidth)
+            try f.field("gap", &b.gap, d.gap)
+            content = .bars(b)
+        case .stackedBar(var b):
+            let d = StackedBar()
+            try f.field("segments", &b.segments, d.segments)
+            try f.field("trackColor", &b.trackColor, d.trackColor)
+            try f.field("radius", &b.radius, d.radius)
+            content = .stackedBar(b)
+        case .heatmap(var h):
+            let d = Heatmap()
+            try f.field("cells", &h.cells, d.cells)
+            try f.field("rows", &h.rows, d.rows)
+            h.rows = Swift.max(1, h.rows)
+            try f.lenient("direction", &h.direction, d.direction)
+            if h.direction != "rows" { h.direction = d.direction }
+            try f.field("cell", &h.cell, d.cell)
+            try f.field("gap", &h.gap, d.gap)
+            try f.field("radius", &h.radius, d.radius)
+            try f.field("trackColor", &h.trackColor, d.trackColor)
+            content = .heatmap(h)
+        case .timeline(var t):
+            let d = Timeline()
+            try f.field("items", &t.items, d.items)
+            try f.field("ticks", &t.ticks, d.ticks)
+            try f.field("lanes", &t.lanes, d.lanes)
+            t.lanes = Swift.max(1, t.lanes)
+            try f.field("now", &t.now)
+            try f.field("nowColor", &t.nowColor, d.nowColor)
+            content = .timeline(t)
+        case .image(var i):
+            let d = Image()
+            try f.field("path", &i.path)
+            try f.lenient("fit", &i.fit, d.fit)
+            if i.fit != "contain" { i.fit = d.fit }
+            try f.field("radius", &i.radius, d.radius)
+            content = .image(i)
+        case .analog(var a):
+            let d = Analog()
+            try f.field("size", &a.size, d.size)
+            try f.lenient("ticks", &a.ticks, d.ticks)
+            try f.lenient("seconds", &a.seconds, d.seconds)
+            try f.field("dateWindow", &a.dateWindow, d.dateWindow)
+            try f.field("numerals", &a.numerals, d.numerals)
+            try f.field("zone", &a.zone)
+            try f.field("color", &a.color, d.color)
+            try f.field("faceColor", &a.faceColor)
+            try f.field("nightFaceColor", &a.nightFaceColor)
+            try f.field("secondsColor", &a.secondsColor, d.secondsColor)
+            try f.field("pivotColor", &a.pivotColor, d.pivotColor)
+            content = .analog(a)
+        case .flip(var p):
+            let d = Flip()
+            try f.field("text", &p.text, d.text)
+            try f.field("small", &p.small, d.small)
+            try f.field("size", &p.size, d.size)
+            try f.field("smallSize", &p.smallSize, d.smallSize)
+            try f.field("color", &p.color, d.color)
+            try f.field("tile", &p.tile, d.tile)
+            try f.field("tileBottom", &p.tileBottom, d.tileBottom)
+            try f.field("animate", &p.animate, d.animate)
+            content = .flip(p)
+        case .moon(var m):
+            let d = Moon()
+            try f.field("phase", &m.phase, d.phase)
+            try f.field("size", &m.size, d.size)
+            try f.field("color", &m.color, d.color)
+            try f.field("trackColor", &m.trackColor)
+            content = .moon(m)
+        case .matrix(var m):
+            let d = Matrix()
+            try f.field("text", &m.text, d.text)
+            try f.lenient("cells", &m.cells, d.cells)
+            try f.field("size", &m.size, d.size)
+            try f.field("color", &m.color, d.color)
+            try f.field("offColor", &m.offColor)
+            content = .matrix(m)
         case .unknown:
-            try put("radius", radius, default: 0)
+            break
         }
+    }
+}
+
+/// Reads a node's fields or writes them, so that each field and its default
+/// stand in the code once.
+private protocol FieldCoder {
+    mutating func field<T: Codable>(_ key: FieldKey, _ value: inout T?) throws
+    /// Not written when it is the default.
+    mutating func field<T: Codable & Equatable>(_ key: FieldKey, _ value: inout T, _ fallback: T) throws
+    /// Always written.
+    mutating func required<T: Codable>(_ key: FieldKey, _ value: inout T, _ fallback: T) throws
+    /// Reads a value it doesn't know, a newer server's, as the default.
+    mutating func lenient<T: Codable & Equatable>(_ key: FieldKey, _ value: inout T, _ fallback: T) throws
+}
+
+private struct FieldKey: CodingKey, ExpressibleByStringLiteral {
+    var stringValue: String
+    var intValue: Int? { nil }
+    init(stringLiteral value: String) { stringValue = value }
+    init?(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue: Int) { nil }
+}
+
+private struct FieldReader: FieldCoder {
+    let container: KeyedDecodingContainer<FieldKey>
+
+    func field<T: Codable>(_ key: FieldKey, _ value: inout T?) throws {
+        value = try container.decodeIfPresent(T.self, forKey: key)
+    }
+
+    func field<T: Codable & Equatable>(_ key: FieldKey, _ value: inout T, _ fallback: T) throws {
+        value = try container.decodeIfPresent(T.self, forKey: key) ?? fallback
+    }
+
+    func required<T: Codable>(_ key: FieldKey, _ value: inout T, _ fallback: T) throws {
+        value = try container.decodeIfPresent(T.self, forKey: key) ?? fallback
+    }
+
+    func lenient<T: Codable & Equatable>(_ key: FieldKey, _ value: inout T, _ fallback: T) {
+        value = (try? container.decodeIfPresent(T.self, forKey: key)) ?? fallback
+    }
+}
+
+private struct FieldWriter: FieldCoder {
+    var container: KeyedEncodingContainer<FieldKey>
+
+    mutating func field<T: Codable>(_ key: FieldKey, _ value: inout T?) throws {
+        if let value { try container.encode(value, forKey: key) }
+    }
+
+    mutating func field<T: Codable & Equatable>(_ key: FieldKey, _ value: inout T, _ fallback: T) throws {
+        if value != fallback { try container.encode(value, forKey: key) }
+    }
+
+    mutating func required<T: Codable>(_ key: FieldKey, _ value: inout T, _ fallback: T) throws {
+        try container.encode(value, forKey: key)
+    }
+
+    mutating func lenient<T: Codable & Equatable>(_ key: FieldKey, _ value: inout T, _ fallback: T) throws {
+        try field(key, &value, fallback)
     }
 }
 

@@ -182,57 +182,25 @@ enum NativeIcons {
 enum IconFonts {
     @MainActor private static var registered = false
 
-    /// Registers the Phosphor icon fonts and the typefaces (Resources/fonts, one
-    /// directory per family) for this process, before the first icon or text
-    /// draws. Looked up in `$VESTAL_FONT_DIRS` (colon-separated, for dev
-    /// builds), the app bundle's `Contents/Resources/Fonts`, and
-    /// `share/vestal/{icons,fonts}` next to the executable (as on Linux).
+    /// Registers the shipped fonts (`InstalledFiles.fontFiles`) for this
+    /// process, before the first icon or text draws.
     @MainActor
     static func register() {
         guard !registered else { return }
         registered = true
-        var dirs: [URL] = []
-        if let env = ProcessInfo.processInfo.environment["VESTAL_FONT_DIRS"] {
-            dirs += env.split(separator: ":").map { URL(fileURLWithPath: String($0)) }
-        }
-        if let resources = Bundle.main.resourceURL {
-            dirs.append(resources.appendingPathComponent("Fonts"))
-        }
-        let exe = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().deletingLastPathComponent()
-        for up in ["..", "../.."] {
-            dirs.append(exe.appendingPathComponent(up).appendingPathComponent("share/vestal/icons").standardized)
-            dirs.append(exe.appendingPathComponent(up).appendingPathComponent("share/vestal/fonts").standardized)
-        }
         var added = 0
-        for dir in dirs {
-            for url in fontFiles(in: dir) {
-                var error: Unmanaged<CFError>?
-                if CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) {
-                    added += 1
-                } else if let error = error?.takeRetainedValue(),
-                          CFErrorGetCode(error) != CTFontManagerError.alreadyRegistered.rawValue {
-                    NSLog("%@", "[vestal] could not register \(url.path): \(error)")
-                }
+        for file in InstalledFiles.fontFiles() {
+            var error: Unmanaged<CFError>?
+            if CTFontManagerRegisterFontsForURL(URL(fileURLWithPath: file) as CFURL, .process, &error) {
+                added += 1
+            } else if let error = error?.takeRetainedValue(),
+                      CFErrorGetCode(error) != CTFontManagerError.alreadyRegistered.rawValue {
+                NSLog("%@", "[vestal] could not register \(file): \(error)")
             }
         }
         if added == 0, NSFont(name: "Phosphor", size: 12) == nil {
             NSLog("%@", "[vestal] no Phosphor icon font found; icons without an SF Symbol will not draw (set VESTAL_FONT_DIRS)")
         }
-    }
-
-    /// `.ttf` and `.otf` files in `dir` and one level below.
-    private static func fontFiles(in dir: URL) -> [URL] {
-        let fm = FileManager.default
-        guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [] }
-        var files: [URL] = []
-        for item in items {
-            if ["ttf", "otf"].contains(item.pathExtension.lowercased()) {
-                files.append(item)
-            } else if let inner = try? fm.contentsOfDirectory(at: item, includingPropertiesForKeys: nil) {
-                files += inner.filter { ["ttf", "otf"].contains($0.pathExtension.lowercased()) }
-            }
-        }
-        return files
     }
 }
 #endif

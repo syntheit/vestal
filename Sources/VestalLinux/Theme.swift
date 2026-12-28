@@ -75,7 +75,7 @@ final class ThemeState {
         color("bg").withAlpha(theme.windowAlpha(defaultDim: RenderTheme.linuxDim))
     }
 
-    /// The same color over a self-blurred backdrop, which the aurora's GL
+    /// The same color over a self-blurred backdrop, which the GL
     /// area lays itself (the window is clear then).
     var backdropTint: RGBA { windowBackground }
 }
@@ -136,11 +136,8 @@ enum FontRendering {
 enum BundledFonts {
     private static var registered = false
 
-    /// Adds the typefaces (Geist, Inter, Plex, ... one directory per family, see
-    /// Resources/fonts) and the Phosphor icon fonts to fontconfig
-    /// for this process, before GTK loads any font. Looked up in
-    /// `$VESTAL_FONT_DIRS` (colon-separated, for dev builds) and next to the
-    /// executable in `share/vestal/{fonts,icons}` (the Nix package).
+    /// Adds the shipped fonts (`InstalledFiles.fontDirectories`) to fontconfig
+    /// for this process, before GTK loads any font.
     ///
     /// The fonts go into the current fontconfig config, which is then pinned
     /// on Pango's default font map (the one GTK draws with). Without the pin
@@ -155,23 +152,13 @@ enum BundledFonts {
     static func register() {
         guard !registered else { return }
         registered = true
-        var dirs: [String] = []
-        if let env = ProcessInfo.processInfo.environment["VESTAL_FONT_DIRS"] {
-            dirs += env.split(separator: ":").map(String.init)
-        }
-        let exe = URL(fileURLWithPath: CommandLine.executablePath).resolvingSymlinksInPath().deletingLastPathComponent()
-        for up in ["..", "../.."] {
-            let share = exe.appendingPathComponent(up).appendingPathComponent("share/vestal").standardized
-            dirs.append(share.appendingPathComponent("fonts").path)
-            dirs.append(share.appendingPathComponent("icons").path)
-        }
         guard let config = FcConfigReference(nil) else {
             uiLog("linux ui: no fontconfig configuration; icons will not draw")
             return
         }
         defer { FcConfigDestroy(config) }
         var added = 0
-        for dir in dirs where FileManager.default.fileExists(atPath: dir) {
+        for dir in InstalledFiles.fontDirectories() where FileManager.default.fileExists(atPath: dir) {
             if FcConfigAppFontAddDir(config, dir) != 0 { added += 1 }
         }
         if added == 0 {
@@ -183,14 +170,6 @@ enum BundledFonts {
         if let fontMap, g_type_check_instance_is_a(cast(fontMap), pango_fc_font_map_get_type()) != 0 {
             pango_fc_font_map_set_config(opaque(fontMap), config)
         }
-    }
-}
-
-extension CommandLine {
-    /// This executable's path, from /proc (argv[0] may be relative or a
-    /// wrapper's).
-    static var executablePath: String {
-        (try? FileManager.default.destinationOfSymbolicLink(atPath: "/proc/self/exe")) ?? arguments[0]
     }
 }
 #endif

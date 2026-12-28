@@ -227,8 +227,7 @@ public enum RenderCommands {
             request.press = options.press.isEmpty ? nil : options.press
             request.at = options.at?.timeIntervalSince1970
             if let answer = SourceCommands.ask(request, timeout: options.timeout, fetching: !options.noNetwork, client: client),
-               answer.response.ok, let json = answer.response.data, let bytes = try? JSONEncoder().encode(json),
-               let snapshot = try? RenderJSON.decoder.decode(RenderSnapshot.self, from: bytes) {
+               answer.response.ok, let snapshot = answer.response.data?.decoded(as: RenderSnapshot.self) {
                 return .success(Prepared(snapshot: snapshot, notes: RenderLoader.notes(answer.missing, model: model), now: now,
                                          loaded: loaded, configErrors: configErrors))
             }

@@ -133,7 +133,7 @@ public enum DocsCommand {
                     ])
                 }
                 return Output(status: 0, stdout: AnyJSON.object(["topics": .array(list), "families": .array(families)])
-                    .prettyPrinted() + "\n")
+                    .canonicalText(indent: 2) + "\n")
             }
             return Output(status: 0, stdout: table(topicNames.map { ($0, summaries[$0] ?? "") })
                 + table(families.map { ($0.prefix + "<name>", $0.summary) }))
@@ -152,7 +152,7 @@ public enum DocsCommand {
             return Output(status: 4, stderr: "vestal: \(message)\(hint)\n`vestal docs --list` lists the topics.\n")
         }
         if json {
-            return Output(status: 0, stdout: AnyJSON.object(["topic": .string(topic), "text": .string(text)]).prettyPrinted() + "\n")
+            return Output(status: 0, stdout: AnyJSON.object(["topic": .string(topic), "text": .string(text)]).canonicalText(indent: 2) + "\n")
         }
         return Output(status: 0, stdout: text.hasSuffix("\n") ? text : text + "\n")
     }
@@ -189,7 +189,7 @@ public enum DocsCommand {
         }
         if json {
             let list = hits.map { AnyJSON.object(["topic": .string($0.topic), "line": .int($0.line), "text": .string($0.text)]) }
-            return Output(status: 0, stdout: AnyJSON.array(list).prettyPrinted() + "\n")
+            return Output(status: 0, stdout: AnyJSON.array(list).canonicalText(indent: 2) + "\n")
         }
         guard !hits.isEmpty else { return Output(status: 0, stderr: "vestal: no lines match '\(query)'\n") }
         return Output(status: 0, stdout: hits.map { "\($0.topic):\($0.line): \($0.text)\n" }.joined())
@@ -349,10 +349,10 @@ public enum DocsCommand {
         out += template.isSource ? " where a source goes." : "; every common widget field applies too (`vestal docs templates`)."
         out += "\n\n## Its JSON\n\nWritten in the public config language (`vestal docs templates`). "
             + "To change it, copy it into your `templates` under a new name.\n\n```json\n"
-            + template.json.prettyPrinted() + "\n```\n"
-        if let compact = DefaultPresets.compactTree.objectValue?[name] {
+            + template.json.canonicalText(indent: 2) + "\n```\n"
+        if let compact = TemplateRegistry.compactBodies[name] {
             out += "\n## Its compact body\n\nWith `theme.density` `\"compact\"` (`vestal docs styling`) the same parameters "
-                + "fill this `widget` instead.\n\n```json\n" + compact.prettyPrinted() + "\n```\n"
+                + "fill this `widget` instead.\n\n```json\n" + compact.canonicalText(indent: 2) + "\n```\n"
         }
         if !SampleLibrary.helpers.contains(name) {
             let compact = SampleLibrary.hasCompactBody(name)
@@ -394,7 +394,7 @@ public enum DocsCommand {
         var out = "| Key | Type | Default | Kind | |\n|---|---|---|---|---|\n"
         for key in keys {
             let fallback = key.defaultValue.map { value -> String in
-                let text = value.compactPrinted()
+                let text = value.canonicalText()
                 return text.count > 40 ? "see `vestal print-config`" : "`\(text)`"
             } ?? (key.required ? "required" : "none")
             let kind = key.kind.rawValue + (key.computed ? " †" : "")

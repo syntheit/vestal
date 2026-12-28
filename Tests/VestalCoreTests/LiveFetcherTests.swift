@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 #if canImport(Darwin)
 import Darwin
@@ -36,7 +36,7 @@ final class LiveFetcherTests: XCTestCase {
         XCTAssertEqual(secret, "\"here\"")
         let file = try await LiveFetcher().fetch(SourceConfig(type: "file", path: "~/probe.json"))
         XCTAssertEqual(String(decoding: file, as: UTF8.self), "\"here\"")
-        XCTAssertEqual(ImageCache.expandedPath(" ~/a.png"), home + "/a.png")
+        XCTAssertEqual(ImageCache.localFile("~/probe.json"), home + "/probe.json")
         XCTAssertTrue(ImageGuard.artworkRoots().contains { $0.hasSuffix(home + "/.cache") })
     }
 

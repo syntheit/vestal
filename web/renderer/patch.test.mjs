@@ -41,14 +41,13 @@ test("an unknown id asks for a resync", () => {
   assert.equal(r.ok, false);
 });
 
-test("root, popup, theme, views and diagnostics ops apply in order", () => {
+test("root, popup, theme and diagnostics ops apply in order", () => {
   const s = snapshot();
   const popup = { id: "popup", width: 520, node: { id: "popup", type: "stack", children: [{ id: "popup/0", type: "text", text: "p" }] } };
   const r = applyPatch(s, { base: 1, seq: 2, ops: [
     { op: "popup", popup },
     { op: "replace", id: "popup/0", node: { id: "popup/0", type: "text", text: "q" } },
     { op: "theme", theme: { colors: { text: "#000000ff" } } },
-    { op: "views", views: [{ name: "x" }] },
     { op: "diagnostics", diagnostics: [{ id: "a" }] },
     { op: "root", node: { id: "focus", type: "stack", children: [] }, view: "focus" },
     { op: "future-op", whatever: 1 },
@@ -56,7 +55,6 @@ test("root, popup, theme, views and diagnostics ops apply in order", () => {
   assert.equal(r.ok, true);
   assert.equal(s.popup.node.children[0].text, "q");
   assert.equal(s.theme.colors.text, "#000000ff");
-  assert.equal(s.views[0].name, "x");
   assert.equal(s.diagnostics.length, 1);
   assert.equal(s.root.id, "focus");
   assert.equal(s.view, "focus");

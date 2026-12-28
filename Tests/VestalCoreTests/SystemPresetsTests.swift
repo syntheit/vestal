@@ -26,7 +26,7 @@ final class SystemPresetsTests: XCTestCase {
         try Data(config.utf8).write(to: path)
         let output = RenderCommands.render(
             ["--config", path.path, "--data", dir.path, "--at", "2026-09-27T17:03:22Z", "--format", "tree"],
-            platform: SourcePlatform(), client: { _, _ in throw IPCError.notRunning(path: "") },
+            platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "") },
             cache: SnapshotCache(directory: try makeTemporaryDirectory().path))
         XCTAssertEqual(output.status, 0, output.stdout)
         return output.stdout
@@ -170,7 +170,7 @@ final class SystemPresetsTests: XCTestCase {
         XCTAssertEqual(parts[1], "Blob dir")
         XCTAssertGreaterThanOrEqual(Int(parts[0]) ?? 0, 290)
         let lineList = AnyJSON.array([.string(lines[0])])
-        let transformed = try SourceData.transformed(lineList.canonicalData(), source: source)
+        let transformed = try SourceData.value(lineList.canonicalData(), source).get().anyJSON
         XCTAssertEqual(transformed.arrayValue?.first?.objectValue?["label"], .string("Blob dir"))
     }
 

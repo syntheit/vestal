@@ -1,5 +1,5 @@
 import Foundation
-import VestalCore
+@testable import VestalCore
 import XCTest
 
 /// The background library: names and parameters from the config, the
@@ -27,7 +27,7 @@ final class BackgroundTests: XCTestCase {
         if let source, let json {
             inputs = [RenderSourceInput(name: source, definition: nil, data: Data(json.utf8), meta: nil)]
         }
-        let data = RenderTransformCache().data(for: inputs, environment: m.environment, names: m.sourceNames)
+        let data = RenderTransformCache(environment: m.environment).data(for: inputs, names: m.sourceNames)
         return session.render(data: data, now: Date(timeIntervalSince1970: 1_790_528_602)).theme
     }
 
@@ -167,9 +167,7 @@ final class BackgroundTests: XCTestCase {
 
     private func warnings(_ theme: String) -> [ConfigDiagnostic] {
         let text = #"{"version": 1, "theme": \#(theme), "sources": {"system": {"type": "system"}}}"#
-        let data = Data(text.utf8)
-        let loaded = ConfigLoader.load(data: data, platform: .linux, otherPlatforms: false)
-        return ConfigDiagnostics.make(loaded, user: AnyJSON.decode(data)?.objectValue, platform: .linux, positions: JSONPositions(data))
+        return diagnose(text, otherPlatforms: false)
     }
 
     func testCheckConfig() {

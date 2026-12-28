@@ -33,17 +33,6 @@ public struct JQError: Error, Equatable, Sendable, CustomStringConvertible {
     /// The offending source line with a caret under `column`.
     public var snippet: String?
 
-    public init(kind: Kind, message: String, value: JQValue? = nil,
-                line: Int? = nil, column: Int? = nil, offset: Int? = nil, snippet: String? = nil) {
-        self.kind = kind
-        self.message = message
-        self.value = value
-        self.line = line
-        self.column = column
-        self.offset = offset
-        self.snippet = snippet
-    }
-
     /// A runtime error raised with a value, like jq's `error(v)`.
     public static func raised(_ value: JQValue) -> JQError {
         let message: String
@@ -80,13 +69,8 @@ public struct JQError: Error, Equatable, Sendable, CustomStringConvertible {
 
 // MARK: - Source positions
 
-/// Offsets into the expression, in Unicode scalars.
-struct SourceLocation: Sendable, Equatable {
-    var offset: Int
-}
-
 extension JQError {
-    /// A syntax or compile error at `offset` in `source`.
+    /// A syntax or compile error at `offset` (in Unicode scalars) in `source`.
     static func at(_ kind: Kind, _ message: String, source: [Unicode.Scalar], offset: Int) -> JQError {
         var line = 1
         var lineStart = 0
