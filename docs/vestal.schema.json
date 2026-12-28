@@ -1684,6 +1684,8 @@
           "examples": [
             38.72
           ],
+          "maximum": 90,
+          "minimum": -90,
           "type": [
             "number",
             "null"
@@ -1696,6 +1698,8 @@
           "examples": [
             -9.14
           ],
+          "maximum": 180,
+          "minimum": -180,
           "type": [
             "number",
             "null"
@@ -5579,6 +5583,8 @@
           "examples": [
             38.72
           ],
+          "maximum": 90,
+          "minimum": -90,
           "type": [
             "number",
             "null"
@@ -5607,6 +5613,8 @@
           "examples": [
             -9.14
           ],
+          "maximum": 180,
+          "minimum": -180,
           "type": [
             "number",
             "null"

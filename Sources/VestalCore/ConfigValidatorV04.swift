@@ -182,13 +182,12 @@ struct V04Checker: ConfigFindings {
         text(view["title"], path: "\(path).title", scope: Self.baseScope)
         keys(view["keys"], path: "\(path).keys")
         guard let key = view["key"]?.stringValue else { return }
-        keyName(key, path: "\(path).key", allowAuto: false)
-        guard view["enabled"] != .bool(false) else { return }
-        // One that an expression turns on and off may share its key with another view.
-        let name = RenderKeyMap.normalize(key), mayShare = view["enabled"]?.stringValue != nil
-        if let other = boundKeys[name], !mayShare || other.hasPrefix("keys.") {
+        guard keyName(key, path: "\(path).key", allowAuto: false), view["enabled"] != .bool(false) else { return }
+        let name = RenderKeyMap.normalize(key)
+        if let other = boundKeys[name] {
             add(.invalidValue, "\(path).key", "\"\(key)\" is already bound by \(other), so it never opens this view", code: "key-conflict", found: key)
-        } else if !mayShare {
+        } else if view["enabled"]?.stringValue == nil {
+            // One that an expression turns on and off leaves its key to a later view.
             boundKeys[name] = "\(path).key"
         }
     }
@@ -521,7 +520,7 @@ struct V04Checker: ConfigFindings {
             for key in ["open", "copy", "view", "toggleTodo", "match", "hash"] {
                 text(members[key], path: "\(path).\(key)", scope: scope)
             }
-            if !inTemplate { actionTargets(members, path: path) }
+            actionTargets(members, path: path, inTemplate: inTemplate)
             if case .string(let command)? = members["timer"], !LoadTimeText.hasHoles(command), !TimerStore.commands.contains(command) {
                 add(.invalidValue, "\(path).timer", "unknown timer command \"\(command)\" (use \(TimerStore.commands.joined(separator: ", ")))",
                     severity: .error, found: command)
@@ -554,17 +553,25 @@ struct V04Checker: ConfigFindings {
     }
 
     /// What an action names: as written, since only text fields are evaluated.
-    private mutating func actionTargets(_ members: [String: AnyJSON], path: String) {
+    private mutating func actionTargets(_ members: [String: AnyJSON], path: String, inTemplate: Bool) {
         let types: [String: SchemaType] = [
             "open": .string, "copy": .string, "view": .string, "toggleTodo": .string, "source": .sourceName,
             "refresh": .listOrOne(.sourceName), "refreshAfter": .listOrOne(.sourceName),
             "media": .oneOf(["playPause", "next", "previous"]), "audio": .oneOf(["toggleMute", "volumeUp", "volumeDown"]),
         ]
         for (key, type) in types.sorted(by: { $0.key < $1.key }) {
-            switch (key, members[key]) {
-            case ("refresh", .bool?), ("refresh", .string("*")?), ("refreshAfter", .bool?): break
-            default: check(members[key], type, "\(path).\(key)", "it does nothing")
+            let refreshes = key.hasPrefix("refresh")
+            if refreshes, case .bool? = members[key] { continue }
+            /// The value without what isn't a name to look up: a parameter, every source, and a host's source, made by the expansion.
+            func named(_ value: AnyJSON) -> AnyJSON {
+                if inTemplate, Expander.parameterReference(value) != nil { return .null }
+                switch value {
+                case .array(let items): return .array(items.map(named))
+                case .string(let name) where refreshes && (name == "*" || name.hasPrefix("host:")): return .null
+                default: return value
+                }
             }
+            check(members[key].map(named), type, "\(path).\(key)", "it does nothing")
         }
         if let view = members["view"]?.stringValue, !TextTemplate.hasHoles(view) {
             unknownName(view, "view", among: viewNames, "\(path).view")
@@ -579,20 +586,22 @@ struct V04Checker: ConfigFindings {
     ]).union((1...20).map { "f\($0)" })
     static let modifiers: Set<String> = ["cmd", "super", "command", "ctrl", "control", "alt", "opt", "option", "shift"]
 
-    mutating func keyName(_ key: String, path: String, allowAuto: Bool, severity: ConfigDiagnostic.Severity = .error) {
-        if allowAuto && key == "auto" { return }
+    /// False, and reported, when `key` can't be bound.
+    @discardableResult
+    mutating func keyName(_ key: String, path: String, allowAuto: Bool, severity: ConfigDiagnostic.Severity = .error) -> Bool {
+        if allowAuto && key == "auto" { return true }
         let parts = key.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
         let last = parts.last ?? ""
         let validLast = Self.namedKeys.contains(last) || (last.count == 1 && last.unicodeScalars.first.map { $0.value > 0x20 } == true)
         guard validLast, parts.dropLast().allSatisfy({ Self.modifiers.contains($0) }) else {
             add(.invalidValue, path, "\"\(key)\" is not a key (a letter, digit, tab, space, enter, left, f5, ... "
                 + "with cmd, ctrl, alt and shift joined by +)", code: "invalid-key", severity: severity, found: key)
-            return
+            return false
         }
-        if RenderKeyMap.reserved.contains(RenderKeyMap.normalize(key)) {
-            add(.invalidValue, path, "\"\(key)\" is reserved (escape closes or hides, alt+i shows the info popup)",
-                code: "key-conflict", severity: severity, found: key)
-        }
+        guard RenderKeyMap.reserved.contains(RenderKeyMap.normalize(key)) else { return true }
+        add(.invalidValue, path, "\"\(key)\" is reserved (escape closes or hides, alt+i shows the info popup)",
+            code: "key-conflict", severity: severity, found: key)
+        return false
     }
 
     // MARK: Values

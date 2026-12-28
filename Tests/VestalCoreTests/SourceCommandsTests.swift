@@ -323,12 +323,13 @@ final class SourceValidationTests: XCTestCase {
         XCTAssertEqual(found, [
             "secrets.x: needs \"file\", \"env\" or \"command\"",
             "secrets.y: give one of \"file\", \"env\" or \"command\"; \"file\" is used",
-            "sources.a.when: unknown value \"sometimes\" (expected always or visible)",
-            "sources.a.maxAge: invalid duration \"soon\" (a whole number and s, m, h or d, such as \"30s\"); using no limit",
-            "sources.a.history.p: missing \"value\"; history ignored",
-            "sources.a.history.p.size: must be 1 to 10000; using 1",
             "sources.a.method: unknown value \"PUT\" (expected GET or POST)",
-            "sources.f: missing \"path\"; the source never reads",
+            "sources.a.when: unknown value \"sometimes\" (expected always or visible): it says when to fetch; "
+                + "a condition goes in a widget's \"when\"",
+            "sources.a.history.p: missing \"value\"; ignored",
+            "sources.a.history.p.size: must be from 1 to 10000; using 1",
+            "sources.a.maxAge: invalid duration \"soon\" (a whole number and s, m, h or d, such as \"30s\")",
+            "sources.f: missing \"path\"; the source never fetches",
             "sources.r.parse: unknown value \"exists\" (expected json, raw, lines or feed)",
         ])
     }

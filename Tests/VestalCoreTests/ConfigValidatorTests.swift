@@ -286,6 +286,7 @@ final class ConfigValidatorTests: XCTestCase {
         }
         // Every documented form of each.
         for good in [#"{"refresh": "news"}"#, #"{"refresh": ["news", "weather"]}"#, #"{"refresh": "*"}"#, #"{"refresh": true}"#,
+                     #"{"refresh": ["*"]}"#, #"{"run": ["x"], "refreshAfter": "*"}"#, #"{"run": ["x"], "refreshAfter": ["*"]}"#,
                      #"{"refresh": "host:nas"}"#, #"{"run": ["x"], "refreshAfter": false}"#, #"{"run": ["x"], "refreshAfter": "news"}"#,
                      #"{"run": ["x"], "refreshAfter": ["news"]}"#, #"{"view": "work"}"#, #"{"view": "{{ .name }}"}"#,
                      #"{"media": "playPause"}"#, #"{"media": "next", "source": "media"}"#, #"{"media": "previous"}"#,
@@ -309,6 +310,27 @@ final class ConfigValidatorTests: XCTestCase {
         XCTAssertEqual(nested.map(\.path), ["widgets.w.action.popup.action.view"])
     }
 
+    func testActionTargetsInTemplates() {
+        func paths(_ action: String) -> [String] {
+            warnings(#"""
+            {\#(sources), "templates": {"t": {"params": {"to": {"type": "string"}}, "widget": {"type": "text", "text": "x", "action": \#(action)}}}}
+            """#).map { $0.path + " " + $0.code }
+        }
+        for good in [#"{"view": {"param": "to"}}"#, #"{"refresh": {"param": "to"}}"#, #"{"refresh": ["news", {"param": "to"}]}"#,
+                     #"{"media": {"param": "to"}, "source": {"param": "to"}}"#, #"{"view": "{{ $to }}"}"#, #"{"view": "main"}"#] {
+            XCTAssertEqual(paths(good), [], good)
+        }
+        XCTAssertEqual(paths(#"{"view": "nope"}"#), ["templates.t.widget.action.view unknown-view"])
+        XCTAssertEqual(paths(#"[{"media": "play"}, {"refresh": [{"param": "to"}, "zz"]}, {"open": {"url": "x"}}]"#), [
+            "templates.t.widget.action[0].media invalid-value", "templates.t.widget.action[1].refresh[1] unknown-source",
+            "templates.t.widget.action[2].open type-mismatch",
+        ])
+    }
+
+    func testAHostIsNoSourceOfAWidget() {
+        XCTAssertEqual(warnings(#"{"widgets": {"weather": {"source": "host:nas"}}}"#).map(\.code), ["unknown-source"])
+    }
+
     func testRefreshOfARemoteHost() {
         XCTAssertEqual(warnings(#"""
         {"widgets": {"systems": {"hosts": [{"name": "nas", "url": "https://nas.example"}]}}, "keys": {"r": {"refresh": "host:nas"}}}
@@ -326,6 +348,10 @@ final class ConfigValidatorTests: XCTestCase {
         // One that is off has no key, and an expression can give a key to one view at a time.
         XCTAssertEqual(conflicts(#"{"a": {"key": "1", "enabled": false}, "b": {"key": "1"}}"#), [])
         XCTAssertEqual(conflicts(#"{"a": {"key": "1", "enabled": "$sources.media.playing"}, "b": {"key": "1"}}"#), [])
+        // The first by name wins, so this one never gets the key.
+        XCTAssertEqual(conflicts(#"{"a": {"key": "1"}, "b": {"key": "1", "enabled": "$sources.media.playing"}}"#), ["views.b.key key-conflict"])
+        // A reserved key opens neither: one finding each.
+        XCTAssertEqual(conflicts(#"{"a": {"key": "esc"}, "b": {"key": "esc"}}"#), ["views.a.key key-conflict", "views.b.key key-conflict"])
         XCTAssertEqual(conflicts(#"{"a": {"key": "1", "enabled": "$sources.media.playing"}}"#, keys: #"{"1": {"hide": true}}"#),
                        ["views.a.key key-conflict"])
     }
@@ -373,6 +399,34 @@ final class ConfigValidatorTests: XCTestCase {
             "sources.t.autoStart": .wrongType, "sources.calendar.includePast": .wrongType, "sources.calendar.ics": .wrongType,
             "sources.calendar.caldav": .invalidValue,
         ])
+    }
+
+    func testCoordinates() {
+        func messages(_ latitude: String) -> [String] {
+            warnings(#"{"sources": {"astro": {"type": "astro", "latitude": \#(latitude), "longitude": -9.14}}}"#).map(\.message)
+        }
+        XCTAssertEqual(messages("-90"), [])
+        XCTAssertEqual(messages("91"), ["must be from -90 to 90; the source never fetches"])
+        XCTAssertEqual(messages(#""52.5""#), ["expected a number, found a string; the source never fetches"])
+        XCTAssertEqual(messages(#""lg""#), ["expected a number, found a string; the source never fetches"])
+    }
+
+    func testMethodInAnyCase() {
+        func paths(_ method: String) -> [String] {
+            warnings(#"{"sources": {"a": {"type": "http", "url": "https://a.example", "method": "\#(method)"}}}"#).map(\.path)
+        }
+        XCTAssertEqual(paths("post"), [])
+        XCTAssertEqual(paths("put"), ["sources.a.method"])
+    }
+
+    func testEmptyArgv() {
+        XCTAssertEqual(warnings(#"{"sources": {"a": {"type": "command", "argv": []}}, "secrets": {"s": {"command": []}}}"#).map(\.description),
+                       ["secrets.s.command: must not be empty", "sources.a.argv: must not be empty"])
+    }
+
+    func testTitleOfAnOriginalWidget() {
+        XCTAssertEqual(pairs(#"{"widgets": {"b": {"type": "systemBar", "title": 3}, "a": {"type": "agendaList", "source": "calendar", "title": 3}}}"#),
+                       ["widgets.a.title": .wrongType, "widgets.b.title": .wrongType])
     }
 
     func testTemplateDefinitions() {

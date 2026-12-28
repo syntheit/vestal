@@ -283,7 +283,10 @@ private struct Walker: ConfigFindings {
                 suggestions: DidYouMean.suggestions(for: type, among: known), found: type)
             return
         }
-        check(source.filter { $0.key != "type" }, declared.keys, path, for: "\(canonical) sources", otherwise: "the source never fetches")
+        var members = source.filter { $0.key != "type" }
+        // Decoded in upper case.
+        if let method = source["method"]?.stringValue { members["method"] = .string(method.uppercased()) }
+        check(members, declared.keys, path, for: "\(canonical) sources", otherwise: "the source never fetches")
         v04.sourceFields(source, path: path, params: params)
         if canonical == "claude" { ignoredClaudeOptions(source, path) }
         for key in declared.keyNames {
@@ -292,11 +295,6 @@ private struct Walker: ConfigFindings {
                     add(.invalidValue, path, "not an http(s) URL")
                 }
                 if ["url", "also", "headers", "body", "argv", "env"].contains(key) { secretLiteral(text, path) }
-            }
-        }
-        for (key, limit) in [("latitude", 90.0), ("longitude", 180.0)] where canonical == "astro" {
-            if let number = source[key]?.numberValue, abs(number) > limit {
-                add(.invalidValue, "\(path).\(key)", "must be between -\(Int(limit)) and \(Int(limit))")
             }
         }
     }
@@ -372,11 +370,13 @@ private struct Walker: ConfigFindings {
             }
             // A legacy type: its keys, the preset's extra parameters and the
             // common fields, which the engine-widget checks look at.
-            unknownKeys(widget.filter { $0.key != "type" }, SchemaRegistry.widgetKeys(preset).map(\.name), path, for: "\(canonical) widgets")
+            let known = SchemaRegistry.widgetKeys(preset).map(\.name)
+            unknownKeys(widget.filter { $0.key != "type" }, known, path, for: "\(canonical) widgets")
             v04.common(widget.filter { WidgetTypes.commonFields.contains($0.key) && $0.key != "source" },
                        path: path, scope: V04Checker.baseScope, inTemplate: false)
-            let own = SchemaRegistry.widgetTypes.first { $0.name == canonical }!.keys.filter { $0.name != "source" }
+            let own = SchemaRegistry.widgetTypes.first { $0.name == canonical }!.keys.filter { !["source", "title"].contains($0.name) }
             check(widget.filter { member in own.contains { $0.name == member.key } }, own, path, for: canonical, otherwise: "nothing to show")
+            if known.contains("title") { check(widget["title"], .string, "\(path).title") }
 
             switch canonical {
             case "systemBar":
@@ -603,7 +603,7 @@ extension ConfigFindings {
         for key in keys {
             let value = object[key.name] ?? .null
             if key.required, value == .null { add(.missingKey, path, "missing \"\(key.name)\"; \(otherwise)") }
-            check(value, key.type, "\(path).\(key.name)", default: key.defaultValue)
+            check(value, key.type, "\(path).\(key.name)", key.required ? otherwise : Self.treatedAsAbsent, default: key.defaultValue)
             if ["argv", "command"].contains(key.name), value == .array([]) {
                 add(.invalidValue, "\(path).\(key.name)", "must not be empty")
             }
@@ -624,18 +624,16 @@ extension ConfigFindings {
         case (.nameOrShape(let names, _), .string(let text)):
             return names.isEmpty ? () : oneOf(text, path, names)
         case (.sourceName, .string(let name)):
-            // A host's source is made when the config is expanded.
-            if !name.hasPrefix("host:") { unknownName(name, "source", among: sourceNames, path) }
-            return
+            return unknownName(name, "source", among: sourceNames, path)
         case (.duration, .string(let text)):
             guard ConfigDuration.parse(text) == nil else { return }
             return add(.invalidValue, path, "invalid duration \"\(text)\" (a whole number and s, m, h or d, such as \"30s\")"
                 + (fallback?.stringValue.map { "; using \($0)" } ?? ""),
                 code: "invalid-duration", expected: "a duration such as \"30s\"", found: text)
         case (.integer(let low, let high), .int(let number)):
-            return range(Double(number), low.map(Double.init), high.map(Double.init), path, fallback)
+            return range(Double(number), low.map(Double.init), high.map(Double.init), path, consequence, fallback)
         case (.numeric(let low, let high), _) where (low == nil ? TextStyle.size(value) : value.numberValue) != nil:
-            return range(value.numberValue ?? 0, low, high, path, fallback)
+            return range(value.numberValue ?? 0, low, high, path, consequence, fallback)
         case (.shape(let name), .object(let members)), (.nameOrShape(_, let name), .object(let members)):
             return check(members, SchemaRegistry.shape(name).keys, path, for: "\(name) objects", otherwise: "ignored")
         case (.list(let element), .array(let items)):
@@ -663,12 +661,14 @@ extension ConfigFindings {
             expected: types[expected] ?? expected, found: value.jsonTypeName)
     }
 
-    /// With both limits the nearest is used, else the default.
-    private mutating func range(_ number: Double, _ low: Double?, _ high: Double?, _ path: String, _ fallback: AnyJSON?) {
+    /// With both limits the nearest is used, else the default; neither for a key with another `consequence`.
+    private mutating func range(_ number: Double, _ low: Double?, _ high: Double?, _ path: String, _ consequence: String,
+                                _ fallback: AnyJSON?) {
         guard let low, number < low || number > high ?? .infinity else { return }
         func text(_ number: Double) -> String { AnyJSON.double(number).canonicalText() }
-        let used = high.map { text(min(max(number, low), $0)) } ?? fallback?.canonicalText()
+        let used = (high.map { text(min(max(number, low), $0)) } ?? fallback?.canonicalText()).map { "using \($0)" }
+        let effect = consequence == Self.treatedAsAbsent ? used : consequence
         let limits = high.map { "from \(text(low)) to \(text($0))" } ?? "at least \(text(low))"
-        add(.invalidValue, path, "must be \(limits)" + (used.map { "; using \($0)" } ?? ""), expected: limits, found: text(number))
+        add(.invalidValue, path, "must be \(limits)" + (effect.map { "; \($0)" } ?? ""), expected: limits, found: text(number))
     }
 }

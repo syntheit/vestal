@@ -474,9 +474,9 @@ public enum SchemaRegistry {
                       "The command to run for backend cli (and for auto's fallback). Default: claude -p --no-session-persistence /usage, claude found on PATH; set it when it isn't."),
         ] + ignoredClaudeKeys + common("5m", "visible")),
         SchemaEntityType("astro", since: "0.4", "Sunrise, sunset, day length, the sun's arc and the moon's phase for a place, computed offline.", keys: [
-            SchemaKey("latitude", .number, required: true, since: "0.4", examples: [.double(38.72)],
+            SchemaKey("latitude", .numeric(minimum: -90, maximum: 90), required: true, since: "0.4", examples: [.double(38.72)],
                       "Degrees north, -90 to 90."),
-            SchemaKey("longitude", .number, required: true, since: "0.4", examples: [.double(-9.14)],
+            SchemaKey("longitude", .numeric(minimum: -180, maximum: 180), required: true, since: "0.4", examples: [.double(-9.14)],
                       "Degrees east, -180 to 180 (west is negative)."),
         ] + common("10m", "visible")),
         SchemaEntityType("codex", since: "0.4", "Codex plan usage (5-hour and weekly windows) from `codex app-server`.", keys: [
