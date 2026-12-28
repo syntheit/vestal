@@ -243,6 +243,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     }
 
     private func fadeIn(_ hosting: NSView) {
+        // Drawn clock faces run from here to the hide. Not before: a flip clock
+        // would fold from the time it had when it was hidden.
+        RenderPulse.shared.running = true
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -275,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
                 window.orderOut(nil)
                 NSCursor.arrow.set()
                 self.setAuroraPaused(true)
+                RenderPulse.shared.running = false
                 NSApp.hide(nil)
             }
         })
@@ -382,8 +386,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     /// made later (a reload names another one) starts in the right state by
     /// itself (`BackgroundMTKView.viewDidMoveToWindow`).
     private func setAuroraPaused(_ paused: Bool) {
-        // Drawn clock faces run their hands and folds only while shown.
-        RenderPulse.shared.running = !paused
         func visit(_ view: NSView) {
             if let background = view as? BackgroundMTKView { background.running = !paused }
             view.subviews.forEach(visit)
