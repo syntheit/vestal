@@ -101,7 +101,7 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
 //   http      url, also, parse, method, headers, body, timeout
 //   command   argv, timeout, parse, env
 //   calendar  days, includePast, remind, calendars, ics, caldav, thunderbird, timeout   ("eventkit" is an alias)
-//   file      path, parse
+//   file      path, parse, watch
 //   system    disks, interfaces, processes
 //   media     player
 //   claude    backend, argv (path, fiveHourLimit and weeklyLimit are accepted and ignored)
@@ -183,6 +183,7 @@ public struct SourceConfig: Codable, Equatable, Sendable {
     public var headers: [String: String]?   // http
     public var body: AnyJSON?               // http POST: text, or JSON sent as application/json
     public var path: String?                // file (required)
+    public var watch: Bool?                 // file: also read when it changes (nil: false)
     public var disks: [String]?             // system: mount points (default ["/"])
     public var interfaces: [String]?        // system: interfaces to sum (nil: all but loopback)
     public var player: [String]?            // media: names in order, or ["auto"] (a string decodes as one)
@@ -207,7 +208,7 @@ public struct SourceConfig: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case type, url, refresh, parse, argv, timeout, env, days, calendars
-        case when, transform, history, maxAge, cache, method, headers, body, path
+        case when, transform, history, maxAge, cache, method, headers, body, path, watch
         case disks, interfaces, player, ics, thunderbird, backend, caldav, processes, latitude, longitude, behind, also
         case includePast, remind, focus, shortBreak, longBreak, rounds, task, autoStart, notify
     }
@@ -300,6 +301,7 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         headers   = c.lenient([String: String].self, .headers)
         body      = c.lenient(AnyJSON.self, .body)
         path      = c.lenient(String.self, .path)
+        watch     = c.lenient(Bool.self, .watch)
         disks     = c.lenient([String].self, .disks)
         interfaces = c.lenient([String].self, .interfaces)
         player    = c.lenient([String].self, .player) ?? c.lenient(String.self, .player).map { [$0] }
@@ -349,6 +351,9 @@ public struct SourceConfig: Codable, Equatable, Sendable {
 
     /// Fetched only while the dashboard is shown.
     public var isVisibleOnly: Bool { when == "visible" }
+
+    /// A `file` that is read when it changes.
+    public var isWatched: Bool { type == "file" && watch == true }
 
     /// A `calendar` that names no calendars of its own (`ics`, `caldav`,
     /// `thunderbird`): it reads the system's (EventKit).

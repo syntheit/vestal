@@ -34,11 +34,11 @@ public protocol SourceFetcher: Sendable {
     /// note. `name` is the source's: a `system` source's rates are since the
     /// previous fetch under the same name.
     func fetchResult(_ source: SourceConfig, name: String) async throws -> FetchResult
-    /// Follows what `sources` read, for the types the platform is told about
-    /// (`MediaBackend.follow`, `CalendarProvider.follow`): `changed` runs with
-    /// the type, on any thread, after a change. Each call replaces the last;
-    /// `[]` stops. Nothing by default.
-    func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void)
+    /// Follows what `sources` read, where something tells of changes
+    /// (`MediaBackend.follow`, `CalendarProvider.follow`, `PathWatcher`):
+    /// `changed` runs with the sources it concerns, on any thread, after a
+    /// change. Each call replaces the last; `[]` stops. Nothing by default.
+    func follow(_ sources: [SourceConfig], changed: @escaping @Sendable ([SourceConfig]) -> Void)
 }
 
 extension SourceFetcher {
@@ -48,7 +48,7 @@ extension SourceFetcher {
         FetchResult(data: try await fetch(source))
     }
 
-    public func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void) {}
+    public func follow(_ sources: [SourceConfig], changed: @escaping @Sendable ([SourceConfig]) -> Void) {}
 }
 
 /// A successful fetch.
@@ -162,6 +162,7 @@ public struct LiveFetcher: SourceFetcher {
     /// False skips HTTP (`--no-network`).
     public var allowNetwork: Bool = true
     public var home: String = CommandRunner.homeDirectory()
+    private let watcher = PathWatcher()
 
     /// The info note of a calendar source without `ics` where there is no
     /// calendar backend (Linux): it yields `[]`.
@@ -206,7 +207,7 @@ public struct LiveFetcher: SourceFetcher {
         case "http": return FetchResult(data: try await fetchHTTP(source))
         case "command": return FetchResult(data: try await runCommand(source))
         case "file":
-            let path = CommandRunner.expandTilde(source.path ?? "", home: home)
+            let path = filePath(source)
             return FetchResult(data: try await BlockingRead.run(path, timeout: source.timeoutSeconds) {
                 try Self.readFile(path, parse: source.parse)
             })
@@ -247,11 +248,14 @@ public struct LiveFetcher: SourceFetcher {
         }
     }
 
-    public func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void) {
-        let players = sources.filter { $0.type == "media" }.map { $0.player ?? [SourceConfig.defaultPlayer] }
-        platform.media?.follow(players, changed: { changed("media") })
-        let calendarChanged: @Sendable () -> Void = { changed("calendar") }
-        platform.calendar?.follow(sources.contains(where: \.readsSystemCalendar) ? calendarChanged : nil)
+    public func follow(_ sources: [SourceConfig], changed: @escaping @Sendable ([SourceConfig]) -> Void) {
+        let media = sources.filter { $0.type == "media" }
+        platform.media?.follow(media.map { $0.player ?? [SourceConfig.defaultPlayer] }, changed: { changed(media) })
+        let calendars = sources.filter(\.readsSystemCalendar)
+        let calendarChanged: @Sendable () -> Void = { changed(calendars) }
+        platform.calendar?.follow(calendars.isEmpty ? nil : calendarChanged)
+        let files = Dictionary(grouping: sources.filter(\.isWatched), by: filePath)
+        watcher.watch(Set(files.keys)) { paths in changed(paths.flatMap { files[$0] ?? [] }) }
     }
 
     // MARK: HTTP
@@ -391,6 +395,10 @@ public struct LiveFetcher: SourceFetcher {
     }
 
     // MARK: File
+
+    private func filePath(_ source: SourceConfig) -> String {
+        CommandRunner.expandTilde(source.path ?? "", home: home)
+    }
 
     /// `exists` never fails; the other modes fail when the file is missing,
     /// unreadable or above 10 MiB.

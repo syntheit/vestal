@@ -419,7 +419,7 @@ public enum DefaultPresets {
             {
               "type": "row", "width": { "density": [40, 36] }, "height": { "density": [20, 18] }, "gap": 6, "justify": "center",
               "when": "($items | any(. == \"privacy\")) and (($privacy.command // []) | length > 0) and (($privacy.stateFile // \"\") | length > 0)",
-              "source": { "type": "file", "path": { "param": "privacy.stateFile" }, "parse": "exists", "refresh": "1s", "when": "visible" },
+              "source": { "type": "file", "path": { "param": "privacy.stateFile" }, "parse": "exists", "watch": true, "when": "visible" },
               "loading": "show",
               "action": { "run": { "param": "privacy.command" }, "optimistic": ". + {exists: (.exists | not)}" },
               "key": { "param": "privacyKey" }, "keyHint": "Privacy",

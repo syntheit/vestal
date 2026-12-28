@@ -111,3 +111,59 @@ final class PathWatcherTests: XCTestCase {
         XCTAssertEqual(told.count(file), count)
     }
 }
+
+/// `watch` on a `file` source, in a runtime with the real fetcher and files.
+final class WatchedFileTests: XCTestCase {
+    @MainActor
+    private func makeRuntime(_ path: String, when: String = "always") -> (AppRuntime, EventLog) {
+        let runtime = AppRuntime(config: loadConfig("""
+            {"sources": {"file": {"type": "file", "path": "\(path)", "watch": true, "when": "\(when)", "refresh": "1h"}},
+             "widgets": {"file": {"type": "text", "source": "file", "text": "{{ . }}"}},
+             "views": {"main": {"children": ["file"]}}}
+            """), cache: nil)
+        return (runtime, EventLog(runtime))
+    }
+
+    @MainActor
+    func testAFileIsReadWhenItIsWrittenAndABurstAFewTimes() async throws {
+        let path = try makeTemporaryDirectory().path + "/later/agents.json"
+        let (runtime, events) = makeRuntime(path)
+        defer { runtime.shutdown() }
+        runtime.start()
+        await waitUntil { runtime.snapshot("file")?.lastError != nil }
+
+        try FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try "[1]".write(toFile: path, atomically: true, encoding: .utf8)
+        await waitUntil { runtime.snapshot("file")?.data == Data("[1]".utf8) }
+        XCTAssertNil(runtime.snapshot("file")?.lastError)
+
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let before = events.count("file"), started = Date()
+        for i in 1...100 {
+            try "[\(i)]".write(toFile: path, atomically: true, encoding: .utf8)
+            try await Task.sleep(nanoseconds: 8_000_000)
+        }
+        let seconds = Date().timeIntervalSince(started)
+        await waitUntil { runtime.snapshot("file")?.data == Data("[100]".utf8) }
+        XCTAssertLessThanOrEqual(Double(events.count("file") - before), seconds / PathWatcher.delay + 2)
+    }
+
+    @MainActor
+    func testAVisibleFileIsWatchedOnlyWhileShownAndReadOnShow() async throws {
+        let path = try makeTemporaryDirectory().path + "/state.json"
+        try "1".write(toFile: path, atomically: true, encoding: .utf8)
+        let (runtime, _) = makeRuntime(path, when: "visible")
+        defer { runtime.shutdown() }
+        runtime.start()
+        runtime.setVisible(true)
+        await waitUntil { runtime.snapshot("file")?.data == Data("1".utf8) }
+        runtime.setVisible(false)
+        try "2".write(toFile: path, atomically: true, encoding: .utf8)
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(runtime.snapshot("file")?.data, Data("1".utf8), "nothing reads it while hidden")
+        runtime.setVisible(true)
+        await waitUntil { runtime.snapshot("file")?.data == Data("2".utf8) }
+        try "3".write(toFile: path, atomically: true, encoding: .utf8)
+        await waitUntil { runtime.snapshot("file")?.data == Data("3".utf8) }
+    }
+}

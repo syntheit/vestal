@@ -220,6 +220,8 @@ You provide:
 - Your repositories: replace `acme/*` in the `ci` widgets
 - Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
 
+The list shows a change of `agents.json` at once (`"watch": true`). When several agents write it and overwrite each other's entries, give each its own file in a folder, holding its one object, and point the source there: `"sources": {"agents": {"path": "~/.local/state/vestal/agents"}}`. A folder is read as the list of its `*.json` files (`vestal docs source/file`). Have the hook write to another name, `mv` it into place, and delete the file when the agent is done.
+
 Screenshot: `vestal gallery --only starter-agentops --out <dir>` writes `<dir>/starter-agentops.png`.
 
 ```sh

@@ -14,7 +14,7 @@ final class SchemaTests: XCTestCase {
             "http": common.union(["url", "also", "parse", "method", "headers", "body", "timeout"]),
             "command": common.union(["argv", "timeout", "parse", "env"]),
             "calendar": common.union(["days", "includePast", "remind", "calendars", "ics", "caldav", "thunderbird", "timeout"]),
-            "file": common.union(["path", "parse"]),
+            "file": common.union(["path", "parse", "watch"]),
             "system": common.union(["disks", "interfaces", "processes"]),
             "media": common.union(["player"]),
             "claude": common.union(["argv", "path", "fiveHourLimit", "weeklyLimit", "backend"]),
@@ -57,11 +57,12 @@ final class SchemaTests: XCTestCase {
             let data = try JSONEncoder().encode(value)
             return Set(try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any]).keys)
         }
-        let source = SourceConfig(
+        var source = SourceConfig(
             type: "command", url: "u", argv: ["a"], env: [:], calendars: [], transform: ".", history: [:], maxAge: "1h",
             headers: [:], body: .null, path: "p", disks: [], interfaces: [], player: [], ics: [], thunderbird: "", backend: "auto", caldav: [], processes: 1,
             latitude: 1, longitude: 2, behind: true, also: [],
             includePast: true, remind: "5m", focus: "25m", shortBreak: "5m", longBreak: "15m", rounds: 4, task: "t", autoStart: true, notify: false)
+        source.watch = true
         // The v0.3 Claude options are declared (accepted, then ignored) but
         // not decoded.
         let sourceKeys = Set(SchemaRegistry.sourceTypes.flatMap(\.keyNames)).union(["type"])

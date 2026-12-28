@@ -579,7 +579,7 @@ private final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
     let inner: FakeFetcher
     private let lock = NSLock()
     private var recorded: [[[String]]] = []
-    private var callback: (@Sendable (String) -> Void)?
+    private var changed: (@Sendable () -> Void)?
 
     init(inner: FakeFetcher) {
         self.inner = inner
@@ -593,9 +593,9 @@ private final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
 
     func fireChanged() {
         lock.lock()
-        let callback = self.callback
+        let changed = self.changed
         lock.unlock()
-        callback?("media")
+        changed?()
     }
 
     /// Like PlayerctlBackend, a canceled read finds no player.
@@ -607,10 +607,10 @@ private final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
         }
     }
 
-    func follow(_ sources: [SourceConfig], changed: @escaping @Sendable (String) -> Void) {
+    func follow(_ sources: [SourceConfig], changed: @escaping @Sendable ([SourceConfig]) -> Void) {
         lock.lock()
         recorded.append(sources.map { $0.player ?? [] })
-        callback = changed
+        self.changed = { changed(sources) }
         lock.unlock()
     }
 }

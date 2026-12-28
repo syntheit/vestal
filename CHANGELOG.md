@@ -263,3 +263,5 @@
 - `"remind": "5m"` on a `calendar` source sends a desktop notification that long before each timed event, once per event and start time, also while the dashboard is hidden. Off by default.
 - An action takes `confirm`, a question: `{"run": ["docker", "restart", "{{ .Names }}"], "confirm": "Restart {{ .Names }}?"}` shows it with what will run, and `enter` or a click on Yes does exactly that. The docker recipe asks before it restarts a container.
 - macOS: opening and closing the dashboard or a popup, going to another page and swiping do much less work, so they are smoother. A list row keeps its place on screen when others come or go: only the new row fades in, not the whole list.
+- `"watch": true` on a `file` source reads the file, or the folder, again as soon as it changes or is first written. `refresh` stays as the fallback. The privacy item of `systemBar` uses it instead of looking every second.
+- Starters: `agentops` shows a change of `agents.json` at once.

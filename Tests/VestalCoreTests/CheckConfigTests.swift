@@ -429,7 +429,7 @@ final class CheckConfigTests: XCTestCase {
             reads 1 file
 
             /widgets/systemBar
-              trigger: an inline source of widget "systemBar" (systemBar), every 1s, while the dashboard is shown
+              trigger: an inline source of widget "systemBar" (systemBar), every 30s and when it changes, while the dashboard is shown
               file: /tmp/p
 
             asks or links to no addresses
