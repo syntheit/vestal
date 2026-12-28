@@ -102,6 +102,14 @@ People run released versions, so within `version: 1`:
 
 Four fixes to wrong behavior are accepted exceptions, each with a changelog line when it lands: an unset `$env.X` becomes `null`, not an empty string; `^` in a global match or `gsub` matches only at the start of the text; of a key written twice, the last counts; holding a key repeats a `run` action only with `"repeat": true`.
 
+## Not planned
+
+Three things that keep suggesting themselves, and why vestal does without them:
+
+- An MCP server. Every command that produces data takes `--json`, exit codes are fixed and the docs are in the binary, so an agent with a shell would gain nothing, and there would be a second interface to keep equal to the first.
+- Plugins as code (JavaScript, WASM, native). Widgets are data that expands into 18 node types drawn by three renderers; a plugin would need a runtime in the resident process and could not draw the same in SwiftUI, GTK and the browser. A `command` source runs any language, and templates make new widgets.
+- Installing widgets from an address. A pack can hold `command` sources and `run` actions, so fetching one is fetching programs to run. Share config files with git or Nix, and read what they run with `vestal check-config --commands`.
+
 ## Generated files
 
 These are committed. A test fails when one drifts from its source, so rerun the generator after editing the source and never merge them by hand.

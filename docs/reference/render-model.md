@@ -135,7 +135,7 @@ Ids are stable across updates, which keeps patches small.
 | a template instance | the instance's id; the body's nodes use their index paths |
 | the popup | `popup/…` |
 
-`vestal explain <id or widget key>` tells everything about one node: its template chain, source, `vars`, `when`, and fields as written and resolved.
+`vestal explain <id or widget key>` tells everything about one node: its template chain, source, `vars`, `when`, and resolved fields (with `--json` as written too).
 
 ## Patches
 

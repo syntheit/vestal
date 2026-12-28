@@ -183,7 +183,7 @@ public struct TemplateDefinition: Equatable, Sendable {
         if widget != nil, params["title"] == nil, name != "section" {
             takesTitle = true
             self.params["title"] = TemplateParam(name: "title", json: .object([
-                "type": .string("text"), "description": .string("A header with a rule over the widget, as in a section; hidden with it"),
+                "type": .string("text"), "description": .string("A header with a rule over the widget, as in a section; hidden with it. Default: none"),
             ]))
         }
         self.builtin = builtin

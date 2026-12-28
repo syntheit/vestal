@@ -369,6 +369,7 @@ extension SchemaRegistry {
     static let commonSourceKeys = sourceTypes.first!.keys.filter { Expander.commonSourceKeys.contains($0.name) }
         .map { key in
             var key = key
+            if key.defaultValue != nil { key.description += " Default: the type's." }
             key.defaultValue = nil
             return key
         }
@@ -378,7 +379,16 @@ extension SchemaRegistry {
         TemplateRegistry.standard.builtins.values
             .filter(\.isSource)
             .sorted { $0.name < $1.name }
-            .map { SchemaEntityType($0.name, $0.description ?? "A source template.", keys: templateKeys($0) + commonSourceKeys) }
+            .map { template in
+                let body = template.source?.objectValue ?? [:]
+                let common = sourceTypes.first { $0.name == body["type"]?.stringValue }?.keys ?? []
+                return SchemaEntityType(template.name, template.description ?? "A source template.", keys: templateKeys(template)
+                    + common.filter { Expander.commonSourceKeys.contains($0.name) }.map { key in
+                        var key = key
+                        if key.name != "transform", let set = body[key.name], set.objectValue == nil { key.defaultValue = set }
+                        return key
+                    })
+            }
     }
 
     /// What a built-in template takes where its parameter's type says too little.

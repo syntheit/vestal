@@ -221,14 +221,14 @@ public enum SchemaRegistry {
                       + "solid background. Or a background of the library: mesh, topo, stars, flow, rain, plasma, grain, sky, "
                       + "weather, load, artmesh (`vestal docs styling`), written as a name or as an object with `type` and its parameters."),
             SchemaKey("dim", .numeric(minimum: 0, maximum: 1), examples: [.double(0.8)],
-                      "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. Default: 0.5 on "
-                      + "Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind."),
+                      "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. About 0.75 to 0.85 "
+                      + "hides busy windows behind. Default: 0.5 on Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint)."),
             SchemaKey("backdrop", .oneOf(ThemeConfig.backdrops), examples: [.string("compositor")],
                       "Linux: self (vestal captures the screen before it shows and blurs it), compositor (a translucent "
-                      + "window over the compositor's blur) or none (translucent, no blur). Default: self where the "
-                      + "compositor can capture the screen, else compositor. macOS ignores it."),
+                      + "window over the compositor's blur) or none (translucent, no blur). macOS ignores it. "
+                      + "Default: self where the compositor can capture the screen, else compositor."),
             SchemaKey("blur", .numeric(minimum: 0, maximum: 200), examples: [.int(64)],
-                      "Linux, backdrop self: the blur's radius in points, 0 to 200. Default 48."),
+                      "Linux, backdrop self: the blur's radius in points, 0 to 200. Default: 48."),
             SchemaKey("backgroundFPS", .integer(minimum: 1, maximum: 60), default: .int(Backgrounds.defaultFPS),
                       examples: [.int(20)],
                       "Frames a second of the aurora or a library background. Lower is cheaper."),
@@ -269,18 +269,18 @@ public enum SchemaRegistry {
             SchemaKey("source", .sourceName, examples: [.string("system")],
                       "load, weather, artmesh: the source value, condition and artwork read. Default: system, weather, media."),
             SchemaKey("value", .any, kind: .expr, examples: [.string(".cpu.percent")],
-                      "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default .cpu.percent."),
+                      "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default: `.cpu.percent`."),
             SchemaKey("condition", .string, kind: .expr, examples: [.string(".current_condition[0].weatherCode")],
                       "weather: clear, rain, snow or storm written as is, or an expression over the source giving one of those, "
-                      + "a description in words, or a WMO or wttr.in weather code. Default .current_condition[0].weatherCode."),
+                      + "a description in words, or a WMO or wttr.in weather code. Default: `.current_condition[0].weatherCode`."),
             SchemaKey("artwork", .string, kind: .expr, examples: [.string(".artwork")],
                       "artmesh: an expression over the source giving a picture's path or URL, whose colors the mesh takes. "
-                      + "Default .artwork. Without a picture the mesh keeps its default colors."),
+                      + "Without a picture the mesh keeps its default colors. Default: `.artwork`."),
         ]),
         SchemaShape("pages", "Paging between views. A page is an enabled view; the dots show when there are two or more.", keys: [
             SchemaKey("order", .list(.string), examples: [.array([.string("main"), .string("focus")])],
-                      "The views to page through, in order. Default: the views in key order, then by name. A view not "
-                      + "listed stays reachable by its key and vestal show, but is not paged to."),
+                      "The views to page through, in order. A view not listed stays reachable by its key and vestal show, "
+                      + "but is not paged to. Default: the views in key order, then by name."),
             SchemaKey("transition", .oneOf(PagesConfig.transitions), default: .string("slide"),
                       examples: [.string("fade")],
                       "How a change of page is drawn. With reduced motion on, slide is a short fade."),
@@ -395,14 +395,15 @@ public enum SchemaRegistry {
                       examples: [.array([.string("https://status.example.com/api/status-page/heartbeat/main")])],
                       "More http(s) URLs fetched together with url, with the same method, headers and body. The data is then a list "
                       + "of the answers, url's first, in order; if any fails, the fetch fails. For APIs that spread what one widget "
-                      + "needs over two endpoints (join them with transform)."),
+                      + "needs over two endpoints (join them with transform). Default: none."),
             SchemaKey("method", .oneOf(SourceConfig.methods), default: .string("GET"), examples: [.string("POST")],
-                      "GET or POST."),
+                      "GET or POST. A POST is not sent on when a redirect changes the scheme, host or port (the fetch fails with HTTP 308, "
+                      + "for example), as its body may hold a secret: give the final address."),
             SchemaKey("headers", .map(.string), kind: .text,
                       examples: [.object(["Authorization": .string("Bearer {{ $secrets.token }}")])],
-                      "Request headers."),
+                      "Request headers. Default: none."),
             SchemaKey("body", .any, examples: [.object(["query": .string("x")]), .string("a=1&b=2")],
-                      "The POST body: text, or a JSON value sent as application/json. Text, and every string inside a JSON value, may use {{ $secrets.name }} and {{ $env.NAME }}."),
+                      "The POST body: text, or a JSON value sent as application/json. Text, and every string inside a JSON value, may use {{ $secrets.name }} and {{ $env.NAME }}; {{{{ writes a literal {{. Default: none."),
             timeout("The request fails after this long."),
         ] + common("30m", "always") + [parse("the body")]),
         SchemaEntityType("command", "Runs a program, never through a shell.", keys: [
@@ -413,15 +414,15 @@ public enum SchemaRegistry {
                       + "Other local users can read a running program's arguments: pass a secret in env."),
             timeout("The command is killed after this long."),
             SchemaKey("env", .map(.string), kind: .text, examples: [.object(["TOKEN_FILE": .string("/run/secrets/token")])],
-                      "Added to the command's environment."),
+                      "Added to the command's environment: the place for a secret, {\"API_TOKEN\": \"{{ $secrets.api }}\"}. Default: none."),
         ] + common("30m", "always") + [parse("stdout")]),
         SchemaEntityType("calendar", aliases: ["eventkit"],
                          "Events: EventKit on macOS, or .ics files, directories and URLs (ics), CalDAV servers (caldav) or Thunderbird's calendars (thunderbird) on both OSes.", keys: [
             SchemaKey("days", .integer(minimum: 1), default: .int(SourceConfig.defaultDays), examples: [.int(2)],
                       "How many days to read, today being the first."),
-            SchemaKey("includePast", .boolean, examples: [.bool(true)],
+            SchemaKey("includePast", .boolean, default: .bool(false), examples: [.bool(true)],
                       "true: read from the start of today instead of from now, so events that already ended are in the data too "
-                      + "(the dayTimeline preset dims them). Widgets that list what is coming filter on the end time. Default: false."),
+                      + "(the dayTimeline preset dims them). Widgets that list what is coming filter on the end time."),
             SchemaKey("remind", .duration, examples: [.string("5m")],
                       "A desktop notification this long before each event that is not all day, also while the dashboard is hidden. Default: none."),
             SchemaKey("calendars", .list(.string), examples: [.array([.string("Work"), .string("Home")])],
@@ -429,17 +430,17 @@ public enum SchemaRegistry {
             SchemaKey("ics", .listOrOne(.string), kind: .text,
                       examples: [.array([.string("~/.calendars/work"), .string("https://example.com/cal.ics")])],
                       "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and "
-                      + "Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out."),
+                      + "Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out. Default: none."),
             SchemaKey("caldav", .listOrOne(.string), kind: .text,
                       examples: [.array([.string("https://me:{{ $secrets.dav }}@dav.example.com/")])],
                       "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are "
                       + "discovered (RFC 4791, /.well-known/caldav). user:password@ in the URL is sent as Basic authentication. "
-                      + "Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name."),
+                      + "Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name. Default: none."),
             SchemaKey("thunderbird", .booleanOrString, kind: .text,
                       examples: [.bool(true)],
                       "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its "
                       + "calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, "
-                      + "and adds to ics and caldav when set."),
+                      + "and adds to ics and caldav when set. Default: none."),
             timeout("Reading a file, a directory, a Thunderbird profile or a URL fails after this long."),
         ] + common("30m", "always")),
         SchemaEntityType("file", "Reads a file.", keys: [
@@ -448,34 +449,36 @@ public enum SchemaRegistry {
             SchemaKey("parse", .oneOf(SourceConfig.fileParseModes), default: .string("json"), examples: [.string("exists")],
                       "As for http, plus exists: {exists, modified}, which never fails; and checklist: a markdown file's task list "
                       + "as {path, size, hash, items: [{line, text, done, section}]} (vestal docs source/file)."),
-            SchemaKey("watch", .boolean, examples: [.bool(true)],
-                      "true: also read it as soon as it changes, or is first written; `refresh` stays as the fallback."),
+            SchemaKey("watch", .boolean, default: .bool(false), examples: [.bool(true)],
+                      "true: also read it as soon as it changes, or is first written, at most five times a second. `refresh` stays as the "
+                      + "fallback, for a network drive that doesn't tell of changes, so it can be long. A `path` that reads `$secrets` is not watched."),
         ] + common("30s", "always")),
         SchemaEntityType("timer",
                          "A pomodoro timer that keeps its state in the running vestal: focus and break lengths, rounds, a task label.", keys: [
-            SchemaKey("focus", .duration, examples: [.string("50m")],
-                      "The length of a focus phase. Default: \(TimerSettings.defaultFocus)."),
-            SchemaKey("shortBreak", .duration, examples: [.string("10m")],
-                      "The break after a focus phase. Default: \(TimerSettings.defaultShortBreak)."),
-            SchemaKey("longBreak", .duration, examples: [.string("20m")],
-                      "The break after the last focus round. Default: \(TimerSettings.defaultLongBreak)."),
-            SchemaKey("rounds", .integer(minimum: 1), examples: [.int(3)],
-                      "Focus rounds before the long break. Default: \(TimerSettings.defaultRounds)."),
+            SchemaKey("focus", .duration, default: .string(TimerSettings.defaultFocus), examples: [.string("50m")],
+                      "The length of a focus phase."),
+            SchemaKey("shortBreak", .duration, default: .string(TimerSettings.defaultShortBreak), examples: [.string("10m")],
+                      "The break after a focus phase."),
+            SchemaKey("longBreak", .duration, default: .string(TimerSettings.defaultLongBreak), examples: [.string("20m")],
+                      "The break after the last focus round."),
+            SchemaKey("rounds", .integer(minimum: 1), default: .int(TimerSettings.defaultRounds), examples: [.int(3)],
+                      "Focus rounds before the long break."),
             SchemaKey("task", .string, examples: [.string("Writing: onboarding copy")],
-                      "The task label the focusTimer preset shows."),
-            SchemaKey("autoStart", .boolean, examples: [.bool(true)],
-                      "true: start the next phase by itself when one ends. Default: false, the timer waits, ready, for the start key."),
-            SchemaKey("notify", .boolean, examples: [.bool(false)],
-                      "false: no desktop notification when a phase ends. Default: true."),
+                      "The task label the focusTimer preset shows. Default: none."),
+            SchemaKey("autoStart", .boolean, default: .bool(false), examples: [.bool(true)],
+                      "true: the next phase starts by itself when one ends, counted from the end of the last. false: it waits, ready, for the start key."),
+            SchemaKey("notify", .boolean, default: .bool(true), examples: [.bool(false)],
+                      "A desktop notification when a phase ends, not when you skip it: through notify-send (libnotify) on Linux, the system's own on "
+                      + "macOS, which asks for permission the first time."),
         ] + common("1s", "visible", cache: false)),
         SchemaEntityType("system", "This machine's CPU, memory, temperature, battery, disks, network and volume.", keys: [
             SchemaKey("disks", .list(.string), default: .array(SourceConfig.defaultDisks.map(AnyJSON.string)),
                       examples: [.array([.string("/"), .string("/home")])], "Mount points to report."),
             SchemaKey("interfaces", .list(.string), examples: [.array([.string("en0")])],
-                      "Network interfaces to report and sum. Default: all but loopback (on Linux, the physical ones)."),
+                      "Network interfaces to report and sum. Default: all but loopback, and on Linux also not bridges, containers and VPNs."),
             SchemaKey("processes", .integer(minimum: 1), examples: [.int(5)],
                       "Report the busiest processes by CPU as processes[] ({pid, name, cpu, memory}), at most 20. "
-                      + "Absent: processes is an empty list and no process is read."),
+                      + "Default: none, and no process is read."),
         ] + common("3s", "visible")),
         SchemaEntityType("media", "One music player: state, track, album, position, duration and the players seen.", keys: [
             SchemaKey("player", .listOrOne(.string), default: .array([.string(SourceConfig.defaultPlayer)]), examples: [.string("Spotify"), .array([.string("Spotify"), .string("spotifyd")])],
@@ -488,9 +491,9 @@ public enum SchemaRegistry {
                       "api: ask Anthropic's usage endpoint with the Claude Code login's access token (read, never refreshed or "
                       + "written); cli: run the command in argv; auto: the API when a token is found, else, or when the API "
                       + "fails, the CLI."),
-            SchemaKey("argv", .list(.string),
+            SchemaKey("argv", .list(.string), default: .array(ClaudeUsage.defaultArgv.map(AnyJSON.string)),
                       examples: [.array([.string("~/.local/bin/claude"), .string("-p"), .string(ClaudeUsage.noPersistence), .string("/usage")])],
-                      "The command to run for backend cli (and for auto's fallback). Default: claude -p --no-session-persistence /usage, claude found on PATH; set it when it isn't."),
+                      "The command to run for backend cli (and for auto's fallback); set it when claude isn't on PATH. A draft config runs one of your own only with --allow-commands."),
         ] + ignoredClaudeKeys + common("5m", "visible")),
         SchemaEntityType("astro", "Sunrise, sunset, day length, the sun's arc and the moon's phase for a place, computed offline.", keys: [
             SchemaKey("latitude", .numeric(minimum: -90, maximum: 90), required: true, examples: [.double(38.72)],
@@ -499,23 +502,24 @@ public enum SchemaRegistry {
                       "Degrees east, -180 to 180 (west is negative)."),
         ] + common("10m", "visible")),
         SchemaEntityType("codex", "Codex plan usage (5-hour and weekly windows) from `codex app-server`.", keys: [
-            SchemaKey("argv", .list(.string), examples: [.array([.string("~/.local/bin/codex"), .string("app-server")])],
-                      "The app server to ask. Default: codex app-server, codex found on PATH; set it when it isn't."),
+            SchemaKey("argv", .list(.string), default: .array(CodexRateLimits.defaultArgv.map(AnyJSON.string)),
+                      examples: [.array([.string("~/.local/bin/codex"), .string("app-server")])],
+                      "The app server to ask; set it when codex isn't on PATH. A draft config runs one of your own only with --allow-commands."),
         ] + common("5m", "visible")),
         SchemaEntityType("flake",
                          "The inputs a Nix flake has locked (name, revision, lock time) from `nix flake metadata`, and optionally how far behind GitHub each one is.", keys: [
             SchemaKey("path", .string, kind: .text, required: true, examples: [.string("~/config")],
                       "The flake: a directory or a flake reference. A leading ~/ expands."),
-            SchemaKey("behind", .boolean, examples: [.bool(true)],
+            SchemaKey("behind", .boolean, default: .bool(false), examples: [.bool(true)],
                       "Also ask GitHub (one GraphQL request) how many commits each GitHub input's branch has gained since "
                       + "its locked revision. Needs a token in headers.Authorization; without one, or when GitHub fails, "
                       + "`behind` stays null and the source says why."),
             SchemaKey("headers", .map(.string), kind: .text,
                       examples: [.object(["Authorization": .string("Bearer {{ $secrets.github }}")])],
-                      "Headers of the GitHub request (behind)."),
-            SchemaKey("argv", .list(.string),
+                      "Headers of the GitHub request, read only with behind. Default: none."),
+            SchemaKey("argv", .list(.string), default: .array(FlakeInputs.defaultArgv.map(AnyJSON.string)),
                       examples: [.array([.string("nix"), .string("flake"), .string("metadata"), .string("--json")])],
-                      "The command, before the flake's path. Default: nix --extra-experimental-features \"nix-command flakes\" flake metadata --json, nix found on PATH."),
+                      "The command, before the flake's path."),
             timeout("The nix command and the GitHub request fail after this long."),
         ] + common("1h", "visible")),
     ]
@@ -568,23 +572,23 @@ public enum SchemaRegistry {
         SchemaEntityType("clock", "The local time and date.", keys: [
             SchemaKey("worldClocks", .list(.shape("worldClock")),
                       examples: [.array([.object(["label": .string("NYC"), "tz": .string("America/New_York")])])],
-                      "Extra clocks under the date. A clock in the local time zone is skipped."),
+                      "Extra clocks under the date. A clock in the local zone, or with an unknown zone, is skipped. Default: none."),
         ]),
         SchemaEntityType("systemBar", "A row of system stats.", keys: [
             SchemaKey("show", .list(.oneOf(OriginalWidgets.systemBarItems)), default: .array(OriginalWidgets.systemBarDefaultItems.map(AnyJSON.string)),
                       examples: [.array([.string("uptime"), .string("battery"), .string("network")])],
-                      "Items, left to right. privacy is always drawn at the right end. Absent or empty shows uptime, disk, battery, "
-                      + "claudeUsage, network and privacy."),
+                      "Items, left to right; an empty list shows the default ones. privacy is drawn at the right end, and only once it is configured. "
+                      + "disk is the first of the source's disks, temperature the CPU's."),
             SchemaKey("privacy", .shape("privacy"),
                       examples: [.object(["command": .array([.string("~/bin/toggle-privacy")]), "stateFile": .string("~/.cache/privacy-mode")])],
-                      "The privacy toggle: a command to run and the file that exists while privacy mode is on."),
+                      "The privacy toggle: a command to run and the file that exists while privacy mode is on. Default: none."),
         ]),
         SchemaEntityType("media", aliases: ["spotify"], "What a music player is playing, with play/pause and the output volume.", keys: [
             SchemaKey("player", .string, default: .string(SourceConfig.defaultPlayer), examples: [.string("Spotify")],
                       "The player application, over AppleScript on macOS (auto: Spotify, then Music), or the MPRIS player, through playerctl "
                       + "on Linux (auto: the first playing one)."),
             SchemaKey("hideWhenOff", .boolean, default: .bool(true), examples: [.bool(false)],
-                      "Hide the row while the player is not running or has nothing loaded."),
+                      "Hide the row while nothing is loaded. false: it stays, with the player's name or Nothing playing."),
         ]),
         SchemaEntityType("agendaList", "The next events from a calendar source.", keys: [
             SchemaKey("source", .string, required: true, examples: [.string("calendar")],
@@ -604,7 +608,7 @@ public enum SchemaRegistry {
             title("Systems"),
         ]),
         SchemaEntityType("keyValueList", "Labeled values picked out of JSON sources, such as exchange rates.", keys: [
-            SchemaKey("source", .string, examples: [.string("rates")], "The source items read, unless they name their own."),
+            SchemaKey("source", .string, examples: [.string("rates")], "The source items read, unless they name their own. Default: none."),
             SchemaKey("items", .list(.shape("item")), required: true,
                       examples: [.array([.object(["label": .string("EUR"), "pick": .string("rates.EUR"), "format": .string("decimal")])])],
                       "The values, in display order."),
@@ -614,7 +618,7 @@ public enum SchemaRegistry {
             SchemaKey("source", .string, required: true, examples: [.string("weather")], "A JSON source (http or command)."),
             SchemaKey("fields", .shape("weatherFields"), default: weatherFields,
                       examples: [.object(["temp": .string(".current_condition[0].temp_C")])],
-                      "Paths of the values to show. Default: those of wttr.in's JSON. Given ones stand alone: a value without a path is not shown."),
+                      "Paths of the values to show. Given ones stand alone: a value without a path is not shown. Default: those of wttr.in's JSON."),
             SchemaKey("units", .oneOf(OriginalWidgets.unitSystems), default: .string("metric"), examples: [.string("imperial")],
                       "Only picks the °C or °F suffix: point fields.temp at the matching value yourself."),
             title("Weather"),

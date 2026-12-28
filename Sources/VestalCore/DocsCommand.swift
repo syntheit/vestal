@@ -10,18 +10,19 @@ import Foundation
 //
 //   config               the prose, then every key's table (SchemaRegistry)
 //   functions            the prose, then every registered function and builtin
-//   sources, widgets,    the prose, then an index of the types
-//   presets
-//   recipes              an index of the recipes in AGENTS.md
+//   sources, presets     the prose with each type's table after its section, then an index
+//   widgets              the prose, then an index of the types
+//   recipes              the prose, then an index of the recipes
 //   source/<type>        a source type's keys, and its section of sources.md
 //   widget/<type>        a widget type's fields, and its section of widgets.md
 //                        (or presets.md)
-//   preset/<name>        a built-in template's parameters and JSON
-//   recipe/<name>        one recipe of AGENTS.md (`### Recipe `name`: Title`)
+//   preset/<name>        a built-in template's parameters; its JSON with --json
+//   recipe/<name>        one recipe of AGENTS.md or recipes.md (`### Recipe `name`: Title`)
+//   <name>               a member of a family by its bare name, a preset first
 //
 //   vestal docs                 a short index; start with `agents`
 //   vestal docs <topic>         the topic
-//   vestal docs --list          topics and families, and what they hold
+//   vestal docs --list          topics and families, and their members
 //   vestal docs --search <text> matching lines, by topic
 //   --json                      any of these as data
 //   --legacy                    `functions` with the legacy helpers
@@ -62,8 +63,8 @@ public enum DocsCommand {
     public static let families: [(prefix: String, summary: String)] = [
         ("source/", "One source type: its keys and data shape, e.g. source/http, source/system"),
         ("widget/", "One widget type: its fields with kind, default and an example, e.g. widget/list"),
-        ("preset/", "One built-in template: its parameters and JSON, e.g. preset/stat"),
-        ("recipe/", "One complete recipe from `agents`, e.g. recipe/github-reviews"),
+        ("preset/", "One built-in template: its parameters and sample, e.g. preset/stat"),
+        ("recipe/", "One complete config for a request, e.g. recipe/github-reviews"),
     ]
 
     static let syntax = CommandSyntax(usage: "usage: vestal docs [topic] [--list] [--json] [--search <text>] [--legacy]",
@@ -96,9 +97,9 @@ public enum DocsCommand {
         switch topic {
         case "config": return prose + "\n" + keyReference()
         case "functions": return functionsText(prose, legacy: legacy)
-        case "sources": return prose + "\n" + sourceIndex()
+        case "sources": return withTables(prose) { name in sourceTypes[name].map(sourceKeys) } + "\n" + sourceIndex()
         case "widgets": return prose + "\n" + widgetIndex()
-        case "presets": return prose + "\n" + presetIndex()
+        case "presets": return withTables(prose, parameters) + "\n" + presetIndex()
         case "samples": return prose + "\n" + sampleIndex()
         case "recipes": return prose + "\n" + recipeIndex()
         default: return prose
@@ -131,21 +132,37 @@ public enum DocsCommand {
                     .canonicalText(indent: 2) + "\n")
             }
             return Output(status: 0, stdout: table(topicNames.map { ($0, summaries[$0] ?? "") })
-                + table(families.map { ($0.prefix + "<name>", $0.summary) }))
+                + families.map { family in
+                    table([(family.prefix + "<name>", family.summary)]) + "    "
+                        + familyMembers.filter { $0.hasPrefix(family.prefix) }.map { String($0.dropFirst(family.prefix.count)) }
+                        .joined(separator: ", ") + "\n"
+                }.joined())
         }
         guard let topic = given.operands.first else {
             if json { return run(["--list", "--json"]) }
             return Output(status: 0, stdout: index)
         }
-        guard let text = text(of: topic, legacy: given.has("legacy")) else {
+        let named = EmbeddedDocs.topics[topic] == nil
+            ? ["preset/", "widget/", "source/", "recipe/"].map { $0 + topic }.filter { text(of: $0) != nil } : []
+        let page = named.first ?? topic
+        guard var text = text(of: page, legacy: given.has("legacy")) else {
+            let near = DidYouMean.suggestions(for: topic, among: topicNames + familyMembers)
+            let bare = familyMembers.map { String($0.drop { $0 != "/" }.dropFirst()) }
             return .failure(CLIError("no docs topic '\(topic)'",
-                                     suggestions: DidYouMean.suggestions(for: topic, among: topicNames + familyMembers),
+                                     suggestions: near.isEmpty ? DidYouMean.suggestions(for: topic, among: bare) : near,
                                      more: "\n`vestal docs --list` lists the topics."),
                             code: "unknown-topic", status: 4, json: json)
         }
         if json {
-            return Output(status: 0, stdout: AnyJSON.object(["topic": .string(topic), "text": .string(text)]).canonicalText(indent: 2) + "\n")
+            var document: [String: AnyJSON] = ["topic": .string(page), "text": .string(text)]
+            if page.hasPrefix("preset/") {
+                let name = String(page.dropFirst("preset/".count))
+                document["template"] = TemplateRegistry.standard.builtins[name]?.json
+                document["compact"] = TemplateRegistry.compactBodies[name]
+            }
+            return Output(status: 0, stdout: AnyJSON.object(document).canonicalText(indent: 2) + "\n")
         }
+        if named.count > 1 { text += "\nAlso: " + named.dropFirst().map { "`vestal docs \($0)`" }.joined(separator: ", ") + ".\n" }
         return Output(status: 0, stdout: text.hasSuffix("\n") ? text : text + "\n")
     }
 
@@ -181,9 +198,9 @@ public enum DocsCommand {
         }
         if json {
             let list = hits.map { AnyJSON.object(["topic": .string($0.topic), "line": .int($0.line), "text": .string($0.text)]) }
-            return Output(status: 0, stdout: AnyJSON.array(list).canonicalText(indent: 2) + "\n")
+            return Output(status: hits.isEmpty ? 4 : 0, stdout: AnyJSON.array(list).canonicalText(indent: 2) + "\n")
         }
-        guard !hits.isEmpty else { return Output(status: 0, stderr: "vestal: no lines match '\(query)'\n") }
+        guard !hits.isEmpty else { return Output(status: 4, stderr: "vestal: no lines match '\(query)'\n") }
         return Output(status: 0, stdout: hits.map { "\($0.topic):\($0.line): \($0.text)\n" }.joined())
     }
 
@@ -210,9 +227,23 @@ public enum DocsCommand {
         return lines[(start + 1)..<end].joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// `prose` with a type's table, where `table` has one, at the end of its
+    /// `### \`name\`` section.
+    private static func withTables(_ prose: String, _ table: (String) -> String?) -> String {
+        var out: [String] = [], pending: String?
+        for line in prose.components(separatedBy: "\n") {
+            if line.hasPrefix("## ") || line.hasPrefix("### ") {
+                if let pending { out += [pending] }
+                pending = line.hasPrefix("### `") ? table(line.dropFirst(5).replacingOccurrences(of: "`", with: "")) : nil
+            }
+            out.append(line)
+        }
+        return (out + (pending.map { [$0] } ?? [])).joined(separator: "\n")
+    }
+
     // MARK: Recipes
 
-    /// A recipe of AGENTS.md: from its `### Recipe \`name\`: Title` heading
+    /// A recipe of AGENTS.md or recipes.md: from its `### Recipe \`name\`: Title` heading
     /// to the next heading of level 2 or 3.
     public struct Recipe: Equatable, Sendable {
         public var name: String
@@ -221,8 +252,7 @@ public enum DocsCommand {
     }
 
     public static var recipes: [Recipe] {
-        guard let agents = EmbeddedDocs.topics["agents"] else { return [] }
-        let lines = agents.components(separatedBy: "\n")
+        let lines = ["agents", "recipes"].compactMap { EmbeddedDocs.topics[$0] }.joined(separator: "\n").components(separatedBy: "\n")
         let prefix = "### Recipe `"
         var result: [Recipe] = []
         for (i, line) in lines.enumerated() where line.hasPrefix(prefix) {
@@ -259,17 +289,28 @@ public enum DocsCommand {
         return out
     }
 
+    /// Every source type, by its name and aliases.
+    static let sourceTypes = Dictionary(uniqueKeysWithValues: SchemaRegistry.allSourceTypes.flatMap { type in
+        ([type.name] + type.aliases).map { ($0, type) }
+    })
+
+    /// The table of a source type's own keys, and what it sets of the common ones.
+    static func sourceKeys(_ type: SchemaEntityType) -> String {
+        let common = Set(SchemaRegistry.commonSourceKeys.map(\.name)).subtracting(["timeout"])
+        let own = type.keys.filter { !common.contains($0.name) }
+        return (own.isEmpty ? "" : keyTable(own) + "\n") + "Also the keys every source takes (`vestal docs sources`): "
+            + type.keys.filter { common.contains($0.name) }
+                .map { key in "`\(key.name)`" + (key.defaultValue.map { " (`\($0.stringValue ?? $0.canonicalText())`)" } ?? "") }
+                .joined(separator: ", ") + ".\n"
+    }
+
     static func sourcePage(_ name: String) -> String? {
-        guard let type = SchemaRegistry.allSourceTypes.first(where: { $0.name == name || $0.aliases.contains(name) }) else {
-            return nil
-        }
+        guard let type = sourceTypes[name] else { return nil }
         var out = "# Source `\(type.name)`\n\n\(sentence(type.description))"
         if !type.aliases.isEmpty { out += " Alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + "." }
         out += "\n\n"
         if let prose = section(type.name, of: "sources") { out += prose + "\n\n" }
-        out += "## Keys\n\n" + keyTable(type.keys)
-        out += "\n`vestal docs sources` covers what every source shares: secrets, history, inline sources, failures.\n"
-        return out
+        return out + "## Keys\n\n" + sourceKeys(type)
     }
 
     // MARK: Widgets
@@ -290,7 +331,7 @@ public enum DocsCommand {
         let template = TemplateRegistry.standard.lookup(type.name)
         var out = "# Widget `\(type.name)`\n\n\(sentence(type.description))"
         if !type.aliases.isEmpty { out += " Alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + "." }
-        if template != nil { out += " A built-in template: `vestal docs preset/\(type.name)` shows its JSON." }
+        if template != nil { out += " A built-in template (`vestal docs preset/\(type.name)`)." }
         out += "\n\n"
         if let prose = section(type.name, of: "widgets") ?? section(type.name, of: "presets") { out += prose + "\n\n" }
         out += "## Fields\n\n" + keyTable(type.keys)
@@ -303,16 +344,11 @@ public enum DocsCommand {
     // MARK: Presets
 
     static func presetIndex() -> String {
-        var out = "## Every built-in template\n\n| Name | Kind | Parameters | |\n|---|---|---|---|\n"
+        var out = "## Every built-in template\n\n| Name | Kind | |\n|---|---|---|\n"
         for template in TemplateRegistry.standard.builtins.values.sorted(by: { $0.name < $1.name }) {
-            let params = template.params.keys.sorted().map { name -> String in
-                template.params[name]!.required ? "`\(name)`*" : "`\(name)`"
-            }
-            out += "| `\(template.name)` | \(template.isSource ? "source" : "widget") | "
-                + (params.isEmpty ? "none" : params.joined(separator: ", "))
-                + " | \(template.description ?? "") |\n"
+            out += "| `\(template.name)` | \(template.isSource ? "source" : "widget") | \(template.description ?? "") |\n"
         }
-        return out + "\n`*` required.\n"
+        return out
     }
 
     /// The samples found on this machine (`SampleLibrary.locate`), one line each.
@@ -330,21 +366,24 @@ public enum DocsCommand {
         return out
     }
 
+    /// The parameters of the built-in template `name`, as a table.
+    static func parameters(_ name: String) -> String? {
+        guard let template = TemplateRegistry.standard.builtins[name] else { return nil }
+        return template.isSource ? sourceTypes[name].map(sourceKeys)
+            : SchemaRegistry.allWidgetTypes.first { $0.name == name }.map { keyTable($0.keys) }
+    }
+
     static func presetPage(_ name: String) -> String? {
         guard let template = TemplateRegistry.standard.builtins[name] else { return nil }
         var out = "# Preset `\(template.name)`\n\n\(sentence(template.description ?? "A built-in template."))\n\n"
-        let prose = section(template.name, of: "presets")
-        if let prose { out += prose + "\n\n" }
-        out += "## Parameters\n\n" + keyTable(SchemaRegistry.templateKeys(template))
+        if let prose = section(name, of: "presets") ?? section(name, of: "sources") { out += prose + "\n\n" }
+        out += "## Parameters\n\n" + (parameters(name) ?? "")
         out += "\nUse it as `{\"type\": \"\(template.name)\", ...}`"
         out += template.isSource ? " where a source goes." : "; every common widget field applies too (`vestal docs templates`)."
-        out += "\n\n## Its JSON\n\nWritten in the public config language (`vestal docs templates`). "
-            + "To change it, copy it into your `templates` under a new name.\n\n```json\n"
-            + template.json.canonicalText(indent: 2) + "\n```\n"
-        if let compact = TemplateRegistry.compactBodies[name] {
-            out += "\n## Its compact body\n\nWith `theme.density` `\"compact\"` (`vestal docs styling`) the same parameters "
-                + "fill this `widget` instead.\n\n```json\n" + compact.canonicalText(indent: 2) + "\n```\n"
-        }
+        out += "\n\nTo build something similar, copy it into your `templates` under a new name: `vestal docs preset/\(name) --json` "
+            + "has its JSON as `template`"
+            + (TemplateRegistry.compactBodies[name] == nil ? "" : ", and as `compact` the `widget` that `theme.density` `\"compact\"` uses")
+            + ".\n"
         if !SampleLibrary.helpers.contains(name) {
             let compact = SampleLibrary.hasCompactBody(name)
             out += "\n## Its sample\n\nSample `\(name)`" + (compact ? " (and `\(name)-compact`)" : "")
@@ -380,16 +419,16 @@ public enum DocsCommand {
     // MARK: Key reference
 
     /// A Markdown table of keys: name, type, default, kind, description. A
-    /// `†` marks literal fields that may be `{"expr": ...}`.
+    /// `†` marks literal fields that may be `{"expr": ...}`. A description
+    /// that ends with "Default: ..." says the default itself.
     static func keyTable(_ keys: [SchemaKey]) -> String {
         var out = "| Key | Type | Default | Kind | |\n|---|---|---|---|---|\n"
         for key in keys {
-            let fallback = key.defaultValue.map { value -> String in
-                let text = value.canonicalText()
-                return text.count > 40 ? "see `vestal print-config`" : "`\(text)`"
-            } ?? (key.required ? "required" : "none")
+            let parts = key.description.components(separatedBy: "Default: ")
+            let fallback = parts.count > 1 ? parts[1].trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                : key.required ? "required" : key.defaultValue.map { "`\($0.canonicalText())`" } ?? "none"
             let kind = key.kind.rawValue + (key.computed ? " †" : "")
-            let cells = [describe(key.type), fallback, kind, key.description].map { $0.replacingOccurrences(of: "|", with: "\\|") }
+            let cells = [describe(key.type), fallback, kind, parts[0].trimmingCharacters(in: .whitespaces)].map { $0.replacingOccurrences(of: "|", with: "\\|") }
             out += "| `\(key.name)` | " + cells.joined(separator: " | ") + " |\n"
         }
         if keys.contains(where: \.computed) {
@@ -414,9 +453,10 @@ public enum DocsCommand {
         for shape in SchemaRegistry.shapes where !["config", "platform"].contains(shape.name) {
             section("`\(shape.name)`", shape.description, shape.keys)
         }
+        section("Every source", "The keys every source takes.", SchemaRegistry.commonSourceKeys)
         for type in SchemaRegistry.allSourceTypes {
             let aliases = type.aliases.isEmpty ? "" : " (alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + ")"
-            section("Source `\(type.name)`\(aliases)", type.description, type.keys)
+            out += "\n### Source `\(type.name)`\(aliases)\n\n\(type.description)\n\n" + sourceKeys(type)
         }
         for type in SchemaRegistry.allWidgetTypes {
             let aliases = type.aliases.isEmpty ? "" : " (alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + ")"

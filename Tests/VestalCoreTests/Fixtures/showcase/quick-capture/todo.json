@@ -1,0 +1,8 @@
+{
+  "path": "/home/me/notes/todo.md", "size": 96, "hash": "9f2c", "modified": 1790500000,
+  "items": [
+    { "line": 3, "text": "Reply to the landlord", "done": false, "indent": 0, "section": "Today", "sections": ["Notes", "Today"] },
+    { "line": 4, "text": "Book the dentist", "done": false, "indent": 0, "section": "Today", "sections": ["Notes", "Today"] },
+    { "line": 5, "text": "Water the plants", "done": true, "indent": 0, "section": "Today", "sections": ["Notes", "Today"] }
+  ]
+}

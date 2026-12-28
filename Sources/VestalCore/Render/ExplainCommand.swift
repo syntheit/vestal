@@ -130,8 +130,7 @@ extension RenderCommands {
         }
         for diagnostic in diagnostics { out += RenderText.line(diagnostic) }
         if let resolved = report["resolved"] { out += "resolved\n" + resolved.canonicalText(indent: 2) + "\n" }
-        if let written = report["written"] { out += "written\n" + written.canonicalText(indent: 2) + "\n" }
-        return out
+        return report["written"] == nil ? out : out + "(--json adds the widget as written, its templates expanded.)\n"
     }
 }
 

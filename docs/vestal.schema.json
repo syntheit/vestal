@@ -5,7 +5,7 @@
       "description": "A library background with parameters; theme.background takes this or just a name.",
       "properties": {
         "artwork": {
-          "description": "artmesh: an expression over the source giving a picture's path or URL, whose colors the mesh takes. Default .artwork. Without a picture the mesh keeps its default colors.",
+          "description": "artmesh: an expression over the source giving a picture's path or URL, whose colors the mesh takes. Without a picture the mesh keeps its default colors. Default: `.artwork`.",
           "examples": [
             ".artwork"
           ],
@@ -36,7 +36,7 @@
           "x-vestal-kind": "literal"
         },
         "condition": {
-          "description": "weather: clear, rain, snow or storm written as is, or an expression over the source giving one of those, a description in words, or a WMO or wttr.in weather code. Default .current_condition[0].weatherCode.",
+          "description": "weather: clear, rain, snow or storm written as is, or an expression over the source giving one of those, a description in words, or a WMO or wttr.in weather code. Default: `.current_condition[0].weatherCode`.",
           "examples": [
             ".current_condition[0].weatherCode"
           ],
@@ -86,7 +86,7 @@
           "x-vestal-kind": "literal"
         },
         "value": {
-          "description": "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default .cpu.percent.",
+          "description": "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default: `.cpu.percent`.",
           "examples": [
             ".cpu.percent"
           ],
@@ -1233,7 +1233,7 @@
           "x-vestal-kind": "literal"
         },
         "order": {
-          "description": "The views to page through, in order. Default: the views in key order, then by name. A view not listed stays reachable by its key and vestal show, but is not paged to.",
+          "description": "The views to page through, in order. A view not listed stays reachable by its key and vestal show, but is not paged to. Default: the views in key order, then by name.",
           "examples": [
             [
               "main",
@@ -1593,7 +1593,7 @@
       "description": "Active and queued downloads of aria2 (JSON-RPC), as the progress shape [{id, name, percent, detail, right, icon, color}]",
       "properties": {
         "auth": {
-          "description": "With an rpc-secret: \"token:{{ $secrets.aria2 }}\"",
+          "description": "With an rpc-secret: \"token:{{ $secrets.aria2 }}\". Default: none",
           "examples": [
             "x"
           ],
@@ -1604,19 +1604,68 @@
           "x-vestal-kind": "text"
         },
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
         },
         "maxAge": {
-          "$ref": "#/$defs/sourceCommon/properties/maxAge"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "5m",
+          "description": "Cached data older than this is not shown at startup.",
+          "examples": [
+            "1h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "3s",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "5s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -1644,7 +1693,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -1784,7 +1847,7 @@
               "type": "null"
             }
           ],
-          "description": "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are discovered (RFC 4791, /.well-known/caldav). user:password@ in the URL is sent as Basic authentication. Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name.",
+          "description": "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are discovered (RFC 4791, /.well-known/caldav). user:password@ in the URL is sent as Basic authentication. Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name. Default: none.",
           "examples": [
             [
               "https://me:{{ $secrets.dav }}@dav.example.com/"
@@ -1840,7 +1903,7 @@
               "type": "null"
             }
           ],
-          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out.",
+          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out. Default: none.",
           "examples": [
             [
               "~/.calendars/work",
@@ -1850,7 +1913,8 @@
           "x-vestal-kind": "text"
         },
         "includePast": {
-          "description": "true: read from the start of today instead of from now, so events that already ended are in the data too (the dayTimeline preset dims them). Widgets that list what is coming filter on the end time. Default: false.",
+          "default": false,
+          "description": "true: read from the start of today instead of from now, so events that already ended are in the data too (the dayTimeline preset dims them). Widgets that list what is coming filter on the end time.",
           "examples": [
             true
           ],
@@ -1896,7 +1960,7 @@
           "x-vestal-kind": "literal"
         },
         "thunderbird": {
-          "description": "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, and adds to ics and caldav when set.",
+          "description": "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, and adds to ics and caldav when set. Default: none.",
           "examples": [
             true
           ],
@@ -1965,7 +2029,13 @@
       "description": "Claude plan usage (session, weekly and per-model windows) from Claude's usage endpoint, or `claude -p /usage`.",
       "properties": {
         "argv": {
-          "description": "The command to run for backend cli (and for auto's fallback). Default: claude -p --no-session-persistence /usage, claude found on PATH; set it when it isn't.",
+          "default": [
+            "claude",
+            "-p",
+            "--no-session-persistence",
+            "/usage"
+          ],
+          "description": "The command to run for backend cli (and for auto's fallback); set it when claude isn't on PATH. A draft config runs one of your own only with --allow-commands.",
           "examples": [
             [
               "~/.local/bin/claude",
@@ -2098,7 +2168,11 @@
       "description": "Codex plan usage (5-hour and weekly windows) from `codex app-server`.",
       "properties": {
         "argv": {
-          "description": "The app server to ask. Default: codex app-server, codex found on PATH; set it when it isn't.",
+          "default": [
+            "codex",
+            "app-server"
+          ],
+          "description": "The app server to ask; set it when codex isn't on PATH. A draft config runs one of your own only with --allow-commands.",
           "examples": [
             [
               "~/.local/bin/codex",
@@ -2190,7 +2264,16 @@
       "description": "Prices, 24-hour change and a day of hourly prices for some coins, from CoinGecko (no key; one request for all coins)",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "coins": {
           "default": [
@@ -2215,7 +2298,7 @@
         },
         "currency": {
           "default": "usd",
-          "description": "The currency parameter (string).",
+          "description": "The currency of the prices, a code such as eur",
           "examples": [
             "usd"
           ],
@@ -2232,10 +2315,37 @@
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "5m",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -2251,7 +2361,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -2300,7 +2424,7 @@
               "null"
             ]
           },
-          "description": "Added to the command's environment.",
+          "description": "Added to the command's environment: the place for a secret, {\"API_TOKEN\": \"{{ $secrets.api }}\"}. Default: none.",
           "examples": [
             {
               "TOKEN_FILE": "/run/secrets/token"
@@ -2411,7 +2535,16 @@
       "description": "What fills a volume by category: the size of each listed path (du -sk), read once a day",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
@@ -2432,10 +2565,37 @@
           "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "24h",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "30m",
+          "description": "The command is killed after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -2451,7 +2611,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -2464,13 +2638,22 @@
       "description": "Containers of a Docker or Podman host (docker ps -a --format json), as [{name, image, state, kind, code, text}]",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
         },
         "host": {
-          "description": "Another machine's Docker host URL, such as ssh://nas (set as DOCKER_HOST and CONTAINER_HOST). Default: this machine",
+          "description": "Another machine: a Docker host URL such as ssh://nas, set as DOCKER_HOST (and CONTAINER_HOST for Podman). ssh needs a key that works without a prompt. Default: this machine",
           "examples": [
             "x"
           ],
@@ -2481,7 +2664,20 @@
           "x-vestal-kind": "literal"
         },
         "maxAge": {
-          "$ref": "#/$defs/sourceCommon/properties/maxAge"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10m",
+          "description": "Cached data older than this is not shown at startup.",
+          "examples": [
+            "1h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "program": {
           "default": "docker",
@@ -2496,10 +2692,37 @@
           "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "15s",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "20s",
+          "description": "The command is killed after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -2515,7 +2738,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -2528,7 +2765,16 @@
       "description": "CPU and memory of running containers (docker stats --no-stream --format json), as [{name, cpu, mem}]",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
@@ -2545,7 +2791,20 @@
           "x-vestal-kind": "literal"
         },
         "maxAge": {
-          "$ref": "#/$defs/sourceCommon/properties/maxAge"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10m",
+          "description": "Cached data older than this is not shown at startup.",
+          "examples": [
+            "1h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "program": {
           "default": "docker",
@@ -2560,10 +2819,37 @@
           "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "15s",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "30s",
+          "description": "The command is killed after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -2579,7 +2865,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -2672,7 +2972,8 @@
           "x-vestal-kind": "literal"
         },
         "watch": {
-          "description": "true: also read it as soon as it changes, or is first written; `refresh` stays as the fallback.",
+          "default": false,
+          "description": "true: also read it as soon as it changes, or is first written, at most five times a second. `refresh` stays as the fallback, for a network drive that doesn't tell of changes, so it can be long. A `path` that reads `$secrets` is not watched.",
           "examples": [
             true
           ],
@@ -2710,7 +3011,15 @@
       "description": "The inputs a Nix flake has locked (name, revision, lock time) from `nix flake metadata`, and optionally how far behind GitHub each one is.",
       "properties": {
         "argv": {
-          "description": "The command, before the flake's path. Default: nix --extra-experimental-features \"nix-command flakes\" flake metadata --json, nix found on PATH.",
+          "default": [
+            "nix",
+            "--extra-experimental-features",
+            "nix-command flakes",
+            "flake",
+            "metadata",
+            "--json"
+          ],
+          "description": "The command, before the flake's path.",
           "examples": [
             [
               "nix",
@@ -2729,6 +3038,7 @@
           "x-vestal-kind": "literal"
         },
         "behind": {
+          "default": false,
           "description": "Also ask GitHub (one GraphQL request) how many commits each GitHub input's branch has gained since its locked revision. Needs a token in headers.Authorization; without one, or when GitHub fails, `behind` stays null and the source says why.",
           "examples": [
             true
@@ -2758,7 +3068,7 @@
               "null"
             ]
           },
-          "description": "Headers of the GitHub request (behind).",
+          "description": "Headers of the GitHub request, read only with behind. Default: none.",
           "examples": [
             {
               "Authorization": "Bearer {{ $secrets.github }}"
@@ -2861,19 +3171,68 @@
       "description": "Host health from foyer (foyer-api signs the request), mapped to the system shape",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
         },
         "maxAge": {
-          "$ref": "#/$defs/sourceCommon/properties/maxAge"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "30m",
+          "description": "Cached data older than this is not shown at startup.",
+          "examples": [
+            "1h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "5s",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The command is killed after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -2889,7 +3248,7 @@
           "x-vestal-kind": "literal"
         },
         "url": {
-          "description": "The url parameter (string).",
+          "description": "The host's address, such as https://box.example.com",
           "examples": [
             "x"
           ],
@@ -2900,7 +3259,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -2914,7 +3287,7 @@
       "properties": {
         "body": {
           "default": "",
-          "description": "A complete request body ({\"query\": …, \"variables\": …} as JSON text) instead of query and variables, for queries a preset builds from its parameters",
+          "description": "A complete request body ({\"query\": …, \"variables\": …} as JSON text) instead of query and variables, for a query a preset builds from its parameters. Default: none",
           "examples": [
             "x"
           ],
@@ -2925,7 +3298,16 @@
           "x-vestal-kind": "literal"
         },
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
@@ -2935,7 +3317,7 @@
         },
         "query": {
           "default": "",
-          "description": "A GraphQL document",
+          "description": "A GraphQL document. Default: none",
           "examples": [
             "x"
           ],
@@ -2946,10 +3328,37 @@
           "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "5m",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "20s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -2966,14 +3375,28 @@
         },
         "variables": {
           "default": {},
-          "description": "Its variables",
+          "description": "Its variables, an object",
           "examples": [
             {}
           ],
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -2986,7 +3409,16 @@
       "description": "Home Assistant entity states (REST /api/states, long-lived token from the secret named homeAssistant), as an object by entity id",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "entities": {
           "default": [],
@@ -3008,10 +3440,37 @@
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "30s",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -3038,7 +3497,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -3051,7 +3524,16 @@
       "description": "Hacker News front page (Algolia API, no key), as headlines with points and comments",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "count": {
           "default": 30,
@@ -3072,10 +3554,37 @@
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "15m",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -3091,7 +3600,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -3104,7 +3627,16 @@
       "description": "Checks of a Healthchecks.io project (/api/v3/checks/), as {notice, window, services: [{name, state, lastPing, nextPing, incident}]}",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
@@ -3121,13 +3653,53 @@
           "x-vestal-kind": "text"
         },
         "maxAge": {
-          "$ref": "#/$defs/sourceCommon/properties/maxAge"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "1h",
+          "description": "Cached data older than this is not shown at startup.",
+          "examples": [
+            "1h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "2m",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -3155,7 +3727,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -3182,7 +3768,7 @@
               "type": "null"
             }
           ],
-          "description": "More http(s) URLs fetched together with url, with the same method, headers and body. The data is then a list of the answers, url's first, in order; if any fails, the fetch fails. For APIs that spread what one widget needs over two endpoints (join them with transform).",
+          "description": "More http(s) URLs fetched together with url, with the same method, headers and body. The data is then a list of the answers, url's first, in order; if any fails, the fetch fails. For APIs that spread what one widget needs over two endpoints (join them with transform). Default: none.",
           "examples": [
             [
               "https://status.example.com/api/status-page/heartbeat/main"
@@ -3191,7 +3777,7 @@
           "x-vestal-kind": "text"
         },
         "body": {
-          "description": "The POST body: text, or a JSON value sent as application/json. Text, and every string inside a JSON value, may use {{ $secrets.name }} and {{ $env.NAME }}.",
+          "description": "The POST body: text, or a JSON value sent as application/json. Text, and every string inside a JSON value, may use {{ $secrets.name }} and {{ $env.NAME }}; {{{{ writes a literal {{. Default: none.",
           "examples": [
             {
               "query": "x"
@@ -3219,7 +3805,7 @@
               "null"
             ]
           },
-          "description": "Request headers.",
+          "description": "Request headers. Default: none.",
           "examples": [
             {
               "Authorization": "Bearer {{ $secrets.token }}"
@@ -3239,7 +3825,7 @@
         },
         "method": {
           "default": "GET",
-          "description": "GET or POST.",
+          "description": "GET or POST. A POST is not sent on when a redirect changes the scheme, host or port (the fetch fails with HTTP 308, for example), as its body may hold a secret: give the final address.",
           "enum": [
             "GET",
             "POST",
@@ -3358,7 +3944,16 @@
       "description": "Lobsters hottest stories (lobste.rs JSON, no key), as headlines with score and comments",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
@@ -3367,10 +3962,37 @@
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "15m",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -3386,7 +4008,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -3502,7 +4138,16 @@
       "description": "A forecast from Open-Meteo (free, no key) for a place: now, 24-hour temperature and rain chance, and the days' lows and highs",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
@@ -3533,10 +4178,37 @@
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "30m",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "15s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -3565,7 +4237,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -3597,7 +4283,7 @@
               "type": "null"
             }
           ],
-          "description": "More http(s) URLs fetched together with url, with the same method, headers and body. The data is then a list of the answers, url's first, in order; if any fails, the fetch fails. For APIs that spread what one widget needs over two endpoints (join them with transform).",
+          "description": "More http(s) URLs fetched together with url, with the same method, headers and body. The data is then a list of the answers, url's first, in order; if any fails, the fetch fails. For APIs that spread what one widget needs over two endpoints (join them with transform). Default: none.",
           "examples": [
             [
               "https://status.example.com/api/status-page/heartbeat/main"
@@ -3606,7 +4292,7 @@
           "x-vestal-kind": "text"
         },
         "argv": {
-          "description": "The command to run for backend cli (and for auto's fallback). Default: claude -p --no-session-persistence /usage, claude found on PATH; set it when it isn't.",
+          "description": "The command to run for backend cli (and for auto's fallback); set it when claude isn't on PATH. A draft config runs one of your own only with --allow-commands.",
           "examples": [
             [
               "~/.local/bin/claude",
@@ -3625,7 +4311,7 @@
           "x-vestal-kind": "literal"
         },
         "auth": {
-          "description": "With an rpc-secret: \"token:{{ $secrets.aria2 }}\"",
+          "description": "With an rpc-secret: \"token:{{ $secrets.aria2 }}\". Default: none",
           "examples": [
             "x"
           ],
@@ -3636,7 +4322,7 @@
           "x-vestal-kind": "text"
         },
         "autoStart": {
-          "description": "true: start the next phase by itself when one ends. Default: false, the timer waits, ready, for the start key.",
+          "description": "true: the next phase starts by itself when one ends, counted from the end of the last. false: it waits, ready, for the start key.",
           "examples": [
             true
           ],
@@ -3675,7 +4361,7 @@
           "x-vestal-kind": "literal"
         },
         "body": {
-          "description": "A complete request body ({\"query\": …, \"variables\": …} as JSON text) instead of query and variables, for queries a preset builds from its parameters",
+          "description": "A complete request body ({\"query\": …, \"variables\": …} as JSON text) instead of query and variables, for a query a preset builds from its parameters. Default: none",
           "examples": [
             "x"
           ],
@@ -3686,7 +4372,15 @@
           "x-vestal-kind": "literal"
         },
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "caldav": {
           "anyOf": [
@@ -3703,7 +4397,7 @@
               "type": "null"
             }
           ],
-          "description": "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are discovered (RFC 4791, /.well-known/caldav). user:password@ in the URL is sent as Basic authentication. Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name.",
+          "description": "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are discovered (RFC 4791, /.well-known/caldav). user:password@ in the URL is sent as Basic authentication. Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name. Default: none.",
           "examples": [
             [
               "https://me:{{ $secrets.dav }}@dav.example.com/"
@@ -3756,7 +4450,7 @@
           "x-vestal-kind": "literal"
         },
         "currency": {
-          "description": "The currency parameter (string).",
+          "description": "The currency of the prices, a code such as eur",
           "examples": [
             "usd"
           ],
@@ -3814,7 +4508,7 @@
               "null"
             ]
           },
-          "description": "Added to the command's environment.",
+          "description": "Added to the command's environment: the place for a secret, {\"API_TOKEN\": \"{{ $secrets.api }}\"}. Default: none.",
           "examples": [
             {
               "TOKEN_FILE": "/run/secrets/token"
@@ -3842,7 +4536,7 @@
               "type": "null"
             }
           ],
-          "description": "The length of a focus phase. Default: 25m.",
+          "description": "The length of a focus phase.",
           "examples": [
             "50m"
           ],
@@ -3855,7 +4549,7 @@
               "null"
             ]
           },
-          "description": "Headers of the GitHub request (behind).",
+          "description": "Headers of the GitHub request, read only with behind. Default: none.",
           "examples": [
             {
               "Authorization": "Bearer {{ $secrets.github }}"
@@ -3871,7 +4565,7 @@
           "$ref": "#/$defs/sourceCommon/properties/history"
         },
         "host": {
-          "description": "Another machine's Docker host URL, such as ssh://nas (set as DOCKER_HOST and CONTAINER_HOST). Default: this machine",
+          "description": "Another machine: a Docker host URL such as ssh://nas, set as DOCKER_HOST (and CONTAINER_HOST for Podman). ssh needs a key that works without a prompt. Default: this machine",
           "examples": [
             "x"
           ],
@@ -3896,7 +4590,7 @@
               "type": "null"
             }
           ],
-          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out.",
+          "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out. Default: none.",
           "examples": [
             [
               "~/.calendars/work",
@@ -3906,7 +4600,7 @@
           "x-vestal-kind": "text"
         },
         "includePast": {
-          "description": "true: read from the start of today instead of from now, so events that already ended are in the data too (the dayTimeline preset dims them). Widgets that list what is coming filter on the end time. Default: false.",
+          "description": "true: read from the start of today instead of from now, so events that already ended are in the data too (the dayTimeline preset dims them). Widgets that list what is coming filter on the end time.",
           "examples": [
             true
           ],
@@ -3917,7 +4611,7 @@
           "x-vestal-kind": "literal"
         },
         "interfaces": {
-          "description": "Network interfaces to report and sum. Default: all but loopback (on Linux, the physical ones).",
+          "description": "Network interfaces to report and sum. Default: all but loopback, and on Linux also not bridges, containers and VPNs.",
           "examples": [
             [
               "en0"
@@ -3933,7 +4627,7 @@
           "x-vestal-kind": "literal"
         },
         "interval": {
-          "description": "The interval parameter (string).",
+          "description": "The time between the points of history",
           "enum": [
             "1m",
             "2m",
@@ -3979,7 +4673,7 @@
               "type": "null"
             }
           ],
-          "description": "The break after the last focus round. Default: 15m.",
+          "description": "The break after the last focus round.",
           "examples": [
             "20m"
           ],
@@ -4002,7 +4696,7 @@
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
         },
         "method": {
-          "description": "GET or POST.",
+          "description": "GET or POST. A POST is not sent on when a redirect changes the scheme, host or port (the fetch fails with HTTP 308, for example), as its body may hold a secret: give the final address.",
           "enum": [
             "GET",
             "POST",
@@ -4029,7 +4723,7 @@
           "x-vestal-kind": "literal"
         },
         "notify": {
-          "description": "false: no desktop notification when a phase ends. Default: true.",
+          "description": "A desktop notification when a phase ends, not when you skip it: through notify-send (libnotify) on Linux, the system's own on macOS, which asks for permission the first time.",
           "examples": [
             false
           ],
@@ -4102,7 +4796,7 @@
           "x-vestal-kind": "literal"
         },
         "processes": {
-          "description": "Report the busiest processes by CPU as processes[] ({pid, name, cpu, memory}), at most 20. Absent: processes is an empty list and no process is read.",
+          "description": "Report the busiest processes by CPU as processes[] ({pid, name, cpu, memory}), at most 20. Default: none, and no process is read.",
           "examples": [
             5
           ],
@@ -4125,7 +4819,7 @@
           "x-vestal-kind": "literal"
         },
         "query": {
-          "description": "A GraphQL document",
+          "description": "A GraphQL document. Default: none",
           "examples": [
             "x"
           ],
@@ -4136,7 +4830,20 @@
           "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "remind": {
           "anyOf": [
@@ -4154,7 +4861,7 @@
           "x-vestal-kind": "literal"
         },
         "rounds": {
-          "description": "Focus rounds before the long break. Default: 4.",
+          "description": "Focus rounds before the long break.",
           "examples": [
             3
           ],
@@ -4174,7 +4881,7 @@
               "type": "null"
             }
           ],
-          "description": "The break after a focus phase. Default: 5m.",
+          "description": "The break after a focus phase.",
           "examples": [
             "10m"
           ],
@@ -4210,7 +4917,7 @@
           "x-vestal-kind": "literal"
         },
         "task": {
-          "description": "The task label the focusTimer preset shows.",
+          "description": "The task label the focusTimer preset shows. Default: none.",
           "examples": [
             "Writing: onboarding copy"
           ],
@@ -4221,7 +4928,7 @@
           "x-vestal-kind": "literal"
         },
         "thunderbird": {
-          "description": "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, and adds to ics and caldav when set.",
+          "description": "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, and adds to ics and caldav when set. Default: none.",
           "examples": [
             true
           ],
@@ -4233,7 +4940,19 @@
           "x-vestal-kind": "text"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -4262,14 +4981,14 @@
           "x-vestal-kind": "literal"
         },
         "variables": {
-          "description": "Its variables",
+          "description": "Its variables, an object",
           "examples": [
             {}
           ],
           "x-vestal-kind": "literal"
         },
         "watch": {
-          "description": "true: also read it as soon as it changes, or is first written; `refresh` stays as the fallback.",
+          "description": "true: also read it as soon as it changes, or is first written, at most five times a second. `refresh` stays as the fallback, for a network drive that doesn't tell of changes, so it can be long. A `path` that reads `$secrets` is not watched.",
           "examples": [
             true
           ],
@@ -4287,7 +5006,20 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "type": "object"
@@ -4297,7 +5029,16 @@
       "description": "Any RSS 2.0, Atom or JSON Feed URL, as headlines",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
@@ -4318,10 +5059,37 @@
           "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "15m",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -4337,7 +5105,7 @@
           "x-vestal-kind": "literal"
         },
         "url": {
-          "description": "The url parameter (string).",
+          "description": "The address of an RSS 2.0, Atom or JSON Feed document",
           "examples": [
             "x"
           ],
@@ -4348,7 +5116,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -4396,7 +5178,7 @@
           "$ref": "#/$defs/sourceCommon/properties/history"
         },
         "interfaces": {
-          "description": "Network interfaces to report and sum. Default: all but loopback (on Linux, the physical ones).",
+          "description": "Network interfaces to report and sum. Default: all but loopback, and on Linux also not bridges, containers and VPNs.",
           "examples": [
             [
               "en0"
@@ -4415,7 +5197,7 @@
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
         },
         "processes": {
-          "description": "Report the busiest processes by CPU as processes[] ({pid, name, cpu, memory}), at most 20. Absent: processes is an empty list and no process is read.",
+          "description": "Report the busiest processes by CPU as processes[] ({pid, name, cpu, memory}), at most 20. Default: none, and no process is read.",
           "examples": [
             5
           ],
@@ -4484,13 +5266,35 @@
       "description": "The tailnet (tailscale status --json), as {state, tailnet, devices: [...]}",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
         },
         "maxAge": {
-          "$ref": "#/$defs/sourceCommon/properties/maxAge"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10m",
+          "description": "Cached data older than this is not shown at startup.",
+          "examples": [
+            "1h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "program": {
           "default": "tailscale",
@@ -4505,10 +5309,37 @@
           "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The command is killed after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -4524,7 +5355,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -4537,7 +5382,8 @@
       "description": "A pomodoro timer that keeps its state in the running vestal: focus and break lengths, rounds, a task label.",
       "properties": {
         "autoStart": {
-          "description": "true: start the next phase by itself when one ends. Default: false, the timer waits, ready, for the start key.",
+          "default": false,
+          "description": "true: the next phase starts by itself when one ends, counted from the end of the last. false: it waits, ready, for the start key.",
           "examples": [
             true
           ],
@@ -4568,7 +5414,8 @@
               "type": "null"
             }
           ],
-          "description": "The length of a focus phase. Default: 25m.",
+          "default": "25m",
+          "description": "The length of a focus phase.",
           "examples": [
             "50m"
           ],
@@ -4586,7 +5433,8 @@
               "type": "null"
             }
           ],
-          "description": "The break after the last focus round. Default: 15m.",
+          "default": "15m",
+          "description": "The break after the last focus round.",
           "examples": [
             "20m"
           ],
@@ -4596,7 +5444,8 @@
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
         },
         "notify": {
-          "description": "false: no desktop notification when a phase ends. Default: true.",
+          "default": true,
+          "description": "A desktop notification when a phase ends, not when you skip it: through notify-send (libnotify) on Linux, the system's own on macOS, which asks for permission the first time.",
           "examples": [
             false
           ],
@@ -4624,7 +5473,8 @@
           "x-vestal-kind": "literal"
         },
         "rounds": {
-          "description": "Focus rounds before the long break. Default: 4.",
+          "default": 4,
+          "description": "Focus rounds before the long break.",
           "examples": [
             3
           ],
@@ -4644,14 +5494,15 @@
               "type": "null"
             }
           ],
-          "description": "The break after a focus phase. Default: 5m.",
+          "default": "5m",
+          "description": "The break after a focus phase.",
           "examples": [
             "10m"
           ],
           "x-vestal-kind": "literal"
         },
         "task": {
-          "description": "The task label the focusTimer preset shows.",
+          "description": "The task label the focusTimer preset shows. Default: none.",
           "examples": [
             "Writing: onboarding copy"
           ],
@@ -4702,16 +5553,52 @@
       "description": "Services of an Uptime Kuma status page, as {notice, window, services: [{name, state, days, uptime, incident}]}",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
         },
         "maxAge": {
-          "$ref": "#/$defs/sourceCommon/properties/maxAge"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "1h",
+          "description": "Cached data older than this is not shown at startup.",
+          "examples": [
+            "1h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "1m",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "slug": {
           "description": "The status page's slug (the last part of its address)",
@@ -4725,7 +5612,20 @@
           "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -4752,7 +5652,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -4765,14 +5679,23 @@
       "description": "Intraday quotes for some symbols from Yahoo Finance's unofficial chart endpoint (no key; one request for all symbols)",
       "properties": {
         "cache": {
-          "$ref": "#/$defs/sourceCommon/properties/cache"
+          "default": true,
+          "description": "false: never written to disk.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "history": {
           "$ref": "#/$defs/sourceCommon/properties/history"
         },
         "interval": {
           "default": "5m",
-          "description": "The interval parameter (string).",
+          "description": "The time between the points of history",
           "enum": [
             "1m",
             "2m",
@@ -4789,7 +5712,21 @@
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
         },
         "refresh": {
-          "$ref": "#/$defs/sourceCommon/properties/refresh"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "5m",
+          "description": "How often to fetch.",
+          "examples": [
+            "5m",
+            "4h"
+          ],
+          "x-vestal-kind": "literal"
         },
         "symbols": {
           "default": [
@@ -4817,7 +5754,20 @@
           "x-vestal-kind": "literal"
         },
         "timeout": {
-          "$ref": "#/$defs/sourceCommon/properties/timeout"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "10s",
+          "description": "The request fails after this long.",
+          "examples": [
+            "5s"
+          ],
+          "x-vestal-kind": "literal"
         },
         "transform": {
           "$ref": "#/$defs/sourceCommon/properties/transform"
@@ -4833,7 +5783,21 @@
           "x-vestal-kind": "literal"
         },
         "when": {
-          "$ref": "#/$defs/sourceCommon/properties/when"
+          "default": "visible",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "enum": [
+            "always",
+            "visible",
+            null
+          ],
+          "examples": [
+            "visible"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         }
       },
       "required": [
@@ -4846,7 +5810,7 @@
       "description": "Keys that source types share.",
       "properties": {
         "cache": {
-          "description": "false: never written to disk.",
+          "description": "false: never written to disk. Default: the type's.",
           "examples": [
             false
           ],
@@ -4907,7 +5871,7 @@
               "type": "null"
             }
           ],
-          "description": "How often to fetch.",
+          "description": "How often to fetch. Default: the type's.",
           "examples": [
             "5m",
             "4h"
@@ -4923,7 +5887,7 @@
               "type": "null"
             }
           ],
-          "description": "The request fails after this long.",
+          "description": "The request fails after this long. Default: the type's.",
           "examples": [
             "5s"
           ],
@@ -4941,7 +5905,7 @@
           "x-vestal-kind": "expr"
         },
         "when": {
-          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it.",
+          "description": "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it. Default: the type's.",
           "enum": [
             "always",
             "visible",
@@ -5409,7 +6373,7 @@
       "description": "Palette and background.",
       "properties": {
         "backdrop": {
-          "description": "Linux: self (vestal captures the screen before it shows and blurs it), compositor (a translucent window over the compositor's blur) or none (translucent, no blur). Default: self where the compositor can capture the screen, else compositor. macOS ignores it.",
+          "description": "Linux: self (vestal captures the screen before it shows and blurs it), compositor (a translucent window over the compositor's blur) or none (translucent, no blur). macOS ignores it. Default: self where the compositor can capture the screen, else compositor.",
           "enum": [
             "self",
             "compositor",
@@ -5491,7 +6455,7 @@
           "x-vestal-kind": "literal"
         },
         "blur": {
-          "description": "Linux, backdrop self: the blur's radius in points, 0 to 200. Default 48.",
+          "description": "Linux, backdrop self: the blur's radius in points, 0 to 200. Default: 48.",
           "examples": [
             64
           ],
@@ -5540,7 +6504,7 @@
           "x-vestal-kind": "literal"
         },
         "dim": {
-          "description": "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. Default: 0.5 on Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind.",
+          "description": "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. About 0.75 to 0.85 hides busy windows behind. Default: 0.5 on Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint).",
           "examples": [
             0.8
           ],
@@ -6224,7 +7188,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -6376,7 +7340,7 @@
         },
         "claudePlan": {
           "default": "",
-          "description": "The badge for Claude (Pro, Max): the usage endpoint doesn't say",
+          "description": "The badge for Claude (Pro, Max): the usage endpoint doesn't say. Default: none",
           "examples": [
             "x"
           ],
@@ -6399,7 +7363,7 @@
         },
         "codexPlan": {
           "default": "",
-          "description": "The badge for Codex; default: the plan the app server reports",
+          "description": "The badge for Codex. Default: the plan the app server reports",
           "examples": [
             "x"
           ],
@@ -6434,7 +7398,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -6520,7 +7484,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -6579,7 +7543,7 @@
         },
         "color": {
           "default": "accent",
-          "description": "The color parameter (color).",
+          "description": "The bars' color below 90%",
           "examples": [
             "accent"
           ],
@@ -6595,7 +7559,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "The hour12 parameter (any).",
+          "description": "12-hour reset times: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -6635,7 +7599,7 @@
           "$ref": "#/$defs/widgetCommon/properties/minWidth"
         },
         "name": {
-          "description": "The name parameter (text).",
+          "description": "The service's name",
           "examples": [
             "x"
           ],
@@ -6653,7 +7617,7 @@
         },
         "plan": {
           "default": "",
-          "description": "The plan's name for the badge; default: what the source says, if it does",
+          "description": "The plan's name for the badge. Default: what the source says, if it does",
           "examples": [
             "x"
           ],
@@ -6679,7 +7643,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -6780,7 +7744,7 @@
           "$ref": "#/$defs/widgetCommon/properties/minWidth"
         },
         "name": {
-          "description": "The name parameter (text).",
+          "description": "The service's name",
           "examples": [
             "x"
           ],
@@ -6812,7 +7776,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -6962,7 +7926,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -7048,7 +8012,7 @@
           "$ref": "#/$defs/widgetCommon/properties/keyHint"
         },
         "label": {
-          "description": "The label parameter (text).",
+          "description": "Shown before the bar, such as 5h",
           "examples": [
             "x"
           ],
@@ -7095,7 +8059,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -7510,7 +8474,7 @@
         },
         "expectEvery": {
           "default": "1d",
-          "description": "A job that has not run for longer than this is late (\"26h\", \"1d\", \"7d\"); a file's own expectEvery wins",
+          "description": "How long a job may go without running before it is late: 26h, 1d, 7d. A file's own expectEvery (a number of seconds or the same text) wins; text that can't be read counts as absent, and 1d applies when neither can be read",
           "examples": [
             "1d"
           ],
@@ -7600,7 +8564,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -7659,7 +8623,7 @@
         },
         "color": {
           "default": "accent",
-          "description": "The color parameter (color).",
+          "description": "The text's color; the pill is the same at 15%",
           "examples": [
             "accent"
           ],
@@ -7674,7 +8638,7 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "icon": {
-          "description": "The icon parameter (icon).",
+          "description": "A Phosphor icon before the text. Default: none",
           "examples": [
             "star"
           ],
@@ -7734,7 +8698,7 @@
         },
         "text": {
           "default": "",
-          "description": "The text parameter (text).",
+          "description": "The text in the pill. Default: none",
           "examples": [
             "x"
           ],
@@ -7745,7 +8709,7 @@
           "x-vestal-kind": "text"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -8179,7 +9143,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -8285,14 +9249,14 @@
             }
           ],
           "default": "5m",
-          "description": "The refresh parameter (duration).",
+          "description": "How often to ask GitHub",
           "examples": [
             "5m"
           ],
           "x-vestal-kind": "literal"
         },
         "repos": {
-          "description": "[\"owner/name\", \"owner/name@branch\"]: a repository, on its default branch unless a branch follows the @",
+          "description": "[\"owner/name\", \"owner/name@branch\"]: a repository on its default branch, or on the branch after the first @. An entry that is not owner/name is skipped",
           "examples": [
             []
           ],
@@ -8328,7 +9292,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -8390,7 +9354,7 @@
         },
         "icon": {
           "default": "hourglass",
-          "description": "The icon parameter (icon).",
+          "description": "A Phosphor icon before the percentages",
           "examples": [
             "hourglass"
           ],
@@ -8449,7 +9413,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -8572,7 +9536,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -8805,7 +9769,7 @@
         },
         "seconds": {
           "default": null,
-          "description": "Show seconds. Default: the face's own (mono, condensed and rounded show them). analog: false, true or \"step\" (once a second) or \"sweep\" (every frame); flip: true shows small seconds tiles",
+          "description": "Show seconds. analog: false, true or \"step\" (once a second) or \"sweep\" (every frame); flip: true shows small seconds tiles. Default: the face's own (mono, condensed, rounded and matrix show them)",
           "enum": [
             false,
             true,
@@ -8903,7 +9867,7 @@
           "$ref": "#/$defs/widgetCommon/properties/width"
         },
         "worldClocks": {
-          "description": "Extra clocks under the date. A clock in the local time zone is skipped.",
+          "description": "Extra clocks under the date. A clock in the local zone, or with an unknown zone, is skipped. Default: none.",
           "examples": [
             [
               {
@@ -9058,7 +10022,7 @@
         },
         "size": {
           "default": 0,
-          "description": "The dial's diameter; 0 is 236 without ticks and 260 with",
+          "description": "The dial's diameter. Default: 236 without ticks, 260 with",
           "examples": [
             0
           ],
@@ -9095,7 +10059,7 @@
           "x-vestal-kind": "literal"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -9117,7 +10081,7 @@
         },
         "tz": {
           "default": "",
-          "description": "An IANA time zone; default the system's",
+          "description": "An IANA time zone. Default: the system's",
           "examples": [
             "x"
           ],
@@ -9138,7 +10102,7 @@
         },
         "zone": {
           "default": "",
-          "description": "The older name of tz",
+          "description": "The older name of tz. Default: none",
           "examples": [
             "x"
           ],
@@ -9208,7 +10172,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -9274,7 +10238,7 @@
         },
         "size": {
           "default": 0,
-          "description": "The big tiles' font size; 0 is 90",
+          "description": "The big tiles' font size. Default: 90",
           "examples": [
             0
           ],
@@ -9297,7 +10261,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -9400,7 +10364,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -9450,7 +10414,7 @@
         },
         "seconds": {
           "default": true,
-          "description": "Show seconds (the default); false hides them",
+          "description": "Show seconds",
           "enum": [
             false,
             true,
@@ -9466,7 +10430,7 @@
         },
         "size": {
           "default": 0,
-          "description": "The height of a dot matrix; 0 is 84",
+          "description": "The height of a dot matrix. Default: 84",
           "examples": [
             0
           ],
@@ -9489,7 +10453,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -9551,7 +10515,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -9601,7 +10565,7 @@
         },
         "size": {
           "default": 0,
-          "description": "The ring's diameter; 0 is 272",
+          "description": "The ring's diameter. Default: 272",
           "examples": [
             0
           ],
@@ -9629,7 +10593,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -9679,7 +10643,7 @@
         },
         "author": {
           "default": "",
-          "description": "A git --author pattern; empty: each repository's own user.email",
+          "description": "A git log --author pattern (a regular expression: me@example.com|me@work.example), for every repository. Default: each repository's own user.email",
           "examples": [
             "x"
           ],
@@ -9697,7 +10661,7 @@
         },
         "cell": {
           "default": 10,
-          "description": "The cell parameter (number).",
+          "description": "A cell's side, in points",
           "examples": [
             10
           ],
@@ -9712,7 +10676,7 @@
         },
         "gap": {
           "default": 3,
-          "description": "The gap parameter (number).",
+          "description": "The space between cells, in points",
           "examples": [
             3
           ],
@@ -9744,7 +10708,7 @@
             6,
             10
           ],
-          "description": "Commits per day from which a cell takes the 1st, 2nd, 3rd and 4th shade",
+          "description": "Commits in a day from which a cell takes the 1st, 2nd, 3rd and 4th shade; a day with none is empty",
           "examples": [
             [
               1,
@@ -9806,7 +10770,7 @@
             }
           ],
           "default": "10m",
-          "description": "The refresh parameter (duration).",
+          "description": "How often git log runs, while the dashboard is shown",
           "examples": [
             "10m"
           ],
@@ -9825,7 +10789,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -9898,7 +10862,7 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "host": {
-          "description": "Another machine's Docker host URL, such as ssh://nas. Default: this machine",
+          "description": "Another machine: a Docker host URL such as ssh://nas, set as DOCKER_HOST (and CONTAINER_HOST for Podman) in the program's environment. No shell is involved, and ssh needs a key that works without a prompt. Default: this machine",
           "examples": [
             "x"
           ],
@@ -10010,7 +10974,7 @@
         },
         "title": {
           "default": "",
-          "description": "A label before the badges, such as the host's name",
+          "description": "A label before the badges, such as the host's name. Default: none",
           "examples": [
             "x"
           ],
@@ -10146,7 +11110,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -10260,7 +11224,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -10330,7 +11294,7 @@
           "$ref": "#/$defs/widgetCommon/properties/clip"
         },
         "coins": {
-          "description": "CoinGecko coin ids, in the order to show. Default: bitcoin, ethereum, solana",
+          "description": "CoinGecko coin ids, in the order to show; for the default source only. Default: bitcoin, ethereum, solana",
           "examples": [
             []
           ],
@@ -10343,7 +11307,7 @@
         },
         "currency": {
           "default": "auto",
-          "description": "Written before each price. auto: the sign of the data's currency, or $ when it names none",
+          "description": "Written before each price. auto: the sign of the data's currency ($, €, £, or the code: CHF 84,000), or $ when it names none",
           "examples": [
             "auto"
           ],
@@ -10370,7 +11334,7 @@
         },
         "limit": {
           "default": 8,
-          "description": "The limit parameter (integer).",
+          "description": "Rows shown",
           "examples": [
             8
           ],
@@ -10423,7 +11387,7 @@
           "default": {
             "type": "coingecko"
           },
-          "description": "A coingecko source, or any with [{id, symbol, name, price, currency, change24h, history}]. Default: one of the coins",
+          "description": "A coingecko source, or any with [{id, symbol, name, price, currency, change24h, history}]. Default: a coingecko source of coins",
           "examples": [
             {
               "type": "coingecko"
@@ -10441,7 +11405,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -10497,7 +11461,7 @@
         },
         "calendarColors": {
           "default": {},
-          "description": "A color per calendar name: {\"Work\": \"accent\"}",
+          "description": "A color per calendar name: {\"Work\": \"accent\"}. Default: none, so all come from palette",
           "examples": [
             {}
           ],
@@ -10508,7 +11472,7 @@
         },
         "height": {
           "default": 56,
-          "description": "Height of the strip, in points",
+          "description": "Height of the strip, in points; 56 holds two rows",
           "examples": [
             56
           ],
@@ -10520,7 +11484,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -10558,7 +11522,7 @@
         },
         "lead": {
           "default": 3,
-          "description": "How many of them are before now (the strip starts earlier late in the day, and never before midnight)",
+          "description": "How many of them are before now. Late in the day the strip starts earlier so it ends at midnight, and it never starts before midnight",
           "examples": [
             3
           ],
@@ -10637,7 +11601,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -10751,7 +11715,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -10773,7 +11737,7 @@
         },
         "usage": {
           "default": "",
-          "description": "A diskUsage source (or any source giving [{label, bytes}]) for the first volume's categories; empty: a plain bar",
+          "description": "A diskUsage source (or any source giving [{label, bytes}]) for the first volume's categories. Default: none, a plain bar",
           "examples": [
             "x"
           ],
@@ -11090,7 +12054,7 @@
             }
           ],
           "default": "1h",
-          "description": "The refresh parameter (duration).",
+          "description": "How often the locks are read",
           "examples": [
             "1h"
           ],
@@ -11122,7 +12086,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -11503,7 +12467,7 @@
           "default": {
             "type": "timer"
           },
-          "description": "A timer source; the default one has the usual lengths (25m focus, 5m break, 15m long break after 4 rounds)",
+          "description": "A timer source. Default: one with the usual lengths (25m focus, 5m break, 15m long break after 4 rounds)",
           "examples": [
             {
               "type": "timer"
@@ -11533,7 +12497,7 @@
           "x-vestal-kind": "literal"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -11683,7 +12647,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -12421,7 +13385,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -12522,7 +13486,7 @@
         },
         "keys": {
           "default": true,
-          "description": "Give each row a key that opens its link (the first free letter of its title)",
+          "description": "Give each row a key that opens its link (the first free letter of its title); false: row numbers in their place",
           "examples": [
             true
           ],
@@ -12534,7 +13498,7 @@
         },
         "limit": {
           "default": 5,
-          "description": "The limit parameter (integer).",
+          "description": "Rows shown",
           "examples": [
             5
           ],
@@ -12587,7 +13551,7 @@
           "default": {
             "type": "hackerNews"
           },
-          "description": "A source of headlines (hackerNews, lobsters, rssFeed, or any parse: feed source). Default: Hacker News",
+          "description": "hackerNews, lobsters, rssFeed, or any source whose data is [{title, link, published, source, points, comments}] (or a feed's {items}). Default: Hacker News",
           "examples": [
             {
               "type": "hackerNews"
@@ -12605,7 +13569,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -12976,7 +13940,7 @@
         },
         "columns": {
           "default": 3,
-          "description": "The columns parameter (integer).",
+          "description": "Tiles per row",
           "examples": [
             3
           ],
@@ -12987,7 +13951,7 @@
           "x-vestal-kind": "literal"
         },
         "entities": {
-          "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]",
+          "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]; a plain string is an id",
           "examples": [
             []
           ],
@@ -13056,7 +14020,7 @@
             }
           ],
           "default": "30s",
-          "description": "The refresh parameter (duration).",
+          "description": "How often the states are read",
           "examples": [
             "30s"
           ],
@@ -13087,7 +14051,7 @@
             "unknown": "dim",
             "unlocked": "warn"
           },
-          "description": "Word (as shown, in lower case) or state to color, for entities without numbers",
+          "description": "Word to color, for entities without numbers: the word shown, in lower case (open), or else Home Assistant's state (on)",
           "examples": [
             {
               "closed": "good",
@@ -13111,7 +14075,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -13133,7 +14097,7 @@
         },
         "url": {
           "default": "http://homeassistant.local:8123",
-          "description": "Home Assistant's base URL, also for toggle",
+          "description": "Home Assistant's base URL. toggle sends there, so give it beside a source of your own too, written out",
           "examples": [
             "http://homeassistant.local:8123"
           ],
@@ -13225,7 +14189,7 @@
         },
         "provider": {
           "default": "foyer",
-          "description": "The provider parameter (string).",
+          "description": "As systemHealth's",
           "examples": [
             "foyer"
           ],
@@ -13251,7 +14215,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -13899,7 +14863,7 @@
           "$ref": "#/$defs/widgetCommon/properties/radius"
         },
         "source": {
-          "description": "The source items read, unless they name their own.",
+          "description": "The source items read, unless they name their own. Default: none.",
           "examples": [
             "rates"
           ],
@@ -14480,7 +15444,7 @@
         },
         "hideWhenOff": {
           "default": true,
-          "description": "Hide the row while the player is not running or has nothing loaded.",
+          "description": "Hide the row while nothing is loaded. false: it stays, with the player's name or Nothing playing.",
           "examples": [
             false
           ],
@@ -14547,7 +15511,7 @@
               "type": "null"
             }
           ],
-          "description": "Default: that of the media source",
+          "description": "How often the player is asked. Default: as the media source does",
           "examples": [
             "x"
           ],
@@ -14566,7 +15530,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -14681,7 +15645,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -14953,7 +15917,7 @@
         },
         "samples": {
           "default": 60,
-          "description": "Samples kept, at most 10000: 20 per minute",
+          "description": "Samples kept per sparkline, at most 10000: 20 per minute",
           "examples": [
             60
           ],
@@ -14981,7 +15945,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -15055,7 +16019,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -15133,7 +16097,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -15195,7 +16159,7 @@
         },
         "artSize": {
           "default": 72,
-          "description": "The artSize parameter (number).",
+          "description": "The cover's side, in points",
           "examples": [
             72
           ],
@@ -15219,7 +16183,7 @@
         },
         "hideWhenOff": {
           "default": true,
-          "description": "The hideWhenOff parameter (boolean).",
+          "description": "false keeps the widget, reading Nothing playing",
           "examples": [
             true
           ],
@@ -15286,7 +16250,7 @@
               "type": "null"
             }
           ],
-          "description": "Default: that of the media source",
+          "description": "How often the player is asked. Default: as the media source does",
           "examples": [
             "x"
           ],
@@ -15305,7 +16269,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -15407,7 +16371,7 @@
           "x-vestal-kind": "literal"
         },
         "artSize": {
-          "description": "The artSize parameter (number).",
+          "description": "The cover's side, in points",
           "examples": [
             72
           ],
@@ -15418,7 +16382,7 @@
           "x-vestal-kind": "literal"
         },
         "author": {
-          "description": "A git --author pattern; empty: each repository's own user.email",
+          "description": "A git log --author pattern (a regular expression: me@example.com|me@work.example), for every repository. Default: each repository's own user.email",
           "examples": [
             "x"
           ],
@@ -15509,7 +16473,7 @@
           "x-vestal-kind": "literal"
         },
         "calendarColors": {
-          "description": "A color per calendar name: {\"Work\": \"accent\"}",
+          "description": "A color per calendar name: {\"Work\": \"accent\"}. Default: none, so all come from palette",
           "examples": [
             {}
           ],
@@ -15542,7 +16506,7 @@
           "x-vestal-kind": "literal"
         },
         "cell": {
-          "description": "The cell parameter (number).",
+          "description": "A cell's side, in points",
           "examples": [
             10
           ],
@@ -15599,7 +16563,7 @@
           "x-vestal-kind": "literal"
         },
         "cities": {
-          "description": "[{label, tz}] with an IANA zone (America/New_York; the older name of tz is zone); a zone that isn't known is skipped",
+          "description": "[{label, tz}] with an IANA zone (America/New_York; the older name of tz is zone); a zone that isn't known is skipped, a label repeated shows once. Default: San Francisco, New York, London and Tokyo",
           "examples": [
             [
               {
@@ -15630,7 +16594,7 @@
           "x-vestal-kind": "literal"
         },
         "claudePlan": {
-          "description": "The badge for Claude (Pro, Max): the usage endpoint doesn't say",
+          "description": "The badge for Claude (Pro, Max): the usage endpoint doesn't say. Default: none",
           "examples": [
             "x"
           ],
@@ -15666,7 +16630,7 @@
           "x-vestal-kind": "literal"
         },
         "codexPlan": {
-          "description": "The badge for Codex; default: the plan the app server reports",
+          "description": "The badge for Codex. Default: the plan the app server reports",
           "examples": [
             "x"
           ],
@@ -15684,7 +16648,7 @@
           "x-vestal-kind": "literal"
         },
         "coins": {
-          "description": "CoinGecko coin ids, in the order to show. Default: bitcoin, ethereum, solana",
+          "description": "CoinGecko coin ids, in the order to show; for the default source only. Default: bitcoin, ethereum, solana",
           "examples": [
             []
           ],
@@ -15709,7 +16673,7 @@
           "x-vestal-kind": "literal"
         },
         "color": {
-          "description": "The color parameter (color).",
+          "description": "The bars' color below 90%",
           "examples": [
             "accent"
           ],
@@ -15791,7 +16755,7 @@
           "x-vestal-kind": "literal"
         },
         "currency": {
-          "description": "Written before each price. auto: the sign of the data's currency, or $ when it names none",
+          "description": "Written before each price. auto: the sign of the data's currency ($, €, £, or the code: CHF 84,000), or $ when it names none",
           "examples": [
             "auto"
           ],
@@ -15863,7 +16827,7 @@
           "x-vestal-kind": "literal"
         },
         "delta": {
-          "description": "A change to show after the value, colored by trend",
+          "description": "A change to show after the value with ▲ or ▼, colored by trend. Default: none",
           "examples": [
             "null"
           ],
@@ -15882,14 +16846,14 @@
               "type": "null"
             }
           ],
-          "description": "The deltaFormat parameter (string).",
+          "description": "The delta's format, as format",
           "examples": [
             "fixed:2"
           ],
           "x-vestal-kind": "literal"
         },
         "deltaSuffix": {
-          "description": "The deltaSuffix parameter (text).",
+          "description": "After the delta",
           "examples": [
             "%"
           ],
@@ -15986,7 +16950,7 @@
           "x-vestal-kind": "text"
         },
         "entities": {
-          "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]",
+          "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]; a plain string is an id",
           "examples": [
             []
           ],
@@ -16007,7 +16971,7 @@
           "x-vestal-kind": "literal"
         },
         "expectEvery": {
-          "description": "A job that has not run for longer than this is late (\"26h\", \"1d\", \"7d\"); a file's own expectEvery wins",
+          "description": "How long a job may go without running before it is late: 26h, 1d, 7d. A file's own expectEvery (a number of seconds or the same text) wins; text that can't be read counts as absent, and 1d applies when neither can be read",
           "examples": [
             "1d"
           ],
@@ -16068,7 +17032,7 @@
               "type": "null"
             }
           ],
-          "description": "Paths of the values to show. Default: those of wttr.in's JSON. Given ones stand alone: a value without a path is not shown.",
+          "description": "Paths of the values to show. Given ones stand alone: a value without a path is not shown. Default: those of wttr.in's JSON.",
           "examples": [
             {
               "temp": ".current_condition[0].temp_C"
@@ -16279,7 +17243,7 @@
           "x-vestal-kind": "literal"
         },
         "hideWhenOff": {
-          "description": "Hide the row while the player is not running or has nothing loaded.",
+          "description": "Hide the row while nothing is loaded. false: it stays, with the player's name or Nothing playing.",
           "examples": [
             false
           ],
@@ -16318,7 +17282,7 @@
           "x-vestal-kind": "literal"
         },
         "host": {
-          "description": "Another machine's Docker host URL, such as ssh://nas. Default: this machine",
+          "description": "Another machine: a Docker host URL such as ssh://nas, set as DOCKER_HOST (and CONTAINER_HOST for Podman) in the program's environment. No shell is involved, and ssh needs a key that works without a prompt. Default: this machine",
           "examples": [
             "x"
           ],
@@ -16351,7 +17315,7 @@
           "x-vestal-kind": "literal"
         },
         "hour12": {
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -16375,7 +17339,7 @@
           "x-vestal-kind": "literal"
         },
         "icon": {
-          "description": "The icon parameter (icon).",
+          "description": "A Phosphor icon before the text. Default: none",
           "examples": [
             "star"
           ],
@@ -16508,7 +17472,7 @@
           "$ref": "#/$defs/widgetCommon/properties/keyHint"
         },
         "keys": {
-          "description": "Give each row a key that opens its link (the first free letter of its title)",
+          "description": "Give each row a key that opens its link (the first free letter of its title); false: row numbers in their place",
           "examples": [
             true
           ],
@@ -16519,7 +17483,7 @@
           "x-vestal-kind": "literal"
         },
         "label": {
-          "description": "The label parameter (text).",
+          "description": "Shown before the bar, such as 5h",
           "examples": [
             "x"
           ],
@@ -16584,7 +17548,7 @@
           "x-vestal-kind": "literal"
         },
         "lead": {
-          "description": "How many of them are before now (the strip starts earlier late in the day, and never before midnight)",
+          "description": "How many of them are before now. Late in the day the strip starts earlier so it ends at midnight, and it never starts before midnight",
           "examples": [
             3
           ],
@@ -16613,7 +17577,7 @@
           "x-vestal-kind": "literal"
         },
         "levels": {
-          "description": "Commits per day from which a cell takes the 1st, 2nd, 3rd and 4th shade",
+          "description": "Commits in a day from which a cell takes the 1st, 2nd, 3rd and 4th shade; a day with none is empty",
           "examples": [
             [
               1,
@@ -16725,7 +17689,7 @@
           "x-vestal-kind": "literal"
         },
         "name": {
-          "description": "The name parameter (text).",
+          "description": "The service's name",
           "examples": [
             "x"
           ],
@@ -16807,7 +17771,7 @@
           "x-vestal-kind": "literal"
         },
         "numberKeys": {
-          "description": "Keys 1 to 9 open the pull requests of the rows",
+          "description": "Keys 1 to 9 open the pull requests of the rows. They win over a page's key: set false where 1, 2 and 3 change pages, as the developer and agentops starters do",
           "examples": [
             true
           ],
@@ -17059,7 +18023,7 @@
           "x-vestal-kind": "text"
         },
         "plan": {
-          "description": "The plan's name for the badge; default: what the source says, if it does",
+          "description": "The plan's name for the badge. Default: what the source says, if it does",
           "examples": [
             "x"
           ],
@@ -17081,7 +18045,7 @@
           "x-vestal-kind": "literal"
         },
         "prefix": {
-          "description": "The prefix parameter (text).",
+          "description": "Before the value, such as $. Default: none",
           "examples": [
             "x"
           ],
@@ -17100,7 +18064,7 @@
               "type": "null"
             }
           ],
-          "description": "The privacy toggle: a command to run and the file that exists while privacy mode is on.",
+          "description": "The privacy toggle: a command to run and the file that exists while privacy mode is on. Default: none.",
           "examples": [
             {
               "command": [
@@ -17112,7 +18076,7 @@
           "x-vestal-kind": "literal"
         },
         "privacyKey": {
-          "description": "The privacy toggle's key",
+          "description": "The privacy toggle's key. Default: p for the first system bar of the default view, none for another",
           "examples": [
             "x"
           ],
@@ -17134,7 +18098,7 @@
           "x-vestal-kind": "literal"
         },
         "provider": {
-          "description": "The provider parameter (string).",
+          "description": "As systemHealth's",
           "examples": [
             "foyer"
           ],
@@ -17178,7 +18142,7 @@
           "x-vestal-kind": "literal"
         },
         "repos": {
-          "description": "[\"owner/name\", \"owner/name@branch\"]: a repository, on its default branch unless a branch follows the @",
+          "description": "[\"owner/name\", \"owner/name@branch\"]: a repository on its default branch, or on the branch after the first @. An entry that is not owner/name is skipped",
           "examples": [
             []
           ],
@@ -17337,7 +18301,7 @@
           "x-vestal-kind": "literal"
         },
         "search": {
-          "description": "A GitHub issue search; every pull request it finds is listed",
+          "description": "A GitHub issue search; every pull request it finds is listed (add -draft:true to skip drafts, or team-review-requested:org/team)",
           "examples": [
             "is:pr is:open review-requested:@me archived:false"
           ],
@@ -17404,7 +18368,7 @@
           "x-vestal-kind": "literal"
         },
         "section": {
-          "description": "Only the tasks under this heading (## Today), at any depth. Default: the whole file",
+          "description": "Only the tasks under this heading (Today for ## Today), at any depth. Default: the whole file",
           "examples": [
             "x"
           ],
@@ -17618,7 +18582,7 @@
           "x-vestal-kind": "expr"
         },
         "stateColors": {
-          "description": "Word (as shown, in lower case) or state to color, for entities without numbers",
+          "description": "Word to color, for entities without numbers: the word shown, in lower case (open), or else Home Assistant's state (on)",
           "examples": [
             {
               "closed": "good",
@@ -17707,7 +18671,7 @@
           "x-vestal-kind": "literal"
         },
         "suffix": {
-          "description": "The suffix parameter (text).",
+          "description": "After the value, such as °C. Default: none",
           "examples": [
             "x"
           ],
@@ -17736,7 +18700,7 @@
           "x-vestal-kind": "literal"
         },
         "symbols": {
-          "description": "Tickers, in the order to show. Default: five large caps",
+          "description": "Tickers, in the order to show; for the default source only. Default: five large caps",
           "examples": [
             []
           ],
@@ -17759,7 +18723,7 @@
           "x-vestal-kind": "literal"
         },
         "text": {
-          "description": "The text parameter (text).",
+          "description": "The text in the pill. Default: none",
           "examples": [
             "x"
           ],
@@ -17986,7 +18950,7 @@
           "x-vestal-kind": "literal"
         },
         "trend": {
-          "description": "The trend parameter (string).",
+          "description": "up-good: up is good and down is bad; up-bad: the other way round; none: no color",
           "enum": [
             "up-good",
             "up-bad",
@@ -18026,7 +18990,7 @@
           "x-vestal-kind": "literal"
         },
         "url": {
-          "description": "Home Assistant's base URL, also for toggle",
+          "description": "Home Assistant's base URL. toggle sends there, so give it beside a source of your own too, written out",
           "examples": [
             "http://homeassistant.local:8123"
           ],
@@ -18037,7 +19001,7 @@
           "x-vestal-kind": "literal"
         },
         "usage": {
-          "description": "A diskUsage source (or any source giving [{label, bytes}]) for the first volume's categories; empty: a plain bar",
+          "description": "A diskUsage source (or any source giving [{label, bytes}]) for the first volume's categories. Default: none, a plain bar",
           "examples": [
             "x"
           ],
@@ -18207,7 +19171,7 @@
           "x-vestal-kind": "literal"
         },
         "worldClocks": {
-          "description": "Extra clocks under the date. A clock in the local time zone is skipped.",
+          "description": "Extra clocks under the date. A clock in the local zone, or with an unknown zone, is skipped. Default: none.",
           "examples": [
             [
               {
@@ -18337,7 +19301,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -18816,7 +19780,7 @@
         },
         "limit": {
           "default": 5,
-          "description": "Rows shown",
+          "description": "Rows shown; the summary counts all that were found, up to 30",
           "examples": [
             5
           ],
@@ -18843,7 +19807,7 @@
         },
         "numberKeys": {
           "default": true,
-          "description": "Keys 1 to 9 open the pull requests of the rows",
+          "description": "Keys 1 to 9 open the pull requests of the rows. They win over a page's key: set false where 1, 2 and 3 change pages, as the developer and agentops starters do",
           "examples": [
             true
           ],
@@ -18872,7 +19836,7 @@
             }
           ],
           "default": "5m",
-          "description": "Five minutes keeps well inside GitHub's rate limits",
+          "description": "How often to ask GitHub; five minutes keeps well inside its rate limits",
           "examples": [
             "5m"
           ],
@@ -18880,7 +19844,7 @@
         },
         "search": {
           "default": "is:pr is:open review-requested:@me archived:false",
-          "description": "A GitHub issue search; every pull request it finds is listed",
+          "description": "A GitHub issue search; every pull request it finds is listed (add -draft:true to skip drafts, or team-review-requested:org/team)",
           "examples": [
             "is:pr is:open review-requested:@me archived:false"
           ],
@@ -18903,7 +19867,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -19144,7 +20108,7 @@
         },
         "children": {
           "default": [],
-          "description": "The children parameter (widgets).",
+          "description": "The widgets under it",
           "examples": [
             []
           ],
@@ -19162,7 +20126,7 @@
         },
         "gap": {
           "default": 8,
-          "description": "The gap parameter (number).",
+          "description": "The space between the header and the children, and between them",
           "examples": [
             8
           ],
@@ -19225,7 +20189,7 @@
         },
         "title": {
           "default": "",
-          "description": "The title parameter (text).",
+          "description": "The header's text; without one only the children. Default: none",
           "examples": [
             "x"
           ],
@@ -20109,7 +21073,7 @@
         },
         "delta": {
           "default": "null",
-          "description": "A change to show after the value, colored by trend",
+          "description": "A change to show after the value with ▲ or ▼, colored by trend. Default: none",
           "examples": [
             "null"
           ],
@@ -20129,7 +21093,7 @@
             }
           ],
           "default": "fixed:2",
-          "description": "The deltaFormat parameter (string).",
+          "description": "The delta's format, as format",
           "examples": [
             "fixed:2"
           ],
@@ -20137,7 +21101,7 @@
         },
         "deltaSuffix": {
           "default": "%",
-          "description": "The deltaSuffix parameter (text).",
+          "description": "After the delta",
           "examples": [
             "%"
           ],
@@ -20156,7 +21120,7 @@
               "type": "null"
             }
           ],
-          "description": "A text format name: int, number, fixed:N, percent, thousands, compact, bytes, ...",
+          "description": "A text format name: int, number, fixed:N, percent, thousands, compact, bytes, ... Default: the value as it is",
           "examples": [
             "x"
           ],
@@ -20179,7 +21143,7 @@
         },
         "label": {
           "default": "",
-          "description": "The label parameter (text).",
+          "description": "Shown over the value. Default: none",
           "examples": [
             "x"
           ],
@@ -20212,7 +21176,7 @@
         },
         "prefix": {
           "default": "",
-          "description": "The prefix parameter (text).",
+          "description": "Before the value, such as $. Default: none",
           "examples": [
             "x"
           ],
@@ -20227,7 +21191,7 @@
         },
         "size": {
           "default": "md",
-          "description": "The size parameter (string).",
+          "description": "The value's size: sm 14, md 24, lg 36",
           "enum": [
             "sm",
             "md",
@@ -20253,7 +21217,7 @@
         },
         "suffix": {
           "default": "",
-          "description": "The suffix parameter (text).",
+          "description": "After the value, such as °C. Default: none",
           "examples": [
             "x"
           ],
@@ -20264,7 +21228,7 @@
           "x-vestal-kind": "text"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -20276,7 +21240,7 @@
         },
         "trend": {
           "default": "up-good",
-          "description": "The trend parameter (string).",
+          "description": "up-good: up is good and down is bad; up-bad: the other way round; none: no color",
           "enum": [
             "up-good",
             "up-bad",
@@ -20299,7 +21263,7 @@
           "x-vestal-kind": "literal"
         },
         "value": {
-          "description": "The value parameter (expr).",
+          "description": "The value",
           "examples": [
             ".value"
           ],
@@ -20351,7 +21315,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -20417,7 +21381,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -20688,7 +21652,7 @@
               "type": "null"
             }
           ],
-          "description": "The privacy toggle: a command to run and the file that exists while privacy mode is on.",
+          "description": "The privacy toggle: a command to run and the file that exists while privacy mode is on. Default: none.",
           "examples": [
             {
               "command": [
@@ -20700,7 +21664,7 @@
           "x-vestal-kind": "literal"
         },
         "privacyKey": {
-          "description": "The privacy toggle's key",
+          "description": "The privacy toggle's key. Default: p for the first system bar of the default view, none for another",
           "examples": [
             "x"
           ],
@@ -20722,7 +21686,7 @@
             "network",
             "privacy"
           ],
-          "description": "Items, left to right. privacy is always drawn at the right end. Absent or empty shows uptime, disk, battery, claudeUsage, network and privacy.",
+          "description": "Items, left to right; an empty list shows the default ones. privacy is drawn at the right end, and only once it is configured. disk is the first of the source's disks, temperature the CPU's.",
           "examples": [
             [
               "uptime",
@@ -20764,7 +21728,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -21326,7 +22290,7 @@
             }
           ],
           "default": "10s",
-          "description": "The refresh parameter (duration).",
+          "description": "How often to ask, while the dashboard is shown",
           "examples": [
             "10s"
           ],
@@ -21357,7 +22321,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -22185,7 +23149,7 @@
         },
         "section": {
           "default": "",
-          "description": "Only the tasks under this heading (## Today), at any depth. Default: the whole file",
+          "description": "Only the tasks under this heading (Today for ## Today), at any depth. Default: the whole file",
           "examples": [
             "x"
           ],
@@ -22220,7 +23184,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -22349,7 +23313,7 @@
               "type": "null"
             }
           ],
-          "description": "Default: that of the system source",
+          "description": "How often the processes are read. Default: as the system source",
           "examples": [
             "x"
           ],
@@ -22368,7 +23332,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -22501,7 +23465,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -22622,7 +23586,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -22720,7 +23684,7 @@
         },
         "limit": {
           "default": 8,
-          "description": "The limit parameter (integer).",
+          "description": "Rows shown",
           "examples": [
             8
           ],
@@ -22773,7 +23737,7 @@
           "default": {
             "type": "yahooQuotes"
           },
-          "description": "A yahooQuotes source, or any with [{symbol, last, change, history, time}]. Default: one of the symbols",
+          "description": "A yahooQuotes source, or any with [{symbol, last, change, history, time}]. Default: a yahooQuotes source of symbols",
           "examples": [
             {
               "type": "yahooQuotes"
@@ -22791,7 +23755,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "symbols": {
-          "description": "Tickers, in the order to show. Default: five large caps",
+          "description": "Tickers, in the order to show; for the default source only. Default: five large caps",
           "examples": [
             []
           ],
@@ -22803,7 +23767,7 @@
           "x-vestal-kind": "literal"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],
@@ -22877,7 +23841,7 @@
             "sunset": ".weather[0].astronomy[0].sunset",
             "temp": ".current_condition[0].temp_C"
           },
-          "description": "Paths of the values to show. Default: those of wttr.in's JSON. Given ones stand alone: a value without a path is not shown.",
+          "description": "Paths of the values to show. Given ones stand alone: a value without a path is not shown. Default: those of wttr.in's JSON.",
           "examples": [
             {
               "temp": ".current_condition[0].temp_C"
@@ -23036,7 +24000,7 @@
               "tz": "Asia/Tokyo"
             }
           ],
-          "description": "[{label, tz}] with an IANA zone (America/New_York; the older name of tz is zone); a zone that isn't known is skipped",
+          "description": "[{label, tz}] with an IANA zone (America/New_York; the older name of tz is zone); a zone that isn't known is skipped, a label repeated shows once. Default: San Francisco, New York, London and Tokyo",
           "examples": [
             [
               {
@@ -23086,7 +24050,7 @@
         },
         "hour12": {
           "default": null,
-          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12",
           "enum": [
             false,
             true,
@@ -23147,7 +24111,7 @@
           "$ref": "#/$defs/widgetCommon/properties/style"
         },
         "title": {
-          "description": "A header with a rule over the widget, as in a section; hidden with it",
+          "description": "A header with a rule over the widget, as in a section; hidden with it. Default: none",
           "examples": [
             "x"
           ],

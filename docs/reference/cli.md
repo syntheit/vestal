@@ -133,7 +133,7 @@ Builds the render model and prints it. `tree` (the default): an indented outline
 
 `vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>] [--allow-commands] [--no-network] [--timeout <duration>]`
 
-Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics, all as in the render. The widget may be anywhere in the view; when it is drawn several times (in a list's rows), this is the first and `places` says how many. For one that isn't drawn, `stopped at` says why: no data, its `when`, the hidden widget it is in, or the views that do have it. A node id (a list row, or one from `render`) explains that node and the innermost widget around it. An unknown view exits 4.
+Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as rendered (with `--json` also as written, its templates expanded), what it depends on (sources, `now`), its key and action, and its diagnostics, all as in the render. The widget may be anywhere in the view; when it is drawn several times (in a list's rows), this is the first and `places` says how many. For one that isn't drawn, `stopped at` says why: no data, its `when`, the hidden widget it is in, or the views that do have it. A node id (a list row, or one from `render`) explains that node and the innermost widget around it. An unknown view exits 4.
 
 ## Keys
 
@@ -159,7 +159,7 @@ Writes a starter dashboard's config (`vestal docs starters`) to the config path:
 
 `vestal docs [topic] [--list] [--json] [--search <text>] [--legacy]`
 
-The documentation built into the binary. With no topic, a short index; start with `vestal docs agents`. `--list` lists the topics and topic families (`widget/<type>`, `source/<type>`, `preset/<name>`, `recipe/<name>`), `--search` finds lines in all topics, `--json` gives any of these as data. `--legacy` adds the legacy helpers to `functions`. An unknown topic exits 4 with a suggestion.
+The documentation built into the binary. With no topic, a short index; start with `vestal docs agents`. `--list` lists the topics and topic families (`widget/<type>`, `source/<type>`, `preset/<name>`, `recipe/<name>`) with their members. A member's bare name is enough: `vestal docs headlines` prints `preset/headlines`, a preset before a widget type, a source type or a recipe, and ends with the others of that name. `--search` finds lines in all topics and exits 4 when there are none, `--json` gives any of these as data, and for a preset its JSON too, as `template` and, for `theme.density` `"compact"`, `compact`. `--legacy` adds the legacy helpers to `functions`. An unknown topic exits 4 with a suggestion.
 
 `vestal icons [query] [--limit <n>] [--json]`
 

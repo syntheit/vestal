@@ -2,8 +2,8 @@ import Foundation
 import VestalCore
 import XCTest
 
-/// The recipes of AGENTS.md (`vestal docs recipe/<name>`) and every JSON
-/// example of the reference docs must be true: they load with no errors and no
+/// The recipes of AGENTS.md and docs/reference/recipes.md (`vestal docs
+/// recipe/<name>`) and every JSON example of the reference docs must be true: they load with no errors and no
 /// warnings on both OSes, and render with no diagnostics against fixture data.
 ///
 /// Fixture data: Fixtures/full (the built-in sources) overlaid with
@@ -82,10 +82,12 @@ final class RecipeTests: XCTestCase {
             let path = try recipeConfig(recipe.name)
             assertClean(path, recipe.name)
             let data = try recipeData(recipe.name)
-            let snapshot = try FixtureRender(path, data: data).render()
-            XCTAssertEqual(snapshot.diagnostics, [], recipe.name)
-            XCTAssertEqual(snapshot.root.duplicateIds, [], recipe.name)
-            try assertGolden(RenderText.tree(snapshot), "showcase/\(recipe.name).golden.txt")
+            for platform in [ConfigPlatform.macos, .linux] {
+                let snapshot = try FixtureRender(ConfigLoader.load(path: path.path, platform: platform), data: data).render()
+                XCTAssertEqual(snapshot.diagnostics, [], recipe.name)
+                XCTAssertEqual(snapshot.root.duplicateIds, [], recipe.name)
+                try assertGolden(RenderText.tree(snapshot), "showcase/\(recipe.name).golden.txt")
+            }
 
             // The CLI agrees: exit 0, and no diagnostics.
             let output = RenderCommands.render(

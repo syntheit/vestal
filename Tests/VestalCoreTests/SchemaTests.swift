@@ -74,14 +74,25 @@ final class SchemaTests: XCTestCase {
 
     /// A source of each type decodes with the registry's defaults.
     func testSourceDefaultsMatchTheDecoder() throws {
+        // Absent, these decode to nil, and their reader fills in the default.
+        let filledLater: Set = ["backend", "argv", "includePast", "watch", "behind", "focus", "shortBreak", "longBreak", "rounds",
+                                "autoStart", "notify"]
         for type in SchemaRegistry.sourceTypes {
             let decoded = try JSONDecoder().decode(SourceConfig.self, from: Data(#"{"type": "\#(type.name)"}"#.utf8))
             let encoded = try JSONDecoder().decode(AnyJSON.self, from: JSONEncoder().encode(decoded)).objectValue ?? [:]
             for key in type.keys {
-                // An absent backend decodes to nil, which means "auto".
-                guard let value = key.defaultValue, key.name != "backend" else { continue }
-                XCTAssertEqual(encoded[key.name], value, "\(type.name).\(key.name)")
+                guard let value = key.defaultValue else { continue }
+                XCTAssertEqual(encoded[key.name], filledLater.contains(key.name) ? nil : value, "\(type.name).\(key.name)")
             }
+        }
+        // What the readers fill in.
+        let timer = try XCTUnwrap(SchemaRegistry.sourceTypes.first { $0.name == "timer" }).keys
+        var written = Dictionary(uniqueKeysWithValues: timer.compactMap { key in key.defaultValue.map { (key.name, $0) } })
+        written["type"] = .string("timer")
+        let full = try JSONDecoder().decode(SourceConfig.self, from: Data(AnyJSON.object(written).canonicalText().utf8))
+        XCTAssertEqual(TimerSettings(full), TimerSettings(SourceConfig(type: "timer")))
+        for key in SchemaRegistry.sourceTypes.flatMap(\.keys) where ["includePast", "watch", "behind"].contains(key.name) {
+            XCTAssertEqual(key.defaultValue, .bool(false), "\(key.name): its reader asks for true")
         }
     }
 
@@ -94,6 +105,8 @@ final class SchemaTests: XCTestCase {
         for (name, key) in all {
             XCTAssertFalse(key.description.isEmpty, name)
             XCTAssertFalse(key.examples.isEmpty, name)
+            XCTAssertNil(key.description.range(of: #"Default [^:]|Default: .*\. [A-Z]"#, options: .regularExpression),
+                         "\(name): the docs' table takes what follows \"Default: \"")
             if case .map(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
             if case .shape(let shape) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
             if case .list(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }

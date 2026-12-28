@@ -48,7 +48,7 @@ struct FixtureRender {
 }
 
 extension XCTestCase {
-    /// The config of a recipe of AGENTS.md, as a file.
+    /// The config of a recipe (`vestal docs recipe/<name>`), as a file.
     func recipeConfig(_ name: String) throws -> URL {
         let recipe = try XCTUnwrap(DocsCommand.recipes.first { $0.name == name }, name)
         let url = try makeTemporaryDirectory().appendingPathComponent("\(name).json")

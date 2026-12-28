@@ -12,13 +12,13 @@ extension DefaultPresets {
       "clockAnalog": {
         "description": "The clock's analog faces: a round dial the UI draws and runs, with the date under it",
         "params": {
-          "size": { "type": "number", "default": 0, "description": "The dial's diameter; 0 is 236 without ticks and 260 with" },
+          "size": { "type": "number", "default": 0, "description": "The dial's diameter. Default: 236 without ticks, 260 with" },
           "ticks": { "type": "string", "default": "none", "enum": ["none", "hours", "minutes"], "description": "none: a hairline ring and a dot at twelve; hours: twelve marks; minutes: sixty" },
           "seconds": { "type": "any", "default": false, "description": "false, true or \"step\" (once a second), \"sweep\" (every frame while shown)" },
           "dateWindow": { "type": "boolean", "default": false, "description": "The day of the month in a window at three o'clock instead of the date line" },
           "numerals": { "type": "boolean", "default": false, "description": "The numerals 1 to 12" },
-          "tz": { "type": "string", "default": { "param": "zone" }, "description": "An IANA time zone; default the system's" },
-          "zone": { "type": "string", "default": "", "description": "The older name of tz" },
+          "tz": { "type": "string", "default": { "param": "zone" }, "description": "An IANA time zone. Default: the system's" },
+          "zone": { "type": "string", "default": "", "description": "The older name of tz. Default: none" },
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line under the dial: none hides it (it is never there with dateWindow); anything else is the locale's full date" }
         },
         "widget": {
@@ -35,10 +35,10 @@ extension DefaultPresets {
       "clockFlip": {
         "description": "The clock's split-flap face: tiles that fold over when a digit changes, with the date and am or pm under them",
         "params": {
-          "size": { "type": "number", "default": 0, "description": "The big tiles' font size; 0 is 90" },
+          "size": { "type": "number", "default": 0, "description": "The big tiles' font size. Default: 90" },
           "seconds": { "type": "any", "default": false, "description": "true, \"step\" or \"sweep\": seconds on small tiles after the minutes" },
           "animate": { "type": "boolean", "default": true, "description": "Fold changing tiles (never with reduced motion)" },
-          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" },
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12" },
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line under the tiles: none hides it" }
         },
         "widget": {
@@ -60,11 +60,11 @@ extension DefaultPresets {
       "clockMatrix": {
         "description": "The clock's dot-matrix face: a 5 by 7 dot grid or seven-segment digits the UI draws, unlit cells faintly visible, with the date under them",
         "params": {
-          "size": { "type": "number", "default": 0, "description": "The height of a dot matrix; 0 is 84" },
+          "size": { "type": "number", "default": 0, "description": "The height of a dot matrix. Default: 84" },
           "cells": { "type": "string", "default": "dots", "enum": ["dots", "segments"], "description": "dots: a 5 by 7 grid per digit; segments: seven-segment digits" },
           "color": { "type": "color", "default": "cyan", "description": "The lit cells" },
-          "seconds": { "type": "any", "default": true, "description": "Show seconds (the default); false hides them" },
-          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" },
+          "seconds": { "type": "any", "default": true, "description": "Show seconds" },
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12" },
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line under the digits: none hides it" }
         },
         "widget": {
@@ -90,9 +90,9 @@ extension DefaultPresets {
       "clockRing": {
         "description": "The clock's day ring: the time inside a ring that fills from midnight to midnight, or across your working hours",
         "params": {
-          "size": { "type": "number", "default": 0, "description": "The ring's diameter; 0 is 272" },
+          "size": { "type": "number", "default": 0, "description": "The ring's diameter. Default: 272" },
           "span": { "type": "any", "default": "day", "description": "What the ring measures: \"day\", \"work\" (09:00 to 18:00) or [\"09:00\", \"18:00\"]" },
-          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12" }
         },
         "widget": {
           "type": "gauge", "size": { "expr": { "density": ["if $size > 0 then $size else 272 end", "if $size > 0 then $size else 120 end"] } }, "thickness": { "density": [5, 4] }, "sweep": 360, "ticks": 24, "dot": true,
