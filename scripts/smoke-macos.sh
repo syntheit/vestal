@@ -3,9 +3,9 @@
 #
 # Starts the built app (Vestal.app/Contents/MacOS/vestal) in the sandbox with a
 # config of its own and checks that it answers, shows its window, reloads an
-# edited config and quits, that the `system` source reads this Mac, and that
-# the bundle has every sample and starter. It
-# opens a window, so it is for CI rather than a Mac in use.
+# edited config and quits, that the `system` source reads this Mac, that the
+# bundle has every sample and starter, and that the starters fit a small
+# screen. It opens a window, so it is for CI rather than a Mac in use.
 set -euo pipefail
 
 if [ -z "${VESTAL_SANDBOX:-}" ]; then
@@ -103,6 +103,26 @@ for starter in $("$vestal" init --list | cut -d' ' -f1); do
   "$vestal" init --starter "$starter" --path "$TMPDIR/$starter.json" > /dev/null
   "$vestal" check-config "$TMPDIR/$starter.json" > /dev/null
 done
+
+echo "== the starters on a small screen"
+# Nothing is cut off at the bottom, and shrinking a view cuts no more texts.
+samples="${vestal%/*}/../Resources/samples"
+frames() { # SAMPLE SIZE FILTER
+  # `&&`, because `set -e` is off inside $(...).
+  "$vestal" screenshot - --frames "$TMPDIR/frames.json" --size "$2" --scale 1 --config "$1/config.json" --data "$1/data" \
+    --at "$(jq -r .at "$1/sample.json")" > /dev/null &&
+    jq -c "$3" "$TMPDIR/frames.json"
+}
+for sample in "$samples"/starter-*; do
+  clipped=$(frames "$sample" 1280x720 'map(select(.clipped).id)')
+  [ "$clipped" = '[]' ] || fail "${sample##*/} is cut off: $clipped"
+  small=$(frames "$sample" 1280x720 'map(select(.truncated).id)')
+  tall=$(frames "$sample" 1280x1600 'map(select(.truncated).id)')
+  [ "$small" = "$tall" ] || fail "${sample##*/} has other texts cut when it is shrunk"
+done
+# Too tall only by its padding: that gives way, and the view keeps its size.
+root=$(frames "$samples/dashboard-full" 1280x720 '.[0] | [.width, .height] | map(round)')
+[ "$root" = '[680,720]' ] || fail "dashboard-full is shrunk before its padding is used up: $root"
 
 echo "== start"
 start one

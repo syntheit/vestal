@@ -106,13 +106,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
       # The frames after 20 patches are a fresh layout's.
-      - name: Patch two dashboards
+      # In this window the first fits, the second gives up padding and the third
+      # is shrunk.
+      - name: Patch three dashboards
         run: |
           vestal() { scripts/sandbox.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal" "$@"; }
-          for name in dashboard-default dashboard-full; do
+          for name in dashboard-default dashboard-full starter-agentops; do
             sample="$PWD/Resources/samples/$name"
             args=(--config "$sample/config.json" --data "$sample/data" --at "$(jq -r .at "$sample/sample.json")"
-              --size "$(jq -r '.size | join("x")' "$sample/sample.json")")
+              --size 1280x720)
             vestal bench-render "${args[@]}" --poll 5 --verify
           done
       - run: scripts/smoke-macos.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal"

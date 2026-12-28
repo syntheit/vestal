@@ -187,6 +187,9 @@ extension LayoutSubview {
 struct NodeBoxLayout: Layout {
     var spec: NodeSpec
     var intrinsic: RenderNode.IntrinsicSize
+    /// For a view's root: the window's height, and what the root keeps of its
+    /// padding below when it is taller.
+    var window: (height: Double, bottomPadding: Double)?
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         LayoutCounters.sizes += 1
@@ -198,7 +201,7 @@ struct NodeBoxLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         LayoutCounters.places += 1
         guard let content = subviews.first else { return }
-        let inner = innerRect(bounds)
+        let inner = innerRect(bounds, subviews)
         content.place(at: inner.origin, anchor: .topLeading, proposal: ProposedViewSize(inner.size))
     }
 
@@ -206,12 +209,12 @@ struct NodeBoxLayout: Layout {
                            subviews: Subviews, cache: inout ()) -> CGFloat? {
         LayoutCounters.alignments += 1
         guard guide == .firstTextBaseline, spec.hasBaseline, let content = subviews.first else { return nil }
-        let inner = innerRect(bounds)
+        let inner = innerRect(bounds, subviews)
         return inner.minY + content.dimensions(in: ProposedViewSize(inner.size))[.firstTextBaseline]
     }
 
-    private func innerRect(_ bounds: CGRect) -> CGRect {
-        let p = spec.padding
+    private func innerRect(_ bounds: CGRect, _ subviews: Subviews) -> CGRect {
+        let p = window == nil ? spec.padding : fit(width: Double(bounds.width), subviews).padding
         return CGRect(x: bounds.minX + p.left, y: bounds.minY + p.top,
                       width: max(0, bounds.width - p.horizontal), height: max(0, bounds.height - p.vertical))
     }
@@ -225,10 +228,26 @@ struct NodeBoxLayout: Layout {
     }
 
     private func height(proposed: Double?, width: Double, _ subviews: Subviews) -> Double {
-        if case .points(let h)? = spec.height { return spec.clampHeight(h) }
-        if let proposed { return proposed }
-        let inner = max(0, width - spec.padding.horizontal)
-        return spec.clampHeight(contentHeight(forWidth: inner, subviews) + spec.padding.vertical)
+        guard let proposed, spec.height == nil || spec.fillsHeight else { return fit(width: width, subviews).height }
+        return proposed
+    }
+
+    /// The natural height, and the padding. A root taller than the window gives
+    /// up its padding above and below, in proportion (layout rule 8).
+    private func fit(width: Double, _ subviews: Subviews) -> (height: Double, padding: RenderInsets) {
+        var h: Double, p = spec.padding
+        if case .points(let fixed)? = spec.height {
+            h = fixed
+        } else {
+            h = contentHeight(forWidth: max(0, width - p.horizontal), subviews) + p.vertical
+        }
+        h = spec.clampHeight(h)
+        guard let window, h > window.height else { return (h, p) }
+        let top = max(0, p.top - 16), bottom = max(0, p.bottom - window.bottomPadding)
+        let cut = min(1, (h - window.height) / (top + bottom))
+        p.top -= top * cut
+        p.bottom -= bottom * cut
+        return (h - (top + bottom) * cut, p)
     }
 
     private func contentWidth(_ subviews: Subviews) -> Double {
@@ -659,7 +678,7 @@ struct StageRoleKey: LayoutValueKey {
 
 /// The window's content: the root node
 /// `min(maxWidth, window width)` wide, centered both ways, and top-aligned
-/// (cut at the bottom) when taller than the window; the scrim over the whole
+/// (shrunk by the stage) when taller than the window; the scrim over the whole
 /// window; the popup's card at the popup's width, centered.
 struct StageLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -704,16 +723,9 @@ struct StageLayout: Layout {
         case .points(let fixed)?: w = spec.clampWidth(fixed)
         default: w = spec.clampWidth(width)
         }
-        var h: Double
-        switch spec.height {
-        case .points(let fixed)?: h = fixed
-        case .fill?: h = height
-        case nil: h = root.fitHeight(forWidth: w)
-        }
-        h = spec.clampHeight(h)
-        // Taller than the window: top-aligned, cut at the bottom (rule 9).
-        let y = h > height ? 0 : (height - h) / 2
-        return NodeFrame(x: (width - w) / 2, y: y, width: w, height: h)
+        var h = root.fitHeight(forWidth: w)
+        if spec.fillsHeight { h = max(h, spec.clampHeight(height)) }
+        return NodeFrame(x: (width - w) / 2, y: max(0, (height - h) / 2), width: w, height: h)
     }
 }
 #endif

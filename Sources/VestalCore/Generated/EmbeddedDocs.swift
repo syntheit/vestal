@@ -342,7 +342,7 @@ $ vestal screenshot /tmp/vestal.png --config /tmp/vestal-draft.json --json
 {"clipped":0,"diagnostics":0,"frames":null,"height":982,"path":"/tmp/vestal.png","scale":2,"truncated":0,"width":1512}
 ```
 
-Then open `/tmp/vestal.png` with your image-viewing tool and look: alignment, crowding, colors, anything cut off. `--frames` writes every node's frame, with `clipped: true` on nodes cut off at the bottom of the screen (vestal never scrolls; on Linux a view that is too tall shrinks first, to 70% at most) and `truncated: true` on texts cut by `lines`: check those without reading pixels. It takes the same `--view`, `--press`, `--data` and `--at` as `render`, plus `--size <w>x<h>`, `--scale` and `--background` on macOS (on Linux the PNG is the screen as the GTK UI draws it, in pixels). The desktop blur is never captured; the aurora or library background is, frozen at `--background-time` seconds (14 by default). It draws with the real UI code: SwiftUI on macOS, GTK on Linux (which needs a Wayland session; exit 5 without one: rely on `render` then).
+Then open `/tmp/vestal.png` with your image-viewing tool and look: alignment, crowding, colors, anything cut off. `--frames` writes every node's frame, with `clipped: true` on nodes cut off at the bottom of the screen (vestal never scrolls; a view that is too tall shrinks first, to 70% at most) and `truncated: true` on texts cut by `lines`: check those without reading pixels. It takes the same `--view`, `--press`, `--data` and `--at` as `render`, plus `--size <w>x<h>`, `--scale` and `--background` on macOS (on Linux the PNG is the screen as the GTK UI draws it, in pixels). The desktop blur is never captured; the aurora or library background is, frozen at `--background-time` seconds (14 by default). It draws with the real UI code: SwiftUI on macOS, GTK on Linux (which needs a Wayland session; exit 5 without one: rely on `render` then).
 
 ### Step 8: iterate and deploy
 
@@ -394,7 +394,7 @@ Common mistakes:
 | `fmt_time(…; .tz)` is wrong or fails | Arguments see the piped input; use `$item.tz`, or `.tz as $z \| now \| fmt_time("HH:mm"; $z)`. |
 | The widget never appears | A `hidden:` line of `vestal render`, or `stopped at` in `vestal explain <key>`: usually its source has no data (a draft `command` source needs `--allow-commands`), or `when` is false, or its key isn't in the view's `children`. |
 | Every default widget vanished | You wrote `views.main.children` without them: lists replace. |
-| Rows cut off at the bottom, or everything smaller than usual (Linux) | The view is taller than the screen, and vestal doesn't scroll. Lower `limit`; `screenshot --frames` shows `clipped`. |
+| Rows cut off at the bottom, or everything smaller than usual | The view is taller than the screen, and vestal doesn't scroll. Lower `limit`; `screenshot --frames` shows `clipped`. |
 | `optimistic` uses `\|=` | Not in the subset: return new data, `. + {exists: (.exists \| not)}`. |
 | The whole list redraws every refresh | Give `rowId` a real id (`.id`, `.url`). |
 | A value is `false` but `//` picks the fallback | jq's `//` treats `false` like `null`: `if . == null then … else . end`. |
@@ -3342,7 +3342,7 @@ Units are logical points (macOS points, Wayland logical pixels).
 5. The root is centered on the screen both ways, `min(maxWidth, window width)` wide.
 6. A fit text is as wide as its line, capped by the offer; it wraps unless `lines` is 1. `baseline` lines up the first baselines of text children.
 7. Hidden widgets have no node.
-8. Nothing scrolls. When the root is taller than the window, its padding above and below gives way first, in proportion, down to 16 points each (44 below while page dots are drawn, which clears them down to a scale of 0.8). If that isn't enough, the whole root is drawn smaller, at the window's height over its own and at least 0.7, centered across. Only what is still too tall is clipped at the bottom. A root whose `height` is `"fill"` counts as tall as its content here. Popups don't shrink, and the macOS UI doesn't yet: it clips.
+8. Nothing scrolls. When the root is taller than the window, its padding above and below gives way first, in proportion, down to 16 points each (44 below while page dots are drawn, which clears them down to a scale of 0.8). If that isn't enough, the whole root is drawn smaller, at the window's height over its own and at least 0.7, centered across. Only what is still too tall is clipped at the bottom. A root whose `height` is `"fill"` counts as tall as its content here. Popups don't shrink.
 
 Fonts differ between OSes, so layouts match in structure, not to the pixel. The core can't measure text, so overflow is found by the renderer: `vestal screenshot --frames` writes every node's frame with `clipped` and `truncated` flags.
 
@@ -4582,7 +4582,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 - A stack or row places its visible children in order with `gap` between them (a child's `spaceBefore` replaces the gap before it).
 - `fill` takes the space left over on that axis, shared equally among `fill` siblings. A container with a `fill` child is itself `fill` on that axis. Without a size a widget fits its content.
-- Text wraps unless `lines` limits it; then it is cut with `…`. With `lines: 1` a line break in the text is a space. On Linux a text that both has line breaks and wraps can take more than `lines`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom (on macOS at once), so keep lists short with `limit`.
+- Text wraps unless `lines` limits it; then it is cut with `…`. With `lines: 1` a line break in the text is a space. On Linux a text that both has line breaks and wraps can take more than `lines`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom, so keep lists short with `limit`.
 - A view's root is at most `maxWidth` (680) wide, centered on the screen both ways (`vestal docs views`).
 
 ## Containers
