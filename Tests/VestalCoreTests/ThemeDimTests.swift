@@ -97,6 +97,22 @@ final class ThemeDimTests: XCTestCase {
         }
     }
 
+    func testEveryPaletteIsReadable() {
+        for (name, colors) in RenderPalette.builtin {
+            XCTAssertEqual(Set(colors.keys), Set(RenderTheme.tokyoNight.keys), name)
+            let theme = RenderTheme(colors: colors)
+            func check(_ minima: [String: Double], on background: RGB, _ place: String) {
+                for (color, minimum) in minima {
+                    XCTAssertGreaterThan(contrast(color, on: background, theme), minimum, "\(name): \(color) on \(place)")
+                }
+            }
+            check(["text": 10, "subtle": 6.5, "dim": 4.5, "accent": 4.5, "good": 4.5, "warn": 4.5, "bad": 4], on: color("bg", in: theme).rgb, "bg")
+            for gray in [1, 0.5, 0.1] {
+                check(["text": 5.8, "subtle": 4.5, "dim": 2.95], on: backdrop(gray, theme), "a desktop of \(gray)")
+            }
+        }
+    }
+
     func testTheCapIsOffWithDimSetOrALightPalette() {
         XCTAssertEqual(RenderTheme().backdropCap, 0.3)
         XCTAssertEqual(RenderTheme(dim: 0.5).backdropCap, 1)

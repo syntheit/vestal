@@ -168,12 +168,20 @@ private struct Walker: ConfigFindings {
 
     private mutating func theme(_ value: AnyJSON) {
         let theme = value.objectValue ?? [:]
-        if let palette = theme["palette"]?.stringValue {
-            oneOf(palette, "theme.palette", ThemeConfig.palettes + (theme["palettes"]?.objectValue?.keys.sorted() ?? []))
-        }
+        let palettes = theme["palettes"]?.objectValue ?? [:]
+        let names = Set(palettes.keys).union(RenderPalette.builtin.keys).sorted()
+        if let palette = theme["palette"]?.stringValue { oneOf(palette, "theme.palette", names) }
         check(value, .shape("theme"), "theme")
-        for name in (theme["palettes"]?.objectValue ?? [:]).keys.sorted() where NewerNames.current.palettes.contains(name) {
-            warnings.append(NewerNames.note("palette", name, path: "theme.palettes.\(name)"))
+        for (name, palette) in palettes.sorted(by: { $0.key < $1.key }) {
+            if NewerNames.current.palettes.contains(name) { warnings.append(NewerNames.note("palette", name, path: "theme.palettes.\(name)")) }
+            guard let extends = palette.objectValue?["extends"]?.stringValue else { continue }
+            let path = "theme.palettes.\(name).extends"
+            oneOf(extends, path, names)
+            // A circle is reported once, at the first of its palettes.
+            let (own, base, colors) = RenderPalette.lineage(of: name, in: palettes)
+            if colors == nil, base == name, name == own.min() {
+                add(.invalidValue, path, "\((own + [base]).joined(separator: " extends ")): a circle; tokyo-night is used below them", found: extends)
+            }
         }
         for problem in RenderPalette(theme: value).problems where problem.hasPrefix("color") {
             add(.invalidValue, "theme.colors", problem, code: "unknown-color")

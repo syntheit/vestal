@@ -561,7 +561,7 @@ extension SchemaRegistry {
             key("every", .duration, .string("5m"), "The least time between samples. Default: the source's refresh."),
         ]),
         SchemaShape("palette", "A user palette.", keys: [
-            key("extends", .string, default: .string("tokyo-night"), .string("tokyo-night"), "The palette it builds on."),
+            key("extends", .string, default: .string("tokyo-night"), .string("tokyo-night"), "The palette it builds on: a built-in one or another of yours. One named like a built-in may extend that."),
             key("colors", .map(.string), .object(["accent": .string("#ff9e64")]), "Colors added or overridden."),
         ]),
         SchemaShape("fonts", "A font family per role; null means the typeface's family, else the platform default.", keys: [

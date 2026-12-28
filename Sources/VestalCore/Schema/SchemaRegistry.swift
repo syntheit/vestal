@@ -210,8 +210,8 @@ public enum SchemaRegistry {
                       "Merged over the rest of the file on Linux."),
         ]),
         SchemaShape("theme", "Palette and background.", keys: [
-            SchemaKey("palette", .string, default: .string("tokyo-night"), examples: [.string("tokyo-night")],
-                      "The color palette: tokyo-night, or a key of palettes. An unknown name falls back to tokyo-night."),
+            SchemaKey("palette", .string, default: .string("tokyo-night"), examples: [.string("nord")],
+                      "The color palette: \(RenderPalette.builtin.keys.sorted().joined(separator: ", ")), or a key of palettes. An unknown name falls back to tokyo-night."),
             SchemaKey("background", .nameOrShape(Backgrounds.names, "background"), default: .string("aurora"),
                       examples: [.string("blur"), .object(["type": .string("sky")])],
                       "aurora: the animated aurora over the blurred desktop. blur: the blurred desktop only. none: the palette's "

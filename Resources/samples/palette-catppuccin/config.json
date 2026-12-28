@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "theme": { "palette": "catppuccin" },
+  "widgets": {
+    "systems": { "type": "systemHealth", "hosts": [{ "name": "workstation", "source": "local" }] },
+    "colors": {
+      "type": "section",
+      "title": "Colors",
+      "children": [
+        {
+          "type": "list",
+          "direction": "grid",
+          "columns": 5,
+          "gap": 8,
+          "items": ["text", "subtle", "dim", "accent", "good", "warn", "bad", "blue", "green", "yellow", "red", "cyan", "purple", "teal", "orange"],
+          "row": { "type": "text", "icon": "circle", "iconWeight": "fill", "iconSize": 8, "gap": 6, "width": "fill", "text": "{{ . }}", "style": { "color": { "expr": "." } } }
+        }
+      ]
+    }
+  },
+  "views": { "main": { "children": ["clock", "systemBar", "media", "agenda", "systems", "weather", "colors"] } }
+}

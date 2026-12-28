@@ -55,7 +55,6 @@ extension Config: Decodable {
 // MARK: - Theme
 
 public struct ThemeConfig: Codable, Equatable, Sendable {
-    public static let palettes = ["tokyo-night"]
     /// `theme.backdrop` (Linux): who blurs the desktop behind the dashboard.
     public static let backdrops = ["self", "compositor", "none"]
     /// `theme.density`: how much room the built-in presets take.
