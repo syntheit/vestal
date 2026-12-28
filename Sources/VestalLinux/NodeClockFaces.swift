@@ -56,12 +56,12 @@ extension NodeView {
         let state = FaceState()
         faceState = state
         let mode = LinuxDashboard.reducedMotion && analog.seconds == "sweep" ? "step" : analog.seconds
-        onWidgetSignal(widget, "map") { [weak self, weak state] in
+        onSignal(widget, "map") { [weak self, weak state] in
             guard let self, let state else { return }
             state.stop(self.widget)
             state.run(self.widget, mode: mode)
         }
-        onWidgetSignal(widget, "unmap") { [weak self, weak state] in
+        onSignal(widget, "unmap") { [weak self, weak state] in
             guard let self, let state else { return }
             state.stop(self.widget)
         }
@@ -364,10 +364,7 @@ extension NodeView {
     /// `text` centered on (x, y), in a font role, through Pango on cairo.
     private func faceText(_ cr: OpaquePointer?, _ text: String, role: String, size: Double, weight: Int, color: RGBA, x: Double, y: Double) {
         guard let layout = pango_cairo_create_layout(cr) else { return }
-        let desc = pango_font_description_new()
-        pango_font_description_set_family(desc, context.theme.family(role: role))
-        pango_font_description_set_absolute_size(desc, size * Double(PANGO_SCALE))
-        pango_font_description_set_weight(desc, PangoWeight(rawValue: .init(clamping: context.theme.weight(weight))))
+        let desc = context.theme.fontDescription(role: role, size: size, weight: weight)
         pango_layout_set_font_description(layout, desc)
         pango_font_description_free(desc)
         pango_layout_set_text(layout, text, -1)
