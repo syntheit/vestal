@@ -200,13 +200,11 @@ let
   };
 
   # Stand-in packages that build on any system: a Vestal.app whose executable
-  # is a script naming the build, and a Linux-style daemon flag. Two builds,
-  # to test updates.
+  # is a script naming the build. Two builds, to test updates.
   fakeBuild =
     name:
     pkgs.runCommand name
       {
-        passthru.supportsDaemon = true;
         meta.mainProgram = "vestal";
       }
       ''
@@ -274,8 +272,6 @@ let
     launchAtLogin = false;
   };
   linux = evaluate "x86_64-linux" { signingIdentity = identity; };
-  # A package from before the Linux daemon.
-  linuxNoDaemon = evaluate "x86_64-linux" { package = fake // { supportsDaemon = false; }; };
   linuxDaemon = evaluate "x86_64-linux" { package = fake; };
   linuxExtra = evaluate "x86_64-linux" {
     package = fake;
@@ -476,7 +472,6 @@ let
     "linux: the package's daemon as a service" =
       linux.systemd.user.services.vestal.Service.ExecStart
       == "${self.packages.x86_64-linux.vestal}/bin/vestal daemon";
-    "linux: no service without daemon support" = linuxNoDaemon.systemd.user.services == { };
     "linux: no launchd agent" = linux.launchd.agents == { };
     "linux: signing identity ignored" =
       !(linux.home.activation ? vestalSignApp) && !(linux.home.activation ? vestalRemoveSignedApp);

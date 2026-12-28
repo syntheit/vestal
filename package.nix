@@ -266,9 +266,6 @@ in
     # and the library directories of both patched builds.
     foundation = if stdenv.hostPlatform.isLinux then foundation else null;
     foundationLibs = lib.optionals stdenv.hostPlatform.isLinux foundationLibs;
-    # Whether `vestal daemon` runs on this platform; the Home Manager module
-    # only installs a login service when it does.
-    supportsDaemon = true;
   };
 
   meta = {
