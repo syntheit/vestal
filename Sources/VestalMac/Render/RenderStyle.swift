@@ -138,8 +138,8 @@ private struct RenderStyleKey: EnvironmentKey {
     static let defaultValue = RenderStyle.default
 }
 
-private struct RenderSendKey: EnvironmentKey {
-    static let defaultValue: (RenderInput) -> Void = { _ in }
+private struct RenderStoreKey: EnvironmentKey {
+    static let defaultValue: RenderStore? = nil
 }
 
 extension EnvironmentValues {
@@ -149,10 +149,11 @@ extension EnvironmentValues {
         set { self[RenderStyleKey.self] = newValue }
     }
 
-    /// Where clicks go (`invoke`, and `escape` from the scrim).
-    var renderSend: (RenderInput) -> Void {
-        get { self[RenderSendKey.self] }
-        set { self[RenderSendKey.self] = newValue }
+    /// Where clicks go. Not its `send`: a closure counts as new every time it
+    /// is set, and every node would be drawn again.
+    var renderStore: RenderStore? {
+        get { self[RenderStoreKey.self] }
+        set { self[RenderStoreKey.self] = newValue }
     }
 }
 #endif

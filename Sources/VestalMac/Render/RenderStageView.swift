@@ -64,7 +64,7 @@ public struct RenderStageView: View {
         // the original popup animation.
         .animation(.easeInOut(duration: 0.18), value: store.popup?.handle.id)
         .environment(\.renderStyle, store.style)
-        .environment(\.renderSend, store.send)
+        .environment(\.renderStore, store)
     }
 
     private func page(_ root: NodeHandle, _ motion: (offset: Double, opacity: Double), windowHeight: Double) -> some View {
