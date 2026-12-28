@@ -73,21 +73,12 @@ let
     else
       cfg.package;
 
-  # Programs the daemon runs besides the user's: on Linux, playerctl for the
-  # media source, wpctl (wireplumber) for volume and notify-send (libnotify)
-  # for the timer and calendar reminders.
-  platformPackages = lib.optionals isLinux [
-    pkgs.playerctl
-    pkgs.wireplumber
-    pkgs.libnotify
-  ];
-
-  # PATH for the login service: extraPackages and the platform's programs
-  # first, then Nix profiles, Homebrew and the system. Command sources, `run`
-  # actions and command secrets look up their executables here.
+  # PATH for the login service: extraPackages first, then Nix profiles,
+  # Homebrew and the system. Command sources, `run` actions and command
+  # secrets look up their executables here.
   servicePath = lib.concatStringsSep ":" (
     lib.unique (
-      map (p: "${lib.getBin p}/bin") (cfg.extraPackages ++ platformPackages)
+      map (p: "${lib.getBin p}/bin") cfg.extraPackages
       ++ lib.optionals isLinux [ "/run/wrappers/bin" ]
       ++ [
         "${config.home.profileDirectory}/bin"
@@ -429,9 +420,9 @@ in
         PATH of the launch agent (macOS) or the systemd user service (Linux),
         where `command` sources, `run` actions and `command` secrets look
         their programs up. Add what the config calls, such as `gh` or
-        `foyer-api`. On Linux, `playerctl`, `wireplumber` (`wpctl`) and
-        `libnotify` (`notify-send`), which the built-in `media`, `system`,
-        `timer` and `calendar` sources use, are always added.
+        `foyer-api`. On Linux the vestal package brings `playerctl`,
+        `wpctl` and `notify-send`, which the built-in `media`, `system`,
+        `timer` and `calendar` sources use.
       '';
     };
 

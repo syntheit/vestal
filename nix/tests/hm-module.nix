@@ -287,7 +287,6 @@ let
   # On the system the check runs on, so its Claude Code step runs here.
   native = evaluate pkgs.stdenv.hostPlatform.system { package = fake; };
   claudeOption = evaluate "x86_64-linux" { claudeStatusLine.enable = false; };
-  linuxPkgs = nixpkgs.legacyPackages.x86_64-linux;
   servicePATH =
     c:
     lib.removePrefix "PATH=" (lib.findFirst (lib.hasPrefix "PATH=") "" c.systemd.user.services.vestal.Service.Environment);
@@ -495,12 +494,8 @@ let
 
     "extraPackages: first on the agent PATH" =
       lib.hasPrefix "${fakeB}/bin:${home}/.nix-profile/bin:" (agent darwinExtra).EnvironmentVariables.PATH;
-    "linux: playerctl, wpctl and notify-send on the service PATH" =
-      lib.hasPrefix "${lib.getBin linuxPkgs.playerctl}/bin:${lib.getBin linuxPkgs.wireplumber}/bin:${lib.getBin linuxPkgs.libnotify}/bin:/run/wrappers/bin:" (
-        servicePATH linuxDaemon
-      );
-    "linux: extraPackages before playerctl and wpctl" =
-      lib.hasPrefix "${fakeB}/bin:${lib.getBin linuxPkgs.playerctl}/bin:" (servicePATH linuxExtra);
+    "extraPackages: first on the service PATH" =
+      lib.hasPrefix "${fakeB}/bin:/run/wrappers/bin:" (servicePATH linuxExtra);
 
     "hyprland: platform.linux hotkey bound, after the user's binds" =
       hyprBinds hyprHome == [
