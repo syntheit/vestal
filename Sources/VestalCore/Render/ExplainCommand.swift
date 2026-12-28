@@ -2,9 +2,6 @@ import Foundation
 
 // MARK: - vestal explain
 //
-//   vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>]
-//                  [--cached|--fetch|--data <dir>] [--at <time>]
-//
 // Everything about one widget, for "why is my widget missing or wrong": its
 // template chain, source (name and `$meta`), `input`, each `vars` value, the
 // `when` result, the widget as written (expanded) and as rendered, its
@@ -14,6 +11,14 @@ import Foundation
 // (`WidgetTracer`), not worked out here.
 
 extension RenderCommands {
+    static let explainSyntax = CommandSyntax(
+        usage: """
+            usage: vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>]
+                                  [--cached|--fetch|--data <dir>] [--at <time>] [--allow-commands] [--no-network]
+                                  [--timeout <duration>]
+            """,
+        operands: 1, flags: dataFlags.union(["json"]), values: dataValues)
+
     public static func explain(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -22,26 +27,13 @@ extension RenderCommands {
         client: Client,
         cache: SnapshotCache = SnapshotCache()
     ) -> Output {
-        let takesValue = ["--view", "--config", "--data", "--at", "--press", "--timeout"]
-        var rest = arguments
-        let position = arguments.indices.first { index in
-            (arguments[index] == "-" || !arguments[index].hasPrefix("-")) && (index == 0 || !takesValue.contains(arguments[index - 1]))
-        }
-        let target = position.map { rest.remove(at: $0) }
-        func usage(_ message: String) -> Output {
-            Output(status: 2, stderr: "vestal: \(message)\n"
-                + "usage: vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] "
-                + "[--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]\n")
-        }
-        guard let target else { return usage("give a widget key or a node id") }
-        if let option = rest.first(where: { ["--strict", "--format"].contains($0) }) {
-            return usage("unknown argument '\(option)'")
-        }
-        let options: Options
-        switch parse(rest) {
-        case .failure(let error): return usage(error.description)
-        case .success(let parsed): options = parsed
-        }
+        let target: String, options: Options
+        do throws(CLIError) {
+            let given = try explainSyntax.read(arguments)
+            options = try Options(given)
+            guard let operand = given.operands.first else { throw CLIError("give a widget key or a node id") }
+            target = operand
+        } catch { return explainSyntax.failure(error, arguments) }
         let prepared: Prepared
         switch prepare(options, local: true, environment: environment, home: home, platform: platform, client: client,
                        cache: cache, then: { session, _, _ in
@@ -83,9 +75,9 @@ extension RenderCommands {
                 trace = tracer.traces.first
             }
         } else if trace == nil && drawn(target) == nil {
-            let close = DidYouMean.suggestions(for: target, among: Array(model.widgets.keys))
-            return Output(status: 4, stderr: "vestal: no widget or node \"\(target)\" in view \"\(view)\""
-                + (close.isEmpty ? "" : "; did you mean \(close.map { "\"\($0)\"" }.joined(separator: " or "))?") + "\n")
+            return .failure(CLIError("no widget or node \"\(target)\" in view \"\(view)\"",
+                                     suggestions: DidYouMean.suggestions(for: target, among: Array(model.widgets.keys))),
+                            code: "not-found", status: 4, json: options.json)
         }
         let node = id.flatMap(drawn)
         var steps = trace?.steps ?? [:]

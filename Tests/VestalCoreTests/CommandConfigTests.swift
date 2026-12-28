@@ -22,34 +22,7 @@ final class CommandConfigTests: XCTestCase {
     /// Runs `vestal <arguments>`.
     private func run(_ arguments: [String], environment: [String: String] = [:],
                      client: SourceCommands.Client? = nil) -> ConfigCommands.Output {
-        let rest = Array(arguments.dropFirst())
-        let platform = SourcePlatform(), home = dir.path, client = client ?? notRunning
-        let cache = SnapshotCache(directory: dir.path + "/cache")
-        switch arguments[0] {
-        case "sources":
-            return SourceCommands.sources(rest, environment: environment, home: home, client: client, cache: cache)
-        case "fetch":
-            return SourceCommands.fetch(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
-        case "eval":
-            return EvalCommand.run(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
-        case "render":
-            return RenderCommands.render(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
-        case "explain":
-            return RenderCommands.explain(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
-        case "press":
-            return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client)
-        case "screenshot":
-            return ScreenshotCommand.run(rest, environment: environment, home: home, platform: platform, client: client,
-                                         renderer: { _ in 0 })
-        case "capabilities":
-            let host = CapabilitiesCommand.Host(os: "linux", ui: nil, screenshot: .init(false, ""),
-                                                hotkey: .init(false, ""), platform: platform)
-            return CapabilitiesCommand.run(rest, host: host, environment: environment, home: home, client: client)
-        case "schema": return ConfigCommands.schema(rest, home: home)
-        case "print-config": return ConfigCommands.printConfig(rest, environment: environment, home: home)
-        case "check-config": return ConfigCommands.checkConfig(rest, environment: environment, home: home)
-        default: fatalError(arguments[0])
-        }
+        runVestal(arguments, environment: environment, home: dir, client: client ?? notRunning)
     }
 
     private let commands = [
@@ -87,7 +60,7 @@ final class CommandConfigTests: XCTestCase {
             for environment in [[:], ["VESTAL_CONFIG": config]] {
                 let out = run(command + ["--view", "focsu"] + (environment.isEmpty ? ["--config", config] : []),
                               environment: environment)
-                XCTAssertEqual(out, .init(status: 4, stderr: "vestal: no view named \"focsu\"; did you mean \"focus\"? (the config has: focus, main)\n"),
+                XCTAssertEqual(out, .init(status: 4, stderr: "vestal: no view named \"focsu\" (the config has: focus, main); did you mean \"focus\"?\n"),
                                "\(command)")
             }
         }
@@ -200,7 +173,10 @@ final class CommandConfigTests: XCTestCase {
         for option in [["--strict"], ["--format", "json"], ["--nope"]] {
             let out = run(["explain", "b"] + option)
             XCTAssertEqual(out.status, 2)
-            XCTAssertTrue(out.stderr.hasPrefix("vestal: unknown argument '\(option[0])'\nusage: vestal explain "), out.stderr)
+            XCTAssertTrue(out.stderr.hasPrefix("vestal: unknown option '\(option[0])'\nusage: vestal explain "), out.stderr)
+        }
+        for command in [["explain", "b"], ["press", "2", "--dry-run"]] {
+            XCTAssertTrue(run(command + [config]).stderr.hasPrefix("vestal: unexpected argument '\(config)'\n"), "\(command)")
         }
     }
 

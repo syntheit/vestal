@@ -2,14 +2,12 @@ import Foundation
 
 // MARK: - vestal gallery
 //
-//   vestal gallery [--out DIR] [--only NAME...] [--scale N] [--samples DIR] [--json]
-//
 // Renders every sample (Samples.swift) the way `vestal screenshot` does:
 // offscreen, from the sample's config and data at its time, at its size, in
 // UTC with a 24-hour locale so the images do not depend on the machine. Writes
-// `DIR/<name>.png`, `DIR/index.json` (each sample's metadata, image, and how
+// `<dir>/<name>.png`, `<dir>/index.json` (each sample's metadata, image, and how
 // many config errors, render diagnostics, clipped and truncated nodes it has)
-// and `DIR/README.md` (the gallery, by kind and first tag, with each preset's
+// and `<dir>/README.md` (the gallery, by kind and first tag, with each preset's
 // parameters). `--out` defaults to `vestal-gallery`. Where no screenshot can be
 // drawn (Linux without Wayland), nothing is drawn but the samples are still
 // checked and index.json is written with `"image": null`; exit 0.
@@ -23,52 +21,9 @@ public enum GalleryCommand {
     /// the exit status and output out.
     public typealias Shooter = (_ arguments: [String], _ environment: [String: String]) -> (status: Int32, stdout: String, stderr: String)
 
-    static let usage = "usage: vestal gallery [--out DIR] [--only NAME...] [--scale N] [--samples DIR] [--json]"
-
-    struct Options {
-        var out = "vestal-gallery"
-        var only: [String] = []
-        var scale: Double?
-        var samples: String?
-        var json = false
-    }
-
-    static func parse(_ arguments: [String]) -> Result<Options, SourceError> {
-        var options = Options()
-        var rest = arguments[...]
-        func value(_ flag: String) throws -> String {
-            guard let v = rest.popFirst() else { throw SourceError("\(flag) needs a value") }
-            return v
-        }
-        do {
-            while let argument = rest.popFirst() {
-                switch argument {
-                case "--out": options.out = try value(argument)
-                case "--samples": options.samples = try value(argument)
-                case "--json": options.json = true
-                case "--scale":
-                    guard let scale = Double(try value(argument)), scale > 0, scale <= 8 else {
-                        throw SourceError("--scale: a number from 0 to 8")
-                    }
-                    options.scale = scale
-                case "--only":
-                    var any = false
-                    while let next = rest.first, !next.hasPrefix("-") {
-                        options.only.append(next)
-                        rest.removeFirst()
-                        any = true
-                    }
-                    if !any { throw SourceError("--only needs at least one sample name") }
-                default: throw SourceError("unknown argument '\(argument)'")
-                }
-            }
-        } catch let error as SourceError {
-            return .failure(error)
-        } catch {
-            return .failure(SourceError("\(error)"))
-        }
-        return .success(options)
-    }
+    static let syntax = CommandSyntax(
+        usage: "usage: vestal gallery [--out <dir>] [--only <name>...] [--scale <n>] [--samples <dir>] [--json]",
+        flags: ["json"], values: ["out", "scale", "samples"], lists: ["only"])
 
     /// One sample's row of index.json.
     struct Entry {
@@ -115,31 +70,29 @@ public enum GalleryCommand {
         shoot: Shooter?,
         fixedSize: Bool = true
     ) -> Output {
-        let options: Options
-        switch parse(arguments) {
-        case .failure(let error): return Output(status: 2, stderr: "vestal: \(error.description)\n\(usage)\n")
-        case .success(let parsed): options = parsed
-        }
-        if !fixedSize, options.scale != nil {
-            return Output(status: 2, stderr: "vestal: --scale is macOS-only: on Linux a sample is drawn as the GTK UI draws it on the screen\n")
-        }
-        guard let directory = options.samples ?? SampleLibrary.locate(environment: environment) else {
-            return Output(status: 4, stderr: "vestal: no samples directory found; set VESTAL_SAMPLES_DIR or pass --samples\n")
+        let given: CommandArguments, scale: Double?
+        do throws(CLIError) {
+            given = try syntax.read(arguments)
+            scale = try given.value("scale", "a number from 0 to 8", ScreenshotCommand.scale)
+            if !fixedSize, scale != nil {
+                throw CLIError("--scale is macOS-only: on Linux a sample is drawn as the GTK UI draws it on the screen")
+            }
+        } catch { return syntax.failure(error, arguments) }
+        func notFound(_ error: CLIError) -> Output { .failure(error, code: "not-found", status: 4, json: given.has("json")) }
+        guard let directory = given["samples"] ?? SampleLibrary.locate(environment: environment) else {
+            return notFound(CLIError("no samples directory found; set VESTAL_SAMPLES_DIR or pass --samples"))
         }
         let loaded = SampleLibrary.load(directory)
         var samples = loaded.samples
-        if !options.only.isEmpty {
-            let names = samples.map(\.name)
-            for name in options.only where !names.contains(name) {
-                let close = DidYouMean.suggestions(for: name, among: names)
-                return Output(status: 4, stderr: "vestal: no sample named \"\(name)\"" + (DidYouMean.phrase(close).map { "; \($0)" } ?? "")
-                              + "\n`vestal docs samples` lists them.\n")
-            }
-            samples = samples.filter { options.only.contains($0.name) }
+        let only = given.all("only"), names = samples.map(\.name)
+        if let name = only.first(where: { !names.contains($0) }) {
+            return notFound(CLIError("no sample named \"\(name)\"", suggestions: DidYouMean.suggestions(for: name, among: names),
+                                     more: "\n`vestal docs samples` lists them."))
         }
-        if samples.isEmpty { return Output(status: 4, stderr: "vestal: no samples in \(directory)\n") }
+        if !only.isEmpty { samples = samples.filter { only.contains($0.name) } }
+        if samples.isEmpty { return notFound(CLIError("no samples in \(directory)")) }
 
-        let out = ScreenshotCommand.absolute(options.out)
+        let out = ScreenshotCommand.absolute(given["out"] ?? "vestal-gallery")
         do {
             try FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
         } catch {
@@ -160,7 +113,7 @@ public enum GalleryCommand {
                 var args = ["screenshot", png, "--config", sample.configPath, "--data", sample.dataPath, "--at", sample.at, "--json"]
                 if fixedSize {
                     args += ["--size", "\(ScreenshotCommand.format(sample.size.width))x\(ScreenshotCommand.format(sample.size.height))"]
-                    args += ["--scale", ScreenshotCommand.format(options.scale ?? 2)]
+                    args += ["--scale", ScreenshotCommand.format(scale ?? 2)]
                 }
                 let result = shoot(args, shootEnvironment)
                 if result.status == 0 {
@@ -187,7 +140,7 @@ public enum GalleryCommand {
             "count": .int(entries.count),
             "images": .int(drawn),
             "screenshots": .bool(canDraw),
-            "scale": .double(fixedSize ? options.scale ?? 2 : 1),
+            "scale": .double(fixedSize ? scale ?? 2 : 1),
         ])
         do {
             try Data((index.canonicalText(indent: 2) + "\n").utf8).write(to: URL(fileURLWithPath: out + "/index.json"))
@@ -204,7 +157,7 @@ public enum GalleryCommand {
             stderr += "vestal: \(note); checked \(entries.count) samples, index.json has \"image\": null\n"
         }
         stderr += problems
-        if options.json {
+        if given.has("json") {
             return Output(status: status, stdout: index.canonicalText() + "\n", stderr: stderr)
         }
         var summary = "\(entries.count) samples, \(drawn) images in \(out)\n"

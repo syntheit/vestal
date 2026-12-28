@@ -23,43 +23,34 @@ public enum ConfigCommands {
 
     // MARK: check-config
 
-    static let checkUsage =
-        "usage: vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]"
+    static let checkSyntax = CommandSyntax(
+        usage: """
+            usage: vestal check-config [path|-] [--config <path>] [--json] [--strict]
+                                       [--platform macos|linux|all] [--commands]
+            """,
+        operands: 1, flags: ["json", "strict", "commands"], values: ["platform", "config"])
 
-    /// `vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]`
-    /// where the config comes from, and every finding, with its
-    /// pointer and a did-you-mean. Without a path, checks the file vestal
-    /// would load; `-` reads stdin.
+    /// `vestal check-config`: where the config comes from, and every finding,
+    /// with its pointer and a did-you-mean. Without a path, checks the file
+    /// vestal would load; `-` reads stdin.
     public static func checkConfig(
         _ arguments: [String],
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: String = CommandRunner.homeDirectory(),
         stdin: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() }
     ) -> Output {
-        let json = arguments.prefix { $0 != "--" }.contains("--json")
-        let options: Options
-        switch Options.parse(arguments, flags: ["json", "strict", "commands"], valued: ["platform", "config"]) {
-        case .success(let parsed): options = parsed
-        case .failure(let problem): return usageError(problem.message, usage: checkUsage, json: json)
-        }
-        guard let path = options.path else {
-            return usageError("give one path at most", usage: checkUsage, json: json)
-        }
-        let platforms: (primary: ConfigPlatform, others: Bool)
-        switch options.values["platform"] {
-        case nil, "all"?: platforms = (.current, true)
-        case let name?:
-            guard let platform = ConfigPlatform(rawValue: name) else {
-                return usageError("unknown platform '\(name)' (expected macos, linux or all)", usage: checkUsage, json: json)
-            }
-            platforms = (platform, false)
-        }
+        let given: CommandArguments, path: String?, only: ConfigPlatform?
+        do {
+            given = try checkSyntax.read(arguments)
+            path = try given.configPath()
+            only = try given.choice("platform", ["macos", "linux", "all"]).flatMap(ConfigPlatform.init)
+        } catch { return checkSyntax.failure(error, arguments) }
+        let json = given.has("json"), platform = only ?? .current
 
         let input = Input.read(path, environment: environment, home: home, stdin: stdin,
-                               platform: platforms.primary, otherPlatforms: platforms.others)
-        if options.flags.contains("commands") {
-            return commands(input, platform: platforms.primary, otherPlatforms: platforms.others, json: json,
-                            environment: environment)
+                               platform: platform, otherPlatforms: only == nil)
+        if given.has("commands") {
+            return commands(input, platform: platform, otherPlatforms: only == nil, json: json, environment: environment)
         }
         guard let label = input.label else {
             let searched = ConfigLoader.searchPath(environment: environment, home: home)
@@ -68,13 +59,13 @@ public enum ConfigCommands {
             return Output(status: 0, stdout: note + "\n")
         }
 
-        let diagnostics = ConfigDiagnostics.make(input.loaded, user: input.user, platform: platforms.primary,
+        let diagnostics = ConfigDiagnostics.make(input.loaded, user: input.user, platform: platform,
                                                  positions: input.positions)
         let status: Int32
         if input.loaded.hasErrors {
             status = 1
         } else if diagnostics.contains(where: { $0.severity == .error })
-                    || (options.flags.contains("strict") && diagnostics.contains(where: { $0.severity == .warning })) {
+                    || (given.has("strict") && diagnostics.contains(where: { $0.severity == .warning })) {
             status = 3
         } else {
             status = 0
@@ -114,7 +105,7 @@ public enum ConfigCommands {
         if input.loaded.hasErrors {
             let lines = input.loaded.warnings.map { "\(input.label ?? "config"): \($0)\n" }.joined()
             return json
-                ? Output(status: 1, stderr: errorJSON("unreadable", input.loaded.warnings.map(\.description).joined(separator: "; ")))
+                ? .failure(CLIError(input.loaded.warnings.map(\.description).joined(separator: "; ")), code: "unreadable", status: 1, json: true)
                 : Output(status: 1, stderr: lines)
         }
         let user = input.user ?? [:]
@@ -159,9 +150,11 @@ public enum ConfigCommands {
 
     // MARK: print-config
 
-    static let printUsage = "usage: vestal print-config [path|-] [--origins | --expanded | --templates]"
+    static let printSyntax = CommandSyntax(
+        usage: "usage: vestal print-config [path|-] [--config <path>] [--origins | --expanded | --templates]",
+        operands: 1, flags: ["origins", "expanded", "templates"], values: ["config"])
 
-    /// `vestal print-config [path|-] [--origins]`: the effective config
+    /// `vestal print-config`: the effective config
     /// (defaults and platform block merged in) as pretty JSON with sorted
     /// keys. Warnings go to stderr so stdout stays valid JSON. `--origins`
     /// prints each leaf as `pointer  value  layer` instead: which layer won.
@@ -171,12 +164,11 @@ public enum ConfigCommands {
         home: String = CommandRunner.homeDirectory(),
         stdin: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() }
     ) -> Output {
-        let options: Options
-        switch Options.parse(arguments, flags: ["origins", "expanded", "templates"], valued: ["config"]) {
-        case .success(let parsed): options = parsed
-        case .failure(let problem): return usageError(problem.message, usage: printUsage, json: false)
-        }
-        guard let path = options.path else { return usageError("give one path at most", usage: printUsage, json: false) }
+        let given: CommandArguments, path: String?
+        do {
+            given = try printSyntax.read(arguments)
+            path = try given.configPath()
+        } catch { return printSyntax.failure(error, arguments) }
         let input = Input.read(path, environment: environment, home: home, stdin: stdin,
                                platform: .current, otherPlatforms: true)
         let loaded = input.loaded
@@ -185,11 +177,11 @@ public enum ConfigCommands {
         if loaded.hasErrors {
             return Output(status: 1, stderr: warnings)
         }
-        if options.flags.contains("origins") {
+        if given.has("origins") {
             return Output(status: 0, stdout: origins(loaded.merged, user: input.user ?? [:], platform: .current),
                           stderr: warnings)
         }
-        if options.flags.contains("templates") {
+        if given.has("templates") {
             // Built-ins and the user's, each marked.
             let registry = loaded.expanded.registry
             var out: [String: AnyJSON] = [:]
@@ -200,7 +192,7 @@ public enum ConfigCommands {
             }
             return Output(status: 0, stdout: AnyJSON.object(out).canonicalText(indent: 2) + "\n", stderr: warnings)
         }
-        if options.flags.contains("expanded") {
+        if given.has("expanded") {
             return Output(status: 0, stdout: loaded.expanded.tree.canonicalText(indent: 2) + "\n", stderr: warnings)
         }
         return Output(status: 0, stdout: loaded.merged.canonicalText(indent: 2) + "\n", stderr: warnings)
@@ -233,22 +225,16 @@ public enum ConfigCommands {
 
     // MARK: schema
 
-    static let schemaUsage = "usage: vestal schema [--config <path>] [--out <file>]"
+    static let schemaSyntax = CommandSyntax(usage: "usage: vestal schema [--config <path>] [--out <file>]", values: ["config", "out"])
 
-    /// `vestal schema [--config <path>] [--out <file>]`: the JSON
-    /// Schema of the config file. `--config` adds that config's own
-    /// templates as types; a config without templates gets the same schema.
+    /// `vestal schema`: the JSON Schema of the config file. `--config` adds
+    /// that config's own templates as types; a config without templates gets
+    /// the same schema.
     public static func schema(_ arguments: [String], home: String = CommandRunner.homeDirectory()) -> Output {
-        let options: Options
-        switch Options.parse(arguments, flags: [], valued: ["config", "out"]) {
-        case .success(let parsed): options = parsed
-        case .failure(let problem): return usageError(problem.message, usage: schemaUsage, json: false)
-        }
-        guard options.positional.isEmpty else {
-            return usageError("'schema' takes no arguments besides its options", usage: schemaUsage, json: false)
-        }
+        let given: CommandArguments
+        do { given = try schemaSyntax.read(arguments) } catch { return schemaSyntax.failure(error, arguments) }
         var templates: TemplateRegistry?
-        if let config = options.values["config"] {
+        if let config = given["config"] {
             switch SourceCommands.load(config, environment: [:], home: home) {
             case .failure(let error): return Output(status: 1, stderr: "vestal: \(error)\n")
             case .success(let loaded):
@@ -257,7 +243,7 @@ public enum ConfigCommands {
             }
         }
         let text = ConfigSchema.text(templates: templates)
-        guard let out = options.values["out"] else { return Output(status: 0, stdout: text) }
+        guard let out = given["out"] else { return Output(status: 0, stdout: text) }
         let path = CommandRunner.expandTilde(out, home: home)
         do {
             try Data(text.utf8).write(to: URL(fileURLWithPath: path), options: .atomic)
@@ -303,80 +289,5 @@ public enum ConfigCommands {
             return Input(label: label, loaded: ConfigLoader.load(document, path: label, platform: platform, otherPlatforms: otherPlatforms),
                          user: parsed?.tree.objectValue, positions: parsed?.positions)
         }
-    }
-
-    // MARK: Options
-
-    /// Parsed arguments: flags (`--json`), options with a value (`--out f`
-    /// or `--out=f`) and positional arguments (`-` is one). After `--`,
-    /// everything is positional, so `check-config -- --odd-name.json` reads
-    /// that file.
-    struct Options {
-        var positional: [String] = []
-        var flags: Set<String> = []
-        var values: [String: String] = [:]
-
-        struct Problem: Error {
-            var message: String
-        }
-
-        /// The single path: positional or `--config`; `.some(nil)` for none,
-        /// nil when more than one is given.
-        var path: String?? {
-            let given = positional + (values["config"].map { [$0] } ?? [])
-            return given.count <= 1 ? .some(given.first) : nil
-        }
-
-        static func parse(_ arguments: [String], flags: Set<String>, valued: Set<String>) -> Result<Options, Problem> {
-            var options = Options()
-            var i = 0
-            while i < arguments.count {
-                let argument = arguments[i]
-                i += 1
-                if argument == "--" {
-                    options.positional += arguments[i...]
-                    break
-                }
-                guard argument.hasPrefix("--") else {
-                    options.positional.append(argument)
-                    continue
-                }
-                var name = String(argument.dropFirst(2))
-                var value: String?
-                if let equals = name.firstIndex(of: "=") {
-                    value = String(name[name.index(after: equals)...])
-                    name = String(name[..<equals])
-                }
-                if flags.contains(name) && value == nil {
-                    options.flags.insert(name)
-                } else if valued.contains(name) {
-                    if value == nil {
-                        guard i < arguments.count else { return .failure(Problem(message: "--\(name) needs a value")) }
-                        value = arguments[i]
-                        i += 1
-                    }
-                    options.values[name] = value
-                } else {
-                    let known = (flags.union(valued)).map { "--" + $0 }
-                    let hint = DidYouMean.phrase(DidYouMean.suggestions(for: "--" + name, among: known)).map { "; \($0)" } ?? ""
-                    return .failure(Problem(message: "unknown option '--\(name)'\(hint)"))
-                }
-            }
-            return .success(options)
-        }
-    }
-
-    /// Exit 2 with the message and usage on stderr, or with `--json`, the
-    /// JSON error object.
-    static func usageError(_ message: String, usage: String, json: Bool) -> Output {
-        if json { return Output(status: 2, stderr: errorJSON("usage", message)) }
-        return Output(status: 2, stderr: "vestal: \(message)\n\(usage)\n")
-    }
-
-    /// `{"error": {"code": ..., "message": ..., "suggestion": ...}}` and a newline.
-    static func errorJSON(_ code: String, _ message: String, suggestion: String? = nil) -> String {
-        var error: [String: AnyJSON] = ["code": .string(code), "message": .string(message)]
-        if let suggestion { error["suggestion"] = .string(suggestion) }
-        return AnyJSON.object(["error": .object(error)]).canonicalText() + "\n"
     }
 }

@@ -214,7 +214,7 @@ public final class RenderEngine {
     }
 
     /// See `RenderConfigModel.unknownView`.
-    public func unknownView(_ name: String) -> String? { model.unknownView(name) }
+    public func unknownView(_ name: String) -> CLIError? { model.unknownView(name) }
 
     /// Switches to `view` (and shows the dashboard's content for it).
     public func show(view: String?) {

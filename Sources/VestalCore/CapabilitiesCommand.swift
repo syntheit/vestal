@@ -2,8 +2,6 @@ import Foundation
 
 // MARK: - vestal capabilities
 //
-//   vestal capabilities [--json] [--config <path>]
-//
 // What works on this machine, for an agent deciding what to put on a
 // dashboard: the OS and UI; for each built-in source type its backend and
 // whether it works here (`system` fields this machine can't read, `media`
@@ -50,7 +48,7 @@ public enum CapabilitiesCommand {
         }
     }
 
-    static let usage = "usage: vestal capabilities [--json] [--config <path>]"
+    static let syntax = CommandSyntax(usage: "usage: vestal capabilities [--json] [--config <path>]", flags: ["json"], values: ["config"])
 
     /// "macos" or "linux" ($os in expressions).
     public static var currentOS: String { RenderPass.currentOS }
@@ -63,26 +61,16 @@ public enum CapabilitiesCommand {
         client: SourceCommands.Client,
         executable: String = CLI.executablePath
     ) -> Output {
-        var json = false
-        var configPath: String?
-        var rest = arguments[...]
-        while let argument = rest.popFirst() {
-            switch argument {
-            case "--json": json = true
-            case "--config":
-                guard let path = rest.popFirst() else { return Output(status: 2, stderr: "vestal: --config needs a path\n\(usage)\n") }
-                configPath = path
-            default: return Output(status: 2, stderr: "vestal: unknown argument '\(argument)'\n\(usage)\n")
-            }
-        }
+        let given: CommandArguments
+        do { given = try syntax.read(arguments) } catch { return syntax.failure(error, arguments) }
         let loaded: LoadedConfig
-        switch SourceCommands.load(configPath, environment: environment, home: home) {
+        switch SourceCommands.load(given["config"], environment: environment, home: home) {
         case .failure(let error): return Output(status: 1, stderr: "vestal: \(error)\n")
         case .success(let config): loaded = config
         }
         let report = gather(loaded: loaded, host: host, environment: environment, home: home, client: client,
                             executable: executable)
-        return Output(status: 0, stdout: json ? report.canonicalText(indent: 2) + "\n" : text(report))
+        return Output(status: 0, stdout: given.has("json") ? report.canonicalText(indent: 2) + "\n" : text(report))
     }
 
     // MARK: Gathering

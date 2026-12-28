@@ -2,9 +2,6 @@ import Foundation
 
 // MARK: - vestal subscribe
 //
-//   vestal subscribe [--view <name>] [--while-hidden] [--role ui|observer|control]
-//                    [--control] [--minor <n>] [--input]
-//
 // The reference client of the subscribe protocol, and a debugging tool:
 // connects to the running instance and prints every message it sends
 // (hello, snapshot, patch, visibility, effect, error) as one JSON line, until
@@ -28,44 +25,23 @@ public enum SubscribeCommand {
         public init() {}
     }
 
-    public static let usage = """
-        usage: vestal subscribe [--view <name>] [--while-hidden] [--role ui|observer|control] [--control]
-                                [--minor <n>] [--input]
-        """
+    static let syntax = CommandSyntax(
+        usage: """
+            usage: vestal subscribe [--view <name>] [--while-hidden] [--role ui|observer|control] [--control]
+                                    [--minor <n>] [--input]
+            """,
+        flags: ["while-hidden", "control", "input"], values: ["view", "role", "minor"])
 
-    public static func parse(_ arguments: [String]) -> Result<Options, SourceError> {
+    public static func parse(_ arguments: [String]) throws(CLIError) -> Options {
+        let given = try syntax.read(arguments)
         var options = Options()
-        var rest = arguments[...]
-        func value(_ flag: String) throws -> String {
-            guard let v = rest.popFirst() else { throw SourceError("\(flag) needs a value") }
-            return v
-        }
-        do {
-            while let argument = rest.popFirst() {
-                switch argument {
-                case "--view": options.view = try value(argument)
-                case "--while-hidden": options.whileHidden = true
-                case "--role":
-                    let role = try value(argument)
-                    guard ["ui", "observer", "control"].contains(role) else {
-                        throw SourceError("--role: '\(role)' is not ui, observer or control")
-                    }
-                    options.role = role
-                case "--control": options.control = true
-                case "--minor":
-                    let text = try value(argument)
-                    guard let minor = Int(text), minor >= 0 else { throw SourceError("--minor: not a whole number: '\(text)'") }
-                    options.minor = minor
-                case "--input": options.input = true
-                default: throw SourceError("unknown argument '\(argument)'")
-                }
-            }
-        } catch let error as SourceError {
-            return .failure(error)
-        } catch {
-            return .failure(SourceError("\(error)"))
-        }
-        return .success(options)
+        options.view = given["view"]
+        options.whileHidden = given.has("while-hidden")
+        options.role = try given.choice("role", ["ui", "observer", "control"]) ?? options.role
+        options.control = given.has("control")
+        options.minor = try given.value("minor", "a whole number, 0 or more", CommandArguments.count) ?? options.minor
+        options.input = given.has("input")
+        return options
     }
 
     /// The `subscribe` request for `options`.
@@ -90,10 +66,7 @@ public enum SubscribeCommand {
         readInput: @escaping @Sendable () -> String? = { Swift.readLine() }
     ) -> Output {
         let options: Options
-        switch parse(arguments) {
-        case .failure(let error): return Output(status: 2, stderr: "vestal: \(error.description)\n\(usage)\n")
-        case .success(let parsed): options = parsed
-        }
+        do { options = try parse(arguments) } catch { return syntax.failure(error, arguments) }
         let stream: IPCStream
         do {
             stream = try IPCClient.openStream(request(options), paths: paths)

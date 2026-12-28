@@ -156,14 +156,14 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "bench-render" {
 #endif
 
 switch CLI.parse(Array(CommandLine.arguments.dropFirst())) {
-case .usageError(let message):
-    emit(CLI.Output(status: 2, stderr: "vestal: \(message)\n\(CLI.usage)\n"))
+case .failure(let output):
+    emit(output)
 
 case .command(.version):
     emit(CLI.Output(status: 0, stdout: "vestal \(BuildInfo.build)\n"))
 
-case .command(.help):
-    emit(CLI.Output(status: 0, stdout: CLI.usage + "\n"))
+case .command(.help(let text)):
+    emit(CLI.Output(status: 0, stdout: text + "\n"))
 
 case .command(.checkConfig(let arguments)):
     emit(ConfigCommands.checkConfig(arguments))
@@ -230,8 +230,7 @@ case .command(.icons(let arguments)):
     emit(IconsCommand.run(arguments))
 
 case .command(.subscribe(let arguments)):
-    if case .success(let options) = SubscribeCommand.parse(arguments), let view = options.view,
-       let failure = CLI.checkView(view) {
+    if let view = try? SubscribeCommand.parse(arguments).view, let failure = CLI.checkView(view) {
         emit(failure)
     }
     emit(SubscribeCommand.run(arguments, write: { FileHandle.standardOutput.write(Data($0.utf8)) }))

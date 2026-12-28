@@ -325,7 +325,7 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(usage.status, 2)
         XCTAssertEqual(usage.stdout, "")
         XCTAssertEqual(usage.stderr,
-                       #"{"error":{"code":"usage","message":"unknown option '--platfrom'; did you mean \"--platform\"?"}}"# + "\n")
+                       #"{"error":{"code":"usage","message":"unknown option '--platfrom'","suggestion":"--platform"}}"# + "\n")
     }
 
     /// `--` ends the options, so a path that looks like one still works.

@@ -5,13 +5,6 @@ import Glibc
 
 // MARK: - vestal screenshot
 //
-//   vestal screenshot <out.png> [--view <name>] [--config <path>|-]
-//                     [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]...
-//                     [--size <w>x<h>] [--scale <n>] [--background solid|transparent]
-//                     [--background-time <seconds>]
-//                     [--frames <file.json>] [--allow-commands] [--no-network] [--json]
-//   vestal screenshot --frames <file.json> -        frames only, no PNG
-//
 // The render model is built exactly as `vestal render` builds it (same
 // config, data modes, `--at` and `--press`), then drawn offscreen by this
 // build's own renderer: SwiftUI's ImageRenderer on macOS (no window, no
@@ -36,96 +29,55 @@ public enum ScreenshotCommand {
     /// status out (MacRenderFileCommand, VestalLinux's RenderFileCommand).
     public typealias Renderer = ([String]) -> Int32
 
-    public struct Options: Equatable, Sendable {
-        public var render = RenderCommands.Options()
-        public var output: String?
+    public struct Options: Sendable {
+        public var render: RenderCommands.Options
+        /// `-` for none.
+        public var output: String
         public var size: (Double, Double)?
         public var scale: Double?
         public var transparent = false
         public var backgroundTime: Double?
         public var frames: String?
-        public var json = false
-
-        public init() {}
-
-        public static func == (a: Options, b: Options) -> Bool {
-            a.render == b.render && a.output == b.output && a.size?.0 == b.size?.0 && a.size?.1 == b.size?.1
-                && a.scale == b.scale && a.transparent == b.transparent
-                && a.backgroundTime == b.backgroundTime && a.frames == b.frames && a.json == b.json
-        }
     }
 
-    public static let usage = """
-        usage: vestal screenshot <out.png> [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>]
-                                 [--at <time>] [--press <key>]... [--size <w>x<h>] [--scale <n>]
-                                 [--background solid|transparent] [--background-time <seconds>]
-                                 [--frames <file.json>] [--allow-commands] [--no-network] [--json] [--strict]
-        """
+    static let syntax = CommandSyntax(
+        usage: """
+            usage: vestal screenshot <out.png|-> [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>]
+                                     [--at <time>] [--press <key>]... [--size <w>x<h>] [--scale <n>]
+                                     [--background solid|transparent] [--background-time <seconds>]
+                                     [--frames <file.json>] [--json] [--strict] [--allow-commands] [--no-network]
+                                     [--timeout <duration>]
+            """,
+        operands: 1, flags: RenderCommands.dataFlags.union(["json", "strict"]),
+        values: RenderCommands.dataValues.union(["size", "scale", "background", "background-time", "frames"]))
 
     /// `--background-time`'s value: seconds, 0 to a million.
     public static func backgroundTime(_ text: String) -> Double? {
         Double(text).flatMap { $0 >= 0 && $0 < 1_000_000 ? $0 : nil }
     }
 
-    public static func parse(_ arguments: [String]) -> Result<Options, SourceError> {
-        var options = Options()
-        var renderArguments: [String] = []
-        var rest = arguments[...]
-        func value(_ flag: String) throws -> String {
-            guard let v = rest.popFirst() else { throw SourceError("\(flag) needs a value") }
-            return v
-        }
-        do {
-            while let argument = rest.popFirst() {
-                switch argument {
-                case "--size":
-                    let text = try value(argument)
-                    let parts = text.split(separator: "x").compactMap { Double($0) }
-                    guard parts.count == 2, parts.allSatisfy({ $0 >= 1 && $0 <= 20_000 }) else {
-                        throw SourceError("--size: expected <width>x<height> in points, like 1512x982")
-                    }
-                    options.size = (parts[0], parts[1])
-                case "--scale":
-                    let text = try value(argument)
-                    guard let scale = Double(text), scale > 0, scale <= 8 else { throw SourceError("--scale: a number from 0 to 8") }
-                    options.scale = scale
-                case "--background":
-                    switch try value(argument) {
-                    case "solid": options.transparent = false
-                    case "transparent": options.transparent = true
-                    case let other: throw SourceError("--background: '\(other)' is not solid or transparent")
-                    }
-                case "--background-time":
-                    guard let seconds = backgroundTime(try value(argument)) else { throw SourceError("--background-time takes seconds") }
-                    options.backgroundTime = seconds
-                case "--frames": options.frames = try value(argument)
-                case "--json": options.json = true
-                case "--format": throw SourceError("--format is for `vestal render`")
-                case "--view", "--config", "--data", "--at", "--press", "--timeout":
-                    renderArguments += [argument, try value(argument)]
-                case "--cached", "--fetch", "--allow-commands", "--no-network", "--strict":
-                    renderArguments.append(argument)
-                case "-" where options.output == nil:
-                    options.output = "-"
-                default:
-                    guard options.output == nil, !argument.hasPrefix("-") else {
-                        throw SourceError("unknown argument '\(argument)'")
-                    }
-                    options.output = argument
-                }
-            }
-        } catch let error as SourceError {
-            return .failure(error)
-        } catch {
-            return .failure(SourceError("\(error)"))
-        }
-        guard let output = options.output else { return .failure(SourceError("give the PNG's path (or - with --frames)")) }
-        if output == "-" && options.frames == nil { return .failure(SourceError("- (no PNG) needs --frames")) }
-        switch RenderCommands.parse(renderArguments) {
-        case .failure(let error): return .failure(error)
-        case .success(let parsed): options.render = parsed
-        }
-        return .success(options)
+    /// `--scale`'s value: above 0, at most 8.
+    static func scale(_ text: String) -> Double? {
+        Double(text).flatMap { $0 > 0 && $0 <= 8 ? $0 : nil }
+    }
+
+    private static func size(_ text: String) -> (Double, Double)? {
+        let parts = text.split(separator: "x").compactMap { Double($0) }
+        guard parts.count == 2, parts.allSatisfy({ $0 >= 1 && $0 <= 20_000 }) else { return nil }
+        return (parts[0], parts[1])
+    }
+
+    public static func parse(_ arguments: [String]) throws(CLIError) -> Options {
+        let given = try syntax.read(arguments)
+        guard let output = given.operands.first else { throw CLIError("give the PNG's path (or - with --frames)") }
+        if output == "-", !given.has("frames") { throw CLIError("- (no PNG) needs --frames") }
+        return Options(
+            render: try RenderCommands.Options(given), output: output,
+            size: try given.value("size", "<width>x<height> in points, like 1512x982", size),
+            scale: try given.value("scale", "a number from 0 to 8", scale),
+            transparent: try given.choice("background", ["solid", "transparent"]) == "transparent",
+            backgroundTime: try given.value("background-time", "a number of seconds", backgroundTime),
+            frames: given["frames"])
     }
 
     public static func run(
@@ -139,13 +91,10 @@ public enum ScreenshotCommand {
         fixedSize: Bool = true
     ) -> Output {
         let options: Options
-        switch parse(arguments) {
-        case .failure(let error): return Output(status: 2, stderr: "vestal: \(error.description)\n\(usage)\n")
-        case .success(let parsed): options = parsed
-        }
+        do { options = try parse(arguments) } catch { return syntax.failure(error, arguments) }
         if !fixedSize, options.size != nil || options.scale != nil || options.transparent {
-            return Output(status: 2, stderr: "vestal: --size, --scale and --background are macOS-only: "
-                          + "on Linux the screenshot is the screen as the GTK UI draws it\n")
+            return syntax.failure(CLIError("--size, --scale and --background are macOS-only: "
+                                               + "on Linux the screenshot is the screen as the GTK UI draws it"), arguments)
         }
         guard let renderer, unsupported == nil else {
             return Output(status: 5, stderr: "vestal: screenshot is not supported here: \(unsupported ?? "this build has no renderer")\n")
@@ -171,7 +120,7 @@ public enum ScreenshotCommand {
         guard let data = try? RenderJSON.encoder.encode(built.snapshot), (try? data.write(to: model)) != nil else {
             return Output(status: 1, stderr: "vestal: could not write the render model to \(model.path)\n")
         }
-        let png = options.output == "-" ? nil : absolute(options.output!)
+        let png = options.output == "-" ? nil : absolute(options.output)
         let frames = options.frames.map(absolute) ?? scratch.appendingPathComponent("frames.json").path
         var args = [model.path, "--frames", frames]
         if let png { args += ["--screenshot", png] }
@@ -213,7 +162,7 @@ public enum ScreenshotCommand {
             notes += "vestal: \(clipped) clipped and \(truncated) truncated nodes"
                 + (options.frames == nil ? "; --frames lists them" : " (see \(frames))") + "\n"
         }
-        if options.json {
+        if options.render.json {
             let report = AnyJSON.object([
                 "path": png.map(AnyJSON.string) ?? .null,
                 "width": width.map(AnyJSON.double) ?? .null,
