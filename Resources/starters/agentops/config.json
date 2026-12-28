@@ -27,7 +27,8 @@
     "agents": {
       "type": "file",
       "path": "~/.local/state/vestal/agents.json",
-      "refresh": "10s"
+      "refresh": "10s",
+      "watch": true
     },
     "calendar": {
       "type": "calendar",

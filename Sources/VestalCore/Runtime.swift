@@ -21,11 +21,11 @@ import Foundation
 //
 // A job is due when it isn't running, it may run now and its interval has
 // passed; `calendar` and `astro` also once the local day of their last start
-// is over, and `media` and the system's calendar as soon as the platform says
-// that they changed (`followedJobs`). After an error it waits 60 s, twice as
-// long after each further one up to 15 minutes, but never longer than the
-// interval, ±10% jitter; showing the dashboard tries again at once. It never
-// asks before a server's Retry-After.
+// is over, and `media`, the system's calendar and a file with `watch` as soon
+// as something says that they changed (`followedJobs`). After an error it waits
+// 60 s, twice as long after each further one up to 15 minutes, but never longer
+// than the interval, ±10% jitter; showing the dashboard tries again at once. It
+// never asks before a server's Retry-After.
 // One timer sleeps until the next job is due. A finished job, `setVisible`
 // and `apply` re-plan at once.
 //
@@ -406,28 +406,36 @@ public final class AppRuntime {
         if started { startDueJobs() }
     }
 
-    /// The jobs whose changes the platform tells about, if it can: `media`
-    /// while the dashboard is shown, the system's calendar hidden or not.
+    /// The jobs whose changes something tells about, if it can: `media` while
+    /// the dashboard is shown, the system's calendar hidden or not, and a
+    /// watched file while it may be read.
     private func followedJobs() -> [Job] {
         guard started, !stopped else { return [] }
         return jobs.keys.sorted().compactMap { jobs[$0] }.filter {
-            $0.problem == nil && $0.wanted && ($0.source.type == "media" ? isVisible : $0.source.readsSystemCalendar)
+            guard $0.problem == nil, $0.wanted else { return false }
+            switch $0.source.type {
+            case "media": return isVisible
+            case "file": return $0.source.isWatched && (isVisible || !$0.source.isVisibleOnly)
+            default: return $0.source.readsSystemCalendar
+            }
         }
     }
 
     private func syncFollow() {
-        let sources = followedJobs().map(\.source)
+        let jobs = followedJobs(), sources = jobs.map(\.source)
         guard sources != followed else { return }
+        // A file may have changed while nobody watched it.
+        for job in jobs where job.source.isWatched && !followed.contains(job.source) { job.changed = true }
         followed = sources
-        fetcher.follow(sources) { [weak self] type in
+        fetcher.follow(sources) { [weak self] changed in
             guard let self else { return }
-            Task { @MainActor in self.sourcesChanged(type) }
+            Task { @MainActor in self.sourcesChanged(changed) }
         }
     }
 
-    /// What the followed sources of `type` read changed: they are due.
-    private func sourcesChanged(_ type: String) {
-        for job in followedJobs() where job.source.type == type { job.changed = true }
+    /// What these followed sources read changed: they are due.
+    private func sourcesChanged(_ changed: [SourceConfig]) {
+        for job in followedJobs() where changed.contains(job.source) { job.changed = true }
         replan()
     }
 

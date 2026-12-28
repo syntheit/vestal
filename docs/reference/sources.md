@@ -159,6 +159,7 @@ A draft config (`--config` naming another file than the running instance's) neve
 |---|---|---|
 | `path` | required | A file, or a directory of `.json` files. A leading `~/` expands. |
 | `parse` | `json` | `json`, `raw`, `lines`, `feed`, `exists` or `checklist`. `exists` gives `{"exists": true, "modified": 1790000000}` and never fails. The others fail while the file is missing. |
+| `watch` | `false` | `true`: also read the file a moment after it changes, or is first written, at most five times a second. `refresh` stays as the fallback, for a network drive that doesn't tell of changes, so it can be long. A `path` that reads `$secrets` is not watched, only read every `refresh`. A `visible` source is watched while it is shown and read again on show. |
 
 `checklist` reads a markdown task list (the `todoFile` preset, `vestal docs preset/todoFile`):
 
@@ -169,7 +170,7 @@ A draft config (`--config` naming another file than the running instance's) neve
 
 An item is a line `- [ ] text` or `- [x] text` (also `*`, `+` and `1.` markers; the bracket must be followed by a space). `line` counts from 1, `section` is the nearest `#` heading above it and `sections` every heading it sits under, outermost first. Items inside code fences are skipped. `size` and `hash` (SHA-256 of the file, hex) identify the file as it was read: the `toggleTodo` action refuses a file that no longer matches them.
 
-A directory with `parse` `json` reads every `*.json` file in it (at most 500, by file name; hidden files and anything else are skipped) into a list of their contents. An object gets `_file` (the name without `.json`) and `_modified` (seconds since 1970) added, unless it has them; a file that is not valid JSON, such as one being written, is skipped. One small file per job or per transfer, each written by its own script, is the pattern (`backups`, `transfers`: `vestal docs presets`). Write to a name that does not end in `.json` and `mv` it into place so a half-written file is never read.
+A directory with `parse` `json` reads every `*.json` file in it (at most 500, by file name; hidden files and anything else are skipped) into a list of their contents. An object gets `_file` (the name without `.json`) and `_modified` (seconds since 1970) added, unless it has them; a file that is not valid JSON, such as one being written, is skipped. One small file per job or per transfer, each written by its own script, is the pattern (`backups`, `transfers`: `vestal docs presets`). Write to a name that does not end in `.json` and `mv` it into place so a half-written file is never read. With `watch`, macOS notices only files that are moved into the directory, created or deleted at once; one written in place waits for `refresh`.
 
 ### `calendar`
 

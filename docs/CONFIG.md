@@ -289,6 +289,7 @@ Text in a source definition (`url`, `also`, `argv`, `env`, `headers`, `path`, `i
 |---|---|---|---|
 | `path` | text | required | A file, or a directory of `.json` files; a leading `~/` expands. A directory is read as a list of the files' contents, sorted by name (at most 500; an object gets `_file`, the name without `.json`, and `_modified`, seconds since 1970; a file that is not valid JSON is skipped). |
 | `parse` | string | `"json"` | As for `http`, plus `"exists"`: `{"exists": true, "modified": <seconds since 1970>}` or `{"exists": false, "modified": null}`, which never fails; and `"checklist"` (below). The other modes fail when the file is missing. |
+| `watch` | boolean | `false` | `true`: also read the file as soon as it changes; `refresh` stays as the fallback. |
 
 `"checklist"` reads a markdown task list as `{path, size, hash, modified, items}`, each item `{line, text, done, indent, section, sections}`: the lines `- [ ] text` and `- [x] text` (also `*`, `+` and `1.` markers), `section` being the nearest `#` heading above and `sections` all of them, outermost first. Code fences are skipped. `size` and `hash` (SHA-256, hex) identify the file as read, which the [`toggleTodo` action](#actions) checks before it ticks a task off. The [`todoFile`](#todofile) preset draws it.
 

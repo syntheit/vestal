@@ -402,7 +402,6 @@ final class ResidentTests: XCTestCase {
         XCTAssertEqual(loader.calls, 1)
     }
 
-    #if os(Linux)
     // With the real watcher and files.
 
     /// A resident on `path`, or on the default config path.
@@ -410,7 +409,7 @@ final class ResidentTests: XCTestCase {
     private func makeWatching(_ path: String? = nil, load: @escaping () -> LoadedConfig) -> (Resident, FakeSurface) {
         let surface = FakeSurface(), loaded = load()
         let resident = Resident(loaded: loaded, runtime: AppRuntime(config: loaded.config, fetcher: FakeFetcher(), cache: nil),
-                                surface: surface, watcher: InotifyConfigWatcher(), reloadDelay: 0.05, load: load,
+                                surface: surface, watcher: PathWatcher(), reloadDelay: 0.05, load: load,
                                 watchedPath: { path ?? ConfigLoader.watchedPath() })
         surface.keep(resident)
         return (resident, surface)
@@ -495,7 +494,6 @@ final class ResidentTests: XCTestCase {
         try write("f1", to: dir + "/vestal/config.json")
         await waitUntil { resident.loaded.config.hotkey == "f1" }
     }
-    #endif
 
     // MARK: Shutdown
 

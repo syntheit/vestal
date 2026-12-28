@@ -443,6 +443,8 @@ public enum SchemaRegistry {
             SchemaKey("parse", .oneOf(SourceConfig.fileParseModes), default: .string("json"), examples: [.string("exists")],
                       "As for http, plus exists: {exists, modified}, which never fails; and checklist: a markdown file's task list "
                       + "as {path, size, hash, items: [{line, text, done, section}]} (vestal docs source/file)."),
+            SchemaKey("watch", .boolean, examples: [.bool(true)],
+                      "true: also read it as soon as it changes, or is first written; `refresh` stays as the fallback."),
         ] + common("30s", "always")),
         SchemaEntityType("timer",
                          "A pomodoro timer that keeps its state in the running vestal: focus and break lengths, rounds, a task label.", keys: [

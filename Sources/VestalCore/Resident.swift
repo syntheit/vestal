@@ -84,8 +84,7 @@ public protocol GestureRegistrar: AnyObject {
     func register(_ name: String?, handler: GestureHandler?) -> String?
 }
 
-/// Says when the config file may have changed (DispatchSource on macOS,
-/// inotify on Linux).
+/// Says when the config file may have changed (`PathWatcher`).
 @MainActor
 public protocol ConfigWatcher: AnyObject {
     /// Watches `path`, which may not exist yet, and its directory, instead
@@ -177,7 +176,7 @@ public final class Resident {
         registerGesture()
         let path = watchedPath()
         if watcher != nil, path == ConfigLoader.searchPath() {
-            // A first config is noticed only in a directory that exists.
+            // Without it a folder above is watched, on macOS for any change.
             try? FileManager.default.createDirectory(
                 atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
         }

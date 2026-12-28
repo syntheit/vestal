@@ -225,7 +225,7 @@ public struct ConfigReach {
     }
 
     private mutating func add(_ source: SourceConfig, at place: [String], _ owner: String, _ demand: String) {
-        let when = ", every \(source.refresh)" + (source.isVisibleOnly ? demand : ", shown or hidden")
+        let when = ", every \(source.refresh)" + (source.isWatched ? " and when it changes" : "") + (source.isVisibleOnly ? demand : ", shown or hidden")
         func at(_ field: String) -> [String] { pointer(place, field) }
         if let argv = source.program, !argv.isEmpty {
             let isFallback = source.type == "claude" && source.backend != "cli"
