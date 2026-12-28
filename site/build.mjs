@@ -279,7 +279,7 @@ async function askTranscript(a, s) {
     let cmd, out, cut = CUT;
     if (st.docs) {
       cmd = `vestal docs ${st.docs}`;
-      out = (await vestal(["docs", st.docs])).stdout;
+      out = (await vestal(["docs", ...st.docs.split(" ")])).stdout;
     } else if (st.shape || st.fetch) {
       const name = st.shape || st.fetch;
       const def = sources[name];
