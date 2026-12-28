@@ -493,7 +493,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 | `matrix` | `text`, `cells` (`dots`; `segments`), `size` (84), `color` (`cyan`), `offColor` | A dot matrix or seven-segment display of the text; unlit cells faintly visible. |
 | `moon` | `phase` (0 new, 0.5 full, 1 new; an expression), `size` (22), `color` (`#e8e4d4`), `trackColor` (`text` at 8%) | The moon's phase: the lit part of a disc, right side while waxing, left while waning. |
 
-Formats (`format` on `text`, `stat`, `keyValue` items and table columns) are shorthands for the vestal functions: `int`, `number`, `fixed:N`, `percent`, `percent:N`, `thousands`, `thousands:N`, `compact`, `bytes`, `rate`, `duration`, `duration:N`, `uptime`, `relative`, `startsIn`, `time:<ICU pattern>` (such as `time:HH:mm`), `localized:<ICU skeleton>`. Anything else needs `text` with `{{ … }}`.
+Formats (`format` on `text`, `stat`, `keyValue` items and table columns) are shorthands for the vestal functions, such as `fixed:1`, `percent`, `bytes`, `relative` or `time:HH:mm`: [functions.md](reference/functions.md#formatting) (`vestal docs functions`) lists them. Anything else needs `text` with `{{ … }}`.
 
 ### Built-in templates for common shapes
 

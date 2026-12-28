@@ -41,8 +41,9 @@ public indirect enum SchemaType: Equatable, Sendable {
     /// One of these strings (any when there are none), or an object of the named shape.
     case nameOrShape([String], String)
     case list(SchemaType)
-    /// One value, or a list of them.
-    case listOrOne(SchemaType)
+    /// One value, or a list of what may be another type.
+    case oneOrList(SchemaType, of: SchemaType)
+    static func listOrOne(_ type: SchemaType) -> SchemaType { .oneOrList(type, of: type) }
     /// An object with free keys, every value of this type.
     case map(SchemaType)
     /// A shape declared in `SchemaRegistry.shapes`, by name.
@@ -51,6 +52,16 @@ public indirect enum SchemaType: Equatable, Sendable {
     case source, widget
     /// A `platform` block: any top-level key except `platform`.
     case layer
+    /// A color, an icon, a font weight and the `format` of a number or a time.
+    case color, icon, weight, format
+    /// A number, a size by name (`TextStyle.size`) or one of these words.
+    case size([String])
+    /// A size, or four: top, right, bottom, left.
+    case padding
+    /// One of these values.
+    case values([AnyJSON])
+    /// An array written out, where an expression may give one.
+    case rows
     /// Any JSON value.
     case any
 }
@@ -253,7 +264,7 @@ public enum SchemaRegistry {
         SchemaShape("background", "A library background with parameters; theme.background takes this or just a name.", keys: [
             SchemaKey("type", .oneOf(Backgrounds.names), required: true, since: "0.4", examples: [.string("mesh")],
                       "Which background."),
-            SchemaKey("colors", .list(.string), since: "0.4", examples: [.array([.string("#1e2a62"), .string("purple")])],
+            SchemaKey("colors", .list(.color), since: "0.4", examples: [.array([.string("#1e2a62"), .string("purple")])],
                       "mesh (and artmesh without artwork): up to four colors (hex or palette names); fewer repeat."),
             SchemaKey("source", .sourceName, since: "0.4", examples: [.string("system")],
                       "load, weather, artmesh: the source value, condition and artwork read. Default: system, weather, media."),
@@ -304,7 +315,7 @@ public enum SchemaRegistry {
                       "Space between root children (presets set their own spaceBefore)."),
             SchemaKey("align", .oneOf(["start", "center", "end", "stretch"]), default: .string("center"), since: "0.4",
                       examples: [.string("stretch")], "Cross-axis alignment of root children."),
-            SchemaKey("padding", .any, default: .int(48), since: "0.4", examples: [.int(32), .array([.int(24), .int(48), .int(24), .int(48)])],
+            SchemaKey("padding", .padding, default: .int(48), since: "0.4", examples: [.int(32), .array([.int(24), .int(48), .int(24), .int(48)])],
                       "Inside maxWidth: a number, or [top, right, bottom, left]."),
             SchemaKey("maxWidth", .number, default: .int(680), since: "0.4", examples: [.int(1100)],
                       "The root is at most this wide, centered on screen."),
@@ -344,7 +355,7 @@ public enum SchemaRegistry {
                       + "A legacy path, never jq."),
             SchemaKey("picks", .shape("picks"), examples: [.object(["buy": .string("compra"), "sell": .string("venta")])],
                       "Paths of two values, shown as buy / sell."),
-            SchemaKey("format", .string, examples: [.string("decimal"), .string("thousands")],
+            SchemaKey("format", .format, examples: [.string("decimal"), .string("thousands")],
                       "decimal (alias %.2f): two decimals. integer: the same as int. Or a format name of text, such as int, fixed:N, thousands or percent. "
                       + "Absent, or a value it can't format: as is."),
         ]),

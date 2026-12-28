@@ -228,50 +228,34 @@ struct V04Checker: ConfigFindings {
     @discardableResult
     mutating func common(_ w: [String: AnyJSON], path: String, scope outer: Scope, inTemplate: Bool) -> Scope {
         var scope = outer
-        switch w["source"] {
-        case .string(let name)? where !inTemplate:
-            unknownName(name, "source", among: sourceNames, "\(path).source", severity: .error)
-        case .object?:
-            inlineSource(w["source"]!, path: "\(path).source", scope: outer, inTemplate: inTemplate)
-        default:
-            break
-        }
-        expr(w["input"], path: "\(path).input", scope: scope)
-        if case .object(let vars)? = w["vars"] {
-            for name in vars.keys.sorted() where ExprEnvironment.reservedVariables.contains(name) {
-                add(.invalidValue, "\(path).vars.\(name)", "\"\(name)\" is a reserved variable name; rename it",
-                    code: "invalid-value", severity: .error)
+        for key in SchemaRegistry.commonWidgetKeys {
+            guard let value = w[key.name], value != .null else { continue }
+            let path = "\(path).\(key.name)"
+            switch (key.name, value) {
+            case ("source", .string(let name)):
+                if !inTemplate { unknownName(name, "source", among: sourceNames, path, severity: .error) }
+            case ("source", .object):
+                inlineSource(value, path: path, scope: outer, inTemplate: inTemplate)
+            case ("source", _):
+                check(value, .sourceName, path)
+            case ("vars", .object(let vars)):
+                for name in vars.keys.sorted() where ExprEnvironment.reservedVariables.contains(name) {
+                    add(.invalidValue, "\(path).\(name)", "\"\(name)\" is a reserved variable name; rename it",
+                        code: "invalid-value", severity: .error)
+                }
+                scope = scope.adding(vars.keys)
+                for name in vars.keys.sorted() { expr(vars[name], path: "\(path).\(name)", scope: scope) }
+            case ("loading", .object):
+                widget(value, path: path, scope: scope, inTemplate: inTemplate)
+            case ("loading", _):
+                oneOf(value.stringValue ?? value.canonicalText(), path, ["hide", "show", "a widget"])
+            case ("action", _):
+                action(value, path: path, scope: scope, inTemplate: inTemplate)
+            default:
+                field(value, key, path: path, scope: scope, inTemplate: inTemplate)
+                if key.name == "key", case .string(let name) = value { keyName(name, path: path, allowAuto: true) }
             }
-            let withVars = scope.adding(vars.keys)
-            for name in vars.keys.sorted() {
-                expr(vars[name], path: "\(path).vars.\(name)", scope: withVars)
-            }
-            scope = withVars
         }
-        if case .string? = w["when"] { expr(w["when"], path: "\(path).when", scope: scope) }
-        if case .object(let loading)? = w["loading"] {
-            widget(.object(loading), path: "\(path).loading", scope: scope, inTemplate: inTemplate)
-        } else if case .string(let mode)? = w["loading"], !["hide", "show"].contains(mode) {
-            add(.invalidValue, "\(path).loading", "unknown value \"\(mode)\" (expected hide, show or a widget)")
-        }
-        style(w["style"], path: "\(path).style", scope: scope, inTemplate: inTemplate)
-        for key in SchemaRegistry.commonWidgetKeys where key.computed && !["background", "key"].contains(key.name) {
-            literal(w[key.name], path: "\(path).\(key.name)", scope: scope)
-        }
-        color(w["background"], path: "\(path).background", scope: scope, inTemplate: inTemplate)
-        if case .object(let border)? = w["border"], !(inTemplate && Expander.parameterReference(.object(border)) != nil) {
-            unknownKeys(border, ["color", "width"], "\(path).border", for: "border")
-            color(border["color"], path: "\(path).border.color", scope: scope, inTemplate: inTemplate)
-            literal(border["width"], path: "\(path).border.width", scope: scope)
-        }
-        if let action = w["action"] { self.action(action, path: "\(path).action", scope: scope, inTemplate: inTemplate) }
-        switch w["key"] {
-        case .string(let key)?: keyName(key, path: "\(path).key", allowAuto: true)
-        case let other?: literal(other, path: "\(path).key", scope: scope)
-        case nil: break
-        }
-        text(w["keyHint"], path: "\(path).keyHint", scope: scope)
-        text(w["alt"], path: "\(path).alt", scope: scope)
         return scope
     }
 
@@ -281,66 +265,100 @@ struct V04Checker: ConfigFindings {
         let keys = SchemaRegistry.widgetKeys(type)
         unknownKeys(w.filter { $0.key != "type" && !WidgetTypes.internalKeys.contains($0.key) }, keys.map(\.name), path, for: "\(type.name) widgets")
         let scope = common(w, path: path, scope: outer, inTemplate: inTemplate)
-        let own = type.keys
-        for key in own {
-            guard let value = w[key.name] else { continue }
-            let fieldPath = "\(path).\(key.name)"
+        for key in type.keys {
+            // An icon named "" is none.
+            guard let value = w[key.name], key.type != .icon || value != .string("") else {
+                if key.required {
+                    add(.missingKey, path, "missing \"\(key.name)\", which \(type.name) needs",
+                        code: "missing-required", severity: .warning)
+                }
+                continue
+            }
+            let fieldPath = "\(path).\(key.name)", first = warnings.count
             switch key.name {
-            case "children":
-                if case .array(let children) = value {
-                    for (i, child) in children.enumerated() {
-                        if inTemplate, Expander.parameterReference(child) != nil { continue }
-                        widget(child, path: "\(fieldPath)[\(i)]", scope: scope, inTemplate: inTemplate)
-                    }
-                }
-            case "row":
-                widget(value, path: fieldPath, scope: rowScope(scope), inTemplate: inTemplate)
-            case "default", "center":
+            case "empty" where value.objectValue != nil:
                 widget(value, path: fieldPath, scope: scope, inTemplate: inTemplate)
-            case "cases":
-                if case .object(let cases) = value {
-                    for name in cases.keys.sorted() {
-                        widget(cases[name]!, path: "\(fieldPath).\(name)", scope: scope, inTemplate: inTemplate)
-                    }
-                }
-            case "empty":
-                if case .object = value { widget(value, path: fieldPath, scope: scope, inTemplate: inTemplate) }
-                else { text(value, path: fieldPath, scope: scope) }
-            case "items":
-                if type.name == "keyValue" {
-                    keyValueItems(value, path: fieldPath, scope: scope, inTemplate: inTemplate)
-                } else if case .string = value {
-                    expr(value, path: fieldPath, scope: scope)
-                }
-            case "columns" where type.name == "table":
-                tableColumns(value, path: fieldPath, scope: scope, inTemplate: inTemplate)
-            case "rowId":
-                expr(value, path: fieldPath, scope: rowScope(scope))
+            case "items" where type.name == "keyValue":
+                keyValueItems(value, key, path: fieldPath, scope: scope, inTemplate: inTemplate)
             case "rowAction":
                 action(value, path: fieldPath, scope: rowScope(scope), inTemplate: inTemplate)
-            case "name" where type.name == "icon", "icon" where type.name == "text":
-                icon(value, path: fieldPath, scope: scope)
-            case "labelStyle", "textStyle", "valueStyle":
-                style(value, path: fieldPath, scope: scope, inTemplate: inTemplate)
             case "from", "to":
                 timelineTime(value, path: fieldPath, scope: scope)
-            case "color", "trackColor", "overlayColor", "iconColor", "fill", "nowColor", "faceColor", "secondsColor", "pivotColor",
-                 "tileColor", "dotColor":
-                color(value, path: fieldPath, scope: scope.adding(["value"]), inTemplate: inTemplate)
+            case "steps":
+                steps(value, path: fieldPath, scope: scope, inTemplate: inTemplate)
+            case "src" where value.stringValue == nil && !ComputedValue.isExpression(value):
+                if !(inTemplate && containsParameter(value)) { check(value, .string, fieldPath) }
             default:
-                switch key.kind {
-                case .expr:
-                    if case .string = value { expr(value, path: fieldPath, scope: scope) }
-                    else { literal(value, path: fieldPath, scope: scope) }
-                case .text:
-                    text(value, path: fieldPath, scope: scope)
-                case .literal:
-                    literal(value, path: fieldPath, scope: scope)
-                }
+                field(value, key, path: fieldPath, scope: ["row", "rowId"].contains(key.name) ? rowScope(scope) : scope, inTemplate: inTemplate)
             }
+            if key.name == "scale", let colors = value.arrayValue, colors.count != 2 {
+                add(.invalidValue, fieldPath, "scale needs two colors, [low, high]", code: "invalid-value")
+            }
+            // In a chart these have always been errors, but for an expression that isn't computed.
+            guard Self.chartTypes.contains(type.name), key.type != .format, key.type != .shape("style"),
+                  !ComputedValue.isExpression(value) else { continue }
+            for i in first..<warnings.count where warnings[i].severity == nil { warnings[i].severity = .error }
         }
-        if Self.chartTypes.contains(type.name) {
-            charts(w, type: type.name, path: path, scope: scope, inTemplate: inTemplate)
+    }
+
+    private static let chartTypes: Set<String> = ["bars", "stackedBar", "heatmap", "timeline", "image"]
+
+    /// A field by its kind and type in the registry.
+    private mutating func field(_ value: AnyJSON?, _ key: SchemaKey, path: String, scope: Scope, inTemplate: Bool) {
+        guard let value, value != .null, !(inTemplate && Expander.parameterReference(value) != nil) else { return }
+        var key = key
+        switch (key.type, value) {
+        case _ where ComputedValue.isExpression(value) && (key.computed || key.type == .any):
+            literal(value, path: path, scope: scope)
+        case _ where key.kind == .text:
+            text(value, path: path, scope: scope)
+        case (_, .string) where key.kind == .expr:
+            expr(value, path: path, scope: scope)
+        case (.color, .string), (.color, .object):
+            color(value, path: path, scope: scope, inTemplate: inTemplate)
+        case (.icon, .string(let name)):
+            icon(name, path, severity: .error)
+        case (.widget, _):
+            widget(value, path: path, scope: scope, inTemplate: inTemplate)
+        case (.oneOrList(let one, let element), _):
+            key.type = value.arrayValue == nil ? one : .list(element)
+            field(value, key, path: path, scope: scope, inTemplate: inTemplate)
+        case (.list(let element), .array(let items)):
+            key.type = element
+            for (i, item) in items.enumerated() { field(item, key, path: "\(path)[\(i)]", scope: scope, inTemplate: inTemplate) }
+        case (.map(let element), .object(let members)):
+            key.type = element
+            for name in members.keys.sorted() { field(members[name], key, path: "\(path).\(name)", scope: scope, inTemplate: inTemplate) }
+        // A sparkline's history is decoded, not drawn: only a plain whole number is a size there.
+        case (.shape(let name), .object(let members)) where name != "sparkHistory":
+            shape(members, name, path: path, scope: scope, inTemplate: inTemplate)
+        case (.integer(let low, _), _) where TextStyle.size(value) != nil:
+            // Drawn without its decimals, and as 1 when it is less.
+            check(.int(Int(clamping: TextStyle.size(value)!, to: -1_000_000...1_000_000)), key.type, path, default: low == 1 ? .int(1) : nil)
+        default:
+            if !(inTemplate && containsParameter(value)) { check(value, key.type, path, default: key.defaultValue) }
+        }
+    }
+
+    /// An object of the engine's widgets: a style, a border, a column, an item.
+    private mutating func shape(_ members: [String: AnyJSON], _ name: String, except: Set<String> = [], path: String, scope: Scope, inTemplate: Bool) {
+        let shape = SchemaRegistry.shape(name)
+        unknownKeys(members, shape.keyNames, path, for: "\(name) objects")
+        for key in shape.keys where !except.contains(key.name) {
+            // A table's columns are read per row, but for their headers.
+            let scope = name == "tableColumn" && key.name != "header" ? rowScope(scope) : scope
+            field(members[key.name], key, path: "\(path).\(key.name)", scope: scope, inTemplate: inTemplate)
+        }
+        if name == "style", case .string(let spec)? = members["font"] { fontFamilies(spec, path: "\(path).font") }
+    }
+
+    /// A timeline's `from` or `to`: a number, a time written out (ISO 8601),
+    /// or an expression.
+    private mutating func timelineTime(_ value: AnyJSON, path: String, scope: Scope) {
+        if let text = value.stringValue {
+            if CivilDate.time(text) == nil { expr(value, path: path, scope: scope) }
+        } else {
+            literal(value, path: path, scope: scope)
         }
     }
 
@@ -362,6 +380,9 @@ struct V04Checker: ConfigFindings {
         // The instance's own vars land on the body's root.
         let ownVars = w["vars"]?.objectValue?.keys.map { $0 } ?? []
         let inner = outer.adding(data).adding(bodyVars).adding(ownVars).adding(["value"])
+        if !inTemplate, template.builtin, let preset = SchemaRegistry.presetWidgetTypes.first(where: { $0.name == template.name }) {
+            presetKeys(w, preset, path)
+        }
         var commons: [String: AnyJSON] = [:]
         for (key, value) in w where key != "type" {
             if let param = template.params[key] {
@@ -377,7 +398,8 @@ struct V04Checker: ConfigFindings {
                         }
                     }
                 case "color": color(value, path: fieldPath, scope: inner, inTemplate: inTemplate)
-                case "icon": icon(value, path: fieldPath, scope: inner)
+                case "icon":
+                    if let name = value.stringValue { icon(name, fieldPath, severity: .error) } else { literal(value, path: fieldPath, scope: inner) }
                 case "source":
                     if case .string(let name) = value, !inTemplate {
                         unknownName(name, "source", among: sourceNames, fieldPath, severity: .error)
@@ -410,9 +432,8 @@ struct V04Checker: ConfigFindings {
                     code: "unknown-source", severity: .error)
             }
         }
-        for key in WidgetTypes.styleShorthands where template.params[key] == nil {
-            if key == "color" { color(w[key], path: "\(path).color", scope: outer, inTemplate: inTemplate) }
-            else { literal(w[key], path: "\(path).\(key)", scope: outer) }
+        for key in SchemaRegistry.shape("style").keys where WidgetTypes.styleShorthands.contains(key.name) && template.params[key.name] == nil {
+            field(w[key.name], key, path: "\(path).\(key.name)", scope: outer, inTemplate: inTemplate)
         }
     }
 
@@ -447,44 +468,16 @@ struct V04Checker: ConfigFindings {
         }
     }
 
-    private mutating func keyValueItems(_ value: AnyJSON, path: String, scope: Scope, inTemplate: Bool) {
-        guard case .array(let items) = value else { return }
-        let shape = SchemaRegistry.shape("keyValueItem")
+    private mutating func keyValueItems(_ value: AnyJSON, _ key: SchemaKey, path: String, scope: Scope, inTemplate: Bool) {
+        guard case .array(let items) = value else { return field(value, key, path: path, scope: scope, inTemplate: inTemplate) }
         for (i, entry) in items.enumerated() {
             let itemPath = "\(path)[\(i)]"
-            guard case .object(let item) = entry else { continue }
-            unknownKeys(item, shape.keyNames, itemPath, for: "keyValue items")
-            var s = scope
-            if case .string(let name)? = item["source"], !inTemplate {
-                unknownName(name, "source", among: sourceNames, "\(itemPath).source", severity: .error)
-            }
-            if case .object(let vars)? = item["vars"] {
-                s = s.adding(vars.keys)
-                for name in vars.keys.sorted() { expr(vars[name], path: "\(itemPath).vars.\(name)", scope: s) }
-            }
-            expr(item["when"], path: "\(itemPath).when", scope: s)
-            expr(item["value"], path: "\(itemPath).value", scope: s)
-            text(item["label"], path: "\(itemPath).label", scope: s)
-            text(item["text"], path: "\(itemPath).text", scope: s)
-            color(item["color"], path: "\(itemPath).color", scope: s.adding(["value"]), inTemplate: inTemplate)
-            if let action = item["action"] { self.action(action, path: "\(itemPath).action", scope: s, inTemplate: inTemplate) }
-            if case .string(let key)? = item["key"] { keyName(key, path: "\(itemPath).key", allowAuto: true) }
-        }
-    }
-
-    private mutating func tableColumns(_ value: AnyJSON, path: String, scope outer: Scope, inTemplate: Bool) {
-        guard case .array(let columns) = value else { return }
-        let scope = rowScope(outer)
-        let shape = SchemaRegistry.shape("tableColumn")
-        for (i, entry) in columns.enumerated() {
-            let columnPath = "\(path)[\(i)]"
-            guard case .object(let column) = entry else { continue }
-            unknownKeys(column, shape.keyNames, columnPath, for: "table columns")
-            text(column["header"], path: "\(columnPath).header", scope: outer)
-            text(column["text"], path: "\(columnPath).text", scope: scope)
-            expr(column["value"], path: "\(columnPath).value", scope: scope)
-            style(column["style"], path: "\(columnPath).style", scope: scope, inTemplate: inTemplate)
-            color(column["color"], path: "\(columnPath).color", scope: scope.adding(["value"]), inTemplate: inTemplate)
+            if inTemplate, Expander.parameterReference(entry) != nil { continue }
+            guard case .object(let item) = entry else { check(entry, .shape("keyValueItem"), itemPath); continue }
+            // What an item shares with a widget.
+            let shared: Set<String> = ["source", "vars", "action", "key"]
+            let scope = common(item.filter { shared.contains($0.key) }, path: itemPath, scope: scope, inTemplate: inTemplate)
+            shape(item, "keyValueItem", except: shared, path: itemPath, scope: scope, inTemplate: inTemplate)
         }
     }
 
@@ -535,7 +528,7 @@ struct V04Checker: ConfigFindings {
                 for (key, field) in popup {
                     if case .object(let o) = field, o.count == 1, o["expr"] != nil {
                         expr(o["expr"], path: "\(path).popup.\(key).expr", scope: scope)
-                        fields[key] = .object([:])
+                        fields[key] = .null
                         if key == "children" || key == "cases"
                             || popup["type"]?.stringValue.flatMap(registry.lookup)?.params[key]?.type == "widgets" {
                             add(.wrongType, "\(path).popup.\(key)", "a popup's widgets can't be computed, and none of these are shown; "
@@ -614,16 +607,6 @@ struct V04Checker: ConfigFindings {
         }
     }
 
-    mutating func style(_ value: AnyJSON?, path: String, scope: Scope, inTemplate: Bool = false) {
-        guard case .object(let fields)? = value else { return }
-        unknownKeys(fields, SchemaRegistry.shape("style").keyNames, path, for: "style")
-        for (key, field) in fields where key != "color" {
-            literal(field, path: "\(path).\(key)", scope: scope)
-        }
-        color(fields["color"], path: "\(path).color", scope: scope.adding(["value"]), inTemplate: inTemplate)
-        if case .string(let spec)? = fields["font"] { fontFamilies(spec, path: "\(path).font") }
-    }
-
     /// The families in a font value (a role, a family or a comma-separated
     /// list): a note for each that is neither bundled with vestal nor found
     /// in the system font directories. Drawing falls back to the role's
@@ -644,23 +627,13 @@ struct V04Checker: ConfigFindings {
     mutating func color(_ value: AnyJSON?, path: String, scope: Scope, inTemplate: Bool = false) {
         switch value {
         case .string(let text)?:
-            if palette.resolve(text) == nil {
-                add(.invalidValue, path, "unknown color \"\(text)\"", code: "unknown-color", severity: .error,
-                    suggestions: DidYouMean.suggestions(for: String(text.prefix { $0 != "@" }), among: palette.colors.keys.sorted()),
-                    found: text)
-            }
+            color(text, path, severity: .error)
         case .object(let members)?:
             if inTemplate, Expander.parameterReference(value!) != nil { return }
             if case .string? = members["expr"] {
                 expr(members["expr"], path: "\(path).expr", scope: scope.adding(["value"]))
-            } else if case .array(let stops)? = members["steps"] {
-                for (i, stop) in stops.enumerated() {
-                    guard case .array(let pair) = stop, pair.count == 2, TextStyle.size(pair[0]) != nil else {
-                        add(.invalidValue, "\(path).steps[\(i)]", "a step is [threshold, color]", severity: .error)
-                        continue
-                    }
-                    color(pair[1], path: "\(path).steps[\(i)][1]", scope: scope, inTemplate: inTemplate)
-                }
+            } else if case .array? = members["steps"] {
+                steps(members["steps"]!, path: "\(path).steps", scope: scope, inTemplate: inTemplate)
                 expr(members["of"], path: "\(path).of", scope: scope)
             } else {
                 add(.invalidValue, path, "not a color: a name, hex, {\"steps\": …} or {\"expr\": …}",
@@ -671,21 +644,18 @@ struct V04Checker: ConfigFindings {
         }
     }
 
-    /// An icon name: in the bundled set, or `sf:` under `platform.macos`.
-    mutating func icon(_ value: AnyJSON?, path: String, scope: Scope) {
-        switch value {
-        case .string(let name)?:
-            if name.hasPrefix("sf:") {
-                if platform != .macos {
-                    add(.invalidValue, path, "\"\(name)\" is an SF Symbol: only allowed in platform.macos", code: "platform-only",
-                        severity: .error, found: name)
-                }
-            } else if !name.isEmpty && !IconMap.contains(name) {
-                add(.invalidValue, path, "unknown icon \"\(name)\"", code: "unknown-icon", severity: .error,
-                    suggestions: DidYouMean.suggestions(for: name, among: IconMap.names), found: name)
+    /// The [threshold, color] pairs of a color or a heatmap.
+    private mutating func steps(_ value: AnyJSON, path: String, scope: Scope, inTemplate: Bool) {
+        guard case .array(let stops) = value else {
+            if inTemplate, Expander.parameterReference(value) != nil { return }
+            return check(value, .list(.any), path)
+        }
+        for (i, stop) in stops.enumerated() {
+            guard case .array(let pair) = stop, pair.count == 2, TextStyle.size(pair[0]) != nil else {
+                add(.invalidValue, "\(path)[\(i)]", "a step is [threshold, color]", severity: .error)
+                continue
             }
-        default:
-            literal(value, path: path, scope: scope)
+            color(pair[1], path: "\(path)[\(i)][1]", scope: scope, inTemplate: inTemplate)
         }
     }
 

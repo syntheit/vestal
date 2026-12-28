@@ -402,23 +402,24 @@ public enum VestalFunctions {
 
     // MARK: Formatting
 
+    /// The names a `format` takes and the function each stands for, with the
+    /// argument it writes after a colon.
+    static let formats: KeyValuePairs = [
+        "int": "fmt_int", "number": "fmt_number", "fixed:N": "fmt_fixed", "percent": "fmt_percent", "percent:N": "fmt_percent",
+        "thousands": "fmt_thousands", "thousands:N": "fmt_thousands", "compact": "fmt_compact", "bytes": "fmt_bytes",
+        "rate": "fmt_rate", "duration": "fmt_duration", "duration:N": "fmt_duration", "uptime": "fmt_uptime",
+        "relative": "fmt_relative", "startsIn": "starts_in", "time:<pattern>": "fmt_time", "localized:<skeleton>": "fmt_localized",
+        "integer": "fmt_legacy", "decimal": "fmt_legacy", "%.2f": "fmt_legacy",
+    ]
+    static let formatNames = formats.map(\.key)
+
     /// The function that a `format` name stands for, and its argument.
     static func format(_ name: String) -> (function: String, argument: JQValue?)? {
-        let simple = [
-            "int": "fmt_int", "number": "fmt_number", "percent": "fmt_percent", "thousands": "fmt_thousands",
-            "compact": "fmt_compact", "bytes": "fmt_bytes", "rate": "fmt_rate", "duration": "fmt_duration",
-            "uptime": "fmt_uptime", "relative": "fmt_relative", "startsIn": "starts_in",
-        ]
-        if let function = simple[name] { return (function, nil) }
-        if name == "integer" || name == "decimal" { return ("fmt_legacy", .string(name)) }
+        func function(_ key: String) -> String? { formats.first { $0.key == key }?.value }
         let parts = name.split(separator: ":", maxSplits: 1).map(String.init)
-        guard parts.count == 2 else { return nil }
-        switch parts[0] {
-        case "fixed", "percent", "thousands", "duration":
-            return Int(parts[1]).map { ("fmt_\(parts[0])", .number(Double($0))) }
-        case "time", "localized": return ("fmt_\(parts[0])", .string(parts[1]))
-        default: return nil
-        }
+        guard parts.count == 2 else { return function(name).map { ($0, $0 == "fmt_legacy" ? .string(name) : nil) } }
+        if let function = function("\(parts[0]):N") { return Int(parts[1]).map { (function, .number(Double($0))) } }
+        return formats.first { $0.key.hasPrefix("\(parts[0]):<") }.map { ($0.value, .string(parts[1])) }
     }
 
     /// The original default for a number: whole numbers as is, otherwise 2 decimals.

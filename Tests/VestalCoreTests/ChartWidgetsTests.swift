@@ -705,7 +705,7 @@ final class ChartWidgetsTests: XCTestCase {
 
     func testHeatmapShapes() throws {
         XCTAssertNotNil(find(diagnostics(#"{"type": "heatmap", "values": "[]", "rows": 0}"#), "/widgets/w/rows"))
-        XCTAssertNotNil(find(diagnostics(#"{"type": "heatmap", "values": "[]", "rows": 2.5}"#), "/widgets/w/rows"))
+        XCTAssertNil(find(diagnostics(#"{"type": "heatmap", "values": "[]", "rows": 2.5}"#), "/widgets/w/rows"), "drawn as 2")
         XCTAssertNotNil(find(diagnostics(#"{"type": "heatmap", "values": "[]", "rows": 400}"#), "/widgets/w/rows"))
         let one = try XCTUnwrap(find(diagnostics(#"{"type": "heatmap", "values": "[]", "scale": ["good"]}"#), "/widgets/w/scale"))
         XCTAssertEqual(one.message, "scale needs two colors, [low, high]")
@@ -714,6 +714,10 @@ final class ChartWidgetsTests: XCTestCase {
         XCTAssertNotNil(find(diagnostics(#"{"type": "heatmap", "values": "[]", "steps": [[0, "good"], ["x"]]}"#), "/widgets/w/steps/1"))
         XCTAssertNotNil(find(diagnostics(#"{"type": "heatmap", "values": "[]", "steps": [[0, "nope"]]}"#), "/widgets/w/steps/0/1"))
         XCTAssertNotNil(find(diagnostics(#"{"type": "heatmap", "values": "[]", "steps": "x"}"#), "/widgets/w/steps"))
+        // Not computed, so the default colors are drawn.
+        for key in ["scale", "steps"] {
+            XCTAssertEqual(find(diagnostics(#"{"type": "heatmap", "values": "[]", "\#(key)": {"expr": "[]"}}"#), "/widgets/w/\(key)")?.severity, .warning)
+        }
     }
 
     func testMissingAndMisplacedData() throws {

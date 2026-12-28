@@ -73,6 +73,8 @@ private struct Walker: ConfigFindings {
     /// for the reference checks. Sources map to their canonical type.
     private var sourceTypes: [String: String] = [:]
     var sourceNames: Set<String> { Set(sourceTypes.keys) }
+    var platform: ConfigPlatform { v04.platform }
+    var palette: RenderPalette { v04.palette }
     /// Explicit host shortcut letters → where they were set. One keyboard
     /// serves every systemHealth widget.
     private var hostKeys: [String: String] = [:]
@@ -216,13 +218,7 @@ private struct Walker: ConfigFindings {
         for key in SchemaRegistry.shape("background").keyNames where key != "type" && members[key] != nil && !used.contains(key) {
             add(.invalidValue, "\(path).\(key)", "has no effect on the \(type) background", code: "ignored")
         }
-        let colors = members["colors"]?.arrayValue ?? []
-        for (i, entry) in colors.enumerated() {
-            if let text = entry.stringValue, v04.palette.resolve(text) == nil {
-                add(.invalidValue, "\(path).colors[\(i)]", "unknown color \"\(text)\"; ignored", code: "unknown-color", found: text)
-            }
-        }
-        if colors.count > 4 { add(.invalidValue, "\(path).colors", "only the first four colors are used", code: "ignored") }
+        if members["colors"]?.arrayValue?.count ?? 0 > 4 { add(.invalidValue, "\(path).colors", "only the first four colors are used", code: "ignored") }
         for key in ["value", "condition", "artwork"] {
             // A weather condition written as is isn't an expression.
             if key == "condition", let text = members[key]?.stringValue,
@@ -370,20 +366,25 @@ private struct Walker: ConfigFindings {
             }
             // A legacy type: its keys, the preset's extra parameters and the
             // common fields, which the engine-widget checks look at.
-            let known = SchemaRegistry.widgetKeys(preset).map(\.name)
-            unknownKeys(widget.filter { $0.key != "type" }, known, path, for: "\(canonical) widgets")
-            v04.common(widget.filter { WidgetTypes.commonFields.contains($0.key) && $0.key != "source" },
-                       path: path, scope: V04Checker.baseScope, inTemplate: false)
-            let own = SchemaRegistry.widgetTypes.first { $0.name == canonical }!.keys.filter { !["source", "title"].contains($0.name) }
-            check(widget.filter { member in own.contains { $0.name == member.key } }, own, path, for: canonical, otherwise: "nothing to show")
-            if known.contains("title") { check(widget["title"], .string, "\(path).title") }
+            presetKeys(widget, preset, path)
+            let params = TemplateRegistry.standard.lookup(canonical)?.params ?? [:]
+            let scope = v04.common(widget.filter { WidgetTypes.commonFields.contains($0.key) && $0.key != "source" && params[$0.key] == nil },
+                                   path: path, scope: V04Checker.baseScope.adding(params.keys), inTemplate: false)
+            // The expansion reports the preset's extra parameters of a wrong type.
+            for (key, value) in widget.sorted(by: { $0.key < $1.key }) {
+                guard let param = params[key] else { continue }
+                if ComputedValue.isExpression(value) {
+                    v04.literal(value, path: "\(path).\(key)", scope: scope)
+                } else if let type = SchemaRegistry.parameterTypes["\(canonical).\(key)"], param.accepts(value) {
+                    check(value, type, "\(path).\(key)")
+                }
+            }
 
             switch canonical {
             case "systemBar":
                 systemBar(widget, path)
             case "agendaList":
                 widgetSource(widget, path, required: true, calendar: true)
-                check(widget["limit"], .integer(minimum: 1), "\(path).limit", default: .int(OriginalWidgets.maxEvents))
             case "systemHealth":
                 if let provider = widget["provider"]?.stringValue,
                    v04.registry.lookup(provider)?.source == nil || v04.registry.lookup(provider)?.params["url"] == nil {
@@ -498,10 +499,6 @@ private struct Walker: ConfigFindings {
             if isAbsent(item["pick"]) && isAbsent(item["picks"]) {
                 add(.missingKey, itemPath, "needs \"pick\" or \"picks\"; item ignored")
             }
-            if let format = item["format"]?.stringValue, VestalFunctions.format(format) == nil,
-               !["int", "integer", "decimal", "%.2f"].contains(format) {
-                oneOf(format, "\(itemPath).format", ["int", "decimal", "fixed:2", "thousands", "percent", "bytes"])
-            }
         }
     }
 
@@ -557,6 +554,8 @@ private struct Walker: ConfigFindings {
 protocol ConfigFindings {
     var warnings: [ConfigWarning] { get set }
     var sourceNames: Set<String> { get }
+    var platform: ConfigPlatform { get }
+    var palette: RenderPalette { get }
 }
 
 extension ConfigFindings {
@@ -596,6 +595,25 @@ extension ConfigFindings {
             expected: "one of " + allowed.joined(separator: ", "), found: text)
     }
 
+    /// A color as text.
+    mutating func color(_ text: String, _ path: String, severity: ConfigDiagnostic.Severity? = nil) {
+        guard palette.resolve(text) == nil else { return }
+        add(.invalidValue, path, "unknown color \"\(text)\"", code: "unknown-color", severity: severity,
+            suggestions: DidYouMean.suggestions(for: String(text.prefix { $0 != "@" }), among: palette.colors.keys.sorted()), found: text)
+    }
+
+    /// An icon name: in the bundled set, or `sf:` under `platform.macos`.
+    mutating func icon(_ name: String, _ path: String, severity: ConfigDiagnostic.Severity? = nil) {
+        if name.hasPrefix("sf:") {
+            guard platform != .macos else { return }
+            add(.invalidValue, path, "\"\(name)\" is an SF Symbol: only allowed in platform.macos", code: "platform-only",
+                severity: severity, found: name)
+        } else if !name.isEmpty && !IconMap.contains(name) {
+            add(.invalidValue, path, "unknown icon \"\(name)\"", code: "unknown-icon", severity: severity,
+                suggestions: DidYouMean.suggestions(for: name, among: IconMap.names), found: name)
+        }
+    }
+
     /// The members of `object` by their `keys`: unknown ones, required ones
     /// that are missing (`otherwise`: what happens then), and wrong values.
     mutating func check(_ object: [String: AnyJSON], _ keys: [SchemaKey], _ path: String, for what: String, otherwise: String) {
@@ -610,6 +628,18 @@ extension ConfigFindings {
         }
     }
 
+    /// The keys of an original preset, and the values of its own that aren't
+    /// computed. The parameters it has besides are checked as a template's.
+    mutating func presetKeys(_ widget: [String: AnyJSON], _ preset: SchemaEntityType, _ path: String) {
+        let known = SchemaRegistry.widgetKeys(preset).map(\.name)
+        unknownKeys(widget.filter { $0.key != "type" }, known, path, for: "\(preset.name) widgets")
+        let own = SchemaRegistry.widgetTypes.first { $0.name == preset.name }!.keys.filter { key in
+            !["source", "title"].contains(key.name) && !(widget[key.name].map { $0 == .null || ComputedValue.isExpression($0) } ?? false)
+        }
+        check(widget.filter { member in own.contains { $0.name == member.key } }, own, path, for: preset.name, otherwise: "nothing to show")
+        if known.contains("title") { check(widget["title"], .string, "\(path).title") }
+    }
+
     /// A value by its type in the registry; null is absent.
     mutating func check(_ value: AnyJSON?, _ type: SchemaType, _ path: String, _ consequence: String = Self.treatedAsAbsent,
                         default fallback: AnyJSON? = nil) {
@@ -617,8 +647,25 @@ extension ConfigFindings {
         var expected = "a string"
         switch (type, value) {
         case (.any, _), (.source, _), (.widget, _), (.layer, _), (.string, .string), (.boolean, .bool),
-             (.booleanOrString, .bool), (.booleanOrString, .string):
+             (.booleanOrString, .bool), (.booleanOrString, .string), (.rows, .array):
             return
+        case (.values(let allowed), _) where allowed.contains(value):
+            return
+        case (.size, _) where TextStyle.size(value) != nil,
+             (.padding, _) where TextStyle.size(value) != nil, (.weight, _) where TextStyle.weight(value) != nil:
+            return
+        case (.size(let names), .string(let text)):
+            return oneOf(text, path, ["a number"] + names)
+        case (.weight, .string(let text)):
+            return oneOf(text, path, ["100 to 900"] + TextStyle.weights)
+        case (.padding, .array(let sides)) where sides.count == 4:
+            return check(value, .list(.number), path)
+        case (.color, .string(let text)):
+            return color(text, path)
+        case (.icon, .string(let name)):
+            return icon(name, path)
+        case (.format, .string(let name)):
+            return name.isEmpty || VestalFunctions.format(name) != nil ? () : oneOf(name, path, VestalFunctions.formatNames)
         case (.oneOf(let allowed), .string(let text)):
             return oneOf(text, path, allowed)
         case (.nameOrShape(let names, _), .string(let text)):
@@ -642,9 +689,15 @@ extension ConfigFindings {
         case (.map(let element), .object(let members)):
             for key in members.keys.sorted() { check(members[key], element, "\(path).\(key)", "ignored, possibly with the whole object") }
             return
-        case (.listOrOne(let element), _):
+        case (.oneOrList(let one, let element), _):
             if case .array = value { return check(value, .list(element), path) }
-            return check(value, element, path, consequence)
+            return check(value, one, path, consequence)
+        case (.values(let allowed), _): expected = ConfigValidator.alternatives(allowed.map { $0.canonicalText() })
+        case (.size(let names), _): expected = ConfigValidator.alternatives(["a number"] + names)
+        case (.padding, _): expected = "a number or [top, right, bottom, left]"
+        case (.weight, _): expected = "a font weight"
+        case (.color, _): expected = "a color"
+        case (.rows, _): expected = "an expression or a list"
         case (.boolean, _): expected = "true or false"
         case (.booleanOrString, _): expected = "true, false or a string"
         case (.integer, _): expected = "a whole number"
