@@ -21,7 +21,7 @@ struct RenderNodeView: View {
     var window: (height: Double, bottomPadding: Double)?
 
     @Environment(\.renderStyle) private var style
-    @Environment(\.renderSend) private var send
+    @Environment(\.renderStore) private var store
     @Environment(\.renderFrames) private var frames
 
     var body: some View {
@@ -33,7 +33,7 @@ struct RenderNodeView: View {
         .background {
             if let frames { FrameProbe(handle: handle, collector: frames) }
         }
-        .modifier(NodeChrome(node: node, holdsAction: handle.holdsAction, style: style, send: send))
+        .modifier(NodeChrome(node: node, holdsAction: handle.holdsAction, style: style, store: store))
         .layoutValue(key: NodeSpecKey.self, value: handle.spec)
     }
 
@@ -140,7 +140,7 @@ private struct NodeChrome: ViewModifier {
     let node: RenderNode
     let holdsAction: Bool
     let style: RenderStyle
-    let send: (RenderInput) -> Void
+    let store: RenderStore?
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: CGFloat(node.radius))
@@ -159,9 +159,9 @@ private struct NodeChrome: ViewModifier {
         if node.action {
             let id = node.id
             named.contentShape(Rectangle())
-                .onTapGesture { send(.invoke(id: id)) }
+                .onTapGesture { store?.send(.invoke(id: id)) }
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction { send(.invoke(id: id)) }
+                .accessibilityAction { store?.send(.invoke(id: id)) }
                 // Set, never pushed: a click often removes the node before the pointer leaves it.
                 .onContinuousHover { phase in
                     if case .active = phase { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
