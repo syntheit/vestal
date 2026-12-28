@@ -78,9 +78,11 @@ Tried once on GitHub's `macos-15` runner (macOS 15.8, Apple M1 (Virtual), 3 core
 
 ## Code layout
 
+[architecture.md](architecture.md) follows a config through the core to the screen, says what each folder of `VestalCore` holds, and lists the files to touch for a new source, widget, preset or command.
+
 | Path | What it holds |
 | --- | --- |
-| `Sources/VestalCore` | Everything portable (Foundation only): config loading and validation, the jq engine (`Expr`), sources, the render model, the CLI. Builds and tests on Linux. |
+| `Sources/VestalCore` | Everything portable (Foundation only), in folders: the config, the jq engine, sources, the render engine, the CLI. Builds and tests on Linux. |
 | `Sources/VestalMac` | The macOS app: SwiftUI renderer, hotkeys, EventKit, IOKit and CoreAudio bridges. Every file is wrapped in `#if os(macOS)`. |
 | `Sources/VestalLinux` | The Linux app: GTK 4 with layer shell. |
 | `Sources/CGtk4`, `CSQLite`, `CWaylandCapture` | C modules: GTK headers, the system SQLite (Thunderbird caches), Wayland screen capture for the Linux blurred backdrop. |
@@ -168,5 +170,6 @@ Add a column at the end of each milestone. These two were taken at the same time
 
 ## More
 
+- [architecture.md](architecture.md): the way from config file to screen, and where to add things.
 - [expression-engine.md](expression-engine.md): the jq interpreter, its API and how it differs from jq 1.7.1.
 - [docs/reference/render-model.md](../reference/render-model.md) and [protocol.md](../reference/protocol.md): the render model the three renderers draw.
