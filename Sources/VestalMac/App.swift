@@ -275,6 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
                 window.orderOut(nil)
                 NSCursor.arrow.set()
                 self.setAuroraPaused(true)
+                RenderPulse.shared.running = false
                 NSApp.hide(nil)
             }
         })
@@ -336,22 +337,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
             case .snapshot(let snapshot):
                 store.apply(snapshot)
             case .patch(let patch):
-                // The original eased rows in and out (hosts, list entries, a
-                // section) after the first frame; other changes are instant.
-                let applied: Bool
-                if store.changesRows(patch) {
-                    applied = withAnimation(.easeInOut(duration: 0.3)) { store.apply(patch) }
-                } else {
-                    applied = store.apply(patch)
-                }
-                if !applied { engine?.handle(.snapshot) }
+                if !store.apply(patch) { engine?.handle(.snapshot) }
             case .visibility(let visible, _):
                 // From the first frame on, a change of page is animated.
                 store.pagesLive = visible
-                if visible, self.fadeInPending, let hosting = self.hosting {
+                guard visible else { break }
+                // One turn later, so SwiftUI has drawn the snapshot.
+                DispatchQueue.main.async {
+                    // Drawn clock faces run from here to the hide. Not before: a flip
+                    // clock would fold from the time it had when it was hidden.
+                    if !self.isHiding { RenderPulse.shared.running = true }
+                    guard self.fadeInPending, let hosting = self.hosting else { return }
                     self.fadeInPending = false
-                    // One turn later, so SwiftUI has drawn the snapshot.
-                    DispatchQueue.main.async { self.fadeIn(hosting) }
+                    self.fadeIn(hosting)
                 }
             case .effect(.copy(let text)):
                 NSPasteboard.general.clearContents()
@@ -390,8 +388,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     /// made later (a reload names another one) starts in the right state by
     /// itself (`BackgroundMTKView.viewDidMoveToWindow`).
     private func setAuroraPaused(_ paused: Bool) {
-        // Drawn clock faces run their hands and folds only while shown.
-        RenderPulse.shared.running = !paused
         func visit(_ view: NSView) {
             if let background = view as? BackgroundMTKView { background.running = !paused }
             view.subviews.forEach(visit)
