@@ -3983,7 +3983,7 @@ vestal init --starter developer --force     # replace a file you have; it is cop
 vestal init --path ~/vestal.json    # write somewhere else
 ```
 
-Without `--starter`, `init` writes `default`. The file goes to `$VESTAL_CONFIG`, else `$XDG_CONFIG_HOME/vestal/config.json` (`~/.config/vestal/config.json`), and an existing file is never replaced without `--force`. When that file is a link into `/nix/store` (Home Manager owns it), `init` changes nothing and prints the Nix line below instead. `init` also prints what you must provide (each starter's "needs", below) and how to edit it with your agent.
+Without `--starter`, `init` writes `default`. The file goes to `$VESTAL_CONFIG`, else `$XDG_CONFIG_HOME/vestal/config.json` (`~/.config/vestal/config.json`), and an existing file is never replaced without `--force`. When that file is a link into `/nix/store` (Home Manager owns it), `init` changes nothing and prints the Nix line below instead. `init` also prints what you must provide (each starter's "You provide" list, below) and how to edit it with your agent.
 
 Under Nix, `programs.vestal.starter = "<id>";` makes the starter the base of the config file, and `programs.vestal.settings` merges over it with vestal's own rules: objects merge key by key, lists and scalars replace, `null` removes a key.
 
@@ -3999,7 +3999,7 @@ programs.vestal = {
 };
 ```
 
-Every starter sets `"hotkey": "cmd+shift+space"`; vestal's built-in defaults have none. Spotlight is `cmd+space` and macOS 14 and 15 bind nothing to `cmd+shift+space` by default (the input source shortcuts are `ctrl+space` and `ctrl+opt+space`), so it works out of the box; change `hotkey` if another app has it. On Linux, Wayland has no global hotkeys: bind `vestal toggle` in the compositor (with Home Manager, `programs.vestal.hyprland.enable` turns this same key into a Hyprland bind, `SUPER SHIFT, space`).
+Every starter sets `"hotkey": "cmd+shift+space"`; vestal's built-in defaults have none. Spotlight is `cmd+space` and macOS 14 and 15 bind nothing to `cmd+shift+space` by default (the input source shortcuts are `ctrl+space` and `ctrl+opt+space`), so it works out of the box; change `hotkey` if another app has it. On Linux, Wayland has no global hotkeys: bind `vestal toggle` in the compositor (Hyprland: `bind = SUPER SHIFT, space, exec, vestal toggle`; with Home Manager, `programs.vestal.hyprland.enable` turns this same key into a Hyprland bind, `SUPER SHIFT, space`).
 
 A starter can also be a page or a single widget block (`kind` in its `starter.json`); today all eight are dashboards. Each has a sample (`starter-<id>`) that `vestal gallery --only starter-<id>` draws with fixture data, and the gallery README lists them under dashboards.
 
@@ -4016,17 +4016,6 @@ You provide:
 - Calendar access (macOS asks the first time; on Linux set an `ics` or `caldav` calendar source)
 - Optional: your own hosts under `systems` (`vestal docs preset/systemHealth`)
 - Optional: a location for the weather (wttr.in guesses it from your IP)
-- Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
-
-Screenshot: `vestal gallery --only starter-default --out <dir>` writes `<dir>/starter-default.png`.
-
-```sh
-vestal init --starter default
-```
-
-```nix
-programs.vestal.starter = "default";
-```
 
 ## `minimal`: Minimal
 
@@ -4039,17 +4028,6 @@ Pages: Main (key 1).
 You provide:
 
 - Calendar access (macOS asks the first time; on Linux set an `ics` or `caldav` calendar source)
-- Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
-
-Screenshot: `vestal gallery --only starter-minimal --out <dir>` writes `<dir>/starter-minimal.png`.
-
-```sh
-vestal init --starter minimal
-```
-
-```nix
-programs.vestal.starter = "minimal";
-```
 
 ## `developer`: Developer
 
@@ -4065,17 +4043,6 @@ You provide:
 - Your repositories: replace `acme/*` in the `ci` widgets and the paths in `commits`
 - Optional: the Nix flake to watch in `flake` (needs `nix` on the PATH)
 - Claude Code or Codex logins for the plan usage rows (`vestal docs ai-usage`)
-- Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
-
-Screenshot: `vestal gallery --only starter-developer --out <dir>` writes `<dir>/starter-developer.png`.
-
-```sh
-vestal init --starter developer
-```
-
-```nix
-programs.vestal.starter = "developer";
-```
 
 ## `homelab`: Homelab
 
@@ -4092,17 +4059,6 @@ You provide:
 - Docker or Podman on the machine or over ssh (`ssh://nas`, key without a prompt)
 - Backup status files from your backup wrappers (`vestal docs preset/backups`)
 - Tailscale CLI (`tailscale`) on the PATH
-- Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
-
-Screenshot: `vestal gallery --only starter-homelab --out <dir>` writes `<dir>/starter-homelab.png`.
-
-```sh
-vestal init --starter homelab
-```
-
-```nix
-programs.vestal.starter = "homelab";
-```
 
 ## `markets`: Markets
 
@@ -4116,17 +4072,6 @@ You provide:
 
 - Nothing to sign in to: Yahoo Finance, CoinGecko and open.er-api.com need no key
 - Your own tickers in `quotes` and coins in `coins`
-- Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
-
-Screenshot: `vestal gallery --only starter-markets --out <dir>` writes `<dir>/starter-markets.png`.
-
-```sh
-vestal init --starter markets
-```
-
-```nix
-programs.vestal.starter = "markets";
-```
 
 ## `focus`: Focus
 
@@ -4141,17 +4086,6 @@ You provide:
 - A markdown checklist at `~/notes/todo.md` with a `## Today` heading (`- [ ] task`); ticking writes that file
 - Optional: `~/.local/share/vestal/habits.json` (`vestal docs preset/habits`); a click on a habit writes that file
 - Calendar access for the next-event line (macOS asks the first time)
-- Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
-
-Screenshot: `vestal gallery --only starter-focus --out <dir>` writes `<dir>/starter-focus.png`.
-
-```sh
-vestal init --starter focus
-```
-
-```nix
-programs.vestal.starter = "focus";
-```
 
 ## `media`: Media
 
@@ -4165,17 +4099,6 @@ You provide:
 
 - A music player: Spotify or Music on macOS (allow Automation the first time), any MPRIS player with `playerctl` on Linux
 - Optional: a player name in the `player` of the `now` widget
-- Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
-
-Screenshot: `vestal gallery --only starter-media --out <dir>` writes `<dir>/starter-media.png`.
-
-```sh
-vestal init --starter media
-```
-
-```nix
-programs.vestal.starter = "media";
-```
 
 ## `agentops`: Agent ops
 
@@ -4191,19 +4114,8 @@ You provide:
 - An agents file at `~/.local/state/vestal/agents.json`: a JSON list of {id, state (running, input, done, failed), repo, task, note, elapsed} that your agent hooks write
 - GitHub login (`gh auth login`); the `github` secret runs `gh auth token`
 - Your repositories: replace `acme/*` in the `ci` widgets
-- Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
 
 The list shows a change of `agents.json` at once (`"watch": true`). When several agents write it and overwrite each other's entries, give each its own file in a folder, holding its one object, and point the source there: `"sources": {"agents": {"path": "~/.local/state/vestal/agents"}}`. A folder is read as the list of its `*.json` files (`vestal docs source/file`). Have the hook write to another name, `mv` it into place, and delete the file when the agent is done.
-
-Screenshot: `vestal gallery --only starter-agentops --out <dir>` writes `<dir>/starter-agentops.png`.
-
-```sh
-vestal init --starter agentops
-```
-
-```nix
-programs.vestal.starter = "agentops";
-```
 
 """#,
         "styling": #"""

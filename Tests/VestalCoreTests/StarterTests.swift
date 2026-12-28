@@ -56,6 +56,25 @@ final class StarterTests: XCTestCase {
         }
     }
 
+    /// docs/reference/starters.md says of each starter what its files say.
+    /// Its introduction has the need that all share, the hotkey on Linux.
+    func testThePageMatchesTheStarters() throws {
+        let page = try String(contentsOf: Fixture.repository("docs/reference/starters.md"), encoding: .utf8)
+        let sections = page.components(separatedBy: "\n## ").dropFirst()
+        XCTAssertEqual(sections.count, Self.ids.count)
+        for starter in loaded().starters {
+            let section = try XCTUnwrap(sections.first { $0.hasPrefix("`\(starter.id)`: \(starter.title)\n") }, starter.id)
+            let config = try XCTUnwrap(parsed(try Data(contentsOf: URL(fileURLWithPath: starter.configPath))), starter.id)
+            let pages = starter.pages.map { page in
+                "\(page.title) (key \(config.objectValue?["views"]?.objectValue?[page.name]?.objectValue?["key"]?.stringValue ?? "none"))"
+            }
+            for text in ["\n\(starter.pitch) Background: `\(starter.background ?? "")`.\n", "\nPages: \(pages.joined(separator: ", ")).\n"]
+                + starter.needs.filter({ !$0.hasPrefix("Linux: Wayland") }).map({ "- \($0)" }) {
+                XCTAssertTrue(section.contains(text), "\(starter.id): \(text)")
+            }
+        }
+    }
+
     /// A starter's secrets are declared, never written.
     func testStartersCarryNoSecretValues() throws {
         for starter in loaded().starters {
