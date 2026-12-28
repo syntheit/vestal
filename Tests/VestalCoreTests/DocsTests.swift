@@ -56,9 +56,13 @@ final class DocsTests: XCTestCase {
         for name in TemplateRegistry.standard.builtins.keys {
             let page = DocsCommand.run(["preset/\(name)"])
             XCTAssertEqual(page.status, 0, name)
-            XCTAssertTrue(page.stdout.contains("\n## Its JSON\n\n"), name)
-            let compact = SampleLibrary.hasCompactBody(name)
-            XCTAssertEqual(page.stdout.contains("\n## Its compact body\n\n"), compact, name)
+            XCTAssertFalse(page.stdout.contains("\"params\":"), "\(name): its JSON is left out")
+        }
+        // Its JSON, and the compact body, come with --json.
+        for (name, compact) in [("clock", true), ("problems", false)] {
+            guard case .success(let page) = AnyJSON.parse(Data(DocsCommand.run(["preset/\(name)", "--json"]).stdout.utf8)) else { return XCTFail(name) }
+            XCTAssertEqual(page.objectValue?["template"], TemplateRegistry.standard.builtins[name]?.json)
+            XCTAssertEqual(page.objectValue?["compact"] != nil, compact, name)
         }
         let stat = DocsCommand.run(["preset/stat"]).stdout
         XCTAssertTrue(stat.contains("| `value` | string | required | expr |"), stat)
@@ -71,6 +75,56 @@ final class DocsTests: XCTestCase {
 
         let recipes = DocsCommand.run(["recipes"]).stdout
         for recipe in DocsCommand.recipes { XCTAssertTrue(recipes.contains("| `recipe/\(recipe.name)` |"), recipe.name) }
+    }
+
+    /// Every parameter of a preset or a source has a description and a
+    /// default, and the topic, the page and `config` have the same table.
+    func testEveryParameterHasADescriptionAndADefault() {
+        let presets = DocsCommand.run(["presets"]).stdout, sources = DocsCommand.run(["sources"]).stdout
+        let config = DocsCommand.run(["config"]).stdout
+        let types = SchemaRegistry.allSourceTypes
+            + SchemaRegistry.allWidgetTypes.filter { TemplateRegistry.standard.builtins[$0.name] != nil }
+        for type in types {
+            for key in type.keys {
+                let label = "\(type.name).\(key.name)"
+                XCTAssertFalse(key.description.isEmpty || key.description.hasPrefix("The \(key.name) parameter ("), label)
+                let common = ["transform", "history", "maxAge", "cache"].contains(key.name) || key.description.hasPrefix("Ignored")
+                XCTAssertTrue(common || key.required || key.defaultValue != nil || key.description.contains("Default: "), "\(label) says no default")
+            }
+        }
+        for (family, topic, names) in [("preset/", presets, TemplateRegistry.standard.builtins.values.filter { !$0.isSource }.map(\.name)),
+                                       ("source/", sources, SchemaRegistry.allSourceTypes.map(\.name))] {
+            for name in names {
+                let page = DocsCommand.run([family + name]).stdout.components(separatedBy: "\n")
+                let start = page.lastIndex { $0 == "## Parameters" || $0 == "## Keys" } ?? 0
+                let table = page[start...].filter { $0.hasPrefix("|") }.joined(separator: "\n")
+                XCTAssertTrue(topic.contains("\n### `\(name)`\n"), "\(name) has a section")
+                XCTAssertTrue(topic.contains(table), "\(name): the topic has another table")
+                if family == "source/" { XCTAssertTrue(config.contains(table), name) }
+            }
+        }
+    }
+
+    /// Every source type's page shows its data, or says that it is what was read.
+    func testEverySourceShowsItsData() {
+        for type in SchemaRegistry.allSourceTypes {
+            let page = DocsCommand.run(["source/\(type.name)"]).stdout
+            XCTAssertTrue(page.contains("```jsonc\n") || page.contains("The data is "), type.name)
+        }
+        XCTAssertTrue(DocsCommand.run(["preset/dockerPs"]).stdout.contains("\"kind\": \"up\""), "a data pack's preset page too")
+    }
+
+    /// A family member by its bare name: a preset first, and topics before all.
+    func testBareNames() {
+        let headlines = DocsCommand.run(["headlines"])
+        XCTAssertEqual(headlines.status, 0)
+        XCTAssertTrue(headlines.stdout.hasPrefix(DocsCommand.run(["preset/headlines"]).stdout), headlines.stdout)
+        XCTAssertTrue(headlines.stdout.hasSuffix("\nAlso: `vestal docs widget/headlines`, `vestal docs recipe/headlines`.\n"), headlines.stdout)
+        XCTAssertEqual(DocsCommand.run(["list"]), DocsCommand.run(["widget/list"]))
+        XCTAssertEqual(DocsCommand.run(["http"]), DocsCommand.run(["source/http"]))
+        XCTAssertEqual(DocsCommand.run(["spotify"]), DocsCommand.run(["widget/spotify"]))
+        XCTAssertTrue(DocsCommand.run(["cli"]).stdout.hasPrefix(EmbeddedDocs.topics["cli"]!))
+        XCTAssertTrue(DocsCommand.run(["headlnes"]).stderr.contains("did you mean \"headlines\""))
     }
 
     /// Every registered vestal function is documented in functions.md, and
@@ -116,7 +170,7 @@ final class DocsTests: XCTestCase {
         XCTAssertTrue(config.contains("\n### Widget `media` (alias: `spotify`)\n"), config)
         XCTAssertTrue(config.contains("\n### Source `hackerNews`\n"), config)
         XCTAssertTrue(config.contains("| `maxEvents` | integer ≥ 1 | `5` | literal |"), config)
-        XCTAssertTrue(config.contains("| `refresh` | duration | `\"30m\"` | literal |"), config)
+        XCTAssertTrue(config.contains("`refresh` (`30m`), `when` (`always`)"), config)
         // Every row has the five cells of its header.
         let reference = config.components(separatedBy: "\n## Keys\n").last ?? ""
         for row in reference.split(separator: "\n") where row.hasPrefix("|") {
@@ -135,8 +189,9 @@ final class DocsTests: XCTestCase {
     func testListSearchAndJSON() throws {
         let list = DocsCommand.run(["--list"])
         XCTAssertEqual(list.status, 0)
-        XCTAssertEqual(list.stdout.split(separator: "\n").count, DocsCommand.topicNames.count + DocsCommand.families.count)
+        XCTAssertEqual(list.stdout.split(separator: "\n").count, DocsCommand.topicNames.count + 2 * DocsCommand.families.count)
         XCTAssertTrue(list.stdout.contains("\n  widget/<name>  "), list.stdout)
+        XCTAssertTrue(list.stdout.contains(" countdowns, "), list.stdout)
 
         let listJSON = DocsCommand.run(["--list", "--json"])
         guard case .success(let listed) = AnyJSON.parse(Data(listJSON.stdout.utf8)) else { return XCTFail(listJSON.stdout) }
@@ -156,7 +211,9 @@ final class DocsTests: XCTestCase {
         XCTAssertEqual(search.status, 0)
         XCTAssertTrue(search.stdout.contains("cli:"), search.stdout)
         XCTAssertTrue(search.stdout.split(separator: "\n").allSatisfy { $0.lowercased().contains("exit codes") })
-        XCTAssertEqual(DocsCommand.run(["--search", "no such text anywhere 123"]).stdout, "")
+        XCTAssertEqual(DocsCommand.run(["--search", "no such text anywhere 123"]), DocsCommand.Output(
+            status: 4, stderr: "vestal: no lines match 'no such text anywhere 123'\n"))
+        XCTAssertEqual(DocsCommand.run(["--search", "no such text anywhere 123", "--json"]), DocsCommand.Output(status: 4, stdout: "[]\n"))
 
         XCTAssertEqual(DocsCommand.run(["a", "b"]).status, 2)
         XCTAssertEqual(DocsCommand.run(["--list", "cli"]).status, 2)
