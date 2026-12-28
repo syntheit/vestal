@@ -186,8 +186,19 @@ final class ConfigValidatorTests: XCTestCase {
             "widgets.fx.items[0].format", "widgets.systemBar.show[1]", "widgets.systems.provider", "widgets.weather.units",
         ])
         XCTAssertEqual(Set(found.map(\.kind)), [.invalidValue])
-        XCTAssertEqual(found[1].message, "unknown value \"dracula\" (expected tokyo-night)")
+        XCTAssertEqual(found[1].message, "unknown value \"dracula\" (expected catppuccin, gruvbox, nord or tokyo-night)")
         XCTAssertEqual(found[2].message, "unknown value \"glass\" (expected aurora, blur, none, mesh, topo, stars, flow, rain, plasma, grain, sky, weather, load or artmesh)")
+    }
+
+    func testAPaletteThatExtendsNoneOrItself() {
+        XCTAssertEqual(warnings("""
+            {"theme": {"palette": "c", "palettes": {"a": {"extends": "b"}, "b": {"extends": "a"}, "c": {"extends": "a"},
+                                                    "d": {"extends": "d"}, "e": {"extends": "nrod"}, "f": {"extends": "e"}}}}
+            """).map(\.description).sorted(), [
+            "theme.palettes.a.extends: a extends b extends a: a circle; tokyo-night is used below them",
+            "theme.palettes.d.extends: d extends d: a circle; tokyo-night is used below them",
+            "theme.palettes.e.extends: unknown value \"nrod\" (expected a, b, c, catppuccin, d, e, f, gruvbox, nord or tokyo-night)",
+        ])
     }
 
     func testWrongJSONTypes() {

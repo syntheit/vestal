@@ -66,6 +66,9 @@
 # samples/networkRates
 # samples/nextMeeting
 # samples/nowPlaying
+# samples/palette-catppuccin
+# samples/palette-gruvbox
+# samples/palette-nord
 # samples/problems
 # samples/reviewQueue
 # samples/section
@@ -172,21 +175,26 @@ linux {"code":"unsupported-platform","column":7,"found":"home","layer":"platform
 # compat-0.5.0/per-os
 # compat-0.5.0/settings
 {"code":"builtin-name","column":5,"layer":"user","line":11,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":7,"layer":"user","line":6,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # compat-0.5.0/starter-agentops
 linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer":"user","line":3,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # compat-0.5.0/starter-agentops+settings
+{"code":"builtin-name","column":1012,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":591,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # compat-0.5.0/starter-default
 linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer":"user","line":3,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # compat-0.5.0/starter-default+settings
 {"code":"builtin-name","column":545,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":948,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # compat-0.5.0/starter-developer
 linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer":"user","line":3,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # compat-0.5.0/starter-developer+settings
 {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":823,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # compat-0.5.0/starter-focus
 linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer":"user","line":3,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # compat-0.5.0/starter-focus+settings
+{"code":"builtin-name","column":1057,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":655,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # compat-0.5.0/starter-homelab
 linux {"code":"legacy","column":5,"layer":"user","line":150,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
@@ -194,19 +202,23 @@ linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer
 macos {"code":"legacy","column":5,"layer":"user","line":150,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 # compat-0.5.0/starter-homelab+settings
 {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":957,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"legacy","column":2310,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 # compat-0.5.0/starter-markets
 linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer":"user","line":3,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # compat-0.5.0/starter-markets+settings
+{"code":"builtin-name","column":1191,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # compat-0.5.0/starter-media
 linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer":"user","line":3,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # compat-0.5.0/starter-media+settings
 {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":872,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # compat-0.5.0/starter-minimal
 linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer":"user","line":3,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # compat-0.5.0/starter-minimal+settings
 {"code":"builtin-name","column":343,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":743,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # compat-0.5.0/twice
 {"code":"duplicate-key","column":5,"layer":"user","line":6,"message":"\"note\" is set twice: {\"text\":\"second\",\"type\":\"text\"} counts, not the {\"text\":\"first\",\"type\":\"text\"} before it","pointer":"/widgets/note","severity":"warning"}
 {"code":"duplicate-key","column":51,"layer":"user","line":5,"message":"\"title\" is set twice: \"Second\" counts, not the \"First\" before it","pointer":"/widgets/agenda/title","severity":"warning"}
@@ -433,7 +445,7 @@ linux {"code":"unsupported-platform","column":37,"found":"home","layer":"platfor
 {"code":"unknown-key","column":11,"layer":"user","line":1,"message":"unknown key for theme objects (known: backdrop, background, backgroundFPS, backgroundResolution, blur, colors, density, dim, font, fonts, icons, palette, palettes, scale, typeface)","pointer":"/theme/palete","severity":"warning","suggestion":"palette","suggestions":["palette","palettes"]}
 # config-md-theme, inline: /theme/palettes/ember/colors/accent is "accet"
 # config-md-theme: no /theme/palettes/ember
-{"code":"invalid-value","column":11,"expected":"one of tokyo-night","found":"ember","layer":"user","line":1,"message":"unknown value \"ember\" (expected tokyo-night)","pointer":"/theme/palette","severity":"warning"}
+{"code":"invalid-value","column":11,"expected":"one of catppuccin, gruvbox, nord, tokyo-night","found":"ember","layer":"user","line":1,"message":"unknown value \"ember\" (expected catppuccin, gruvbox, nord or tokyo-night)","pointer":"/theme/palette","severity":"warning"}
 # config-md-theme, inline: /theme/palettes/ember/colors = true
 {"code":"type-mismatch","column":50,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; treated as absent; the built-in value is not restored","pointer":"/theme/palettes/ember/colors","severity":"warning"}
 # config-md-theme: /theme/palettes/ember/extends = null
@@ -617,23 +629,29 @@ macos {"code":"unknown-widget","column":463,"layer":"user","line":1,"message":"n
 # per-os, inline: no /platform/linux/theme/fonts/mono
 # settings: /widgets/problems = []
 {"code":"builtin-name","column":280,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":661,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"type-mismatch","column":1145,"expected":"object","found":"array","layer":"user","line":1,"message":"expected an object, found a list; widget ignored","pointer":"/widgets/problems","severity":"warning"}
 # settings, inline: /widgets/music/type is "tye"
 {"code":"builtin-name","column":280,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":661,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"missing-required","column":1388,"layer":"user","line":1,"message":"missing \"type\"; widget ignored","pointer":"/widgets/music","severity":"warning"}
 {"code":"missing-required","column":823,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/0","severity":"error"}
 {"code":"missing-required","column":928,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 # settings: /views/main/children = {"expr":"1 |"}
 {"code":"builtin-name","column":280,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":661,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"type-mismatch","column":811,"expected":"array","found":"object","layer":"user","line":1,"message":"expected a list, found an object; treated as absent; the built-in value is not restored","pointer":"/views/main/children","severity":"warning"}
 # settings, inline: no /views/main/children/2
 {"code":"builtin-name","column":280,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":661,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"missing-required","column":823,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/0","severity":"error"}
 {"code":"missing-required","column":890,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/2","severity":"error"}
 # settings: no /templates/problems/params/above/default
 {"code":"builtin-name","column":280,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":648,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # settings, inline: /views/main/children/5/style/color is "colr"
 {"code":"builtin-name","column":280,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":661,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"missing-required","column":823,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/0","severity":"error"}
 {"code":"missing-required","column":928,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 {"code":"unknown-key","column":1021,"layer":"user","line":1,"message":"unknown key for style objects (known: case, color, emphasis, font, scale, size, tracking, weight)","pointer":"/views/main/children/5/style/colr","severity":"warning","suggestion":"color","suggestions":["color"]}
@@ -660,18 +678,24 @@ linux {"code":"unknown-key","column":401,"layer":"user","line":1,"message":"unkn
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"unknown-key","column":401,"layer":"user","line":1,"message":"unknown key for theme objects (known: backdrop, background, backgroundFPS, backgroundResolution, blur, colors, density, dim, font, fonts, icons, palette, palettes, scale, typeface)","pointer":"/theme/backgroud","severity":"warning","suggestion":"background","suggestions":["background","backdrop","backgroundFPS"]}
 # starter-agentops+settings: /widgets/agents/row/children/1/lines = []
+{"code":"builtin-name","column":1012,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":591,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"type-mismatch","column":2352,"expected":"integer","found":"array","layer":"user","line":1,"message":"expected a whole number, found a list; treated as absent; the built-in value is not restored","pointer":"/widgets/agents/row/children/1/lines","severity":"warning"}
 # starter-agentops+settings, inline: no /widgets/clock/worldClocks/0
+{"code":"builtin-name","column":1012,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":591,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # starter-agentops+settings: no /widgets/usage/children/1/children/1/style/size
+{"code":"builtin-name","column":1012,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":591,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # starter-agentops+settings, inline: no /views/ops/children/4
+{"code":"builtin-name","column":1012,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":591,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # starter-agentops+settings: /widgets/usage/children/0/height is "heigt"
+{"code":"builtin-name","column":1012,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":591,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"unknown-key","column":3592,"layer":"user","line":1,"message":"unknown key for sparkline widgets (known: action, alignSelf, alt, background, border, clip, color, dot, dotAt, dotColor, fill, height, history, id, input, key, keyHint, loading, max, maxHeight, maxWidth, min, minHeight, minWidth, opacity, padding, radius, source, spaceBefore, span, strokeWidth, style, value, values, vars, when, width)","pointer":"/widgets/usage/children/0/heigt","severity":"warning","suggestion":"height","suggestions":["height"]}
 # starter-agentops+settings, inline: /widgets/usage/type is "tye"
+{"code":"builtin-name","column":1012,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":591,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":4176,"layer":"user","line":1,"message":"missing \"type\"; widget ignored","pointer":"/widgets/usage","severity":"warning"}
 # starter-default: /widgets/exchange/title is "tite"
@@ -698,19 +722,25 @@ linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","laye
 macos {"code":"missing-required","column":2225,"layer":"user","line":1,"message":"missing \"items\"; nothing to show","pointer":"/widgets/exchange","severity":"warning"}
 # starter-default+settings: no /widgets/clock/worldClocks
 {"code":"builtin-name","column":545,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":948,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # starter-default+settings, inline: /widgets/systems = "x"
 {"code":"builtin-name","column":545,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":948,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"type-mismatch","column":3408,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; widget ignored","pointer":"/widgets/systems","severity":"warning"}
 # starter-default+settings: no /views/focus/children/0
 {"code":"builtin-name","column":545,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":948,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # starter-default+settings, inline: /widgets/agenda/title is "tite"
 {"code":"builtin-name","column":545,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":948,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"unknown-key","column":2287,"layer":"user","line":1,"message":"unknown key for agendaList widgets (known: action, alignSelf, alt, background, border, clip, height, hour12, id, input, key, keyHint, limit, loading, maxEvents, maxHeight, maxWidth, minHeight, minWidth, opacity, padding, radius, source, spaceBefore, span, style, title, vars, when, width)","pointer":"/widgets/agenda/tite","severity":"warning","suggestion":"title","suggestions":["title"]}
 # starter-default+settings: /sources/weather/type = {"expr":"1 |"}
 {"code":"builtin-name","column":553,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":956,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"type-mismatch","column":479,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; source ignored","pointer":"/sources/weather/type","severity":"warning"}
 # starter-default+settings, inline: no /pages/order/1
 {"code":"builtin-name","column":537,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":940,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # starter-developer: no /widgets/reviews
 linux {"code":"unknown-widget","column":466,"layer":"user","line":1,"message":"no widget named \"reviews\"","pointer":"/views/main/children/3/children/0","severity":"error","suggestion":"reviewsAll","suggestions":["reviewsAll"]}
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
@@ -731,25 +761,33 @@ linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","laye
 macos {"code":"unknown-key","column":220,"layer":"user","line":1,"message":"unknown key (known: $schema, version, hotkey, gesture, theme, sources, widgets, views, secrets, defaultView, pages, keys, templates, functions, platform)","pointer":"/versin","severity":"warning","suggestion":"version","suggestions":["version"]}
 # starter-developer+settings: /platform/linux/views/old/order/0 = []
 linux {"code":"builtin-name","column":399,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+linux {"code":"builtin-name","column":820,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 linux {"code":"type-mismatch","column":177,"expected":"object","found":"array","layer":"platform.linux","line":1,"message":"expected a widget (an object or a widget key), found a list","pointer":"/platform/linux/views/old/order/0","severity":"error"}
 macos {"code":"builtin-name","column":399,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+macos {"code":"builtin-name","column":820,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # starter-developer+settings, inline: no /widgets/off/when
 {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":823,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"missing-required","column":1363,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 # starter-developer+settings: /widgets/flake/path = -1
 {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":823,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"type-mismatch","column":2030,"expected":"string","found":"integer","layer":"user","line":1,"message":"\"path\" must be string, found a number; the widget is not shown","pointer":"/widgets/flake/path","severity":"error"}
 # starter-developer+settings, inline: /platform/linux/views/old/order = {}
 linux {"code":"builtin-name","column":358,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+linux {"code":"builtin-name","column":779,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 linux {"code":"missing-required","column":1319,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 linux {"code":"type-mismatch","column":168,"expected":"array","found":"object","layer":"platform.linux","line":1,"message":"expected a list, found an object; treated as absent; the built-in value is not restored","pointer":"/platform/linux/views/old/order","severity":"warning"}
 macos {"code":"builtin-name","column":358,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+macos {"code":"builtin-name","column":779,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 macos {"code":"missing-required","column":1319,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 # starter-developer+settings: /widgets/problems/above is "aboe"
 {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":823,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"unknown-key","column":2269,"layer":"user","line":1,"message":"unknown key \"aboe\" for a problems (parameters: above, title)","pointer":"/widgets/problems/aboe","severity":"warning","suggestion":"above","suggestions":["above"]}
 # starter-developer+settings, inline: /widgets/problems = true
 {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":823,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"missing-required","column":1363,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 {"code":"type-mismatch","column":2702,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; widget ignored","pointer":"/widgets/problems","severity":"warning"}
 # starter-focus: /widgets/clock is "clok"
@@ -771,21 +809,27 @@ linux {"code":"unsupported-platform","column":24,"found":"cmd+shift+space","laye
 # starter-focus, inline: /sources/weather/url = "https://wttr.in/?m&format=j1x"
 linux {"code":"unsupported-platform","column":24,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # starter-focus+settings: no /sources/habits/type
+{"code":"builtin-name","column":1043,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":641,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":338,"layer":"user","line":1,"message":"missing \"type\"; source ignored","pointer":"/sources/habits","severity":"warning"}
 # starter-focus+settings, inline: /sources/calendar = []
+{"code":"builtin-name","column":1016,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":614,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"type-mismatch","column":283,"expected":"object","found":"array","layer":"user","line":1,"message":"expected an object, found a list; source ignored","pointer":"/sources/calendar","severity":"warning"}
 # starter-focus+settings: /sources/calendar = "x"
+{"code":"builtin-name","column":1017,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":615,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"type-mismatch","column":283,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; source ignored","pointer":"/sources/calendar","severity":"warning"}
 # starter-focus+settings, inline: /views/main/children/0/type = "clockx"
+{"code":"builtin-name","column":1057,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":655,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"unknown-type","column":1938,"found":"clockx","layer":"user","line":1,"message":"unknown widget type \"clockx\"; the widget is not shown","pointer":"/views/main/children/0/type","severity":"error","suggestion":"clock","suggestions":["clock","clockFlip","clockRing"]}
 # starter-focus+settings: /templates/problems/widget/type = {}
+{"code":"builtin-name","column":1050,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":655,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":762,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/templates/problems/widget","severity":"error"}
 # starter-focus+settings, inline: /views/focus/children/1/children/1/style/size = null
+{"code":"builtin-name","column":1057,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":655,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # starter-homelab: /widgets/disks/usage is "usae"
 linux {"code":"legacy","column":1296,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
@@ -825,26 +869,32 @@ macos {"code":"legacy","column":1914,"layer":"user","line":1,"message":"systemHe
 macos {"code":"unknown-key","column":985,"layer":"user","line":1,"message":"unknown key for clock widgets (known: action, alignSelf, alt, background, border, cells, clip, colon, color, date, dateWindow, face, height, hour12, id, input, key, keyHint, loading, maxHeight, maxWidth, minHeight, minWidth, minutesColor, numerals, opacity, padding, radius, seconds, secondsBar, size, source, spaceBefore, span, style, subdials, ticks, vars, when, width, worldClocks, worldStyle)","pointer":"/views/overview/children/0/sie","severity":"warning","suggestion":"size","suggestions":["size","id"]}
 # starter-homelab+settings: /widgets/overview/children/0/children/2/title = []
 {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":957,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"legacy","column":2310,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 {"code":"type-mismatch","column":2642,"expected":"text","found":"array","layer":"user","line":1,"message":"\"title\" must be a string (text), found a list; the widget is not shown","pointer":"/widgets/overview/children/0/children/2/title","severity":"error"}
 # starter-homelab+settings, inline: /views/network/children/1/type = "sectionx"
 {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":957,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"legacy","column":3441,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 {"code":"missing-required","column":1315,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 {"code":"unknown-type","column":1885,"found":"sectionx","layer":"user","line":1,"message":"unknown widget type \"sectionx\"; the widget is not shown","pointer":"/views/network/children/1/type","severity":"error","suggestion":"section","suggestions":["section"]}
 # starter-homelab+settings: /widgets/overview/children/0/children/1/type is "tye"
 {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":957,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"legacy","column":2310,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 {"code":"missing-required","column":2558,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/widgets/overview/children/0/children/1","severity":"error"}
 # starter-homelab+settings, inline: no /sources/usage/paths/0/path
 {"code":"builtin-name","column":523,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":946,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"legacy","column":3429,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 {"code":"missing-required","column":1304,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 # starter-homelab+settings: /sources/usage/paths/0/path = {}
 {"code":"builtin-name","column":533,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":956,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"legacy","column":2309,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 # starter-homelab+settings, inline: no /widgets/off/when
 {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":957,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"legacy","column":3440,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 {"code":"missing-required","column":1315,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 # starter-markets: /widgets/fx is "x"
@@ -868,23 +918,29 @@ macos {"code":"invalid-value","column":1845,"found":"\"up-goodx\"","layer":"user
 # starter-markets, inline: no /views/markets/children/0/worldClocks
 linux {"code":"unsupported-platform","column":26,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # starter-markets+settings: /widgets/indices/children/2/trend = "up-badx"
+{"code":"builtin-name","column":1191,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"invalid-value","column":2683,"found":"\"up-badx\"","layer":"user","line":1,"message":"\"trend\" must be one of \"up-good\", \"up-bad\", \"none\"; the widget is not shown","pointer":"/widgets/indices/children/2/trend","severity":"error","suggestion":"up-bad","suggestions":["up-bad","up-good"]}
 # starter-markets+settings, inline: /views/main/children/0/hour12 = {"expr":"1 |"}
+{"code":"builtin-name","column":1191,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"expr-syntax","column":1408,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/views/main/children/0/hour12/expr","severity":"error"}
 # starter-markets+settings: /views/markets/children/3/children/0 = {"expr":"1 |"}
+{"code":"builtin-name","column":1191,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":1581,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/markets/children/3/children/0","severity":"error"}
 # starter-markets+settings, inline: /widgets/clock/worldClocks/0/label = true
+{"code":"builtin-name","column":1191,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"type-mismatch","column":3344,"expected":"string","found":"boolean","layer":"user","line":1,"message":"expected a string, found a boolean; ignored","pointer":"/widgets/clock/worldClocks/0/label","severity":"warning"}
 # starter-markets+settings: /templates/problems/params = []
+{"code":"builtin-name","column":1108,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"expr-unknown-variable","column":832,"exprOffset":31,"layer":"user","line":1,"message":"unknown variable '$above'","pointer":"/templates/problems/widget/children/0/items","severity":"error"}
 {"code":"type-mismatch","column":782,"expected":"object","found":"array","layer":"user","line":1,"message":"expected an object, found a list; treated as absent; the built-in value is not restored","pointer":"/templates/problems/params","severity":"warning"}
 {"code":"unknown-key","column":2784,"layer":"user","line":1,"message":"unknown key \"above\" for a problems (parameters: title)","pointer":"/widgets/problems/above","severity":"warning"}
 # starter-markets+settings, inline: no /widgets/indices/children/0/label
+{"code":"builtin-name","column":1191,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # starter-media: no /widgets/now/children/3/children/2/type
 linux {"code":"missing-required","column":1781,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/widgets/now/children/3/children/2","severity":"error"}
@@ -918,18 +974,24 @@ linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","laye
 macos {"code":"type-mismatch","column":1304,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a number","pointer":"/views/now/children/1/children/0","severity":"error"}
 # starter-media+settings: no /widgets/now/children/2/children/0/style
 {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":872,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # starter-media+settings, inline: no /views/now/children/0/children/0
 {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":872,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # starter-media+settings: /sources/weather/type is "tye"
 {"code":"builtin-name","column":441,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":871,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"unknown-key","column":376,"layer":"user","line":1,"message":"unknown key for http sources (known: also, body, cache, headers, history, maxAge, method, parse, refresh, timeout, transform, url, when)","pointer":"/sources/weather/tye","severity":"warning"}
 # starter-media+settings, inline: no /widgets/now/children/2/children/1/text
 {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":872,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 # starter-media+settings: /widgets/clock/worldClocks/0/label = {}
 {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":872,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"type-mismatch","column":1442,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; ignored","pointer":"/widgets/clock/worldClocks/0/label","severity":"warning"}
 # starter-media+settings, inline: /widgets/now/source/type = null
 {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":872,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"missing-required","column":5502,"layer":"user","line":1,"message":"missing \"type\"; source ignored","pointer":"/widgets/now/source","severity":"warning"}
 # starter-minimal: /pages/order/0 = {"expr":"1 |"}
 linux {"code":"type-mismatch","column":68,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
@@ -953,25 +1015,32 @@ macos {"code":"type-mismatch","column":124,"expected":"string","found":"array","
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # starter-minimal+settings: /templates/problems/widget/children/0/row is "rw"
 {"code":"builtin-name","column":343,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":742,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"missing-required","column":472,"layer":"user","line":1,"message":"missing \"row\", which list needs","pointer":"/templates/problems/widget/children/0","severity":"warning"}
 {"code":"unknown-key","column":538,"layer":"user","line":1,"message":"unknown key for list widgets (known: action, align, alignSelf, alt, background, border, clip, columns, direction, empty, filter, gap, height, id, input, items, key, keyHint, limit, loading, maxHeight, maxWidth, minHeight, minWidth, opacity, padding, radius, reverse, row, rowId, sortBy, source, spaceBefore, span, style, vars, when, width)","pointer":"/templates/problems/widget/children/0/rw","severity":"warning","suggestion":"row","suggestions":["row"]}
 # starter-minimal+settings, inline: /platform/linux/views/old is "od"
 linux {"code":"builtin-name","column":342,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+linux {"code":"builtin-name","column":742,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 linux {"code":"missing-required","column":1117,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 linux {"code":"missing-required","column":1526,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/old/order/2","severity":"error"}
 macos {"code":"builtin-name","column":342,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+macos {"code":"builtin-name","column":742,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 macos {"code":"missing-required","column":1117,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 # starter-minimal+settings: /views/main/children/0 = []
 {"code":"builtin-name","column":343,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":743,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"type-mismatch","column":941,"expected":"object","found":"array","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a list","pointer":"/views/main/children/0","severity":"error"}
 # starter-minimal+settings, inline: no /widgets/weather
 {"code":"builtin-name","column":343,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":743,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"missing-required","column":1118,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 # starter-minimal+settings: /pages/order/0 = {"expr":"1 |"}
 {"code":"builtin-name","column":351,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":751,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"type-mismatch","column":103,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
 # starter-minimal+settings, inline: /pages/order/0 = []
 {"code":"builtin-name","column":339,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"builtin-name","column":739,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
 {"code":"missing-required","column":1114,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 {"code":"type-mismatch","column":103,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
 # twice: /widgets/note/type = true

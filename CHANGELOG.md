@@ -254,3 +254,5 @@
 - macOS: the pointer is a hand over everything clickable, as on Linux.
 - `vestal schema` and `vestal docs` no longer give the version that a key or type came with (`x-vestal-since`, `Since 0.4`). Those were all versions before 0.5.0, but for one key.
 - `vestal schema` prints less than half as much: the keys that widget and source types share are written once and referred to with `$ref`. It accepts the same configs.
+- `theme.palette` also takes `catppuccin`, `gruvbox` and `nord`, all dark. A palette of your own with one of these names still wins, with an info note in `check-config`, and may extend the built-in one: `"nord": {"extends": "nord", "colors": {…}}`.
+- `check-config` reports a palette whose `extends` names no palette, with a did-you-mean, or goes in a circle. Both were drawn in the default colors without a finding.

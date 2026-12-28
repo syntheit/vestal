@@ -1297,7 +1297,7 @@
         },
         "extends": {
           "default": "tokyo-night",
-          "description": "The palette it builds on.",
+          "description": "The palette it builds on: a built-in one or another of yours. One named like a built-in may extend that.",
           "examples": [
             "tokyo-night"
           ],
@@ -5502,9 +5502,9 @@
         },
         "palette": {
           "default": "tokyo-night",
-          "description": "The color palette: tokyo-night, or a key of palettes. An unknown name falls back to tokyo-night.",
+          "description": "The color palette: catppuccin, gruvbox, nord, tokyo-night, or a key of palettes. An unknown name falls back to tokyo-night.",
           "examples": [
-            "tokyo-night"
+            "nord"
           ],
           "type": [
             "string",
