@@ -351,7 +351,7 @@ public enum ClockFaces {
     // MARK: Drawn faces
 
     /// The faces the renderers draw: each names one of the presets in
-    /// DefaultConfigPresetsClockFaces.swift, so the clock's `size`,
+    /// DrawnClockPresets.swift, so the clock's `size`,
     /// `seconds`, `hour12` and so on reach it as that preset's parameters.
     /// The world clocks stay a row of text under it.
     static func drawn(_ node: String) -> String {
