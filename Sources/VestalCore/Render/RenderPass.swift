@@ -834,16 +834,17 @@ final class RenderPass {
         ring.width = .points(size)
         ring.height = .points(size)
         var children = [ring]
-        var name = centerText
+        // A bare ring (an empty `text`) is named by its value.
+        var name = [centerText.isEmpty ? renderText("{{ $value | round }}", id: id, field: "text", scope: scope) : centerText]
         if let label = w["label"]?.stringValue {
             let labelStyle = partStyle(w["labelStyle"], size: 10, weight: 600, color: "subtle", id: id, scope: scope)
             let text = renderText(label, id: id, field: "label", scope: scope)
             children.append(textNode(id: "\(id)/1", text: text, style: labelStyle, lines: 1, align: .center))
-            name = text + " " + centerText
+            name.insert(text, at: 0)
         }
         var node = RenderNode(id: id, .stack(.init(axis: .v, gap: 4, align: .center, children: children)))
         // A widget of its own in the middle is read by itself.
-        if ringContent.center == center { node.alt = name }
+        if ringContent.center == center { node.alt = name.filter { !$0.isEmpty }.joined(separator: " ") }
         return node
     }
 
@@ -990,7 +991,7 @@ final class RenderPass {
     private func bind(_ w: [String: AnyJSON], node: inout RenderNode, scope: Scope) {
         guard let action = w["action"], action != .null else { return }
         node.action = true
-        if node.alt == nil, Self.firstText(node) == nil {
+        if node.alt == nil, !Self.isNamed(node) {
             node.alt = Self.firstIcon(node)?.replacingOccurrences(of: "-", with: " ")
         }
         actions[node.id] = RenderActionBinding(action: action, dot: scope.dot, variables: scope.vars, source: scope.source)
@@ -1010,6 +1011,12 @@ final class RenderPass {
             if let text = firstText(child) { return text }
         }
         return nil
+    }
+
+    /// Whether a screen reader finds something to say in `node`.
+    private static func isNamed(_ node: RenderNode) -> Bool {
+        if case .text(let text) = node.content, !text.text.isEmpty { return true }
+        return node.alt?.isEmpty == false || node.children.contains(where: isNamed)
     }
 
     private static func firstIcon(_ node: RenderNode) -> String? {

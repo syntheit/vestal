@@ -285,7 +285,7 @@ render --view main
       {"align":"center","axis":"h","gap":4,"id":"main/media/1/=on","type":"stack","width":"fill"}
         {"id":"main/media/1/=on/0","lines":1,"size":12,"text":"Clair de Lune","type":"text","weight":500}
         {"color":"subtle","id":"main/media/1/=on/1","lines":1,"size":12,"text":"— Claude Debussy","type":"text"}
-      {"action":true,"align":"center","axis":"h","gap":5,"id":"main/media/2","justify":"end","type":"stack","width":60}
+      {"action":true,"align":"center","alt":"volume 42%","axis":"h","gap":5,"id":"main/media/2","justify":"end","type":"stack","width":60}
         {"color":"subtle","glyph":"","id":"main/media/2/0","name":"speaker-low","size":10,"type":"icon","weight":"fill"}
         {"color":"subtle","font":"mono","id":"main/media/2/1","size":11,"text":"42%","type":"text"}
     {"gap":4,"id":"main/agenda","spaceBefore":14,"type":"stack","width":"fill"}

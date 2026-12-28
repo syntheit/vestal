@@ -275,7 +275,7 @@ render --view main
       {"align":"center","axis":"h","gap":4,"id":"main/music/1/=on","type":"stack","width":"fill"}
         {"id":"main/music/1/=on/0","lines":1,"size":14,"text":"Clair de Lune","type":"text","weight":500}
         {"color":"subtle","id":"main/music/1/=on/1","lines":1,"size":14,"text":"— Claude Debussy","type":"text"}
-      {"action":true,"align":"center","axis":"h","gap":6,"id":"main/music/2","justify":"end","type":"stack","width":70}
+      {"action":true,"align":"center","alt":"volume 64%","axis":"h","gap":6,"id":"main/music/2","justify":"end","type":"stack","width":70}
         {"color":"subtle","glyph":"","id":"main/music/2/0","name":"speaker-low","size":12,"type":"icon","weight":"fill"}
         {"color":"subtle","font":"mono","id":"main/music/2/1","size":12,"text":"64%","type":"text"}
     {"gap":8,"id":"main/agenda","spaceBefore":24,"type":"stack","width":"fill"}

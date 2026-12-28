@@ -271,6 +271,7 @@ public enum DefaultPresets {
                 ] }
               } },
             { "type": "row", "width": { "density": [70, 60] }, "justify": "end", "gap": { "density": [6, 5] }, "source": "system", "input": ".audio", "loading": "show",
+              "alt": "volume {{ if .muted then \"muted\" elif .volume == null then \"unknown\" else \"\\(.volume)%\" end }}",
               "action": { "audio": "toggleMute" },
               "children": [
                 { "type": "icon", "size": { "density": [12, 10] }, "weight": "fill", "color": "subtle",
