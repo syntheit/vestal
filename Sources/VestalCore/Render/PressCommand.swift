@@ -116,7 +116,9 @@ public enum PressCommand {
         case .media(let command, let source): return "media \(command)" + (source.map { " on \($0)" } ?? "")
         case .audio(let command, _): return "audio \(command)"
         case .timer(let command, _): return "timer \(command)"
-        case .toggleTodo(let path, let line, _, _, _): return "tick off line \(line) of \(path)"
+        case .toggleTodo(let path, let line, _, _, let done, _): return "\(done ? "tick off" : "untick") line \(line) of \(path)"
+        case .toggleHabit(let name, let date, let done, let path, _):
+            return "\(done ? "mark" : "clear") \(date) for \(AnyJSON.quoted(name)) in \(path ?? "no file")"
         case .hide: return "hide the dashboard"
         case .selected(let id): return "select \(id)"
         case .changed:

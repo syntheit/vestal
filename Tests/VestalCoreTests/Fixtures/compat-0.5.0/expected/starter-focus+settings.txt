@@ -67,14 +67,14 @@ render --view focus
             {"color":"subtle","glyph":"","id":"focus/2/1/2/@6/=open/0","name":"circle","type":"icon"}
             {"id":"focus/2/1/2/@6/=open/1","lines":1,"text":"Review the export endpoint PR","type":"text","width":"fill"}
             {"background":"track","color":"dim","id":"focus/2/1/2/@6/=open/2","padding":[1,5,1,5],"radius":4,"size":10,"text":"S","type":"text","weight":500}
-          {"align":"center","axis":"h","gap":10,"id":"focus/2/1/2/@7/=done","type":"stack","width":"fill"}
+          {"action":true,"align":"center","axis":"h","gap":10,"id":"focus/2/1/2/@7/=done","type":"stack","width":"fill"}
             {"color":"good","glyph":"","id":"focus/2/1/2/@7/=done/0","name":"check-circle","type":"icon"}
             {"color":"dim","id":"focus/2/1/2/@7/=done/1","lines":1,"text":"Renew the domain","type":"text","width":"fill"}
           {"action":true,"align":"center","axis":"h","gap":10,"id":"focus/2/1/2/@8/=open","type":"stack","width":"fill"}
             {"color":"subtle","glyph":"","id":"focus/2/1/2/@8/=open/0","name":"circle","type":"icon"}
             {"id":"focus/2/1/2/@8/=open/1","lines":1,"text":"Book the train to Porto","type":"text","width":"fill"}
             {"background":"track","color":"dim","id":"focus/2/1/2/@8/=open/2","padding":[1,5,1,5],"radius":4,"size":10,"text":"D","type":"text","weight":500}
-          {"align":"center","axis":"h","gap":10,"id":"focus/2/1/2/@9/=done","type":"stack","width":"fill"}
+          {"action":true,"align":"center","axis":"h","gap":10,"id":"focus/2/1/2/@9/=done","type":"stack","width":"fill"}
             {"color":"good","glyph":"","id":"focus/2/1/2/@9/=done/0","name":"check-circle","type":"icon"}
             {"color":"dim","id":"focus/2/1/2/@9/=done/1","lines":1,"text":"Back up the photo library","type":"text","width":"fill"}
         {"color":"dim","id":"focus/2/1/3","size":11,"text":"3 open · press a letter to tick it off","type":"text"}
@@ -84,7 +84,7 @@ render --view focus
         {"color":"dim@0.65","id":"focus/3/0/1","type":"divider","width":"fill"}
       {"gap":9,"id":"focus/3/1","type":"stack","width":"fill"}
         {"gap":9,"id":"focus/3/1/0","type":"stack","width":"fill"}
-          {"align":"center","axis":"h","gap":12,"id":"focus/3/1/0/@Run","type":"stack","width":"fill"}
+          {"action":true,"align":"center","axis":"h","gap":12,"id":"focus/3/1/0/@Run","type":"stack","width":"fill"}
             {"id":"focus/3/1/0/@Run/0","lines":1,"size":12,"text":"Run","type":"text","width":116}
             {"align":"center","axis":"h","gap":2,"id":"focus/3/1/0/@Run/1","type":"stack"}
               {"background":"track","height":12,"id":"focus/3/1/0/@Run/1/@0","radius":2,"type":"spacer","width":8}
@@ -123,7 +123,7 @@ render --view focus
               {"background":"good","height":12,"id":"focus/3/1/0/@Run/1/@33","radius":2,"type":"spacer","width":8}
               {"border":{"color":"#a3be8c99","width":1},"height":12,"id":"focus/3/1/0/@Run/1/@34","radius":2,"type":"spacer","width":8}
             {"color":"good","font":"mono","id":"focus/3/1/0/@Run/2","size":11,"text":"4d","textAlign":"end","type":"text","width":30}
-          {"align":"center","axis":"h","gap":12,"id":"focus/3/1/0/@Read 20 min","type":"stack","width":"fill"}
+          {"action":true,"align":"center","axis":"h","gap":12,"id":"focus/3/1/0/@Read 20 min","type":"stack","width":"fill"}
             {"id":"focus/3/1/0/@Read 20 min/0","lines":1,"size":12,"text":"Read 20 min","type":"text","width":116}
             {"align":"center","axis":"h","gap":2,"id":"focus/3/1/0/@Read 20 min/1","type":"stack"}
               {"background":"accent","height":12,"id":"focus/3/1/0/@Read 20 min/1/@0","radius":2,"type":"spacer","width":8}
@@ -162,7 +162,7 @@ render --view focus
               {"background":"accent","height":12,"id":"focus/3/1/0/@Read 20 min/1/@33","radius":2,"type":"spacer","width":8}
               {"border":{"color":"#88c0d099","width":1},"height":12,"id":"focus/3/1/0/@Read 20 min/1/@34","radius":2,"type":"spacer","width":8}
             {"color":"accent","font":"mono","id":"focus/3/1/0/@Read 20 min/2","size":11,"text":"9d","textAlign":"end","type":"text","width":30}
-          {"align":"center","axis":"h","gap":12,"id":"focus/3/1/0/@No phone in bed","type":"stack","width":"fill"}
+          {"action":true,"align":"center","axis":"h","gap":12,"id":"focus/3/1/0/@No phone in bed","type":"stack","width":"fill"}
             {"id":"focus/3/1/0/@No phone in bed/0","lines":1,"size":12,"text":"No phone in bed","type":"text","width":116}
             {"align":"center","axis":"h","gap":2,"id":"focus/3/1/0/@No phone in bed/1","type":"stack"}
               {"background":"purple","height":12,"id":"focus/3/1/0/@No phone in bed/1/@0","radius":2,"type":"spacer","width":8}
@@ -201,7 +201,7 @@ render --view focus
               {"background":"purple","height":12,"id":"focus/3/1/0/@No phone in bed/1/@33","radius":2,"type":"spacer","width":8}
               {"border":{"color":"#ba99f799","width":1},"height":12,"id":"focus/3/1/0/@No phone in bed/1/@34","radius":2,"type":"spacer","width":8}
             {"color":"purple","font":"mono","id":"focus/3/1/0/@No phone in bed/2","size":11,"text":"2d","textAlign":"end","type":"text","width":30}
-          {"align":"center","axis":"h","gap":12,"id":"focus/3/1/0/@Practice piano","type":"stack","width":"fill"}
+          {"action":true,"align":"center","axis":"h","gap":12,"id":"focus/3/1/0/@Practice piano","type":"stack","width":"fill"}
             {"id":"focus/3/1/0/@Practice piano/0","lines":1,"size":12,"text":"Practice piano","type":"text","width":116}
             {"align":"center","axis":"h","gap":2,"id":"focus/3/1/0/@Practice piano/1","type":"stack"}
               {"background":"orange","height":12,"id":"focus/3/1/0/@Practice piano/1/@0","radius":2,"type":"spacer","width":8}

@@ -166,7 +166,7 @@ Pages: Focus (key 1), Main (key 2).
 You provide:
 
 - A markdown checklist at `~/notes/todo.md` with a `## Today` heading (`- [ ] task`); ticking writes that file
-- Optional: `~/.local/share/vestal/habits.json` (`vestal docs preset/habits`)
+- Optional: `~/.local/share/vestal/habits.json` (`vestal docs preset/habits`); a click on a habit writes that file
 - Calendar access for the next-event line (macOS asks the first time)
 - Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
 

@@ -162,12 +162,12 @@ extension DefaultPresets {
       },
 
       "todoFile": {
-        "description": "The tasks of a markdown checklist, each open one with a key that ticks it off in the file",
+        "description": "The tasks of a markdown checklist, each open one with a key that ticks it off in the file; a click ticks or unticks any",
         "params": {
           "path": { "type": "string", "default": "~/notes/todo.md", "description": "The markdown file; \"- [ ] task\" lines are the tasks" },
           "section": { "type": "string", "default": "", "description": "Only the tasks under this heading (## Today), at any depth. Default: the whole file" },
           "limit": { "type": "integer", "default": 8, "description": "At most this many tasks" },
-          "showDone": { "type": "boolean", "default": true, "description": "Also list ticked tasks (dimmed, without a key)" },
+          "showDone": { "type": "boolean", "default": true, "description": "Also list ticked tasks (dimmed, without a key); a click unticks one" },
           "keys": { "type": "string", "default": "asdfqwetyuzxvbm", "description": "The letters given to the open tasks, in order" },
           "refresh": { "type": "duration", "default": "10s", "description": "How often the file is read while the dashboard is shown" }
         },
@@ -196,7 +196,9 @@ extension DefaultPresets {
                     { "type": "text", "when": ".key != null", "text": "{{ .key }}", "background": "track", "radius": 4, "padding": [1, 5, 1, 5],
                       "style": { "size": 10, "weight": "medium", "color": "dim", "case": "upper" } }
                   ] },
-                "done": { "type": "row", "gap": 10, "width": "fill", "children": [
+                "done": { "type": "row", "gap": 10, "width": "fill",
+                  "action": { "toggleTodo": "{{ $data.path }}", "line": "{{ .line }}", "match": "{{ .text }}", "hash": "{{ $data.hash }}", "done": "false" },
+                  "children": [
                   { "type": "icon", "name": "check-circle", "size": 13, "color": "good" },
                   { "type": "text", "text": "{{ .text }}", "lines": 1, "width": "fill", "style": { "color": "dim" } }
                 ] }
@@ -208,7 +210,7 @@ extension DefaultPresets {
       },
 
       "habits": {
-        "description": "Weeks of days per habit as a strip, with the current streak; today's cell is outlined until the habit is done",
+        "description": "Weeks of days per habit as a strip, with the current streak; today's cell is outlined until the habit is done, and a click on the habit marks or clears it",
         "params": {
           "path": { "type": "string", "default": "~/.local/share/vestal/habits.json", "description": "A JSON file: {\"habits\": [{\"name\", \"color\", \"days\": [\"2026-10-01\", ...]}]}" },
           "weeks": { "type": "integer", "default": 5, "description": "How many weeks the strip covers, ending today" },
@@ -229,6 +231,7 @@ extension DefaultPresets {
             { "type": "list", "gap": 9, "width": "fill", "items": ".habits | to_entries | map(.value + {slot: .key})", "rowId": ".name",
               "row": {
                 "type": "row", "gap": 12, "width": "fill",
+                "action": { "toggleHabit": "{{ .name }}", "date": "{{ $dates[-1] }}", "done": "{{ $flags[-1] | not }}" },
                 "vars": {
                   "tint": "if (.color | type) == \"string\" then .color else $colors[.slot % ($colors | length)] end",
                   "flags": "(.days // []) as $days | $dates | map(. as $d | ($days | index($d)) != null)",

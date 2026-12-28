@@ -268,3 +268,5 @@
 - A source whose `url` starts with `HTTP://` or `HTTPS://` in capitals is fetched on Linux too. It used to fail with "unsupported URL".
 - A new action, `request`, sends an HTTP request: `{"request": "https://host/api/items/{{ .id }}/close", "headers": {"Authorization": "Bearer {{ $secrets.token }}"}, "body": {…}}`. Its headers and body can hold secrets, so its scheme, host and port have to be written in the config, and it follows no redirect to another one. `check-config --commands` lists it.
 - `homeAssistant`: `"toggle": true` on an entity turns a light, switch, fan or `input_boolean` on or off with a click; a lock or a cover asks first. The ids of the tiles in `vestal render` and `explain` end in `/=*` now.
+- `habits`: a click on a habit, or the arrow keys and `enter`, marks today in the file, and another clears it. The rest of the file stays as it was. It is the new action `toggleHabit`, which writes the file of the widget's own source.
+- `todoFile`: a click on a ticked task unticks it. `toggleTodo` takes `"done": "false"` for that; without it, it only ticks, as before.

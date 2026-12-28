@@ -5,21 +5,16 @@ import Foundation
 // The `checklist` parse mode of the `file` source and the `toggleTodo`
 // action. The parser reads task-list items (`- [ ] text`, `- [x] text`;
 // also `*`, `+` and `1.` markers) with the headings above them; the action
-// ticks one item off by changing one byte of the file.
+// ticks or unticks one item by changing one byte of the file.
 //
 // Writing a file is the one thing here that changes the user's data, so
-// `Toggle` is deliberately narrow:
-//   - it only turns `[ ]` into `[x]`, on the line it was given;
+// `toggle` is deliberately narrow:
+//   - it only turns `[ ]` into `[x]` or back, on the line it was given;
 //   - it refuses unless the file still has the bytes the dashboard read
 //     (size and SHA-256 compared), and the line still holds the same item;
 //   - every other byte of the file stays as it was, line endings and the
 //     rest of the line included;
-//   - the new content is written to a temporary file in the same directory,
-//     the original's permissions are copied to it, the original is checked
-//     once more, and only then is the temporary file renamed over it, so a
-//     reader sees the old file or the new one, never half of one;
-//   - a symbolic link is followed: the file it points to is replaced, the
-//     link stays.
+//   - the file is replaced in one step (`FileEdit`).
 
 public enum TodoChecklist {
     /// One task-list line.
@@ -156,77 +151,30 @@ public enum TodoChecklist {
         SHA256.hex(data)
     }
 
-    // MARK: Ticking an item off
+    // MARK: Ticking an item
 
-    public struct ToggleError: Error, Equatable, CustomStringConvertible {
-        public var description: String
-
-        public init(_ description: String) {
-            self.description = description
-        }
-    }
-
-    /// Turns the open item on `line` of the file at `path` into a done one.
+    /// Makes the item on `line` of the file at `path` done, or open again.
     /// `hash` is the file's hash as the dashboard read it, `match` the item's
-    /// text. Throws `ToggleError` (and writes nothing) when the file is not
-    /// what was read, the line is not that open item, or the file can't be
-    /// replaced.
-    public static func toggle(path: String, line: Int, match: String, hash expected: String,
-                              home: String = CommandRunner.homeDirectory()) throws {
-        let expanded = CommandRunner.expandTilde(path, home: home)
-        // Replace the file a link points to, not the link.
-        let target = URL(fileURLWithPath: expanded).resolvingSymlinksInPath().path
-        let original = try read(target)
-        guard hash(original) == expected else {
-            throw ToggleError("\((target as NSString).lastPathComponent) changed since it was read; nothing was ticked")
-        }
-        let bytes = [UInt8](original)
-        let ranges = lineRanges(bytes)
-        guard line >= 1, line <= ranges.count else { throw ToggleError("the file has no line \(line)") }
-        let range = ranges[line - 1]
-        guard let found = item(in: bytes[range]) else { throw ToggleError("line \(line) is not a task") }
-        guard !found.done else { throw ToggleError("line \(line) is already ticked") }
-        guard found.text == match.trimmingCharacters(in: .whitespaces) else {
-            throw ToggleError("line \(line) is not \"\(match)\" any more; nothing was ticked")
-        }
-        var changed = original
-        changed[changed.startIndex + range.lowerBound + found.mark] = 0x78
-        try replace(target, with: changed, expecting: expected)
-    }
-
-    private static func read(_ path: String) throws -> Data {
-        guard FileManager.default.fileExists(atPath: path) else { throw ToggleError("no such file: \(path)") }
-        do { return try LiveFetcher.readLimited(path) } catch { throw ToggleError(AppRuntime.describe(error)) }
-    }
-
-    /// Writes `data` next to `path` and renames it over `path`, after
-    /// checking once more that `path` still has the hash `expected`.
-    private static func replace(_ path: String, with data: Data, expecting expected: String) throws {
-        let directory = (path as NSString).deletingLastPathComponent
-        let name = (path as NSString).lastPathComponent
-        let temporary = "\(directory)/.\(name).vestal-\(getpid())-\(UInt32.random(in: 0...UInt32.max))"
-        let manager = FileManager.default
-        let permissions = (try? manager.attributesOfItem(atPath: path))?[.posixPermissions] as? NSNumber
-        guard manager.createFile(atPath: temporary, contents: nil, attributes: [.posixPermissions: NSNumber(value: 0o600)]),
-              let handle = FileHandle(forWritingAtPath: temporary) else {
-            throw ToggleError("can't write next to \(name)")
-        }
-        do {
-            try handle.write(contentsOf: data)
-            try handle.synchronize()
-            try handle.close()
-            if let permissions { try manager.setAttributes([.posixPermissions: permissions], ofItemAtPath: temporary) }
-            // The last look before the swap.
-            guard hash(try read(path)) == expected else {
-                throw ToggleError("\(name) changed since it was read; nothing was ticked")
+    /// text. Throws `FileEdit.Failure` (and writes nothing) when the file is
+    /// not what was read, the line is not that item or needs no change, or
+    /// the file can't be replaced.
+    public static func toggle(path: String, line: Int, match: String, hash expected: String, done: Bool = true) throws {
+        try FileEdit.edit(path) { original in
+            guard hash(original) == expected else {
+                throw FileEdit.Failure("\((path as NSString).lastPathComponent) changed since it was read; nothing was ticked")
             }
-            guard rename(temporary, path) == 0 else {
-                throw ToggleError("can't replace \(name): \(String(cString: strerror(errno)))")
+            let bytes = [UInt8](original)
+            let ranges = lineRanges(bytes)
+            guard line >= 1, line <= ranges.count else { throw FileEdit.Failure("the file has no line \(line)") }
+            let range = ranges[line - 1]
+            guard let found = item(in: bytes[range]) else { throw FileEdit.Failure("line \(line) is not a task") }
+            guard found.done != done else { throw FileEdit.Failure("line \(line) is \(done ? "already" : "not") ticked") }
+            guard found.text == match.trimmingCharacters(in: .whitespaces) else {
+                throw FileEdit.Failure("line \(line) is not \"\(match)\" any more; nothing was ticked")
             }
-        } catch {
-            try? handle.close()
-            try? manager.removeItem(atPath: temporary)
-            throw error as? ToggleError ?? ToggleError("can't write \(name): \(error.localizedDescription)")
+            var changed = original
+            changed[changed.startIndex + range.lowerBound + found.mark] = done ? 0x78 : 0x20
+            return changed
         }
     }
 }

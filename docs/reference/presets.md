@@ -855,11 +855,11 @@ programs.vestal.settings = {
 
 ### `todoFile`
 
-The tasks of a markdown checklist: `- [ ] task` and `- [x] task` lines (also `*`, `+` and `1.` markers, and indented ones; lines inside code fences are skipped), with the file's path and the `## section` above them. Each open task gets a key (`asdfqwetyuzxvbm`, in order) shown as a chip; pressing it, or clicking the row, ticks the task off in the file. Ticked tasks follow, dimmed (`showDone: false` leaves them out). Under the list: `3 open · press a letter to tick it off`. A missing file shows the error under the path.
+The tasks of a markdown checklist: `- [ ] task` and `- [x] task` lines (also `*`, `+` and `1.` markers, and indented ones; lines inside code fences are skipped), with the file's path and the `## section` above them. Each open task gets a key (`asdfqwetyuzxvbm`, in order) shown as a chip; pressing it, or clicking the row, ticks the task off in the file. Ticked tasks follow, dimmed (`showDone: false` leaves them out); a click on one unticks it. Under the list: `3 open · press a letter to tick it off`. A missing file shows the error under the path.
 
 `section` limits the list to the tasks under that heading, at any depth (`## Today` includes the tasks under `### Calls` within it). The file is read every `refresh` (10s) while the dashboard is shown, and again after a tick.
 
-Ticking writes your file. It is the one place vestal changes a file of yours, and does it narrowly: only `[ ]` becomes `[x]`, on the line pressed, and every other byte stays as it was (line endings, spacing, the rest of the line). It refuses, writing nothing and showing the reason, unless the file is still exactly what was read (size and SHA-256 compared) and the line is still that open task; so an edit made in between is never overwritten, and the list simply catches up. The new content goes to a temporary file in the same directory (permissions copied), the original is checked once more, and the temporary file is renamed over it, so a reader sees the old file or the new one. A symbolic link is followed: the file it points to is replaced, the link stays. The action is `toggleTodo` (`vestal docs actions`).
+Ticking writes your file. Besides `habits` it is the one place vestal changes a file of yours, and does it narrowly: only `[ ]` becomes `[x]`, or back, on the line pressed, and every other byte stays as it was (line endings, spacing, the rest of the line). It refuses, writing nothing and showing the reason, unless the file is still exactly what was read (size and SHA-256 compared) and the line is still that task; so an edit made in between is never overwritten, and the list simply catches up. The new content goes to a temporary file in the same directory (permissions copied), the original is checked once more, and the temporary file is renamed over it, so a reader sees the old file or the new one. A symbolic link is followed: the file it points to is replaced, the link stays. The action is `toggleTodo` (`vestal docs actions`).
 
 | Parameter | Default | |
 |---|---|---|
@@ -882,6 +882,8 @@ programs.vestal.settings.widgets.todo = { type = "todoFile"; path = "~/notes/tod
 
 One strip per habit: `weeks` (5) of days, ending today, a cell each, with the current streak after it (`4d`). A done day is filled in the habit's color; today is outlined until it is done. The streak counts the days in a row up to today, or up to yesterday while today is still open. Colors: the habit's `color`, else `colors` in order. Hidden when the file is missing or has no habits.
 
+A click on a habit (or the arrow keys and `enter`) marks today, and another clears it. That writes your file: today's date goes into the habit's `days` or out of it, and everything else stays as it was (`toggleHabit`, `vestal docs actions`). With a `source` of your own, it is that source's file, which must be a `file` source; `path` is then not used.
+
 The file is JSON, written by anything that can write JSON, such as a phone shortcut:
 
 ```jsonc
@@ -891,7 +893,7 @@ The file is JSON, written by anything that can write JSON, such as a phone short
 ] }
 ```
 
-`days` are local dates, `YYYY-MM-DD`. To mark a day done from a shell or a shortcut, append today's date to the habit (the file is read again every 30s while the dashboard is shown):
+`days` are local dates, `YYYY-MM-DD`; a habit without `days` hasn't been done yet. To mark a day done from a shell or a shortcut, append today's date to the habit (the file is read again every 30s while the dashboard is shown):
 
 ```sh
 f=~/.local/share/vestal/habits.json

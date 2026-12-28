@@ -218,7 +218,7 @@ enum ComputedValue {
                 }
             case "env", "headers":
                 members[key] = value(of: member) == nil ? seal(member, .map(.string), .text) : nil
-            case "open", "request", "copy", "view", "toggleTodo", "line", "match", "hash", "confirm": members[key] = seal(member, .string, .text)
+            case "open", "request", "copy", "view", "toggleTodo", "line", "match", "hash", "toggleHabit", "date", "done", "confirm": members[key] = seal(member, .string, .text)
             default: members[key] = seal(member, .any, .literal)
             }
         }

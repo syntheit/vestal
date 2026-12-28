@@ -663,7 +663,8 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 | `media` | `playPause`, `next` or `previous`; `source` (default: the widget's) | Through the `media` source's player: AppleScript or MPRIS. | no |
 | `audio` | `toggleMute`, `volumeUp` or `volumeDown` | The default output, in steps of 5 points: CoreAudio or `wpctl`. | no |
 | `timer` | `start`, `pause`, `toggle`, `reset` or `skip`; `source` (default: the widget's) | The pomodoro timer of the [`timer` source](#timer); `reset` puts the phase back, and again restarts the cycle; `skip` moves to the next phase. | no |
-| `toggleTodo` | text: the markdown file; `line`, `match`, `hash` | Ticks one open task of a [`checklist` file source](#file) off, `[ ]` to `[x]`: one byte of the file changes, and only if the file is still what was read (size and SHA-256 compared) and the line is still that task. Written through a temporary file and a rename. See `vestal docs actions`. | no |
+| `toggleTodo` | text: the markdown file; `line`, `match`, `hash`, `done` | Ticks one task of a [`checklist` file source](#file) off, `[ ]` to `[x]`, or back with `"done": "false"`: one byte of the file changes, and only if the file is still what was read (size and SHA-256 compared) and the line is still that task. Written through a temporary file and a rename. See `vestal docs actions`. | no |
+| `toggleHabit` | text: a habit's name; `date`, `done`, `source` | Adds `date` to that habit's `days` in the JSON file its [`file` source](#file) reads, or with `"done": "false"` takes it out. The file is edited as it is then, and nothing else in it changes. See `vestal docs actions`. | no |
 | `hide` | `true` | Hide the dashboard. | |
 
 Every action also takes `hide: true` or `false` to override the last column. `vestal check-config --commands` lists the `run` argvs and what the links open.
@@ -975,11 +976,11 @@ A pomodoro ring, the round, the task and the keys space (start, pause), `R` (res
 
 ### `todoFile`
 
-The tasks of a markdown checklist; a key per open task ticks it off in the file (see [`toggleTodo`](#actions) for exactly what is written). Parameters: `path` (`"~/notes/todo.md"`), `section`, `limit` (8), `showDone`, `keys`, `refresh`.
+The tasks of a markdown checklist; a key per open task ticks it off in the file, a click also unticks one (see [`toggleTodo`](#actions) for exactly what is written). Parameters: `path` (`"~/notes/todo.md"`), `section`, `limit` (8), `showDone`, `keys`, `refresh`.
 
 ### `habits`
 
-A strip of `weeks` (5) days per habit from a JSON file `{"habits": [{"name", "color", "days": ["2026-09-27", ...]}]}`, with the current streak; today is outlined until done. Parameters: `path` (`"~/.local/share/vestal/habits.json"`), `weeks`, `nameWidth`, `colors`, `refresh`.
+A strip of `weeks` (5) days per habit from a JSON file `{"habits": [{"name", "color", "days": ["2026-09-27", ...]}]}`, with the current streak; today is outlined until done. A click on a habit marks or clears today in the file (see [`toggleHabit`](#actions)). Parameters: `path` (`"~/.local/share/vestal/habits.json"`), `weeks`, `nameWidth`, `colors`, `refresh`.
 
 ### Helpers
 
