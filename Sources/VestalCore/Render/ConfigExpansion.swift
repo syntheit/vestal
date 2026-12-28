@@ -237,6 +237,31 @@ public enum ConfigExpansion {
 
     // MARK: Load-time text with template parameters
 
+    /// The data parameters that an expression below `widget` sees, inside
+    /// others that give it `outer`. One that a `vars` hides is not there.
+    static func parameters(below widget: [String: AnyJSON], in outer: [String: AnyJSON]) -> [String: AnyJSON] {
+        var parameters = outer
+        if let own = widget["$params"]?.objectValue {
+            parameters.merge(own) { _, new in new }
+            parameters["params"] = own["params"] ?? .object(own)
+        }
+        for name in (widget["vars"]?.objectValue ?? [:]).keys { parameters[name] = nil }
+        return parameters
+    }
+
+    /// The value of a hole that only names a parameter, where the config's own
+    /// text settles it.
+    static func parameter(_ expression: String, in parameters: [String: AnyJSON]) -> AnyJSON? {
+        // Where a `vars` hides `$params`, or a name an expression always has.
+        guard expression.range(of: #"^\$(params\.)?[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil,
+              let all = parameters["params"] else { return nil }
+        let path = expression.dropFirst().split(separator: ".").map(String.init)
+        let isReserved = ExprEnvironment.reservedVariables.union(["ENV", "__loc__"]).contains(path[0])
+        guard let value = path.count == 2 ? all.objectValue?[path[1]] : isReserved ? nil : parameters[path[0]],
+              !ComputedValue.isIn(value), !ComputedValue.isExpression(value) else { return nil }
+        return value
+    }
+
     /// Parameter holes run while a config loads, on the main actor during a
     /// reload: a budget far under a frame.
     static let parameterEnvironment = ExprEnvironment(limits: JQLimits(maxSteps: 10_000, maxDuration: 0.005))

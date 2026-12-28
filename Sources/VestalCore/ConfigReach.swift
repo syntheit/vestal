@@ -239,13 +239,8 @@ public struct ConfigReach {
         }
         /// `text` and the rest of a request to it.
         func request(_ text: String, _ field: String) {
-            var address = Address(text)
-            let sent = SourceConfig(type: "http", url: text, method: source.method, headers: source.headers,
-                                    body: source.method == "POST" ? source.body : nil)
-            address.secrets = LoadTimeText.names(of: "secrets", in: sent).sorted()
-            address.environment = LoadTimeText.names(of: "env", in: sent)
-                .union(address.secrets.compactMap { config.secrets[$0]?.env }).sorted()
-            add(.address(address), at: at(field), owner, when)
+            let sent = SourceConfig(type: "http", url: text, method: source.method, headers: source.headers, body: source.body)
+            add(.address(address(sent)), at: at(field), owner, when)
         }
         switch source.type {
         case "http":
@@ -270,6 +265,17 @@ public struct ConfigReach {
         default:
             break
         }
+    }
+
+    /// The address of `sent`, and the secrets that go there.
+    private func address(_ sent: SourceConfig) -> Address {
+        var sent = sent
+        if sent.method == "GET" { sent.body = nil }
+        var address = Address(sent.url ?? "")
+        address.secrets = LoadTimeText.names(of: "secrets", in: sent).sorted()
+        address.environment = LoadTimeText.names(of: "env", in: sent)
+            .union(address.secrets.compactMap { config.secrets[$0]?.env }).sorted()
+        return address
     }
 
     /// Whether an `ics` entry, a picture or a link names a file. A hole may
@@ -490,9 +496,7 @@ public struct ConfigReach {
             var address = Address(text)
             let expressions = Self.expressions(value)
             if !expressions.isEmpty {
-                address.dataFrom = reads(expressions, scopes).map { name in
-                    name.hasPrefix("inline:") ? JSONPositions.pointer(place(ofSource: name).segments) : name
-                }.sorted()
+                address.dataFrom = sourceNames(expressions, scopes)
             }
             subject = .address(address)
         }
@@ -503,29 +507,23 @@ public struct ConfigReach {
         TreeReaders.reads(expressions, in: scopes, model: model).sorted()
     }
 
+    /// Those by name; an inline source by its pointer.
+    private func sourceNames(_ expressions: [String], _ scopes: [Scope]) -> [String] {
+        reads(expressions, scopes).map { name in
+            name.hasPrefix("inline:") ? JSONPositions.pointer(place(ofSource: name).segments) : name
+        }.sorted()
+    }
+
     /// `text` with the holes that only name a template parameter filled in,
     /// where `scopes` settle it. Any other hole may depend on data or the time.
     private static func bindParameters(_ text: String, _ scopes: [Scope]) -> String {
-        var params: Scope = [:]
-        for scope in scopes {
-            if let own = scope["$params"]?.objectValue {
-                params.merge(own) { _, new in new }
-                params["params"] = own["params"] ?? .object(own)
-            }
-            for name in (scope["vars"]?.objectValue ?? [:]).keys { params[name] = nil }
-        }
-        // Where a `vars` hides `$params`, or a name an expression always has.
-        guard let all = params["params"], case .success(let template) = TextTemplate.parse(text) else { return text }
-        let reserved = ExprEnvironment.reservedVariables.union(["ENV", "__loc__"])
+        let params = scopes.reduce([:]) { ConfigExpansion.parameters(below: $1, in: $0) }
+        guard params["params"] != nil, case .success(let template) = TextTemplate.parse(text) else { return text }
         return template.parts.map { part in
             switch part {
             case .literal(let literal): return literal
             case .hole(let expression, _):
-                let isName = expression.range(of: #"^\$(params\.)?[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil
-                let path = expression.dropFirst().split(separator: ".").map(String.init)
-                guard isName, let value = path.count == 2 ? all.objectValue?[path[1]] : reserved.contains(path[0]) ? nil : params[path[0]],
-                      !ComputedValue.isIn(value), !ComputedValue.isExpression(value) else { return "{{ \(expression) }}" }
-                return TextTemplate.stringify(JQValue(value))
+                return ConfigExpansion.parameter(expression, in: params).map { TextTemplate.stringify(JQValue($0)) } ?? "{{ \(expression) }}"
             }
         }.joined()
     }

@@ -300,25 +300,10 @@ extension RenderSession {
             let resolved = argv.compactMap { text($0) }
             var env: [String: String] = [:]
             for (key, value) in members["env"]?.objectValue ?? [:] { env[key] = text(value) ?? "" }
-            var refreshAfter: [String] = scope.source.map { [$0] } ?? []
-            switch members["refreshAfter"] {
-            case .bool(false)?: refreshAfter = []
-            case .array(let names)?: refreshAfter = names.compactMap(\.stringValue)
-            case .string(let name)?: refreshAfter = [name]
-            default: break
-            }
-            var optimistic: JQValue?
-            if case .string(let expression)? = members["optimistic"] {
-                var scope = scope
-                if let data = scope.source.flatMap({ live?.data($0) }) {
-                    if scope.dot == scope.vars["data"] { scope.dot = data }
-                    scope.vars["data"] = data
-                }
-                optimistic = pass.eval(expression, id: "action", field: "optimistic", scope: scope)
-            }
             effects.append(.run(argv: resolved, env: env,
                                 timeout: members["timeout"]?.stringValue.flatMap(ConfigDuration.seconds),
-                                refreshAfter: refreshAfter, optimistic: optimistic, source: scope.source))
+                                refreshAfter: refreshAfter(members, scope), optimistic: optimistic(members, pass, scope, live),
+                                source: scope.source))
         } else if let url = text(members["open"]) {
             // A target with a `{{ }}` hole may carry fetched data (a feed
             // link): only web and mail links. A literal target is the user's.
@@ -353,6 +338,26 @@ extension RenderSession {
         if case .bool(let explicit)? = members["hide"] { hides = explicit }
         if hides { effects.append(.hide) }
         return effects
+    }
+
+    /// The sources to fetch when a `run` is done.
+    private func refreshAfter(_ members: [String: AnyJSON], _ scope: RenderPass.Scope) -> [String] {
+        switch members["refreshAfter"] {
+        case .bool(false)?: return []
+        case .array(let names)?: return names.compactMap(\.stringValue)
+        case .string(let name)?: return [name]
+        default: return scope.source.map { [$0] } ?? []
+        }
+    }
+
+    private func optimistic(_ members: [String: AnyJSON], _ pass: RenderPass, _ scope: RenderPass.Scope, _ live: RenderData?) -> JQValue? {
+        guard case .string(let expression)? = members["optimistic"] else { return nil }
+        var scope = scope
+        if let data = scope.source.flatMap({ live?.data($0) }) {
+            if scope.dot == scope.vars["data"] { scope.dot = data }
+            scope.vars["data"] = data
+        }
+        return pass.eval(expression, id: "action", field: "optimistic", scope: scope)
     }
 
     /// A popup's widget at click time: its `{"expr"}` values evaluated in the
