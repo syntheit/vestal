@@ -100,6 +100,19 @@ public struct TemplateParam: Equatable, Sendable {
         }
     }
 
+    /// What is wrong with `value`, if anything.
+    func problem(_ value: AnyJSON) -> ConfigWarning? {
+        guard accepts(value) else {
+            return ConfigWarning(kind: .wrongType, message: "\"\(name)\" must be \(typeDescription), found \(value.kindDescription)",
+                                 expected: type, found: value.jsonTypeName)
+        }
+        let raw = ComputedValue.raw(value)
+        guard let enumValues, raw.objectValue == nil, !enumValues.contains(raw) else { return nil }
+        return ConfigWarning(kind: .invalidValue, message: "\"\(name)\" must be one of \(enumValues.map { $0.canonicalText() }.joined(separator: ", "))",
+                             suggestions: DidYouMean.suggestions(for: raw.stringValue ?? "", among: enumValues.compactMap(\.stringValue)),
+                             found: raw.canonicalText())
+    }
+
     var typeDescription: String {
         switch type {
         case "text", "expr", "duration": return "a string (\(type))"

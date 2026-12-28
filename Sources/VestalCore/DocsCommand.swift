@@ -440,7 +440,16 @@ public enum DocsCommand {
         case .oneOf(let values): return values.map { "`\($0)`" }.joined(separator: ", ")
         case .nameOrShape(let values, let name): return (values.isEmpty ? "string" : values.map { "`\($0)`" }.joined(separator: ", ")) + " or a `\(name)` object"
         case .list(let element): return "list of \(describe(element))"
-        case .listOrOne(let element): return "\(describe(element)) or list of them"
+        case .oneOrList(let one, let element):
+            return "\(describe(one)) or " + (one == element ? "list of them" : describe(.list(element)))
+        case .color: return "color"
+        case .icon: return "icon name"
+        case .weight: return "font weight"
+        case .format: return "format name"
+        case .size(let names): return (["number"] + names.map { "`\($0)`" }).joined(separator: ", ")
+        case .padding: return "number or `[top, right, bottom, left]`"
+        case .values(let values): return values.map { "`\($0.stringValue ?? $0.canonicalText())`" }.joined(separator: ", ")
+        case .rows: return "expression or list"
         case .map(let value): return "object of \(describe(value))"
         case .shape(let name): return "`\(name)` object"
         case .source: return "source"

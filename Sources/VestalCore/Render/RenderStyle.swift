@@ -87,6 +87,8 @@ struct TextStyle: Equatable {
         "ultralight": 100, "thin": 200, "light": 300, "regular": 400, "medium": 500, "semibold": 600,
         "bold": 700, "heavy": 800, "black": 900,
     ]
+    static let sizeNames = sizeTokens.sorted { $0.value < $1.value }.map(\.key)
+    static let weights = weightNames.sorted { $0.value < $1.value }.map(\.key)
     static let fonts: Set<String> = Set(Typefaces.roles)
 
     /// What a node draws with for `style.font`: a role (`display`, `sans`,

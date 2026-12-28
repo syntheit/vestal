@@ -516,9 +516,9 @@ struct Expander {
     /// fields applied to its root.
     private mutating func instance(_ members: [String: AnyJSON], _ template: TemplateDefinition, path: String) -> AnyJSON {
         guard let body = template.widget else { return errorNode("template \"\(template.name)\" has no widget") }
-        // A legacy widget type keeps the original rules: the validator reports its
-        // problems, and a value of the wrong type counts as absent.
-        let legacy = template.builtin && OriginalWidgets.keysByType[template.name] != nil
+        // A legacy widget type keeps the original rules: a value of the wrong
+        // type counts as absent. The validator reports those of its own keys.
+        let ownKeys = template.builtin ? OriginalWidgets.keysByType[template.name] : nil, legacy = ownKeys != nil
         var values: [String: AnyJSON] = [:]
         var common: [String: AnyJSON] = [:]
         var style: [String: AnyJSON] = [:]
@@ -528,14 +528,15 @@ struct Expander {
                 carried[key] = value
             } else if let param = template.params[key] {
                 // `null` counts as absent, and on a legacy type or as a header a wrong value too.
-                let wrong = (legacy || template.takesTitle && key == "title") && (!param.accepts(value) || !ComputedValue.isExpression(value)
-                    && param.enumValues.map { !$0.contains(ComputedValue.raw(value)) } ?? false)
-                if value != .null, !wrong {
+                if value == .null { continue }
+                guard legacy || template.takesTitle && key == "title", var problem = param.problem(value) else {
                     values[key] = value
-                } else if value != .null, !legacy {
-                    warnings.append(ConfigWarning(kind: .wrongType, path: "\(path).title",
-                                                  message: "\"title\" must be text, found \(value.kindDescription); no header is drawn"))
+                    continue
                 }
+                if let ownKeys, key == "title" || ownKeys.contains(key) { continue }
+                problem.path = "\(path).\(key)"
+                problem.message += key == "title" ? "; no header is drawn" : "; the default is used"
+                warnings.append(problem)
             } else if WidgetTypes.commonFields.contains(key) {
                 common[key] = value
             } else if WidgetTypes.styleShorthands.contains(key) {
@@ -566,14 +567,9 @@ struct Expander {
                 }
                 continue
             }
-            guard param.accepts(value) else {
-                return error("\(path).\(name)", "\"\(name)\" must be \(param.typeDescription), found \(value.kindDescription)",
-                             code: "type-mismatch", expected: param.type, found: value.jsonTypeName)
-            }
-            let raw = ComputedValue.raw(value)
-            if let allowed = param.enumValues, !allowed.contains(raw), raw.objectValue == nil {
-                return error("\(path).\(name)", "\"\(name)\" must be one of \(allowed.map { $0.canonicalText() }.joined(separator: ", "))",
-                             code: "invalid-value", found: raw.canonicalText())
+            if let problem = param.problem(value) {
+                return error("\(path).\(name)", problem.message, code: problem.code, suggestions: problem.suggestions,
+                             expected: problem.expected, found: problem.found)
             }
             resolved[name] = value
         }

@@ -69,6 +69,19 @@ public enum ConfigSchema {
                 "description": .string("A whole number above zero and a unit: s, m, h or d."),
                 "examples": .array([.string("30s"), .string("5m"), .string("4h"), .string("1d")]),
             ]),
+            "size": numberOr(typeSchema(.oneOf(TextStyle.sizeNames)), "Points, or a size by name."),
+            "length": numberOr(typeSchema(.oneOf(["fill", "fit"])), "Points, fill or fit."),
+            "weight": numberOr(typeSchema(.oneOf(TextStyle.weights)), "A font weight: 100 to 900, or a name."),
+            "padding": numberOr(["type": .string("array"), "items": .object(typeSchema(.number)), "minItems": .int(4), "maxItems": .int(4)],
+                                "One number, or [top, right, bottom, left]."),
+            "format": .object([
+                "description": .string("How a number or a time is written."),
+                "anyOf": .array([
+                    .object(["enum": .array(VestalFunctions.formatNames.filter { !$0.contains(":") }.map(AnyJSON.string))]),
+                    .object(["type": .string("string"),
+                             "pattern": .string("^((fixed|percent|thousands|duration):[+-]?[0-9]+|(time|localized):.+)?$")]),
+                ]),
+            ]),
             "computed": .object([
                 "type": .string("object"),
                 "description": .string("A value computed at render by a jq expression."),
@@ -183,7 +196,7 @@ public enum ConfigSchema {
             case .shape(let name):
                 guard inList, names.insert(name).inserted else { return }
                 SchemaRegistry.shape(name).keys.forEach { visit($0.type, inList: true) }
-            case .list(let inner), .listOrOne(let inner):
+            case .list(let inner), .oneOrList(_, let inner):
                 visit(inner, inList: true)
             case .map(let inner):
                 visit(inner, inList: inList)
@@ -254,8 +267,24 @@ public enum ConfigSchema {
             return ["type": .string("string"), "enum": .array(values.map(AnyJSON.string))]
         case .nameOrShape(let values, let name):
             return ["anyOf": .array([.object(typeSchema(values.isEmpty ? .string : .oneOf(values))), .object(ref(name))])]
-        case .listOrOne(let element):
-            return ["anyOf": .array([.object(typeSchema(element)), .object(typeSchema(.list(element)))])]
+        case .oneOrList(let one, let element):
+            return ["anyOf": .array([.object(typeSchema(one)), .object(typeSchema(.list(element)))])]
+        case .icon:
+            return typeSchema(.string)
+        case .color:
+            return ["type": .array([.string("string"), .string("object")])]
+        case .weight:
+            return ref("weight")
+        case .size(let names):
+            return ref(names == TextStyle.sizeNames ? "size" : "length")
+        case .padding:
+            return ref("padding")
+        case .format:
+            return ref("format")
+        case .values(let values):
+            return ["enum": .array(values)]
+        case .rows:
+            return ["type": .array([.string("string"), .string("array")])]
         case .list(let element):
             return ["type": .string("array"), "items": .object(typeSchema(element))]
         case .map(let value):
@@ -273,6 +302,10 @@ public enum ConfigSchema {
         }
     }
 
+    private static func numberOr(_ other: [String: AnyJSON], _ description: String) -> AnyJSON {
+        .object(["description": .string(description), "anyOf": .array([.object(typeSchema(.number)), .object(other)])])
+    }
+
     private static func ref(_ name: String) -> [String: AnyJSON] {
         ["$ref": .string("#/$defs/\(name)")]
     }
@@ -285,6 +318,7 @@ public enum ConfigSchema {
             if case .array(let values)? = schema["enum"] { schema["enum"] = .array(values + [.null]) }
             return schema
         }
+        if case .array(let values)? = schema["enum"] { return ["enum": .array(values + [.null])] }
         if case .array(let types)? = schema["type"] {
             schema["type"] = .array(types + [.string("null")])
             return schema

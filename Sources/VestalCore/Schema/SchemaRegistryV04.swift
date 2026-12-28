@@ -19,27 +19,27 @@ extension SchemaRegistry {
                   "The data for this subtree: a source name, or a source definition (an inline source). Sets . and $data."),
         SchemaKey("input", .string, kind: .expr, since: "0.4", examples: [.string(".current_condition[0]")],
                   "Re-roots . for this subtree."),
-        SchemaKey("vars", .map(.string), kind: .expr, since: "0.4", examples: [.object(["b": .string("find({casa: \"blue\"})")])],
+        SchemaKey("vars", .map(.any), kind: .expr, since: "0.4", examples: [.object(["b": .string("find({casa: \"blue\"})")])],
                   "Binds $name for this subtree; a var may use the others it names."),
-        SchemaKey("when", .any, kind: .expr, since: "0.4", examples: [.string(".battery != null")],
+        SchemaKey("when", .booleanOrString, kind: .expr, since: "0.4", examples: [.string(".battery != null")],
                   "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space."),
         SchemaKey("loading", .any, default: .string("hide"), since: "0.4", examples: [.string("show")],
                   "While this widget's own source has never produced data: hide, show (with . = null), or a widget to draw instead."),
         SchemaKey("style", .shape("style"), since: "0.4", examples: [.object(["size": .int(12), "color": .string("subtle")])],
                   "Text style and color, inherited by everything under it."),
-        SchemaKey("width", .any, default: .string("fit"), since: "0.4", examples: [.int(60), .string("fill")], computed: true,
+        SchemaKey("width", .size(["fill", "fit"]), default: .string("fit"), since: "0.4", examples: [.int(60), .string("fill")], computed: true,
                   "Points, fill (the space the parent offers) or fit."),
-        SchemaKey("height", .any, default: .string("fit"), since: "0.4", examples: [.int(24), .string("fill")], computed: true,
+        SchemaKey("height", .size(["fill", "fit"]), default: .string("fit"), since: "0.4", examples: [.int(24), .string("fill")], computed: true,
                   "Points, fill or fit."),
         SchemaKey("minWidth", .number, since: "0.4", examples: [.int(40)], computed: true, "The least width."),
         SchemaKey("maxWidth", .number, since: "0.4", examples: [.int(400)], computed: true, "The largest width."),
         SchemaKey("minHeight", .number, since: "0.4", examples: [.int(40)], computed: true, "The least height."),
         SchemaKey("maxHeight", .number, since: "0.4", examples: [.int(200)], computed: true, "The largest height."),
-        SchemaKey("padding", .any, default: .int(0), since: "0.4", examples: [.int(8), .array([.int(2), .int(6), .int(2), .int(6)])],
+        SchemaKey("padding", .padding, default: .int(0), since: "0.4", examples: [.int(8), .array([.int(2), .int(6), .int(2), .int(6)])],
                   computed: true, "Inside the frame: a number, or [top, right, bottom, left]."),
-        SchemaKey("background", .any, since: "0.4", examples: [.string("track"), .string("accent@0.15")], computed: true,
+        SchemaKey("background", .color, since: "0.4", examples: [.string("track"), .string("accent@0.15")], computed: true,
                   "A color painted behind the padded frame."),
-        SchemaKey("border", .any, since: "0.4", examples: [.object(["color": .string("accent@0.6"), "width": .int(1)])],
+        SchemaKey("border", .shape("border"), since: "0.4", examples: [.object(["color": .string("accent@0.6"), "width": .int(1)])],
                   "An outline around the padded frame, following the radius: {color (default dim@0.65), width (default 1)}."),
         SchemaKey("radius", .number, default: .int(0), since: "0.4", examples: [.int(4)], computed: true,
                   "Corner radius of the background and the border."),
@@ -54,7 +54,7 @@ extension SchemaRegistry {
                   "Grid columns this child takes."),
         SchemaKey("action", .any, since: "0.4", examples: [.object(["open": .string("{{ .url }}")])],
                   "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held."),
-        SchemaKey("key", .any, since: "0.4", examples: [.string("g"), .string("auto")], computed: true,
+        SchemaKey("key", .string, since: "0.4", examples: [.string("g"), .string("auto")], computed: true,
                   "A key that runs action; auto takes the first free letter of keyHint."),
         SchemaKey("keyHint", .string, kind: .text, since: "0.4", examples: [.string("{{ .name }}")],
                   "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text."),
@@ -69,7 +69,7 @@ extension SchemaRegistry {
     }
 
     private static let colorKey = { (name: String, fallback: String?, description: String) -> SchemaKey in
-        key(name, .any, default: fallback.map(AnyJSON.string), .string("accent"), computed: true, description)
+        key(name, .color, default: fallback.map(AnyJSON.string), .string("accent"), computed: true, description)
     }
 
     private static let aligns: [String] = ["start", "center", "end", "stretch"]
@@ -86,7 +86,7 @@ extension SchemaRegistry {
     }
 
     private static let listKeys: [SchemaKey] = [
-        key("items", .any, kind: .expr, required: true, .string(".items"),
+        key("items", .rows, kind: .expr, required: true, .string(".items"),
             "The array to iterate over: a jq expression (all outputs, or its single array), or a JSON array (static data)."),
         key("filter", .string, kind: .expr, .string(".isDraft | not"), "Per item (. = item); keeps it when true."),
         key("sortBy", .string, kind: .expr, .string(".updatedAt | to_epoch"), "Per item; sorts ascending, stably."),
@@ -111,7 +111,7 @@ extension SchemaRegistry {
         SchemaEntityType("row", since: "0.4", "Children left to right.", keys: containerKeys(gap: 8, align: "center", row: true)),
         SchemaEntityType("grid", since: "0.4", "Children row by row in aligned columns.", keys: [
             key("children", .list(.widget), default: .array([]), .array([.string("cpu")]), "Widgets, placed row by row. A child may set span."),
-            key("columns", .any, default: .int(2), .int(3), computed: true,
+            key("columns", .oneOrList(.integer(minimum: 1), of: .shape("gridColumn")), default: .int(2), .int(3), computed: true,
                 "A count of equal fill columns, or a list of {width: number | fill | fit, align}."),
             key("gap", .number, default: .int(12), .int(16), computed: true, "Between columns."),
             key("rowGap", .number, default: .int(12), .int(8), computed: true, "Between rows. Default: gap."),
@@ -120,9 +120,10 @@ extension SchemaRegistry {
             key("row", .widget, required: true, .object(["type": .string("text"), "text": .string("{{ .title }}")]),
                 "One row: . is the item; $item, $index and $parent are bound."),
             key("direction", .oneOf(["column", "row", "grid"]), default: .string("column"), .string("row"), computed: true, "How rows are laid out."),
-            key("columns", .integer(minimum: 1), default: .int(2), .int(3), computed: true, "For direction grid."),
+            key("columns", .oneOrList(.integer(minimum: 1), of: .shape("gridColumn")), default: .int(2), .int(3), computed: true, "For direction grid."),
             key("gap", .number, default: .int(8), .int(6), computed: true, "Between rows."),
-            key("align", .oneOf(aligns), default: .string("start"), .string("center"), computed: true, "Cross-axis alignment of rows."),
+            key("align", .oneOf(aligns + ["baseline"]), default: .string("start"), .string("center"), computed: true,
+                "Cross-axis alignment of rows; baseline is for direction row."),
         ]),
         SchemaEntityType("table", since: "0.4", "A list whose columns line up across rows.", keys: listKeys + [
             key("columns", .list(.shape("tableColumn")), required: true,
@@ -134,7 +135,7 @@ extension SchemaRegistry {
         ]),
         SchemaEntityType("switch", since: "0.4", "One child picked by a value.", keys: [
             key("on", .string, kind: .expr, required: true, .string(".state"), "Evaluated, then tostring."),
-            key("cases", .map(.widget), required: true, .object(["playing": .object(["type": .string("icon"), "name": .string("play")])]),
+            key("cases", .map(.widget), .object(["playing": .object(["type": .string("icon"), "name": .string("play")])]),
                 "Case value → widget."),
             key("default", .widget, .object(["type": .string("text"), "text": .string("off")]),
                 "Used when no case matches; if absent, nothing is drawn."),
@@ -142,24 +143,24 @@ extension SchemaRegistry {
         SchemaEntityType("text", since: "0.4", "Text, with an optional leading icon and a formatted value.", keys: [
             key("text", .string, kind: .text, default: .string(""), .string("CPU {{ .cpu.percent | round }}%"), "What to show."),
             key("value", .string, kind: .expr, .string(".disks[0].free"), "Instead of text: a value run through format, between prefix and suffix."),
-            key("format", .string, .string("bytes"), computed: true,
+            key("format", .format, .string("bytes"), computed: true,
                 VestalFunctions.formatNames.joined(separator: ", ") + "."),
             key("prefix", .string, kind: .text, default: .string(""), .string("$"), "Before a formatted value."),
             key("suffix", .string, kind: .text, default: .string(""), .string(" free"), "After a formatted value."),
             key("placeholder", .string, kind: .text, default: .string("–"), .string("n/a"), "Shown when value is null."),
-            key("icon", .string, .string("hard-drives"), computed: true, "A leading icon (Phosphor name)."),
+            key("icon", .icon, .string("hard-drives"), computed: true, "A leading icon (Phosphor name)."),
             colorKey("iconColor", nil, "The icon's color. Default: the text's."),
             key("iconSize", .number, .int(10), computed: true, "The icon's size. Default: 0.8 × the text size."),
             key("iconWeight", .oneOf(["regular", "fill"]), default: .string("regular"), .string("fill"), computed: true, "The icon's weight."),
             key("gap", .number, default: .int(5), .int(8), computed: true, "Between the icon and the text."),
             key("lines", .integer(minimum: 1), .int(1), computed: true, "Line limit; overflow is truncated with …. Default: unlimited."),
             key("align", .oneOf(["start", "center", "end"]), default: .string("start"), .string("end"), computed: true, "Text alignment in its frame."),
-            key("size", .any, .int(12), computed: true, "Shorthand for style.size."),
-            key("weight", .any, .string("semibold"), computed: true, "Shorthand for style.weight."),
+            key("size", .size(TextStyle.sizeNames), .int(12), computed: true, "Shorthand for style.size."),
+            key("weight", .weight, .string("semibold"), computed: true, "Shorthand for style.weight."),
             colorKey("color", nil, "Shorthand for style.color."),
         ]),
         SchemaEntityType("icon", since: "0.4", "A glyph from the bundled Phosphor set.", keys: [
-            key("name", .string, required: true, .string("cpu"), computed: true,
+            key("name", .icon, required: true, .string("cpu"), computed: true,
                 "A Phosphor icon name (vestal icons searches them); sf:<symbol> only under platform.macos."),
             key("weight", .oneOf(["regular", "fill"]), default: .string("regular"), .string("fill"), computed: true, "regular or fill."),
             key("size", .number, default: .int(13), .int(10), computed: true, "Points."),
@@ -176,7 +177,7 @@ extension SchemaRegistry {
             key("tick", .any, kind: .expr, .int(57), "A thin mark at this value on the same scale, such as where usage would be at an even pace."),
             colorKey("tickColor", "#ffffff8c", "The mark's color."),
             key("tickOverhang", .number, default: .int(0), .int(3), computed: true, "How far the tick reaches above and below the bar, in points."),
-            key("gradient", .list(.any), .array([.string("cyan"), .string("orange")]),
+            key("gradient", .list(.color), .array([.string("cyan"), .string("orange")]),
                 "Two or more colors the fill runs through, left to right across the fill (a range bar's low to high). Default: color."),
             key("label", .string, kind: .text, .string("RAM"), "Drawn before the bar."),
             key("labelWidth", .number, .int(24), computed: true, "The label's minimum width; it aligns to its end, and a wider label widens it."),
@@ -243,7 +244,7 @@ extension SchemaRegistry {
             key("min", .number, default: .int(0), .int(8), computed: true, "The least space."),
         ]),
         SchemaEntityType("bars", since: "0.4", "A bar chart from an array of numbers or of {value, label, color}.", keys: [
-            key("values", .any, kind: .expr, required: true, .string("[.hourly[].tempC | tonumber]"),
+            key("values", .rows, kind: .expr, required: true, .string("[.hourly[].tempC | tonumber]"),
                 "An array of numbers, or of objects {value, label?, color?}: an expression or a literal array."),
             key("orientation", .oneOf(["vertical", "horizontal"]), default: .string("vertical"), .string("horizontal"), computed: true,
                 "vertical: columns, 160 by 48. horizontal: a row per bar with its label before and its value after."),
@@ -254,14 +255,14 @@ extension SchemaRegistry {
             key("barWidth", .number, .int(8), computed: true,
                 "Vertical: a column's width (default: the columns share the width). Horizontal: a bar's thickness (6)."),
             key("gap", .number, .int(4), computed: true, "Between columns (3) or rows (6)."),
-            key("format", .string, .string("percent"), "Horizontal: a text format name for the value text. Default: the number, rounded."),
+            key("format", .format, .string("percent"), computed: true, "Horizontal: a text format name for the value text. Default: the number, rounded."),
             key("labelWidth", .number, .int(80), computed: true, "Horizontal: the label column's width (default: the widest label)."),
             styleKey("labelStyle", "Default: size 9 dim (vertical) or size 10 subtle (horizontal)."),
             styleKey("valueStyle", "Horizontal. Default: size 10 mono subtle."),
             key("placeholder", .string, kind: .text, .string("n/a"), "Shown instead of the chart when values is null."),
         ]),
         SchemaEntityType("stackedBar", since: "0.4", "One bar split into colored segments.", keys: [
-            key("segments", .any, kind: .expr, required: true, .string("[{value: .disks[0].used, label: \"Used\"}]"),
+            key("segments", .rows, kind: .expr, required: true, .string("[{value: .disks[0].used, label: \"Used\"}]"),
                 "An array of {value, label?, color?}: an expression or a literal array."),
             key("total", .any, kind: .expr, .string(".disks[0].total"),
                 "The whole bar. Default: the segments' sum; what they leave is drawn as the track."),
@@ -274,15 +275,15 @@ extension SchemaRegistry {
             key("placeholder", .string, kind: .text, .string("n/a"), "Shown instead of the bar when segments is null."),
         ]),
         SchemaEntityType("heatmap", since: "0.4", "A grid of cells colored by value.", keys: [
-            key("values", .any, kind: .expr, required: true, .string("$history.stats.cpu"),
+            key("values", .rows, kind: .expr, required: true, .string("$history.stats.cpu"),
                 "An array of numbers; null is an empty cell. An expression or a literal array."),
-            key("rows", .integer(minimum: 1, maximum: 366), default: .int(7), .int(7), "Cells down a column (direction columns) or rows."),
+            key("rows", .integer(minimum: 1, maximum: 366), default: .int(7), .int(7), computed: true, "Cells down a column (direction columns) or rows."),
             key("direction", .oneOf(["columns", "rows"]), default: .string("columns"), .string("rows"), computed: true,
                 "columns: fill down each column, then the next. rows: fill across each row."),
             key("cell", .number, default: .int(8), .int(10), computed: true, "A cell's size in points."),
             key("gap", .number, default: .int(2), .int(3), computed: true, "Between cells."),
             key("radius", .number, default: .int(2), .int(3), computed: true, "A cell's corner radius."),
-            key("scale", .list(.string), default: .array([.string("accent@0.2"), .string("accent")]),
+            key("scale", .list(.color), default: .array([.string("accent@0.2"), .string("accent")]),
                 .array([.string("#161b22"), .string("good")]),
                 "Two colors, low and high, mixed by where a value is between min and max."),
             key("steps", .list(.list(.any)), .array([.array([.int(0), .string("track")]), .array([.int(5), .string("good")])]),
@@ -296,7 +297,7 @@ extension SchemaRegistry {
             key("from", .any, kind: .expr, .string("now"),
                 "The left edge: epoch seconds or ISO 8601 (an expression, or the time itself). Default: the start of today."),
             key("to", .any, kind: .expr, .string("now + 86400"), "The right edge. Default: a day after from."),
-            key("items", .any, kind: .expr, .string("[.events[] | {start, end, label: .title}]"),
+            key("items", .rows, kind: .expr, .string("[.events[] | {start, end, label: .title}]"),
                 "An array of {start, end?, label?, color?}; no end is a marker. An expression or a literal array."),
             key("now", .boolean, default: .bool(true), .bool(false), computed: true, "A line at the current time."),
             colorKey("nowColor", "accent", "The current-time line."),
@@ -314,7 +315,7 @@ extension SchemaRegistry {
             key("size", .number, .int(236), computed: true, "The face's diameter. Default: 236 without ticks, 260 with."),
             key("ticks", .oneOf(["none", "hours", "minutes", "dots"]), default: .string("hours"), .string("minutes"), computed: true,
                 "none: a hairline ring and a dot at twelve, short hands. hours: twelve marks. minutes: sixty, heavier at the hours. dots: twelve dots and short plain hands, for a dial of about 64."),
-            key("seconds", .any, default: .bool(false), .string("sweep"), computed: true,
+            key("seconds", .values([.bool(false), .bool(true), .string("none"), .string("step"), .string("sweep")]), default: .bool(false), .string("sweep"), computed: true,
                 "false: no seconds hand. true or \"step\": it moves once a second. \"sweep\": it moves every frame while the dashboard is shown."),
             key("dateWindow", .boolean, default: .bool(false), .bool(true), computed: true, "A window with the day of the month at three o'clock."),
             key("numerals", .boolean, default: .bool(false), .bool(true), computed: true, "The numerals 1 to 12."),
@@ -378,14 +379,23 @@ extension SchemaRegistry {
 
     /// What a built-in template takes where its parameter's type says too little.
     static let parameterTypes: [String: SchemaType] = [
+        "agendaList.limit": .integer(minimum: 1),
         "aiPlan.show": .list(.oneOf(["claude", "codex"])),
         "aiUsage.show": .list(.oneOf(["claude", "codex"])),
+        "clock.hour12": hour12,
+        "clock.seconds": .values([.bool(false), .bool(true), .string("step"), .string("sweep")]),
+        "clockFlip.hour12": hour12,
+        "clockMatrix.hour12": hour12,
+        "clockRing.hour12": hour12,
         "countdowns.items": .list(.shape("countdown")),
         "diskBreakdown.usage": .sourceName,
         "headlines.also": .list(.sourceName),
         "homeAssistant.entities": .list(.nameOrShape([], "entity")),
+        "stat.deltaFormat": .format,
+        "stat.format": .format,
         "worldClocks.cities": .list(.shape("city")),
     ]
+    private static let hour12 = SchemaType.values([.bool(false), .bool(true), .string("auto")])
 
     /// A template's parameters as schema keys.
     public static func templateKeys(_ template: TemplateDefinition) -> [SchemaKey] {
@@ -396,13 +406,15 @@ extension SchemaRegistry {
             switch param.type {
             case _ where template.builtin && parameterTypes["\(template.name).\(name)"] != nil:
                 type = parameterTypes["\(template.name).\(name)"]!
+            case _ where param.enumValues != nil: type = .values(param.enumValues!)
             case "string": type = .string
             case "number": type = .number
             case "integer": type = .integer(minimum: nil)
             case "boolean": type = .boolean
             case "array": type = .list(.any)
             case "duration": type = .duration
-            case "icon": type = .string
+            case "icon": type = .icon
+            case "color": type = .color
             case "expr": type = .string; kind = .expr
             case "text": type = .string; kind = .text
             case "widget": type = .widget
@@ -463,9 +475,9 @@ extension SchemaRegistry {
 
     static let v04Shapes: [SchemaShape] = [
         SchemaShape("style", "Text style, inherited by everything under the widget. Fields may be {\"expr\": ...}.", keys: [
-            key("size", .any, default: .string("base"), .int(12), computed: true,
+            key("size", .size(TextStyle.sizeNames), default: .string("base"), .int(12), computed: true,
                 "Points, or xs 10, sm 11, md 12, base 13, lg 14, xl 18, 2xl 24, 3xl 36, display 56."),
-            key("weight", .any, default: .string("regular"), .string("semibold"), computed: true,
+            key("weight", .weight, default: .string("regular"), .string("semibold"), computed: true,
                 "ultralight, thin, light, regular, medium, semibold, bold, heavy, black, or 100–900."),
             key("font", .string, default: .string("sans"), .string("mono"), computed: true,
                 "A font role (display, sans, mono, rounded) or a family name. A comma-separated list takes the first usable "
@@ -482,8 +494,8 @@ extension SchemaRegistry {
             key("header", .string, kind: .text, .string("Mount"), "The header text."),
             key("text", .string, kind: .text, .string("{{ .mount }}"), "The cell text."),
             key("value", .string, kind: .expr, .string(".percent"), "Instead of text: a value run through format."),
-            key("format", .string, .string("percent"), "A text format name."),
-            key("width", .any, .int(120), "Points, fill or fit."),
+            key("format", .format, .string("percent"), computed: true, "A text format name."),
+            key("width", .size(["fill", "fit"]), .int(120), "Points, fill or fit."),
             key("fill", .boolean, .bool(true), "Same as width fill."),
             key("align", .oneOf(["start", "center", "end"]), .string("end"), "Cell alignment."),
             key("style", .shape("style"), .object(["font": .string("mono")]), "The cells' style."),
@@ -492,14 +504,23 @@ extension SchemaRegistry {
         SchemaShape("keyValueItem", "A keyValue item.", keys: [
             key("label", .string, kind: .text, required: true, .string("BRL"), "Shown above the value."),
             key("value", .string, kind: .expr, .string(".rates.BRL"), "The value."),
-            key("format", .string, .string("fixed:2"), "A text format name."),
+            key("format", .format, .string("fixed:2"), computed: true, "A text format name."),
             key("text", .string, kind: .text, .string("{{ $q.compra | fmt_int }}"), "Overrides value and format."),
             colorKey("color", nil, "The value's color."),
             key("source", .string, .string("rates"), "A source for this item."),
-            key("vars", .map(.string), kind: .expr, .object(["q": .string("find({casa: \"blue\"})")]), "Bindings for this item."),
+            key("vars", .map(.any), kind: .expr, .object(["q": .string("find({casa: \"blue\"})")]), "Bindings for this item."),
             key("when", .booleanOrString, kind: .expr, .string("$q != null"), "Skips the item when false or null."),
             key("action", .any, .object(["copy": .string("{{ .rates.BRL }}")]), "An action on click."),
             key("key", .string, .string("b"), "A key that runs action."),
+        ]),
+        SchemaShape("gridColumn", "A column of a grid.", keys: [
+            key("width", .size(["fill", "fit"]), .string("fill"), "Points, fill or fit."),
+            key("fill", .boolean, .bool(true), "Same as width fill."),
+            key("align", .oneOf(["start", "center", "end"]), .string("end"), "Text alignment in the column."),
+        ]),
+        SchemaShape("border", "An outline.", keys: [
+            colorKey("color", "dim@0.65", "The line's color."),
+            key("width", .number, default: .int(1), .int(2), computed: true, "The line's width."),
         ]),
         SchemaShape("city", "A city of worldClocks.", keys: [
             key("label", .string, required: true, .string("London"), "Shown over the time."),
@@ -510,12 +531,12 @@ extension SchemaRegistry {
             key("title", .string, required: true, .string("Launch"), "What happens then."),
             key("date", .string, required: true, .string("2026-12-24"), "The day."),
             key("since", .string, .string("2026-09-01"), "A bar shows how much of the time from this day has passed."),
-            key("color", .string, .string("accent"), "Default: warn within 14 days, accent within 60, else subtle."),
+            key("color", .color, .string("accent"), "Default: warn within 14 days, accent within 60, else subtle."),
         ]),
         SchemaShape("entity", "An entity of homeAssistant.", keys: [
             key("id", .string, required: true, .string("sensor.power"), "The entity's id."),
             key("label", .string, .string("Power"), "Default: its friendly name."),
-            key("icon", .string, .string("lightning"), "Default: by its device class."),
+            key("icon", .icon, .string("lightning"), "Default: by its device class."),
             key("attribute", .string, .string("current_temperature"), "An attribute to show on the second line."),
             key("attributeUnit", .string, .string("°"), "After the attribute."),
             key("attributeLabel", .string, .string("inside"), "After the attribute and its unit."),
@@ -524,8 +545,8 @@ extension SchemaRegistry {
             key("unit", .string, .string("W"), "Default: its unit of measurement."),
             key("thresholds", .list(.list(.any)), .array([.array([.int(0), .string("good")]), .array([.int(26), .string("warn")])]),
                 "[threshold, color] pairs for a number."),
-            key("colors", .map(.string), .object(["on": .string("warn")]), "State or word to color, before stateColors."),
-            key("color", .string, .string("accent"), "The state's color, whatever it is."),
+            key("colors", .map(.color), .object(["on": .string("warn")]), "State or word to color, before stateColors."),
+            key("color", .color, .string("accent"), "The state's color, whatever it is."),
         ]),
         SchemaShape("sparkHistory", "A sparkline's own history on its source.", keys: [
             key("size", .integer(minimum: 1, maximum: HistorySpec.maxSize), default: .int(HistorySpec.defaultSize), .int(288), "Samples kept."),
