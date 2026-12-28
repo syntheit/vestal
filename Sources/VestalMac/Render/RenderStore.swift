@@ -109,8 +109,6 @@ public final class RenderStore: ObservableObject {
     @Published private(set) var pageChange: PageChange?
     /// How far the current page is dragged by a swipe, in points.
     @Published var dragOffset: Double = 0
-    /// The stage's width, for sliding pages by a screen (set by the stage).
-    var stageWidth = 0.0
     /// 0 when a change of page begins, animated to 1 (`runChange`).
     @Published private(set) var pageProgress: Double = 1
     /// Whether changes of view are animated: the app turns it on while the

@@ -17,6 +17,8 @@ struct RenderNodeView: View {
     @ObservedObject var handle: NodeHandle
     /// The parent stack's axis, for a spacer's `min`.
     var parentAxis: RenderAxis?
+    /// Of a view's root (`NodeBoxLayout`).
+    var window: (height: Double, bottomPadding: Double)?
 
     @Environment(\.renderStyle) private var style
     @Environment(\.renderSend) private var send
@@ -24,7 +26,7 @@ struct RenderNodeView: View {
 
     var body: some View {
         let node = handle.node
-        NodeBoxLayout(spec: handle.spec, intrinsic: intrinsic(node)) {
+        NodeBoxLayout(spec: handle.spec, intrinsic: intrinsic(node), window: window) {
             content(node).accessibilityHidden(node.isDrawing)
         }
         .background {
