@@ -108,7 +108,6 @@ public final class RenderStore: ObservableObject {
     /// Whether changes of view are animated: the app turns it on while the
     /// dashboard is on screen, so the view a show opens on just appears.
     var pagesLive = false
-    private var changeSerial = 0
     /// Clicks on `action` nodes (`invoke`), and `escape` for a click on the
     /// popup's scrim. Keys are the host's to send (the key monitor).
     public let send: (RenderInput) -> Void
@@ -164,13 +163,12 @@ public final class RenderStore: ObservableObject {
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let kind = PageMotion.kind(transition: pages.transition, direction: pages.direction, reduceMotion: reduce)
         guard kind != "none" else { return }
-        changeSerial += 1
-        let change = PageChange(serial: changeSerial, outgoing: outgoing, direction: pages.direction ?? 0, slides: kind == "slide",
+        let change = PageChange(outgoing: outgoing, direction: pages.direction ?? 0, slides: kind == "slide",
                                 startOffset: start, duration: kind == "slide" ? PageMotion.slideDuration : PageMotion.fadeDuration)
         pageProgress = 0
         pageChange = change
         DispatchQueue.main.asyncAfter(deadline: .now() + change.duration + 0.1) { [weak self] in
-            guard let self, self.pageChange?.serial == change.serial else { return }
+            guard let self, self.pageChange?.outgoing === change.outgoing else { return }
             self.pageChange = nil
             self.pageProgress = 1
         }

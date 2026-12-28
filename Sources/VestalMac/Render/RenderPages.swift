@@ -11,7 +11,6 @@ import VestalCore
 
 /// A change of page in flight.
 struct PageChange {
-    var serial: Int
     /// The page that was on screen.
     var outgoing: NodeHandle
     /// +1: the new page is later (it comes in from the right); -1: earlier.
