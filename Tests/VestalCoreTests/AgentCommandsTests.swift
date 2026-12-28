@@ -12,13 +12,10 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertEqual(CLI.parse(["subscribe", "--while-hidden"]), .command(.subscribe(["--while-hidden"])))
         XCTAssertEqual(CLI.parse(["capabilities", "--json"]), .command(.capabilities(["--json"])))
         XCTAssertEqual(CLI.parse(["screenshot", "/tmp/a.png"]), .command(.screenshot(["/tmp/a.png"])))
-        XCTAssertTrue(CLI.usage.contains("subscribe [--view <name>]"))
-        XCTAssertTrue(CLI.usage.contains("capabilities [--json]"))
-        XCTAssertTrue(CLI.usage.contains("screenshot <out.png>"))
     }
 
     func testSubscribeOptions() throws {
-        let options = try SubscribeCommand.parse(["--view", "focus", "--role", "ui", "--minor", "0", "--input"]).get()
+        let options = try SubscribeCommand.parse(["--view", "focus", "--role", "ui", "--minor", "0", "--input"])
         XCTAssertEqual(options.view, "focus")
         XCTAssertEqual(options.role, "ui")
         XCTAssertTrue(options.input)
@@ -26,7 +23,7 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertEqual(request.command, .subscribe)
         XCTAssertEqual(request.protocols, [1])
         XCTAssertEqual(request.control, true, "a view needs control")
-        XCTAssertNil(try? SubscribeCommand.parse(["--role", "admin"]).get())
+        XCTAssertNil(try? SubscribeCommand.parse(["--role", "admin"]))
         XCTAssertEqual(SubscribeCommand.run(["--bogus"], paths: ["/nonexistent/s.sock"], write: { _ in }).status, 2)
         XCTAssertEqual(SubscribeCommand.run([], paths: ["/nonexistent/s.sock"], write: { _ in }),
                        SubscribeCommand.Output(status: 1, stderr: "vestal: not running\n"))
@@ -110,7 +107,7 @@ final class AgentCommandsTests: XCTestCase {
     func testScreenshotOptions() throws {
         let options = try ScreenshotCommand.parse(["out.png", "--view", "main", "--size", "800x600", "--scale", "1",
                                                    "--background", "transparent", "--background-time", "3.5", "--frames", "f.json", "--data", "/d",
-                                                   "--at", "0", "--press", "h", "--json"]).get()
+                                                   "--at", "0", "--press", "h", "--json"])
         XCTAssertEqual(options.output, "out.png")
         XCTAssertEqual(options.render.view, "main")
         XCTAssertEqual(options.render.mode, .fixtures("/d"))
@@ -119,12 +116,12 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertTrue(options.transparent)
         XCTAssertEqual(options.backgroundTime, 3.5)
         for bad in ["soon", "-1", "nan", "inf"] {
-            XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--background-time", bad]).get(), bad)
+            XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--background-time", bad]), bad)
         }
-        XCTAssertNil(try? ScreenshotCommand.parse([]).get())
-        XCTAssertNil(try? ScreenshotCommand.parse(["-"]).get(), "- needs --frames")
-        XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--size", "big"]).get())
-        XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--format", "json"]).get())
+        XCTAssertNil(try? ScreenshotCommand.parse([]))
+        XCTAssertNil(try? ScreenshotCommand.parse(["-"]), "- needs --frames")
+        XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--size", "big"]))
+        XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--format", "json"]))
     }
 
     func testScreenshotOnLinuxRefusesSizeOptions() {

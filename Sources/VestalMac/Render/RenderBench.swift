@@ -80,10 +80,7 @@ public enum RenderBench {
         }
         guard rest.contains("--data") else { return fail("give the fixtures with --data\n\(usage)") }
         let options: RenderCommands.Options
-        switch RenderCommands.parse(rest) {
-        case .failure(let error): return fail("\(error.description)\n\(usage)")
-        case .success(let parsed): options = parsed
-        }
+        do { options = try RenderCommands.parse(rest) } catch { return fail("\(error)\n\(usage)") }
         let prepared: RenderCommands.Prepared
         switch RenderCommands.prepare(options, local: true, platform: VestalApp.sourcePlatform,
                                       client: { try IPCClient.send($0) }) {

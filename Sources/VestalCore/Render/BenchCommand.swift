@@ -28,10 +28,7 @@ public enum BenchCommand {
             rest.removeSubrange(i...(i + 1))
         }
         let options: RenderCommands.Options
-        switch RenderCommands.parse(rest) {
-        case .failure(let error): return fail(error.description)
-        case .success(let parsed): options = parsed
-        }
+        do { options = try RenderCommands.parse(rest) } catch { return fail(error.description) }
         guard case .fixtures = options.mode else { return fail("give the fixtures with --data") }
         let prepared: RenderCommands.Prepared
         switch RenderCommands.prepare(options, local: true, platform: platform,

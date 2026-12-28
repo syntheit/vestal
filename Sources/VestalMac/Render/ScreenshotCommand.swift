@@ -104,10 +104,7 @@ public enum MacScreenshotCommand {
         }
 
         let options: RenderCommands.Options
-        switch RenderCommands.parse(rest) {
-        case .failure(let error): return fail("\(error.description)\n\(usage)", status: 2)
-        case .success(let parsed): options = parsed
-        }
+        do { options = try RenderCommands.parse(rest) } catch { return fail("\(error)\n\(usage)", status: 2) }
         let prepared: RenderCommands.Prepared
         switch RenderCommands.prepare(options, platform: VestalApp.sourcePlatform,
                                       client: { try IPCClient.send($0) }) {

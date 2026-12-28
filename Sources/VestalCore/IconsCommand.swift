@@ -23,33 +23,24 @@ public enum IconsCommand {
     /// Lines shown for a query when `--limit` isn't given.
     public static let defaultLimit = 50
 
-    static let usage = "usage: vestal icons [query] [--limit <n>] [--json]"
+    static let syntax = CommandSyntax(usage: "usage: vestal icons [query] [--limit <n>] [--json]",
+                                      operands: .max, flags: ["json"], values: ["limit"])
 
     public static func run(_ arguments: [String]) -> Output {
-        let json = arguments.prefix { $0 != "--" }.contains("--json")
-        let options: ConfigCommands.Options
-        switch ConfigCommands.Options.parse(arguments, flags: ["json"], valued: ["limit"]) {
-        case .success(let parsed): options = parsed
-        case .failure(let problem): return ConfigCommands.usageError(problem.message, usage: usage, json: json)
-        }
-        let query = options.positional.joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        var limit = query.isEmpty ? 0 : defaultLimit
-        if let text = options.values["limit"] {
-            guard let n = Int(text), n >= 0 else {
-                return ConfigCommands.usageError("--limit needs a whole number, 0 or more", usage: usage, json: json)
-            }
-            limit = n
-        }
+        let given: CommandArguments, asked: Int?
+        do {
+            given = try syntax.read(arguments)
+            asked = try given.value("limit", "a whole number, 0 or more", CommandArguments.count)
+        } catch { return syntax.failure(error, arguments) }
+        let json = given.has("json")
+        let query = given.operands.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let limit = asked ?? (query.isEmpty ? 0 : defaultLimit)
 
         let found = search(query)
         guard !found.isEmpty else {
-            let suggestions = DidYouMean.suggestions(for: query.lowercased(), among: IconMap.names)
-            let message = "no icon matching '\(query)'"
-            if json {
-                return Output(status: 4, stderr: ConfigCommands.errorJSON("unknown-icon", message, suggestion: suggestions.first))
-            }
-            let hint = DidYouMean.phrase(suggestions).map { "; \($0)" } ?? ""
-            return Output(status: 4, stderr: "vestal: \(message)\(hint)\n")
+            return .failure(CLIError("no icon matching '\(query)'",
+                                     suggestions: DidYouMean.suggestions(for: query.lowercased(), among: IconMap.names)),
+                            code: "unknown-icon", status: 4, json: json)
         }
         let shown = limit > 0 ? Array(found.prefix(limit)) : found
         let more = found.count - shown.count

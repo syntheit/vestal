@@ -358,7 +358,7 @@ public enum CLI {
     ) -> Output? {
         guard case .success(let loaded) = SourceCommands.load(nil, environment: environment, home: home) else { return nil }
         return RenderConfigModel(loaded: loaded).unknownView(view)
-            .map { Output(status: 4, stderr: "vestal: \($0)\n") }
+            .map { .failure($0, code: "not-found", status: 4, json: false) }
     }
 
     /// Prints `output` and exits with its status.

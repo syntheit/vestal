@@ -11,14 +11,14 @@ import Glibc
 /// keeps working. One word after `--then` runs through `/bin/sh -c`; several
 /// run as they are.
 public enum ClaudeStatusLine {
-    static let usage = "usage: vestal claude-statusline [--then <command...>]"
+    static let syntax = CommandSyntax(usage: "usage: vestal claude-statusline [--then <command...>]", lists: ["then"])
     static let notice =
         "vestal claude-statusline is retired; take it out of the statusLine in Claude Code's settings.json (vestal docs ai-usage)\n"
 
     public static func run(_ arguments: [String]) -> ConfigCommands.Output {
         guard let first = arguments.first else { return .init(status: 0, stdout: notice) }
         guard first == "--then", arguments.count > 1 else {
-            return .init(status: 2, stderr: "vestal: claude-statusline: unknown argument '\(first)'\n\(usage)\n")
+            return syntax.failure(CLIError(first == "--then" ? "--then needs a value" : "unknown argument '\(first)'"), arguments)
         }
         let command = arguments.count == 2 ? ["/bin/sh", "-c", arguments[1]] : Array(arguments.dropFirst())
         guard let program = CommandRunner.resolveExecutable(command[0], environment: ProcessInfo.processInfo.environment) else {

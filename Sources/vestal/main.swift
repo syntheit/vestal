@@ -230,8 +230,7 @@ case .command(.icons(let arguments)):
     emit(IconsCommand.run(arguments))
 
 case .command(.subscribe(let arguments)):
-    if case .success(let options) = SubscribeCommand.parse(arguments), let view = options.view,
-       let failure = CLI.checkView(view) {
+    if let view = try? SubscribeCommand.parse(arguments).view, let failure = CLI.checkView(view) {
         emit(failure)
     }
     emit(SubscribeCommand.run(arguments, write: { FileHandle.standardOutput.write(Data($0.utf8)) }))

@@ -200,7 +200,10 @@ final class CommandConfigTests: XCTestCase {
         for option in [["--strict"], ["--format", "json"], ["--nope"]] {
             let out = run(["explain", "b"] + option)
             XCTAssertEqual(out.status, 2)
-            XCTAssertTrue(out.stderr.hasPrefix("vestal: unknown argument '\(option[0])'\nusage: vestal explain "), out.stderr)
+            XCTAssertTrue(out.stderr.hasPrefix("vestal: unknown option '\(option[0])'\nusage: vestal explain "), out.stderr)
+        }
+        for command in [["explain", "b"], ["press", "2", "--dry-run"]] {
+            XCTAssertTrue(run(command + [config]).stderr.hasPrefix("vestal: unexpected argument '\(config)'\n"), "\(command)")
         }
     }
 

@@ -294,7 +294,7 @@ public final class Resident {
         guard let expression = request.expression else { return reply(.failure("eval needs \"expr\"")) }
         let model = RenderConfigModel(loaded: loaded)
         if let source = request.source, !model.sourceNames.contains(source) {
-            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(source, among: Array(model.sourceNames)),
+            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSource(source, among: Array(model.sourceNames)).description,
                                      code: IPCResponse.notFound))
         }
         let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources), values = runtime.values
@@ -317,7 +317,7 @@ public final class Resident {
             return reply(.failure("fetch needs a source name"))
         }
         guard let source = runtime.source(name) else {
-            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(name, among: runtime.keys),
+            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSource(name, among: runtime.keys).description,
                                      code: IPCResponse.notFound))
         }
         let raw = request.raw ?? false
@@ -431,8 +431,8 @@ public final class Resident {
 
     /// A failure reply for a view the config doesn't have (exit 4), or nil.
     private func unknownView(_ view: String?) -> IPCResponse? {
-        guard let view, let message = engine.unknownView(view) else { return nil }
-        return IPCResponse(ok: false, error: message, code: IPCResponse.notFound)
+        guard let view, let error = engine.unknownView(view) else { return nil }
+        return IPCResponse(ok: false, error: error.description, code: IPCResponse.notFound)
     }
 
     /// `.ok`, with the surface's notice and the new state when it has one:
