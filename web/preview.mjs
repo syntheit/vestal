@@ -78,7 +78,7 @@ const TYPES = { ".js": "text/javascript", ".ttf": "font/ttf", ".glsl": "text/pla
 
 // What the page loads, in the source tree and where package.nix installs it.
 const here = dirname(fileURLToPath(import.meta.url));
-const FOLDERS = Object.fromEntries([["renderer", "renderer"], ...["icons", "fonts", "shaders"].map((name) => [name, `../Resources/${name}`, `../${name}`, name])]
+const FOLDERS = Object.fromEntries([["renderer", "renderer"], ...["icons", "fonts", "shaders"].map((name) => [name, `../Resources/${name}`, `../${name}`])]
   .map(([name, ...paths]) => [name, paths.map((path) => join(here, path))]));
 
 /** The bytes of a file the page loads, or null. */

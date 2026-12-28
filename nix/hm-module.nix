@@ -73,21 +73,12 @@ let
     else
       cfg.package;
 
-  # Programs the daemon runs besides the user's: on Linux, playerctl for the
-  # media source, wpctl (wireplumber) for volume and notify-send (libnotify)
-  # for the timer and calendar reminders.
-  platformPackages = lib.optionals isLinux [
-    pkgs.playerctl
-    pkgs.wireplumber
-    pkgs.libnotify
-  ];
-
-  # PATH for the login service: extraPackages and the platform's programs
-  # first, then Nix profiles, Homebrew and the system. Command sources, `run`
-  # actions and command secrets look up their executables here.
+  # PATH for the login service: extraPackages first, then Nix profiles,
+  # Homebrew and the system. Command sources, `run` actions and command
+  # secrets look up their executables here.
   servicePath = lib.concatStringsSep ":" (
     lib.unique (
-      map (p: "${lib.getBin p}/bin") (cfg.extraPackages ++ platformPackages)
+      map (p: "${lib.getBin p}/bin") cfg.extraPackages
       ++ lib.optionals isLinux [ "/run/wrappers/bin" ]
       ++ [
         "${config.home.profileDirectory}/bin"
@@ -191,28 +182,14 @@ let
 
   # MARK: Hyprland
   #
-  # The hotkey vestal would use on Linux, merged as vestal merges its layers:
-  # a `hotkey` key in platform.linux wins (even null), then the top level.
-  linuxHotkey =
+  # The settings as vestal reads them on Linux: platform.linux over the rest.
+  linuxSettings =
     let
-      s = if builtins.isAttrs effectiveSettings then effectiveSettings else { };
-      platform = if builtins.isAttrs (s.platform or null) then s.platform else { };
-      linux = if builtins.isAttrs (platform.linux or null) then platform.linux else { };
+      attrs = v: if builtins.isAttrs v then v else { };
+      s = attrs effectiveSettings;
     in
-    if linux ? hotkey then linux.hotkey else s.hotkey or null;
-
-  # A `theme` key as vestal reads it on Linux: platform.linux.theme's wins
-  # (even null), then the top level's.
-  linuxTheme =
-    key:
-    let
-      s = if builtins.isAttrs effectiveSettings then effectiveSettings else { };
-      platform = if builtins.isAttrs (s.platform or null) then s.platform else { };
-      linux = if builtins.isAttrs (platform.linux or null) then platform.linux else { };
-      own = if builtins.isAttrs (linux.theme or null) then linux.theme else { };
-      top = if builtins.isAttrs (s.theme or null) then s.theme else { };
-    in
-    if own ? ${key} then own.${key} else top.${key} or null;
+    mergeSettings s (attrs (s.platform.linux or null));
+  linuxHotkey = linuxSettings.hotkey or null;
 
   # Whether the dashboard wants Hyprland's blur behind it: only with
   # `theme.backdrop = "compositor"`. The default, "self", blurs vestal's own
@@ -221,7 +198,8 @@ let
   # If vestal can't capture the screen it falls back to a translucent window,
   # unblurred here; set "compositor" explicitly on a compositor without
   # screen capture.
-  compositorBlur = linuxTheme "backdrop" == "compositor" && linuxTheme "background" != "none";
+  compositorBlur =
+    (linuxSettings.theme.backdrop or null) == "compositor" && (linuxSettings.theme.background or null) != "none";
 
   # vestal's hotkey grammar (Sources/VestalCore/Hotkey.swift) in Hyprland's
   # bind syntax: modifiers as Hyprland names them, keys as XKB keysym names.
@@ -276,9 +254,6 @@ let
 
   derivedBind = if builtins.isString linuxHotkey then hyprCombo linuxHotkey else null;
 
-  # A layer rule for the dashboard's layer surface (namespace `vestal`), in
-  # the `match:` rule syntax of Hyprland 0.53 and later.
-  layerRule = effect: "${effect}, match:namespace ^(vestal)$";
   # Home Manager's Hyprland module before configType existed wrote hyprlang.
   hyprlang = (config.wayland.windowManager.hyprland.configType or "hyprlang") == "hyprlang";
   # "MODS, key" as Lua's `hl.bind` takes it: "MODS + key".
@@ -289,8 +264,9 @@ let
       mods = lib.filter (m: m != "") (lib.splitString " " (lib.trim (lib.head parts)));
     in
     lib.concatStringsSep " + " (mods ++ [ (lib.trim (lib.last parts)) ]);
-  # The layer rules' effects, as one Lua `hl.layer_rule` takes them.
-  luaLayerEffects =
+  # The effects of the layer rules for the dashboard's layer surface
+  # (namespace `vestal`), as one Lua `hl.layer_rule` takes them.
+  layerEffects =
     lib.optionalAttrs (cfg.hyprland.blur && compositorBlur) (
       { blur = true; } // lib.optionalAttrs (cfg.hyprland.ignoreAlpha != null) { ignore_alpha = cfg.hyprland.ignoreAlpha; }
     )
@@ -444,9 +420,9 @@ in
         PATH of the launch agent (macOS) or the systemd user service (Linux),
         where `command` sources, `run` actions and `command` secrets look
         their programs up. Add what the config calls, such as `gh` or
-        `foyer-api`. On Linux, `playerctl`, `wireplumber` (`wpctl`) and
-        `libnotify` (`notify-send`), which the built-in `media`, `system`,
-        `timer` and `calendar` sources use, are always added.
+        `foyer-api`. On Linux the vestal package brings `playerctl`,
+        `wpctl` and `notify-send`, which the built-in `media`, `system`,
+        `timer` and `calendar` sources use.
       '';
     };
 
@@ -456,8 +432,7 @@ in
       description = ''
         Start vestal hidden (`vestal daemon`) at login and restart it if it
         crashes. On macOS this is a launchd agent. On Linux it is a systemd
-        user service (for packages with `passthru.supportsDaemon`), started
-        with the graphical session.
+        user service, started with the graphical session.
       '';
     };
 
@@ -626,7 +601,7 @@ in
     # `wayland.windowManager.hyprland.systemd.enable` (the default), and so
     # does UWSM. The condition keeps the service from starting, and failing,
     # in a session that didn't.
-    (mkIf (isLinux && cfg.launchAtLogin && (cfg.package.supportsDaemon or false)) {
+    (mkIf (isLinux && cfg.launchAtLogin) {
       systemd.user.services.vestal = {
         Unit = {
           Description = "Vestal dashboard";
@@ -667,20 +642,17 @@ in
             (lib.generators.mkLuaInline "hl.dsp.exec_cmd(${lib.generators.toLua { } "${lib.getExe cfg.package} toggle"})")
           ];
         };
-        layer_rule = lib.optional (luaLayerEffects != { }) ({ match.namespace = "^(vestal)$"; } // luaLayerEffects);
+        layer_rule = lib.optional (layerEffects != { }) ({ match.namespace = "^(vestal)$"; } // layerEffects);
       };
     })
 
     (mkIf (isLinux && cfg.hyprland.enable && hyprlang) {
       wayland.windowManager.hyprland.settings = {
         bind = lib.optional (cfg.hyprland.bind != null) "${cfg.hyprland.bind}, exec, ${lib.getExe cfg.package} toggle";
-        layerrule =
-          lib.optional (cfg.hyprland.blur && compositorBlur) (layerRule "blur on")
-          ++ lib.optional (cfg.hyprland.blur && compositorBlur && cfg.hyprland.ignoreAlpha != null) (
-            layerRule "ignore_alpha ${toString cfg.hyprland.ignoreAlpha}"
-          )
-          ++ lib.optional (cfg.hyprland.animation != null) (layerRule "animation ${cfg.hyprland.animation}")
-          ++ lib.optional cfg.hyprland.noAnim (layerRule "no_anim on");
+        # In the `match:` rule syntax of Hyprland 0.53 and later.
+        layerrule = lib.mapAttrsToList (
+          name: value: "${name} ${if value == true then "on" else toString value}, match:namespace ^(vestal)$"
+        ) layerEffects;
       };
     })
 

@@ -200,13 +200,11 @@ let
   };
 
   # Stand-in packages that build on any system: a Vestal.app whose executable
-  # is a script naming the build, and a Linux-style daemon flag. Two builds,
-  # to test updates.
+  # is a script naming the build. Two builds, to test updates.
   fakeBuild =
     name:
     pkgs.runCommand name
       {
-        passthru.supportsDaemon = true;
         meta.mainProgram = "vestal";
       }
       ''
@@ -274,8 +272,6 @@ let
     launchAtLogin = false;
   };
   linux = evaluate "x86_64-linux" { signingIdentity = identity; };
-  # A package from before the Linux daemon.
-  linuxNoDaemon = evaluate "x86_64-linux" { package = fake // { supportsDaemon = false; }; };
   linuxDaemon = evaluate "x86_64-linux" { package = fake; };
   linuxExtra = evaluate "x86_64-linux" {
     package = fake;
@@ -291,7 +287,6 @@ let
   # On the system the check runs on, so its Claude Code step runs here.
   native = evaluate pkgs.stdenv.hostPlatform.system { package = fake; };
   claudeOption = evaluate "x86_64-linux" { claudeStatusLine.enable = false; };
-  linuxPkgs = nixpkgs.legacyPackages.x86_64-linux;
   servicePATH =
     c:
     lib.removePrefix "PATH=" (lib.findFirst (lib.hasPrefix "PATH=") "" c.systemd.user.services.vestal.Service.Environment);
@@ -328,9 +323,9 @@ let
     };
   };
   hyprCompositorOpaque = hypr {
-    settings.theme = {
-      backdrop = "compositor";
-      background = "none";
+    settings = {
+      theme.background = "none";
+      platform.linux.theme.backdrop = "compositor";
     };
   };
   hyprTop = hypr { settings.hotkey = "super+d"; };
@@ -476,7 +471,6 @@ let
     "linux: the package's daemon as a service" =
       linux.systemd.user.services.vestal.Service.ExecStart
       == "${self.packages.x86_64-linux.vestal}/bin/vestal daemon";
-    "linux: no service without daemon support" = linuxNoDaemon.systemd.user.services == { };
     "linux: no launchd agent" = linux.launchd.agents == { };
     "linux: signing identity ignored" =
       !(linux.home.activation ? vestalSignApp) && !(linux.home.activation ? vestalRemoveSignedApp);
@@ -500,12 +494,8 @@ let
 
     "extraPackages: first on the agent PATH" =
       lib.hasPrefix "${fakeB}/bin:${home}/.nix-profile/bin:" (agent darwinExtra).EnvironmentVariables.PATH;
-    "linux: playerctl, wpctl and notify-send on the service PATH" =
-      lib.hasPrefix "${lib.getBin linuxPkgs.playerctl}/bin:${lib.getBin linuxPkgs.wireplumber}/bin:${lib.getBin linuxPkgs.libnotify}/bin:/run/wrappers/bin:" (
-        servicePATH linuxDaemon
-      );
-    "linux: extraPackages before playerctl and wpctl" =
-      lib.hasPrefix "${fakeB}/bin:${lib.getBin linuxPkgs.playerctl}/bin:" (servicePATH linuxExtra);
+    "extraPackages: first on the service PATH" =
+      lib.hasPrefix "${fakeB}/bin:/run/wrappers/bin:" (servicePATH linuxExtra);
 
     "hyprland: platform.linux hotkey bound, after the user's binds" =
       hyprBinds hyprHome == [

@@ -2,15 +2,19 @@ import Foundation
 import VestalCore
 import XCTest
 
-/// The generated icon map (Generated/IconMap.swift) and `vestal icons`.
+/// The icon map (IconMap.swift, Generated/IconMapData.swift) and `vestal icons`.
 final class IconMapTests: XCTestCase {
     // MARK: Icon map
 
     /// Every icon a built-in preset draws exists in both weights, as one
     /// Private Use Area character.
     func testPresetIconsExistInBothWeights() {
-        XCTAssertEqual(IconMap.presetIcons.count, 24)
-        for name in IconMap.presetIcons {
+        for name in [
+            "clock", "hard-drives", "battery-full", "battery-high", "battery-medium", "battery-low", "battery-empty",
+            "battery-charging", "hourglass", "arrow-down", "arrow-up", "microphone", "microphone-slash",
+            "video-camera", "video-camera-slash", "play", "pause", "speaker-none", "speaker-low", "speaker-high",
+            "speaker-x", "sunrise", "sunset", "circle",
+        ] {
             XCTAssertTrue(IconMap.contains(name), name)
             XCTAssertEqual(IconMap.weights(name), ["regular", "fill"], name)
             for weight in ["regular", "fill"] {
@@ -35,11 +39,15 @@ final class IconMapTests: XCTestCase {
         XCTAssertFalse(IconMap.contains("sf:hourglass"))
         XCTAssertEqual(IconMap.weights("no-such-icon"), [])
         XCTAssertEqual(IconMap.names, IconMap.names.sorted())
+        for (alias, target) in IconMap.aliases {
+            XCTAssertFalse(IconMap.names.contains(alias), alias)
+            XCTAssertTrue(IconMap.names.contains(target), target)
+        }
     }
 
     /// The generated map is exactly the vendored metadata
     /// (Resources/icons/*.css). After replacing those files:
-    /// `python3 nix/gen-iconmap.py`.
+    /// `python3 nix/gen.py`.
     func testMapMatchesTheVendoredMetadata() throws {
         let rule = try NSRegularExpression(
             pattern: #"\.ph(?:-fill)?\.ph-([a-z0-9-]+):before\s*\{\s*content:\s*"\\([0-9a-fA-F]+)";\s*\}"#)
@@ -54,7 +62,7 @@ final class IconMapTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(expected.count, 1000)
-        XCTAssertEqual(IconMap.names, expected.keys.sorted(), "run `python3 nix/gen-iconmap.py`")
+        XCTAssertEqual(IconMap.names, expected.keys.sorted(), "run `python3 nix/gen.py`")
         for (name, codes) in expected {
             for weight in ["regular", "fill"] {
                 XCTAssertEqual(IconMap.codePoint(name, weight: weight), codes[weight], "\(name) \(weight)")

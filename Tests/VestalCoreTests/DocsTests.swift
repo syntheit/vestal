@@ -5,7 +5,7 @@ import XCTest
 /// `vestal docs`, and the embedded Markdown it prints.
 final class DocsTests: XCTestCase {
     /// EmbeddedDocs.swift is AGENTS.md, docs/reference/*.md and docs/guide/*.md.
-    /// After editing them: `python3 nix/gen-docs.py`.
+    /// After editing them: `python3 nix/gen.py`.
     func testEmbeddedDocsMatchTheMarkdown() throws {
         var expected = ["agents": try String(contentsOf: Fixture.repository("AGENTS.md"), encoding: .utf8)]
         for folder in ["docs/reference", "docs/guide"] {
@@ -14,9 +14,9 @@ final class DocsTests: XCTestCase {
                 expected[String(name.dropLast(3))] = try String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)
             }
         }
-        XCTAssertEqual(Set(EmbeddedDocs.topics.keys), Set(expected.keys), "run `python3 nix/gen-docs.py`")
+        XCTAssertEqual(Set(EmbeddedDocs.topics.keys), Set(expected.keys), "run `python3 nix/gen.py`")
         for (topic, text) in expected {
-            XCTAssertEqual(EmbeddedDocs.topics[topic], text, "\(topic) drifted: run `python3 nix/gen-docs.py`")
+            XCTAssertEqual(EmbeddedDocs.topics[topic], text, "\(topic) drifted: run `python3 nix/gen.py`")
         }
         XCTAssertTrue(Set(expected.keys).isSuperset(of: ["agents", "config", "cli"]))
     }

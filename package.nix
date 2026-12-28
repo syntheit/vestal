@@ -24,7 +24,6 @@
   pkg-config,
   # libsqlite3 and its header, for reading Thunderbird's calendar caches.
   sqlite,
-  geist-font,
   # Linux runtime tools: `wpctl get-volume`, `playerctl` and `notify-send`.
   wireplumber,
   playerctl,
@@ -196,14 +195,9 @@ in
       ''
         # `vestal` looks for vestal-ui in its own directory.
         install -Dm755 -t "$out/libexec/vestal" "$(swiftpmBinPath)/vestal" "$(swiftpmBinPath)/vestal-ui"
-        mkdir -p "$out/share/vestal/fonts" "$out/share/vestal/icons"
-        ln -s ${geist-font}/share/fonts/opentype "$out/share/vestal/fonts/geist"
-        # The other typefaces (theme.typeface), a directory per family with its
-        # license. Geist and Geist Mono come from nixpkgs above.
-        for family in Resources/fonts/*/; do
-          case "$(basename "$family")" in geist|geist-mono) continue ;; esac
-          cp -r "$family" "$out/share/vestal/fonts/"
-        done
+        mkdir -p "$out/share/vestal/icons"
+        # The typefaces (theme.typeface), one directory per family with its license.
+        cp -r Resources/fonts "$out/share/vestal/fonts"
         install -m644 Resources/icons/Phosphor.ttf Resources/icons/Phosphor-Fill.ttf Resources/icons/LICENSE \
           "$out/share/vestal/icons/"
         # The sample of every preset, which `vestal gallery` draws.
@@ -211,11 +205,9 @@ in
         cp -r Resources/starters "$out/share/vestal/starters"
         # The background shaders (GLSL), embedded in the binary too.
         cp -r Resources/shaders "$out/share/vestal/shaders"
-        # The draft preview, which runs on the user's own node, with the two
-        # typefaces under the names that the web renderer asks for.
-        mkdir -p "$out/share/vestal/web/fonts" "$out/bin"
+        # The draft preview, which runs on the user's own node.
+        mkdir -p "$out/share/vestal/web" "$out/bin"
         cp -r web/. "$out/share/vestal/web/"
-        cp -r Resources/fonts/geist Resources/fonts/geist-mono "$out/share/vestal/web/fonts/"
         ln -s ../share/vestal/web/preview.mjs "$out/bin/vestal-preview"
         makeBinaryWrapper "$out/libexec/vestal/vestal" "$out/bin/vestal" \
           --suffix PATH : ${
@@ -266,9 +258,6 @@ in
     # and the library directories of both patched builds.
     foundation = if stdenv.hostPlatform.isLinux then foundation else null;
     foundationLibs = lib.optionals stdenv.hostPlatform.isLinux foundationLibs;
-    # Whether `vestal daemon` runs on this platform; the Home Manager module
-    # only installs a login service when it does.
-    supportsDaemon = true;
   };
 
   meta = {

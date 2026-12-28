@@ -108,9 +108,9 @@ These are committed. A test fails when one drifts from its source, so rerun the 
 
 | File | Source | Command |
 | --- | --- | --- |
-| `Sources/VestalCore/Generated/EmbeddedDocs.swift` | `AGENTS.md`, `docs/reference/*.md`, `docs/guide/*.md` | `python3 nix/gen-docs.py` |
-| `Sources/VestalCore/Generated/IconMap.swift` | `Resources/icons/*.css` | `python3 nix/gen-iconmap.py` |
-| `Sources/VestalCore/Generated/EmbeddedShaders.swift` | `Resources/shaders` | `python3 nix/gen-shaders.py` |
+| `Sources/VestalCore/Generated/EmbeddedDocs.swift` | `AGENTS.md`, `docs/reference/*.md`, `docs/guide/*.md` | `python3 nix/gen.py` |
+| `Sources/VestalCore/Generated/IconMapData.swift` | `Resources/icons/*.css` | `python3 nix/gen.py` |
+| `Sources/VestalCore/Generated/EmbeddedShaders.swift` | `Resources/shaders` | `python3 nix/gen.py` |
 | `docs/vestal.schema.json` | the widget and source registries | `vestal schema --out docs/vestal.schema.json` |
 | `Tests/VestalCoreTests/Fixtures/expr-cases.json` | `expr-cases.txt`, run through the real jq | `scripts/gen-expr-fixtures.py` |
 | `nix/tests/frames` | the GTK layout, the samples and starters | see [Checks that draw](#checks-that-draw) |
