@@ -151,7 +151,7 @@ final class CLITests: XCTestCase {
         XCTAssertNil(CLI.checkView("main", environment: environment, home: dir.path))
         XCTAssertNil(CLI.checkView("focus", environment: environment, home: dir.path))
         XCTAssertEqual(CLI.checkView("focsu", environment: environment, home: dir.path),
-                       CLI.Output(status: 4, stderr: "vestal: no view named \"focsu\"; did you mean \"focus\"? (the config has: focus, main)\n"))
+                       CLI.Output(status: 4, stderr: "vestal: no view named \"focsu\" (the config has: focus, main); did you mean \"focus\"?\n"))
         XCTAssertEqual(CLI.checkView("off", environment: environment, home: dir.path)?.status, 4, "a disabled view is none")
     }
 

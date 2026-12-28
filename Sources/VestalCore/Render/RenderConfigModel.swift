@@ -135,11 +135,11 @@ public final class RenderConfigModel: @unchecked Sendable {
     }
 
     /// Nil when the config has a view called `name`, else what to say: "no
-    /// view named "focsu"; did you mean "focus"? (the config has: focus, main)".
+    /// view named "focsu" (the config has: focus, main); did you mean "focus"?".
     public func unknownView(_ name: String) -> CLIError? {
         guard views[name] == nil else { return nil }
-        return CLIError("no view named \"\(name)\"", suggestions: DidYouMean.suggestions(for: name, among: viewNames),
-                        more: " (the config has: \(viewNames.joined(separator: ", ")))")
+        return CLIError("no view named \"\(name)\" (the config has: \(viewNames.joined(separator: ", ")))",
+                        suggestions: DidYouMean.suggestions(for: name, among: viewNames))
     }
 
     /// The views as the snapshot lists them.

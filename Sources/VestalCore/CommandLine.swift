@@ -71,7 +71,8 @@ struct CommandSyntax: Sendable {
                 guard parts.count == 1 else { throw CLIError("--\(name) takes no value") }
                 given.options.append((name, ""))
             } else if values.contains(name) || lists.contains(name) {
-                guard let value = parts.count == 2 ? parts[1] : rest.popFirst() else {
+                guard let value = parts.count == 2 ? parts[1] : rest.popFirst(),
+                      parts.count == 2 || !lists.contains(name) || !value.hasPrefix("-") else {
                     throw CLIError("--\(name) needs a value")
                 }
                 given.options.append((name, value))

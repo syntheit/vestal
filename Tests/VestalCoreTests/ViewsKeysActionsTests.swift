@@ -394,7 +394,7 @@ final class ViewsKeysActionsTests: XCTestCase {
         XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
         h.resident.handle(IPCRequest(.toggle, view: "focsu")) { replies.append($0) }
         XCTAssertEqual(replies.value.last?.code, IPCResponse.notFound)
-        XCTAssertEqual(replies.value.last?.error, "no view named \"focsu\"; did you mean \"focus\"? (the config has: focus, main)")
+        XCTAssertEqual(replies.value.last?.error, "no view named \"focsu\" (the config has: focus, main); did you mean \"focus\"?")
         XCTAssertTrue(h.resident.isVisible)
     }
 
