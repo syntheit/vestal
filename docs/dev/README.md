@@ -1,6 +1,6 @@
 # Developing vestal
 
-Notes for working on vestal itself. For configuring it, start with [AGENTS.md](../../AGENTS.md) and [docs/CONFIG.md](../CONFIG.md).
+Notes for working on vestal itself. For configuring it, start with [AGENTS.md](../../AGENTS.md); `vestal docs config` lists every key.
 
 ## Build
 

@@ -274,3 +274,4 @@
 - A new function, `fmt_clock`, writes a time of day as that setting says: `{{ .start | fmt_clock }}`. `uses_12h` follows the setting too.
 - Starters: the big clock of `default` and the next event of `focus` and `minimal` follow the setting. They stay 24-hour without it.
 - Linux: `vestal-preview draft.json` shows a draft in a browser and follows your edits, also on a server without a Wayland session. It needs `node`. It runs none of the draft's programs, and clicks only change views and open popups, unless you pass `--allow-commands` (`vestal docs cli`).
+- Docs: `vestal docs config` is now the only reference of every key. It also lists the keys of the data packs, such as `hackerNews` and `dockerPs`. `docs/CONFIG.md` is gone; what only it said is in `vestal docs config`, `styling`, `keys`, `sources` and `presets`. The website's configuration page keeps its address, and its reference pages show the tables that `vestal docs` prints.

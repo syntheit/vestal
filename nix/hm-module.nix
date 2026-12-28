@@ -428,7 +428,7 @@ in
         {file}`$XDG_CONFIG_HOME/vestal/config.json` with `version = 1` added
         unless set. Vestal layers it over its built-in defaults: objects merge
         key by key, arrays and scalars replace, and `null` removes a default.
-        See docs/CONFIG.md in the vestal repository for every key.
+        `vestal docs config` lists every key.
 
         The default, `{ }`, writes no file: vestal then runs on its built-in
         defaults, or on a config file you manage yourself.
@@ -572,7 +572,7 @@ in
             );
           message = ''
             programs.vestal.hyprland: the hotkey ${builtins.toJSON linuxHotkey} is not one vestal accepts (see
-            docs/CONFIG.md), so it has no Hyprland bind. Fix it, or set programs.vestal.hyprland.bind.'';
+            `vestal docs keys`), so it has no Hyprland bind. Fix it, or set programs.vestal.hyprland.bind.'';
         }
       ];
 

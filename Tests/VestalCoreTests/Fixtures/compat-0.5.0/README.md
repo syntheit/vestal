@@ -1,6 +1,6 @@
 # What 0.5.0 made of its configs
 
-`CompatibilityTests` keeps the promise in `docs/CONFIG.md` ("Older configs"): a config written for 0.5.0 keeps its meaning.
+`CompatibilityTests` keeps the promise in `vestal docs config` ("Compatibility"): a config written for 0.5.0 keeps its meaning.
 
 - `configs/`: the starters, `examples/`, and the `json` blocks of `docs/CONFIG.md` (`config-md-<heading>`), as in commit 70cc196. Two are what users write: `settings.json` (a replaced `children`, partial widgets, nulls, old spellings, `order` in the file and in its platform block, and its own `nord` palette, `problems` template and `fmt_clock` function) and `twice.json` (keys written twice). The test also merges `settings.json` over every starter, as Home Manager does.
 - `data/`: what the sources return, in `<config>/` or `shared/`.

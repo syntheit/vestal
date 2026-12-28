@@ -9,8 +9,8 @@ import Glibc
 //
 // The whole shape of a Vestal configuration, as decoded after the layers are
 // merged (see ConfigLoader): built-in defaults, the user file, then the user
-// file's `platform.<os>` block. docs/CONFIG.md documents every key here; keep
-// the two in step.
+// file's `platform.<os>` block. SchemaRegistry describes every key here;
+// keep the two in step.
 //
 // Decoding is permissive. Unknown keys are ignored, a value of the wrong type
 // counts as absent, and an entry that can't be used (a source without a

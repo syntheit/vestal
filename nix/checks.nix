@@ -207,7 +207,7 @@ in
   # of the inputs doesn't run the tests again.
   tests = (vestal.override { commit = "test"; }).overrideAttrs (old: {
     pname = "vestal-tests";
-    # The tests also read examples/full.json, docs/CONFIG.md, the committed
+    # The tests also read examples/full.json, the committed
     # schema, the Markdown embedded as `vestal docs`, the icon metadata and the samples.
     src = lib.fileset.toSource {
       root = ../.;
@@ -216,7 +216,6 @@ in
         ../Sources
         ../Tests
         ../examples
-        ../docs/CONFIG.md
         ../docs/vestal.schema.json
         ../docs/reference
         ../docs/guide
