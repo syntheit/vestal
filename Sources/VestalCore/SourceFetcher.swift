@@ -110,13 +110,15 @@ extension SourceConfig {
     }
 
     /// What a built-in type starts besides: the volume and the players on Linux
-    /// (LinuxCommandProviders; `playerctl`'s arguments vary), and the keychain
-    /// that may hold Claude Code's login on macOS (ClaudeOAuthUsage).
+    /// (LinuxCommandProviders; `playerctl`'s arguments vary), the keychain
+    /// that may hold Claude Code's login on macOS (ClaudeOAuthUsage), and a
+    /// timer's notification.
     func helper(on platform: ConfigPlatform) -> [String]? {
         switch (platform, type) {
         case (.linux, "system"): return ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"]
         case (.linux, "media"): return ["playerctl"]
         case (.macos, "claude") where backend != "cli": return ClaudeOAuthUsage.keychainArgv
+        case (_, "timer") where notify != false: return DesktopNotification.argv(on: platform)
         default: return nil
         }
     }

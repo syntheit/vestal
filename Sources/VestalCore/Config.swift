@@ -108,7 +108,7 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
 //   codex     argv
 //   astro     latitude, longitude
 //   flake     path, behind, headers, argv, timeout
-//   timer     focus, shortBreak, longBreak, rounds, task, autoStart
+//   timer     focus, shortBreak, longBreak, rounds, task, autoStart, notify
 
 public struct SourceConfig: Codable, Equatable, Sendable {
     /// Keys each type accepts besides `type` (from SchemaRegistry).
@@ -202,12 +202,13 @@ public struct SourceConfig: Codable, Equatable, Sendable {
     public var rounds: Int?                 // timer: focus rounds before the long break (nil: 4)
     public var task: String?                // timer: the task label shown
     public var autoStart: Bool?             // timer: start the next phase by itself (nil: false)
+    public var notify: Bool?                // timer: a desktop notification when a phase ends (nil: true)
 
     enum CodingKeys: String, CodingKey {
         case type, url, refresh, parse, argv, timeout, env, days, calendars
         case when, transform, history, maxAge, cache, method, headers, body, path
         case disks, interfaces, player, ics, thunderbird, backend, caldav, processes, latitude, longitude, behind, also
-        case includePast, focus, shortBreak, longBreak, rounds, task, autoStart
+        case includePast, focus, shortBreak, longBreak, rounds, task, autoStart, notify
     }
 
     public init(
@@ -247,7 +248,8 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         longBreak: String? = nil,
         rounds: Int? = nil,
         task: String? = nil,
-        autoStart: Bool? = nil
+        autoStart: Bool? = nil,
+        notify: Bool? = nil
     ) {
         let type = Self.canonicalType(type)
         self.type = type
@@ -265,7 +267,7 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         self.also = also
         self.includePast = includePast
         self.focus = focus; self.shortBreak = shortBreak; self.longBreak = longBreak
-        self.rounds = rounds; self.task = task; self.autoStart = autoStart
+        self.rounds = rounds; self.task = task; self.autoStart = autoStart; self.notify = notify
         fillDefaults()
     }
 
@@ -317,6 +319,7 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         rounds    = c.lenientPositive(.rounds)
         task      = c.lenient(String.self, .task)
         autoStart = c.lenient(Bool.self, .autoStart)
+        notify    = c.lenient(Bool.self, .notify)
         fillDefaults()
     }
 

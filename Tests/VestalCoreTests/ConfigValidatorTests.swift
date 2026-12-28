@@ -424,15 +424,15 @@ final class ConfigValidatorTests: XCTestCase {
 
     func testTimerAndCalendarKeys() {
         XCTAssertEqual(warnings(#"""
-        {"sources": {"t": {"type": "timer", "focus": "50m", "shortBreak": "5m", "longBreak": "1h", "rounds": 3, "task": "x", "autoStart": true},
+        {"sources": {"t": {"type": "timer", "focus": "50m", "shortBreak": "5m", "longBreak": "1h", "rounds": 3, "task": "x", "autoStart": true, "notify": false},
                      "calendar": {"includePast": true, "ics": "~/a.ics", "caldav": ["https://dav.example.com"], "thunderbird": true}}}
         """#), [])
         XCTAssertEqual(pairs(#"""
-        {"sources": {"t": {"type": "timer", "focus": "25", "rounds": 0, "task": 5, "autoStart": "yes"},
+        {"sources": {"t": {"type": "timer", "focus": "25", "rounds": 0, "task": 5, "autoStart": "yes", "notify": 1},
                      "calendar": {"includePast": "yes", "ics": 3, "caldav": "dav.example.com"}}}
         """#), [
             "sources.t.focus": .invalidValue, "sources.t.rounds": .invalidValue, "sources.t.task": .wrongType,
-            "sources.t.autoStart": .wrongType, "sources.calendar.includePast": .wrongType, "sources.calendar.ics": .wrongType,
+            "sources.t.autoStart": .wrongType, "sources.t.notify": .wrongType, "sources.calendar.includePast": .wrongType, "sources.calendar.ics": .wrongType,
             "sources.calendar.caldav": .invalidValue,
         ])
     }

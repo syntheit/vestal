@@ -456,6 +456,8 @@ public enum SchemaRegistry {
                       "The task label the focusTimer preset shows."),
             SchemaKey("autoStart", .boolean, examples: [.bool(true)],
                       "true: start the next phase by itself when one ends. Default: false, the timer waits, ready, for the start key."),
+            SchemaKey("notify", .boolean, examples: [.bool(false)],
+                      "false: no desktop notification when a phase ends. Default: true."),
         ] + common("1s", "visible", cache: false)),
         SchemaEntityType("system", "This machine's CPU, memory, temperature, battery, disks, network and volume.", keys: [
             SchemaKey("disks", .list(.string), default: .array(SourceConfig.defaultDisks.map(AnyJSON.string)),

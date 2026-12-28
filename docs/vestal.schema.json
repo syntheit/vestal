@@ -3980,6 +3980,17 @@
           ],
           "x-vestal-kind": "literal"
         },
+        "notify": {
+          "description": "false: no desktop notification when a phase ends. Default: true.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
+        },
         "parse": {
           "description": "json: stdout must be valid JSON. raw: stdout as it is. lines: a list of its lines. feed: an RSS, Atom or JSON Feed document as {title, url, items}.",
           "enum": [
@@ -4509,6 +4520,17 @@
         },
         "maxAge": {
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
+        },
+        "notify": {
+          "description": "false: no desktop notification when a phase ends. Default: true.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "refresh": {
           "anyOf": [

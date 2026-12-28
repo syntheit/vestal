@@ -74,10 +74,12 @@ let
       cfg.package;
 
   # Programs the daemon runs besides the user's: on Linux, playerctl for the
-  # media source and wpctl (wireplumber) for volume.
+  # media source, wpctl (wireplumber) for volume and notify-send (libnotify)
+  # for the timer.
   platformPackages = lib.optionals isLinux [
     pkgs.playerctl
     pkgs.wireplumber
+    pkgs.libnotify
   ];
 
   # PATH for the login service: extraPackages and the platform's programs
@@ -442,8 +444,9 @@ in
         PATH of the launch agent (macOS) or the systemd user service (Linux),
         where `command` sources, `run` actions and `command` secrets look
         their programs up. Add what the config calls, such as `gh` or
-        `foyer-api`. On Linux, `playerctl` and `wireplumber` (`wpctl`), which
-        the built-in `media` and `system` sources use, are always added.
+        `foyer-api`. On Linux, `playerctl`, `wireplumber` (`wpctl`) and
+        `libnotify` (`notify-send`), which the built-in `media`, `system` and
+        `timer` sources use, are always added.
       '';
     };
 
