@@ -6,6 +6,102 @@ import Darwin
 import Glibc
 #endif
 
+/// Synchronous (the CLI has nothing else to do) and bounded by a timeout.
+public enum IPCClient {
+    /// The longest reply accepted. A status reply is a few KB.
+    private static let maxReplyLength = 16 * 1024 * 1024
+
+    /// Sends `command` to the first of `paths` where an instance of ours
+    /// listens, and waits for the reply. The default is
+    /// `IPC.candidateSocketPaths()`.
+    ///
+    /// Throws `.notRunning` if none listens (when no path gets through, the
+    /// first path's error is thrown, which is `.notRunning` unless that path
+    /// itself is unusable), `.timedOut` if the reply doesn't arrive within
+    /// `timeout` seconds (connecting included; nil: what the request may take), `.closed` if the instance
+    /// hangs up without one, and `.badResponse` if it can't be decoded.
+    public static func send(
+        _ command: IPCCommand,
+        paths: [String] = IPC.candidateSocketPaths(),
+        timeout: TimeInterval? = nil
+    ) throws -> IPCResponse {
+        try send(IPCRequest(command), paths: paths, timeout: timeout)
+    }
+
+    /// Sends `request`; see `send(_:paths:timeout:)` for a command.
+    public static func send(
+        _ request: IPCRequest,
+        paths: [String] = IPC.candidateSocketPaths(),
+        timeout: TimeInterval? = nil
+    ) throws -> IPCResponse {
+        let seconds = IPC.clampTimeout(timeout ?? request.replyTimeout + 1, minimum: 0, fallback: 5)
+        let deadline = DispatchTime.now() + seconds
+        let stream = try openStream(request, paths: paths, until: deadline, timeout: seconds)
+        let reply = try stream.nextLine(until: deadline, timeout: seconds, limit: maxReplyLength)
+        do {
+            return try IPCResponse(jsonLine: Data(reply))
+        } catch {
+            throw IPCError.badResponse(String(decoding: reply.prefix(200), as: UTF8.self))
+        }
+    }
+
+    /// Whether a server of ours accepts connections on one of `paths`. It
+    /// sees a client that hangs up without a request, which it ignores.
+    public static func isRunning(paths: [String] = IPC.candidateSocketPaths()) -> Bool {
+        paths.contains { isRunning(path: $0) }
+    }
+
+    public static func isRunning(path: String) -> Bool {
+        guard let address = try? SocketAddress(path) else { return false }
+        return Posix.probe(address) == .alive
+    }
+
+    /// A connected socket to a server of ours on `path`.
+    static func openConnection(to path: String, until deadline: DispatchTime,
+                               timeout: TimeInterval, ownUID: uid_t = geteuid()) throws -> Int32 {
+        let address = try SocketAddress(path)
+        let fd = Posix.makeStreamSocket()
+        guard fd >= 0 else { throw IPCError.system(call: "socket", errno: errno) }
+        do {
+            // For unix sockets this completes at once, except on Linux when
+            // the server's accept queue is full (EAGAIN): retry until the
+            // deadline.
+            connecting: while address.withSockaddr({ connect(fd, $0, $1) }) != 0 {
+                let code = errno
+                switch code {
+                case EISCONN:
+                    break connecting
+                case ENOENT, ECONNREFUSED:
+                    throw IPCError.notRunning(path: path)
+                case EAGAIN:
+                    guard DispatchTime.now() < deadline else { throw IPCError.timedOut(seconds: timeout) }
+                    usleep(10_000)
+                case EINPROGRESS, EALREADY, EINTR:
+                    try Posix.waitUntilReady(fd, for: POLLOUT, until: deadline, timeout: timeout)
+                    let pending = Posix.socketError(fd)
+                    if pending == 0 { break connecting }
+                    if pending == ECONNREFUSED || pending == ENOENT { throw IPCError.notRunning(path: path) }
+                    throw IPCError.system(call: "connect(\(path))", errno: pending)
+                default:
+                    throw IPCError.system(call: "connect(\(path))", errno: code)
+                }
+            }
+            // Only talk to our own user's instance. In the shared-temporary-
+            // directory fallback, someone else could be listening there.
+            guard let peer = Posix.peerUID(fd) else {
+                throw IPCError.system(call: "peer credentials(\(path))", errno: errno)
+            }
+            guard peer == ownUID else {
+                throw IPCError.pathUnusable(path: path, reason: "the server there runs as uid \(peer)")
+            }
+            return fd
+        } catch {
+            _ = close(fd)
+            throw error
+        }
+    }
+}
+
 // MARK: - Streaming client
 //
 // The client end of `subscribe`: `vestal subscribe`
