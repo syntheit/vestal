@@ -66,14 +66,13 @@ public enum MacScreenshot {
                                          frames: collector.frames(of: store, window: CGRect(origin: .zero, size: size)))
     }
 
-    /// The aurora or a background of the library, drawn with Metal at its
-    /// own resolution. Nil for the others, which are no picture.
+    /// The shader background, drawn with Metal at its own resolution. Nil for
+    /// the others, which are no picture.
     @MainActor
     private static func libraryBackground(_ theme: RenderTheme, size: CGSize, scale: CGFloat,
                                           _ options: ScreenshotCommand.Options) throws -> CGImage? {
-        let aurora = theme.background == "aurora"
-        guard aurora || Backgrounds.isLibrary(theme.background) else { return nil }
-        let resolution = CGFloat(aurora ? 1 : theme.backgroundResolution ?? Backgrounds.defaultResolution(theme.background))
+        guard Backgrounds.hasShader(theme.background) else { return nil }
+        let resolution = CGFloat(theme.backgroundResolution ?? Backgrounds.defaultResolution(theme.background))
         guard let image = BackgroundOffscreen.image(theme, width: max(16, Int((size.width * scale * resolution).rounded())),
                                                     height: max(10, Int((size.height * scale * resolution).rounded())),
                                                     time: options.backgroundTime,

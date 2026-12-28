@@ -6,11 +6,10 @@ import SwiftUI
 import VestalCore
 import simd
 
-// MARK: - Background library (macOS)
+// MARK: - Backgrounds (macOS)
 //
-// The shader backgrounds of `theme.background` besides the aurora
-// (AuroraView.swift): Resources/shaders as Metal (MetalSource), drawn into a
-// PacedMTKView (below, which the aurora uses too) at
+// The shader backgrounds of `theme.background`, the aurora included:
+// Resources/shaders as Metal (MetalSource), drawn into a BackgroundMTKView at
 // `theme.backgroundResolution` of the screen's pixels (per background by
 // default) and scaled up by the layer, `theme.backgroundFPS` times a second
 // (30). It draws only while its window is on screen (the app stops it on
@@ -32,12 +31,48 @@ struct BackgroundView: NSViewRepresentable {
     }
 }
 
-final class BackgroundMTKView: PacedMTKView {
+// MARK: - Metal view
+
+/// An MTKView that draws `fps` times a second from a display link of its
+/// own, only while `running`, into a drawable of `resolution` times the
+/// screen's pixels that the layer scales up. MTKView's own loop stays
+/// paused: it wakes a display link thread at the display's full rate
+/// whatever `preferredFramesPerSecond` asks, and `autoResizeDrawable`
+/// would size the drawable to the full screen again on every layout.
+final class BackgroundMTKView: MTKView {
     private var renderer: BackgroundRenderer?
+    /// Frames a second.
+    var fps = Backgrounds.defaultFPS {
+        didSet { if fps != oldValue { link?.preferredFrameRateRange = Self.range(fps) } }
+    }
+    /// The share of the screen's pixels the drawable has.
+    var resolution = 0.5 {
+        didSet { if resolution != oldValue { updateDrawableSize() } }
+    }
+    /// Draws while true: the app sets it when the window shows and hides,
+    /// and a view made while the window is hidden (a reload) starts false.
+    /// A still frame (reduced motion) clears it once drawn.
+    var running = false {
+        didSet { if running != oldValue { updateLink() } }
+    }
+    private var link: CADisplayLink?
 
     init() {
-        super.init(resolution: 0.5)
-        guard device != nil else { return }
+        guard let dev = MTLCreateSystemDefaultDevice() else {
+            super.init(frame: .zero, device: nil)
+            return
+        }
+        super.init(frame: .zero, device: dev)
+        wantsLayer = true
+        layer?.isOpaque = false
+        (layer as? CAMetalLayer)?.isOpaque = false
+        colorPixelFormat = .bgra8Unorm
+        clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        // Drawn only through `draw()`, from the link below.
+        isPaused = true
+        enableSetNeedsDisplay = false
+        // The drawable is sized by hand, below.
+        autoResizeDrawable = false
         // Never read back: the drawable can go straight to the compositor.
         framebufferOnly = true
         renderer = BackgroundRenderer(view: self)
@@ -57,53 +92,6 @@ final class BackgroundMTKView: PacedMTKView {
         // Reduced motion draws one frame: a changed picture needs another.
         if changed, window?.isVisible == true { running = true }
     }
-}
-
-// MARK: - Paced Metal view
-
-/// An MTKView that draws `fps` times a second from a display link of its
-/// own, only while `running`, into a drawable of `resolution` times the
-/// screen's pixels that the layer scales up. MTKView's own loop stays
-/// paused: it wakes a display link thread at the display's full rate
-/// whatever `preferredFramesPerSecond` asks, and `autoResizeDrawable`
-/// would size the drawable to the full screen again on every layout.
-class PacedMTKView: MTKView {
-    /// Frames a second.
-    var fps = Backgrounds.defaultFPS {
-        didSet { if fps != oldValue { link?.preferredFrameRateRange = Self.range(fps) } }
-    }
-    /// The share of the screen's pixels the drawable has.
-    var resolution: Double {
-        didSet { if resolution != oldValue { updateDrawableSize() } }
-    }
-    /// Draws while true: the app sets it when the window shows and hides,
-    /// and a view made while the window is hidden (a reload) starts false.
-    /// A still frame (reduced motion) clears it once drawn.
-    var running = false {
-        didSet { if running != oldValue { updateLink() } }
-    }
-    private var link: CADisplayLink?
-
-    init(resolution: Double) {
-        self.resolution = resolution
-        guard let dev = MTLCreateSystemDefaultDevice() else {
-            super.init(frame: .zero, device: nil)
-            return
-        }
-        super.init(frame: .zero, device: dev)
-        wantsLayer = true
-        layer?.isOpaque = false
-        (layer as? CAMetalLayer)?.isOpaque = false
-        colorPixelFormat = .bgra8Unorm
-        clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        // Drawn only through `draw()`, from the link below.
-        isPaused = true
-        enableSetNeedsDisplay = false
-        // The drawable is sized by hand, below.
-        autoResizeDrawable = false
-    }
-
-    required init(coder: NSCoder) { fatalError() }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
@@ -299,7 +287,7 @@ final class BackgroundRenderer: NSObject, MTKViewDelegate {
         cmd.commit()
         // With reduced motion, the one frame is drawn: stop until the
         // window is shown again or the parameters change.
-        if still { (view as? PacedMTKView)?.running = false }
+        if still { (view as? BackgroundMTKView)?.running = false }
     }
 
     /// The uniform values, worked out again when the parameters changed or
@@ -350,11 +338,11 @@ enum ArtworkColors {
 
 enum BackgroundOffscreen {
     /// The background `theme` names, drawn at `width` x `height` pixels at
-    /// `time` seconds. Nil for a background the library doesn't have, or
-    /// when Metal isn't available.
+    /// `time` seconds, premultiplied, for the screenshot to lay over the
+    /// palette's `bg`. Nil for a background without a shader, or when Metal
+    /// isn't available.
     static func image(_ theme: RenderTheme, width: Int, height: Int, time: Double, hour: Double) -> CGImage? {
-        if theme.background == "aurora" { return aurora(width: width, height: height, time: time) }
-        guard Backgrounds.isLibrary(theme.background), width > 0, height > 0,
+        guard width > 0, height > 0,
               let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
               let pipeline = BackgroundPipeline(device: device, name: theme.background, pixelFormat: .bgra8Unorm)
         else { return nil }
@@ -362,20 +350,6 @@ enum BackgroundOffscreen {
         let values = Backgrounds.uniforms(theme.background, params: theme.backgroundParams, hour: hour, artworkColors: colours)
         return draw(device: device, queue: queue, width: width, height: height) { enc in
             pipeline.encode(enc, BackgroundPipeline.uniforms(size: SIMD2(Float(width), Float(height)), time: Float(time), values))
-        }
-    }
-
-    /// The aurora (AuroraView.swift) at `time` seconds, premultiplied, for
-    /// the screenshot to lay over the palette's `bg`.
-    static func aurora(width: Int, height: Int, time: Double) -> CGImage? {
-        guard width > 0, height > 0, let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue(),
-              let pipeline = AuroraRenderer.makePipeline(device: device, pixelFormat: .bgra8Unorm)
-        else { return nil }
-        return draw(device: device, queue: queue, width: width, height: height) { enc in
-            var u = AuroraUniforms(resolution: SIMD2(Float(width), Float(height)), time: Float(time))
-            enc.setRenderPipelineState(pipeline)
-            enc.setFragmentBytes(&u, length: MemoryLayout<AuroraUniforms>.stride, index: 0)
-            enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         }
     }
 

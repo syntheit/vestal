@@ -26,7 +26,7 @@ struct BackgroundSettings: Equatable {
 
     /// Nil for `blur` and `none`.
     init?(_ theme: RenderTheme, still: Bool) {
-        guard theme.background == "aurora" || Backgrounds.isLibrary(theme.background) else { return nil }
+        guard Backgrounds.hasShader(theme.background) else { return nil }
         name = theme.background
         params = theme.backgroundParams
         artworkColors = params?.artwork.flatMap(ArtworkPixels.colors)
