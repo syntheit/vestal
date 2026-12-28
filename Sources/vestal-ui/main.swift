@@ -11,7 +11,7 @@ let arguments = Array(CommandLine.arguments.dropFirst())
 if arguments.first == "render-file" {
     exit(RenderFileCommand.run(Array(arguments.dropFirst())))
 }
-guard case .command(.start(let hidden, _)) = CLI.parse(arguments) else {
+guard case .command(.start(let hidden, _, _)) = CLI.parse(arguments) else {
     CLI.emit(CLI.Output(status: 2, stderr: "vestal-ui: this is the dashboard of `vestal`; run that instead\n"))
 }
 LinuxApp.run(hidden: hidden, server: ResidentInbox.takeSocket(hidden: hidden))

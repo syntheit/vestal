@@ -12,6 +12,11 @@ import Foundation
 // `show`, `hide` and `toggle` change the visibility it keeps and reports, and
 // say in their reply that there is no window.
 //
+// With `--draft` the config is a draft (web/preview.mjs): no command source or
+// secret runs, claude, codex and media are not read, a click or key only
+// changes the view or opens a popup, no picture is fetched, nothing is notified,
+// and no fetched data or timer is kept on the disk.
+//
 // The resident's render engine follows that visibility, so UIs in other
 // processes can draw the dashboard over the socket (`vestal subscribe`,
 // SubscriptionHub); `ResidentInbox.attach` hands
@@ -67,7 +72,7 @@ public enum HeadlessApp {
     /// Runs the resident app without a window until it quits; does not
     /// return. `server` holds the socket already, and hands its commands to
     /// `ResidentInbox.shared` on the main queue.
-    public static func run(hidden: Bool, server: IPCServer, platform: HeadlessPlatform) -> Never {
+    public static func run(hidden: Bool, draft: Bool, server: IPCServer, platform: HeadlessPlatform) -> Never {
         let loaded = ResidentApp.loadConfig()
         vestalLog("running headless; pid \(ProcessInfo.processInfo.processIdentifier), socket \(server.path)")
 
@@ -76,7 +81,7 @@ public enum HeadlessApp {
             // The render engine runs too, with no UI observing: `vestal show
             // <view>`, `vestal press` and actions work.
             let surface = HeadlessSurface()
-            let app = ResidentApp(loaded: loaded, server: server, platform: platform, surface: surface)
+            let app = ResidentApp(loaded: loaded, server: server, platform: platform, surface: surface, draft: draft)
             surface.onQuit = app.quit
             // No UI in this process takes a `copy`: without a subscribed UI
             // that can, the engine's action runner does (wl-copy).

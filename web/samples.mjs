@@ -10,10 +10,11 @@ import { fileURLToPath } from "node:url";
 export const root = fileURLToPath(new URL("..", import.meta.url)).replace(/\/$/, "");
 export const samplesDir = join(root, "Resources", "samples");
 
-/** The binary at `path`; without one, what `swift build` made, else the one on PATH. */
+/** The binary at `path`; without one, the one installed with this file, what `swift build` made, or the one on PATH. */
 export function findVestal(path) {
   if (path) return resolve(path);
-  return [".build/release/vestal", ".build/debug/vestal"].map((p) => join(root, p)).find(existsSync) || "vestal";
+  const installed = root.endsWith("/share/vestal");
+  return (installed ? ["../../bin/vestal"] : [".build/release/vestal", ".build/debug/vestal"]).map((p) => join(root, p)).find(existsSync) || "vestal";
 }
 
 // The environment `vestal gallery` draws in, so every render matches its PNGs.
