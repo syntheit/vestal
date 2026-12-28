@@ -71,7 +71,7 @@ final class CalendarReminder {
                    "Starts \(Format.startsIn(minutes: Int((event.start.timeIntervalSince(now) / 60).rounded()))).")
         }
         timer?.cancel()
-        guard let next = coming.first(where: { $0.remindAt > now })?.remindAt else { return }
+        guard let next = coming.map(\.remindAt).filter({ $0 > now }).min() else { return }
         let work = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.remind() } }
         timer = work
         // By the wall clock, which goes on while the machine sleeps. After a

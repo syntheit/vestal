@@ -127,4 +127,21 @@ final class CalendarReminderTests: XCTestCase {
         XCTAssertEqual(notes.value.count, 1)
         withExtendedLifetime(reminder) {}
     }
+
+    /// The first reminder is not always that of the first event.
+    func testItWaitsForTheFirstReminderOfAllCalendars() async throws {
+        runtime = AppRuntime(config: Config(sources: ["near": SourceConfig(type: "calendar", remind: "1m"),
+                                                      "far": SourceConfig(type: "calendar", remind: "10m")]),
+                             fetcher: fetcher, cache: nil)
+        let notes = notes, now = Date()
+        let reminder = CalendarReminder(runtime: runtime, file: try file()) { title, _ in notes.append(title) }
+        for (source, title, seconds) in [("near", "First", 300), ("far", "Second", 600.5)] {
+            try reply([CalendarEntry(title: title, start: now + seconds, end: now + 900, allDay: false, calendar: "Work")])
+            _ = await runtime.fetchNow(source)
+        }
+        XCTAssertEqual(notes.value, [])
+        await waitUntil("the reminder") { !notes.value.isEmpty }
+        XCTAssertEqual(notes.value.map { $0.hasSuffix("Second") }, [true])
+        withExtendedLifetime(reminder) {}
+    }
 }
