@@ -22,7 +22,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `source` | name or definition | inherited | Sets `.` and `$data` for this subtree. An object is an inline source. |
 | `input` | expr | none | Re-roots `.` for this subtree: `".current_condition[0]"`. |
 | `vars` | object of expr | none | Binds `$name` for this subtree. |
-| `when` | expr | shown | Hidden when it yields `false` or `null`. A hidden widget takes no space. |
+| `when` | expr | shown | Hidden when it yields `false` or `null`. A plain `true` or `false` works too. A hidden widget takes no space. |
 | `loading` | `hide`, `show` or a widget | `hide` | While this widget's own `source` has never produced data. `show` renders with `.` = `null`. |
 | `style` | object | inherited | Text style, inherited by everything under it (`vestal docs styling`). |
 | `width`, `height` | number, `"fill"`, `"fit"` | `"fit"` | Points; `fill` takes the space the parent offers. |
@@ -38,8 +38,8 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `span` | integer | `1` | Grid columns this child takes, at most 100. |
 | `action` | action or list | none | Run on click and on `key` (`vestal docs actions`). |
 | `key` | key or `"auto"` | none | A key that runs `action` (`vestal docs keys`). |
-| `keyHint` | text | the first text | Letters `"auto"` tries, in order. |
-| `alt` | text | derived | Plain text for `vestal render --format tree` and text-only UIs. |
+| `keyHint` | text | the first text | Letters `"auto"` tries, in order, and what the list of keys (`?`) calls it. |
+| `alt` | text | derived | What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Without it: the widget's texts, a summary of what a chart, gauge or clock draws, or the icon's name for a button that is only an icon. |
 
 `size`, `weight` and `color` are also accepted directly on `text`, `icon` and templates, as shorthands for `style.<field>`.
 
@@ -47,7 +47,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 - A stack or row places its visible children in order with `gap` between them (a child's `spaceBefore` replaces the gap before it).
 - `fill` takes the space left over on that axis, shared equally among `fill` siblings. A container with a `fill` child is itself `fill` on that axis. Without a size a widget fits its content.
-- Text wraps unless `lines` limits it; then it is cut with `…`. With `lines: 1` a line break in the text is a space. On Linux a text that both has line breaks and wraps can take more than `lines`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom (on macOS at once), so keep lists short with `limit`.
+- Text wraps unless `lines` limits it; then it is cut with `…`. With `lines: 1` a line break in the text is a space. On Linux a text that both has line breaks and wraps can take more than `lines`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom, so keep lists short with `limit`.
 - A view's root is at most `maxWidth` (680) wide, centered on the screen both ways (`vestal docs views`).
 
 ## Containers

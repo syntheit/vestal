@@ -32,7 +32,7 @@ final class RenderLoaderTests: XCTestCase {
         case "eval": return EvalCommand.run(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
         case "press": return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client)
         default: return ScreenshotCommand.run(rest, environment: environment, home: home, platform: platform, client: client,
-                                              renderer: { _ in 0 })
+                                              renderer: drawsNothing)
         }
     }
 
@@ -185,6 +185,14 @@ final class RenderLoaderTests: XCTestCase {
         XCTAssertEqual(ran, [])
     }
 
+    func testPressingTheKeysThatSelectAndList() throws {
+        let config = try write("c.json", #"{ "views": { "main": { "children": [{ "type": "text", "text": "a", "action": { "copy": "a" } }] } } }"#)
+        XCTAssertTrue(run(["press", "down", "--dry-run"], config).stdout.contains("does: select main/0"))
+        XCTAssertTrue(run(["press", "?", "--dry-run"], config).stdout.contains("does: open the list of keys"))
+        XCTAssertFalse(run(["render", "--json"], config).stdout.contains("accent@0.25"))
+        XCTAssertTrue(run(["render", "--json", "--press", "down"], config).stdout.contains("accent@0.25"))
+    }
+
     func testASlowSourceEndsAtTheTimeout() throws {
         let config = try write("c.json", """
             { "sources": { \(command("a", "1")), "slow": { "type": "command", "argv": ["sleep", "30"], "timeout": "1m" } },
@@ -216,10 +224,10 @@ final class RenderLoaderTests: XCTestCase {
     /// A running instance of `config`, which it reads from `fetcher`, and the
     /// requests made to it.
     @MainActor
-    private func instance(_ config: String, _ fetcher: FakeFetcher) -> (client: SourceCommands.Client, asked: Locked<[String]>, Resident) {
+    private func instance(_ config: String, _ fetcher: FakeFetcher, hidden: Bool = false) -> (client: SourceCommands.Client, asked: Locked<[String]>, Resident) {
         let loaded = ConfigLoader.load(path: config)
         let resident = Resident(loaded: loaded, runtime: AppRuntime(config: loaded.config, fetcher: fetcher, cache: nil), surface: HeadlessSurface())
-        resident.start(hidden: false)
+        resident.start(hidden: hidden)
         let asked = Locked<[String]>([])
         let client: SourceCommands.Client = { request in
             if request.command != .status { asked.append(([request.command.rawValue] + [request.source].compactMap { $0 }).joined(separator: " ")) }
@@ -282,6 +290,34 @@ final class RenderLoaderTests: XCTestCase {
         XCTAssertEqual(asked.value, ["eval hn", "fetch hn", "eval hn"])
         let named = await Task.detached { [self] in run(["eval", #"["b"] | map(meta(.).ok)"#], config, client: client) }.value
         XCTAssertEqual(named, .init(status: 0, stdout: "[true]\n"))
+    }
+
+    /// Hidden, the instance fetches the `always` copy of `system`, not `system` itself.
+    @MainActor
+    func testFollowWhileHidden() async throws {
+        let config = try write("c.json", #"{ "sources": { "stats": { "type": "system", "when": "always", "refresh": "1s" } } }"#)
+        let (client, asked, resident) = instance(config, FakeFetcher(), hidden: true)
+        defer { resident.shutdown() }
+        func follow(_ source: String, lines: Int) async -> [ConfigCommands.Output] {
+            await Task.detached { [environment = ["VESTAL_CONFIG": config], home = dir.path] in
+                var turns: [ConfigCommands.Output] = []
+                let deadline = Date().addingTimeInterval(20)
+                _ = EvalCommand.run([".n", "--source", source, "--follow"], environment: environment, home: home, platform: SourcePlatform(), client: client,
+                                    write: { turns.append($0) }, pause: { _ in
+                    Thread.sleep(forTimeInterval: 0.1)
+                    return turns.filter { !$0.stdout.isEmpty }.count < lines && turns.count < 200 && Date() < deadline
+                })
+                return turns
+            }.value
+        }
+        let stats = await follow("stats", lines: 3)
+        XCTAssertEqual(stats.filter { !$0.stdout.isEmpty }.count, 3)
+        XCTAssertEqual(Set(stats.map(\.stdout)).count, 4, "each line is another value")
+        XCTAssertEqual(stats.map(\.stderr).joined(), "")
+        let system = await follow("system", lines: 1)
+        XCTAssertEqual(system.count, 1)
+        XCTAssertTrue(system[0].stderr.hasPrefix("vestal: fetched only while the dashboard is shown: system. "), system[0].stderr)
+        XCTAssertEqual(asked.value.filter { $0.hasPrefix("fetch") }, ["fetch system"])
     }
 
     func testEvalSaysWhyTheInstanceHasNoData() throws {

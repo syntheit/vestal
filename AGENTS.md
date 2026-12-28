@@ -219,7 +219,7 @@ diagnostics: 0
 - `--view <name>` renders another view; `--press <key>` presses keys first (switch views, open popups; nothing is run).
 - `--data <dir>` renders from fixture files (`<dir>/<source>.json`) instead of live data, to test states you can't produce: a CPU at 95%, an empty list, a failed source (`<dir>/<source>.error`). `--at <time>` freezes the clock.
 - Anything but `diagnostics: 0` is a problem: an expression that failed at runtime, an unknown icon or color. `--strict` exits 3 on any.
-- A line on stderr such as `vestal: prs: not loaded (draft: pass --allow-commands)` names a source that had no data: its widgets are missing from the outline, which `diagnostics: 0` doesn't tell.
+- A line such as `hidden: main/reviews, source prs: not loaded (draft: pass --allow-commands)`, before the diagnostics, names a widget left out because its source has no data. It is not a diagnostic, so look for these lines too.
 
 To see what a key does, without running anything: `vestal press <key> --dry-run --config /tmp/vestal-draft.json` prints its binding (widget, view or global) and each effect (`run [argv]`, `open <url>`, `show view …`). `vestal press <key>` sends it to the running dashboard for real.
 
@@ -239,7 +239,7 @@ resolved
 …
 ```
 
-It shows the template chain, the source and its `$meta` (did the fetch work?), each `vars` value, the `when` result, and the fields as written and as resolved. A widget whose source never loaded is hidden, not an error.
+It shows the template chain, the source and its `$meta` (did the fetch work?), each `vars` value, the `when` result, and the fields as written and as resolved, for a widget anywhere in the view or a node id from `render`. `stopped at` says why it isn't drawn: no data, its `when`, the hidden widget it is in, or that it is only in another view. A widget whose source never loaded is hidden, not an error.
 
 ### Step 7: look at it
 
@@ -250,7 +250,7 @@ $ vestal screenshot /tmp/vestal.png --config /tmp/vestal-draft.json --json
 {"clipped":0,"diagnostics":0,"frames":null,"height":982,"path":"/tmp/vestal.png","scale":2,"truncated":0,"width":1512}
 ```
 
-Then open `/tmp/vestal.png` with your image-viewing tool and look: alignment, crowding, colors, anything cut off. `--frames` writes every node's frame, with `clipped: true` on nodes cut off at the bottom of the screen (vestal never scrolls; on Linux a view that is too tall shrinks first, to 70% at most) and `truncated: true` on texts cut by `lines`: check those without reading pixels. It takes the same `--view`, `--press`, `--data` and `--at` as `render`, plus `--size <w>x<h>`, `--scale` and `--background` on macOS (on Linux the PNG is the screen as the GTK UI draws it, in pixels). The desktop blur is never captured; the aurora or library background is, frozen at `--background-time` seconds (14 by default). It draws with the real UI code: SwiftUI on macOS, GTK on Linux (which needs a Wayland session; exit 5 without one: rely on `render` then).
+Then open `/tmp/vestal.png` with your image-viewing tool and look: alignment, crowding, colors, anything cut off. `--frames` writes every node's frame, with `clipped: true` on nodes cut off at the bottom of the screen (vestal never scrolls; a view that is too tall shrinks first, to 70% at most) and `truncated: true` on texts cut by `lines`: check those without reading pixels. It takes the same `--view`, `--press`, `--data` and `--at` as `render`, plus `--size <w>x<h>`, `--scale` and `--background` on macOS (on Linux the PNG is the screen as the GTK UI draws it, in pixels). The desktop blur is never captured; the aurora or library background is, frozen at `--background-time` seconds (14 by default). It draws with the real UI code: SwiftUI on macOS, GTK on Linux (which needs a Wayland session; exit 5 without one: rely on `render` then).
 
 ### Step 8: iterate and deploy
 
@@ -300,9 +300,9 @@ Common mistakes:
 | `unknown function 'rates'` | A path in a new field needs a leading dot: `.rates.EUR`. |
 | Text shows `\(` or a JSON parse error | Use `{{ }}` in text fields, not jq's `"\(…)"`. |
 | `fmt_time(…; .tz)` is wrong or fails | Arguments see the piped input; use `$item.tz`, or `.tz as $z \| now \| fmt_time("HH:mm"; $z)`. |
-| The widget never appears | `vestal explain <key>`: usually its source has no data (a draft `command` source needs `--allow-commands`), or `when` is false, or its key isn't in the view's `children`. |
+| The widget never appears | A `hidden:` line of `vestal render`, or `stopped at` in `vestal explain <key>`: usually its source has no data (a draft `command` source needs `--allow-commands`), or `when` is false, or its key isn't in the view's `children`. |
 | Every default widget vanished | You wrote `views.main.children` without them: lists replace. |
-| Rows cut off at the bottom, or everything smaller than usual (Linux) | The view is taller than the screen, and vestal doesn't scroll. Lower `limit`; `screenshot --frames` shows `clipped`. |
+| Rows cut off at the bottom, or everything smaller than usual | The view is taller than the screen, and vestal doesn't scroll. Lower `limit`; `screenshot --frames` shows `clipped`. |
 | `optimistic` uses `\|=` | Not in the subset: return new data, `. + {exists: (.exists \| not)}`. |
 | The whole list redraws every refresh | Give `rowId` a real id (`.id`, `.url`). |
 | A value is `false` but `//` picks the fallback | jq's `//` treats `false` like `null`: `if . == null then … else . end`. |

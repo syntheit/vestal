@@ -28,9 +28,9 @@ struct RenderStyle {
     let iconMode: RenderIconMode
     private let palette: [String: RGBA]
 
-    init(_ theme: RenderTheme, iconMode: RenderIconMode? = nil) {
+    init(_ theme: RenderTheme) {
         self.theme = theme
-        self.iconMode = iconMode ?? theme.icons.mode.flatMap(RenderIconMode.init(rawValue:)) ?? .native
+        iconMode = theme.icons.mode.flatMap(RenderIconMode.init(rawValue:)) ?? .native
         // Every palette name, resolved once.
         let names = Set(theme.colors.keys).union(RenderTheme.tokyoNight.keys)
         palette = Dictionary(uniqueKeysWithValues: names.map { ($0, theme.color($0)) })

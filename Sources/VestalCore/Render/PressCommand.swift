@@ -2,11 +2,7 @@ import Foundation
 
 // MARK: - vestal press
 //
-//   vestal press <key>                   the key goes to the running instance,
-//                                        as if typed on the dashboard
-//   vestal press <key> --dry-run [--json] [--view <name>] [--press <key>]...
-//                [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>]
-//
+// The key goes to the running instance, as if typed on the dashboard.
 // `--dry-run` works here, without an instance: it renders the view (the
 // data modes), presses `--press` keys first, then says what the
 // key is bound to (popup keys first, then the view) and what the action would do. Nothing
@@ -18,11 +14,14 @@ import Foundation
 public enum PressCommand {
     public typealias Output = ConfigCommands.Output
 
-    static let usage = """
-        usage: vestal press <key>
-               vestal press <key> --dry-run [--json] [--view <name>] [--press <key>]... [--config <path>|-]
-                                  [--cached|--fetch|--data <dir>] [--at <time>]
-        """
+    static let syntax = CommandSyntax(
+        usage: """
+            usage: vestal press <key>
+                   vestal press <key> --dry-run [--json] [--view <name>] [--press <key>]... [--config <path>|-]
+                                      [--cached|--fetch|--data <dir>] [--at <time>] [--allow-commands] [--no-network]
+                                      [--timeout <duration>]
+            """,
+        operands: 1, flags: RenderCommands.dataFlags.union(["dry-run", "json"]), values: RenderCommands.dataValues)
 
     public static func run(
         _ arguments: [String],
@@ -31,34 +30,16 @@ public enum PressCommand {
         platform: SourcePlatform,
         client: RenderCommands.Client
     ) -> Output {
-        var rest: [String] = []
-        var key: String?
-        var dryRun = false
-        var json = false
-        var i = 0
-        while i < arguments.count {
-            let argument = arguments[i]
-            switch argument {
-            case "--dry-run": dryRun = true
-            case "--json": json = true
-            case "--view", "--config", "--data", "--at", "--press", "--timeout":
-                rest.append(argument)
-                if i + 1 < arguments.count { rest.append(arguments[i + 1]) }
-                i += 1
-            default:
-                if key == nil, !argument.hasPrefix("-") || argument == "-" {
-                    key = argument
-                } else {
-                    rest.append(argument)
-                }
-            }
-            i += 1
-        }
-        guard let key, !key.isEmpty else { return Output(status: 2, stderr: "vestal: press needs a key\n\(usage)\n") }
+        let key: String, options: RenderCommands.Options, dryRun: Bool
+        do throws(CLIError) {
+            let given = try syntax.read(arguments)
+            key = given.operands.first ?? ""
+            options = try RenderCommands.Options(given)
+            dryRun = given.has("dry-run")
+            if key.isEmpty { throw CLIError("press needs a key") }
+            if !dryRun, !given.options.isEmpty { throw CLIError("only --dry-run takes options") }
+        } catch { return syntax.failure(error, arguments) }
         guard dryRun else {
-            guard rest.isEmpty, !json else {
-                return Output(status: 2, stderr: "vestal: only --dry-run takes options\n\(usage)\n")
-            }
             var request = IPCRequest(.press)
             request.key = key
             do {
@@ -73,11 +54,6 @@ public enum PressCommand {
             }
         }
 
-        let options: RenderCommands.Options
-        switch RenderCommands.parse(rest) {
-        case .failure(let error): return Output(status: 2, stderr: "vestal: \(error.description)\n\(usage)\n")
-        case .success(let parsed): options = parsed
-        }
         let normalized = RenderKeyMap.normalize(key)
         var outcome: (view: String, binding: RenderKeyBinding?, does: [String]) = ("", nil, [])
         let notes: String
@@ -97,12 +73,12 @@ public enum PressCommand {
         }
         guard let binding = outcome.binding else {
             let text = "key \(normalized): not bound in view \(outcome.view)\n"
-            return json ? Output(status: 1, stdout: AnyJSON.object(["key": .string(normalized), "binding": .null]).canonicalText() + "\n",
+            return options.json ? Output(status: 1, stdout: AnyJSON.object(["key": .string(normalized), "binding": .null]).canonicalText() + "\n",
                                  stderr: notes)
                         : Output(status: 1, stdout: text, stderr: notes)
         }
         let described = outcome.does
-        if json {
+        if options.json {
             var bound: [String: AnyJSON] = ["level": .string(binding.level), "action": binding.action]
             bound["id"] = binding.id.map(AnyJSON.string)
             let object: [String: AnyJSON] = ["key": .string(normalized), "binding": .object(bound),
@@ -136,9 +112,11 @@ public enum PressCommand {
         case .timer(let command, _): return "timer \(command)"
         case .toggleTodo(let path, let line, _, _, _): return "tick off line \(line) of \(path)"
         case .hide: return "hide the dashboard"
+        case .selected(let id): return "select \(id)"
         case .changed:
             if let popup = session.popup {
-                return session.infoOpen ? "open the info popup" : "open a popup (width \(VestalFunctions.fmtWhole(popup.width)))" + (popupBefore ? ", replacing the open one" : "")
+                let own = ["vestal.info": "open the info popup", "vestal.keys": "open the list of keys"]
+                return session.builtInPopup.flatMap { own[$0] } ?? "open a popup (width \(VestalFunctions.fmtWhole(popup.width)))" + (popupBefore ? ", replacing the open one" : "")
             }
             return popupBefore ? "close the popup" + ", view \(session.view)" : "show view \(session.view)"
         }

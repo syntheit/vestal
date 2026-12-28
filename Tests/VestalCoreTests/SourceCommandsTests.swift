@@ -152,7 +152,14 @@ final class SourceCommandsTests: XCTestCase {
         XCTAssertEqual(unknown.stderr, "vestal: no source named \"note\"; did you mean \"notes\"?\n")
         let json = run(["note", "--json"])
         XCTAssertEqual(json.status, 4)
-        XCTAssertTrue(json.stderr.contains(#""suggestion":"notes""#), json.stderr)
+        XCTAssertEqual(json.stderr, #"{"error":{"code":"not-found","message":"no source named \"note\"","suggestion":"notes"}}"# + "\n")
+        // One name, also when several are close and the running instance says so.
+        let asked = SourceCommands.fetch(["pry", "--json"], environment: [:], home: dir.path, platform: SourcePlatform(), client: {
+            $0.command == .sources ? IPCResponse(ok: true, sources: ["prs", "prx"].map { IPCSourceInfo(name: $0, type: "http", refresh: "", when: "", origin: "", status: "") })
+                : IPCResponse(ok: false, error: "no source", code: IPCResponse.notFound)
+        })
+        XCTAssertEqual(asked.status, 4)
+        XCTAssertEqual(asked.stderr, #"{"error":{"code":"not-found","message":"no source named \"pry\"","suggestion":"prs"}}"# + "\n")
         XCTAssertEqual(run([]).status, 2)
         XCTAssertEqual(run(["notes", "--bogus"]).status, 2)
     }
@@ -279,11 +286,11 @@ final class SourceCommandsTests: XCTestCase {
     }
 
     func testDidYouMean() {
-        XCTAssertEqual(SourceCommands.unknownSourceMessage("wether", among: ["weather", "calendar"]),
+        XCTAssertEqual(SourceCommands.unknownSource("wether", among: ["weather", "calendar"]).description,
                        "no source named \"wether\"; did you mean \"weather\"?")
-        XCTAssertEqual(SourceCommands.unknownSourceMessage("cal", among: ["weather", "calendar"]),
+        XCTAssertEqual(SourceCommands.unknownSource("cal", among: ["weather", "calendar"]).description,
                        "no source named \"cal\"; did you mean \"calendar\"?")
-        XCTAssertEqual(SourceCommands.unknownSourceMessage("zzz", among: ["weather"]), "no source named \"zzz\"")
+        XCTAssertEqual(SourceCommands.unknownSource("zzz", among: ["weather"]).description, "no source named \"zzz\"")
     }
 }
 
@@ -323,12 +330,13 @@ final class SourceValidationTests: XCTestCase {
         XCTAssertEqual(found, [
             "secrets.x: needs \"file\", \"env\" or \"command\"",
             "secrets.y: give one of \"file\", \"env\" or \"command\"; \"file\" is used",
-            "sources.a.when: unknown value \"sometimes\" (expected always or visible)",
-            "sources.a.maxAge: invalid duration \"soon\" (a whole number and s, m, h or d, such as \"30s\"); using no limit",
-            "sources.a.history.p: missing \"value\"; history ignored",
-            "sources.a.history.p.size: must be 1 to 10000; using 1",
             "sources.a.method: unknown value \"PUT\" (expected GET or POST)",
-            "sources.f: missing \"path\"; the source never reads",
+            "sources.a.when: unknown value \"sometimes\" (expected always or visible): it says when to fetch; "
+                + "a condition goes in a widget's \"when\"",
+            "sources.a.history.p: missing \"value\"; ignored",
+            "sources.a.history.p.size: must be from 1 to 10000; using 1",
+            "sources.a.maxAge: invalid duration \"soon\" (a whole number and s, m, h or d, such as \"30s\")",
+            "sources.f: missing \"path\"; the source never fetches",
             "sources.r.parse: unknown value \"exists\" (expected json, raw, lines or feed)",
         ])
     }

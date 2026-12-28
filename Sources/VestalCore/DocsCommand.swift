@@ -66,7 +66,8 @@ public enum DocsCommand {
         ("recipe/", "One complete recipe from `agents`, e.g. recipe/github-reviews"),
     ]
 
-    static let usage = "usage: vestal docs [topic] [--list] [--json] [--search <text>] [--legacy]"
+    static let syntax = CommandSyntax(usage: "usage: vestal docs [topic] [--list] [--json] [--search <text>] [--legacy]",
+                                      operands: 1, flags: ["json", "list", "legacy"], values: ["search"])
 
     /// Every topic name, sorted.
     public static var topicNames: [String] { EmbeddedDocs.topics.keys.sorted() }
@@ -105,25 +106,19 @@ public enum DocsCommand {
     }
 
     public static func run(_ arguments: [String]) -> Output {
-        let json = arguments.prefix { $0 != "--" }.contains("--json")
-        let options: ConfigCommands.Options
-        switch ConfigCommands.Options.parse(arguments, flags: ["json", "list", "legacy"], valued: ["search"]) {
-        case .success(let parsed): options = parsed
-        case .failure(let problem): return ConfigCommands.usageError(problem.message, usage: usage, json: json)
-        }
-        guard options.positional.count <= 1 else {
-            return ConfigCommands.usageError("give one topic at most", usage: usage, json: json)
-        }
-        if let query = options.values["search"] {
-            guard options.positional.isEmpty, !options.flags.contains("list") else {
-                return ConfigCommands.usageError("--search takes no topic and no --list", usage: usage, json: json)
+        let given: CommandArguments
+        do throws(CLIError) {
+            given = try syntax.read(arguments)
+            if !given.operands.isEmpty, given.has("list") { throw CLIError("--list takes no topic") }
+            if given.has("search"), !given.operands.isEmpty || given.has("list") {
+                throw CLIError("--search takes no topic and no --list")
             }
+        } catch { return syntax.failure(error, arguments) }
+        let json = given.has("json")
+        if let query = given["search"] {
             return search(query, json: json)
         }
-        if options.flags.contains("list") {
-            guard options.positional.isEmpty else {
-                return ConfigCommands.usageError("--list takes no topic", usage: usage, json: json)
-            }
+        if given.has("list") {
             if json {
                 let list = topicNames.map { AnyJSON.object(["topic": .string($0), "summary": .string(summaries[$0] ?? "")]) }
                 let families = self.families.map { family in
@@ -138,18 +133,15 @@ public enum DocsCommand {
             return Output(status: 0, stdout: table(topicNames.map { ($0, summaries[$0] ?? "") })
                 + table(families.map { ($0.prefix + "<name>", $0.summary) }))
         }
-        guard let topic = options.positional.first else {
+        guard let topic = given.operands.first else {
             if json { return run(["--list", "--json"]) }
             return Output(status: 0, stdout: index)
         }
-        guard let text = text(of: topic, legacy: options.flags.contains("legacy")) else {
-            let suggestions = DidYouMean.suggestions(for: topic, among: topicNames + familyMembers)
-            let message = "no docs topic '\(topic)'"
-            if json {
-                return Output(status: 4, stderr: ConfigCommands.errorJSON("unknown-topic", message, suggestion: suggestions.first))
-            }
-            let hint = DidYouMean.phrase(suggestions).map { "; \($0)" } ?? ""
-            return Output(status: 4, stderr: "vestal: \(message)\(hint)\n`vestal docs --list` lists the topics.\n")
+        guard let text = text(of: topic, legacy: given.has("legacy")) else {
+            return .failure(CLIError("no docs topic '\(topic)'",
+                                     suggestions: DidYouMean.suggestions(for: topic, among: topicNames + familyMembers),
+                                     more: "\n`vestal docs --list` lists the topics."),
+                            code: "unknown-topic", status: 4, json: json)
         }
         if json {
             return Output(status: 0, stdout: AnyJSON.object(["topic": .string(topic), "text": .string(text)]).canonicalText(indent: 2) + "\n")
@@ -273,7 +265,7 @@ public enum DocsCommand {
         }
         var out = "# Source `\(type.name)`\n\n\(sentence(type.description))"
         if !type.aliases.isEmpty { out += " Alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + "." }
-        out += " Since \(type.since).\n\n"
+        out += "\n\n"
         if let prose = section(type.name, of: "sources") { out += prose + "\n\n" }
         out += "## Keys\n\n" + keyTable(type.keys)
         out += "\n`vestal docs sources` covers what every source shares: secrets, history, inline sources, failures.\n"
@@ -283,10 +275,10 @@ public enum DocsCommand {
     // MARK: Widgets
 
     static func widgetIndex() -> String {
-        var out = "## Every widget type\n\n`vestal docs widget/<type>` gives its fields.\n\n| Type | Since | |\n|---|---|---|\n"
+        var out = "## Every widget type\n\n`vestal docs widget/<type>` gives its fields.\n\n| Type | |\n|---|---|\n"
         for type in SchemaRegistry.allWidgetTypes {
             let aliases = type.aliases.isEmpty ? "" : " (alias " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + ")"
-            out += "| `\(type.name)`\(aliases) | \(type.since) | \(type.description) |\n"
+            out += "| `\(type.name)`\(aliases) | \(type.description) |\n"
         }
         return out
     }
@@ -298,7 +290,6 @@ public enum DocsCommand {
         let template = TemplateRegistry.standard.lookup(type.name)
         var out = "# Widget `\(type.name)`\n\n\(sentence(type.description))"
         if !type.aliases.isEmpty { out += " Alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + "." }
-        out += " Since \(type.since)."
         if template != nil { out += " A built-in template: `vestal docs preset/\(type.name)` shows its JSON." }
         out += "\n\n"
         if let prose = section(type.name, of: "widgets") ?? section(type.name, of: "presets") { out += prose + "\n\n" }
@@ -442,11 +433,22 @@ public enum DocsCommand {
             return minimum.map { "integer ≥ \($0)" } ?? "integer"
         case .boolean: return "boolean"
         case .booleanOrString: return "boolean or expression"
-        case .number: return "number"
+        case .numeric: return "number"
         case .duration: return "duration"
+        case .sourceName: return "source name"
         case .oneOf(let values): return values.map { "`\($0)`" }.joined(separator: ", ")
-        case .nameOrShape(let values, let name): return values.map { "`\($0)`" }.joined(separator: ", ") + " or a `\(name)` object"
+        case .nameOrShape(let values, let name): return (values.isEmpty ? "string" : values.map { "`\($0)`" }.joined(separator: ", ")) + " or a `\(name)` object"
         case .list(let element): return "list of \(describe(element))"
+        case .oneOrList(let one, let element):
+            return "\(describe(one)) or " + (one == element ? "list of them" : describe(.list(element)))
+        case .color: return "color"
+        case .icon: return "icon name"
+        case .weight: return "font weight"
+        case .format: return "format name"
+        case .size(let names): return (["number"] + names.map { "`\($0)`" }).joined(separator: ", ")
+        case .padding: return "number or `[top, right, bottom, left]`"
+        case .values(let values): return values.map { "`\($0.stringValue ?? $0.canonicalText())`" }.joined(separator: ", ")
+        case .rows: return "expression or list"
         case .map(let value): return "object of \(describe(value))"
         case .shape(let name): return "`\(name)` object"
         case .source: return "source"

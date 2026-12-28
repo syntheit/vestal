@@ -5,9 +5,9 @@ import VestalCore
 // MARK: - Dashboard
 //
 // What the window shows over its blur or solid color: the tint of
-// `theme.dim`, the aurora or a background of the library (BackgroundView), and
-// the render engine's model over that (RenderStageView: the view's root
-// centered, the popup with its scrim).
+// `theme.dim`, the shader background (BackgroundView), and the render engine's
+// model over that (RenderStageView: the view's root centered, the popup with
+// its scrim).
 
 struct RenderDashboardView: View {
     @ObservedObject var store: RenderStore
@@ -24,10 +24,7 @@ struct RenderDashboardView: View {
                 store.style.rgba("bg").withAlpha(dim).color
                     .allowsHitTesting(false)
             }
-            if background == "aurora" {
-                AuroraView(theme: store.background)
-                    .allowsHitTesting(false)
-            } else if Backgrounds.isLibrary(background) {
+            if Backgrounds.hasShader(background) {
                 BackgroundView(theme: store.background)
                     .allowsHitTesting(false)
             }

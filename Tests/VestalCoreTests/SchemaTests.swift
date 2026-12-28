@@ -35,7 +35,7 @@ final class SchemaTests: XCTestCase {
             "claudeUsage": ["path", "fiveHourLimit", "weeklyLimit"],
         ])
         XCTAssertEqual(OriginalWidgets.aliases, ["spotify": "media"])
-        XCTAssertEqual(SchemaRegistry.topLevel.keyNames, ["version", "hotkey", "gesture", "theme", "sources", "widgets", "views", "secrets",
+        XCTAssertEqual(SchemaRegistry.topLevel.keyNames, ["$schema", "version", "hotkey", "gesture", "theme", "sources", "widgets", "views", "secrets",
                                                          "defaultView", "pages", "keys", "templates", "functions", "platform"])
         XCTAssertEqual(SchemaRegistry.shape("history").keyNames, ["value", "size", "every"])
         XCTAssertEqual(SchemaRegistry.shape("secret").keyNames, ["file", "env", "command"])
@@ -67,10 +67,8 @@ final class SchemaTests: XCTestCase {
         let sourceKeys = Set(SchemaRegistry.sourceTypes.flatMap(\.keyNames)).union(["type"])
             .subtracting(["fiveHourLimit", "weeklyLimit"])
         XCTAssertEqual(try keys(source), sourceKeys)
-        // The render engine reads the theme keys added in v0.4 from the
-        // expanded tree.
-        let theme = Set(SchemaRegistry.shape("theme").keys.filter { $0.since == "0.3" }.map(\.name))
-        XCTAssertEqual(try keys(ThemeConfig()), theme)
+        // The render engine reads the other theme keys from the expanded tree.
+        XCTAssertEqual(try keys(ThemeConfig()), ["palette", "background"])
     }
 
     /// A source of each type decodes with the registry's defaults.
@@ -95,7 +93,6 @@ final class SchemaTests: XCTestCase {
         for (name, key) in all {
             XCTAssertFalse(key.description.isEmpty, name)
             XCTAssertFalse(key.examples.isEmpty, name)
-            XCTAssertTrue(["0.3", "0.4"].contains(key.since), name)
             if case .map(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
             if case .shape(let shape) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
             if case .list(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
@@ -131,7 +128,8 @@ final class SchemaTests: XCTestCase {
             XCTAssertNotNil(defs["widget.\(type)"], type)
         }
         // Common fields on every type, v0.3 presets included; computed literals take {"expr"}.
-        XCTAssertNotNil(defs["widget.clock"]?.objectValue?["properties"]?.objectValue?["when"])
+        XCTAssertEqual(defs["widget.clock"]?.objectValue?["properties"]?.objectValue?["when"],
+                       .object(["$ref": .string("#/$defs/widgetCommon/properties/when")]))
         XCTAssertEqual(defs["widget.text"]?.objectValue?["properties"]?.objectValue?["value"]?.objectValue?["x-vestal-kind"], .string("expr"))
         XCTAssertEqual(defs["widget.text"]?.objectValue?["properties"]?.objectValue?["text"]?.objectValue?["x-vestal-kind"], .string("text"))
         XCTAssertNotNil(defs["computed"])
@@ -157,20 +155,20 @@ final class SchemaTests: XCTestCase {
         XCTAssertEqual(version["minimum"], .int(1))
         XCTAssertEqual(version["maximum"], .int(1))
 
-        // Every property is annotated.
+        // Every property is annotated, there or where it refers to.
         func check(_ properties: AnyJSON?, _ place: String) {
             for (name, property) in properties?.objectValue ?? [:] {
-                let p = property.objectValue ?? [:]
+                var p = property.objectValue ?? [:]
+                if p.count == 1, case .string(let ref)? = p["$ref"] {
+                    let path = ref.split(separator: "/").map(String.init)
+                    p = defs[path[2]]?.objectValue?["properties"]?.objectValue?[path[4]]?.objectValue ?? [:]
+                }
                 XCTAssertNotNil(p["description"], "\(place).\(name)")
                 XCTAssertNotNil(p["examples"], "\(place).\(name)")
                 XCTAssertNotNil(p["x-vestal-kind"], "\(place).\(name)")
-                // v0.3 keys, and the v0.4 ones of the data layer.
-                XCTAssertTrue([.string("0.3"), .string("0.4")].contains(p["x-vestal-since"]), "\(place).\(name)")
             }
         }
         check(schema["properties"], "top")
-        XCTAssertEqual(schema["properties"]?.objectValue?["secrets"]?.objectValue?["x-vestal-since"], .string("0.4"))
-        XCTAssertEqual(schema["properties"]?.objectValue?["hotkey"]?.objectValue?["x-vestal-since"], .string("0.3"))
         for (name, def) in defs { check(def.objectValue?["properties"], name) }
     }
 

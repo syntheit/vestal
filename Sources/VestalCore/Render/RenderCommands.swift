@@ -3,11 +3,6 @@ import Foundation
 
 // MARK: - vestal render / vestal explain
 //
-//   vestal render [--format tree|json|text] [--view <name>] [--config <path>|-]
-//                 [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]...
-//                 [--strict] [--allow-commands] [--no-network] [--timeout <duration>]
-//                 [--record <dir>]
-//
 // Builds the render model and prints it. Data: `--data <dir>` reads
 // fixtures; `--cached` reads the disk cache only; `--fetch` fetches every
 // source the render reads; the default serves the disk cache when its
@@ -52,61 +47,56 @@ public enum RenderCommands {
         public var noNetwork = false
         public var timeout: TimeInterval = 10
         public var json = false
+        var record: String?
         public init() {}
+
+        init(_ given: CommandArguments) throws(CLIError) {
+            view = given["view"]
+            configPath = given["config"]
+            switch given.options.last(where: { ["cached", "fetch", "data"].contains($0.name) }) {
+            case ("cached", _)?: mode = .cached
+            case ("fetch", _)?: mode = .fetch
+            case (_, let folder)?: mode = .fixtures(folder)
+            case nil: break
+            }
+            at = try given.value("at", "a time", RenderCommands.parseTime)
+            press = given.all("press")
+            strict = given.has("strict")
+            allowCommands = given.has("allow-commands")
+            noNetwork = given.has("no-network")
+            timeout = try given.value("timeout", "a duration such as 10s", ConfigDuration.seconds) ?? timeout
+            json = given.has("json")
+        }
     }
 
-    static let usage = """
-        usage: vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-]
-                             [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict]
-                             [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]
-        """
+    /// The options of every command that renders.
+    static let dataFlags: Set = ["cached", "fetch", "allow-commands", "no-network"]
+    static let dataValues: Set = ["view", "config", "data", "at", "press", "timeout"]
 
-    public static func parse(_ arguments: [String]) -> Result<Options, SourceError> {
-        var options = Options()
-        var rest = arguments[...]
-        func value(_ flag: String) throws -> String {
-            guard let v = rest.popFirst() else { throw SourceError("\(flag) needs a value") }
-            return v
-        }
-        do {
-            while let argument = rest.popFirst() {
-                switch argument {
-                case "--format":
-                    let format = try value(argument)
-                    guard ["tree", "json", "text"].contains(format) else { throw SourceError("unknown format '\(format)'") }
-                    options.format = format
-                case "--json": options.format = "json"; options.json = true
-                case "--view": options.view = try value(argument)
-                case "--config": options.configPath = try value(argument)
-                case "--cached": options.mode = .cached
-                case "--fetch": options.mode = .fetch
-                case "--data": options.mode = .fixtures(try value(argument))
-                case "--at":
-                    let text = try value(argument)
-                    guard let date = parseTime(text) else { throw SourceError("--at: not a time: '\(text)'") }
-                    options.at = date
-                case "--press": options.press.append(try value(argument))
-                case "--strict": options.strict = true
-                case "--allow-commands": options.allowCommands = true
-                case "--no-network": options.noNetwork = true
-                case "--timeout":
-                    let text = try value(argument)
-                    guard let seconds = ConfigDuration.seconds(text) else { throw SourceError("--timeout: not a duration: '\(text)'") }
-                    options.timeout = seconds
-                default:
-                    if options.configPath == nil, !argument.hasPrefix("-") || argument == "-" {
-                        options.configPath = argument
-                    } else {
-                        throw SourceError("unknown argument '\(argument)'")
-                    }
-                }
+    static let syntax = CommandSyntax(
+        usage: """
+            usage: vestal render [path|-] [--config <path>] [--format tree|json|text] [--json] [--view <name>]
+                                 [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict]
+                                 [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]
+            """,
+        operands: 1, flags: dataFlags.union(["json", "strict"]), values: dataValues.union(["format", "record"]))
+
+    public static func parse(_ arguments: [String]) throws(CLIError) -> Options {
+        let given = try syntax.read(arguments)
+        var options = try Options(given)
+        options.configPath = try given.configPath()
+        options.format = try given.choice("format", ["tree", "json", "text"]) ?? options.format
+        if options.json { options.format = "json" }
+        if given.has("record") {
+            guard options.mode == .auto || options.mode == .fetch else {
+                throw CLIError("--record fetches the data: leave out --data and --cached")
             }
-        } catch let error as SourceError {
-            return .failure(error)
-        } catch {
-            return .failure(SourceError("\(error)"))
+            options.record = given["record"]
+            options.mode = .fetch
+            // The time it prints for `--at`.
+            options.at = Date(timeIntervalSince1970: (options.at ?? Date()).timeIntervalSince1970.rounded(.down))
         }
-        return .success(options)
+        return options
     }
 
     /// Epoch seconds or ISO 8601 (`2026-09-27T14:03:00Z`, with an offset,
@@ -125,34 +115,14 @@ public enum RenderCommands {
         client: Client,
         cache: SnapshotCache = SnapshotCache()
     ) -> Output {
-        func usage(_ message: String) -> Output { Output(status: 2, stderr: "vestal: \(message)\n\(Self.usage)\n") }
-        var arguments = arguments
-        var recording: String?
-        if let flag = arguments.firstIndex(of: "--record") {
-            guard flag + 1 < arguments.count else { return usage("--record needs a folder") }
-            recording = arguments[flag + 1]
-            arguments.removeSubrange(flag...(flag + 1))
-        }
-        var options: Options
-        switch parse(arguments) {
-        case .failure(let error): return usage(error.description)
-        case .success(let parsed): options = parsed
-        }
-        if recording != nil {
-            guard options.mode == .auto || options.mode == .fetch else {
-                return usage("--record fetches the data: leave out --data and --cached")
-            }
-            options.mode = .fetch
-            // The time it prints for `--at`.
-            options.at = Date(timeIntervalSince1970: (options.at ?? Date()).timeIntervalSince1970.rounded(.down))
-        }
+        let options: Options
+        do { options = try parse(arguments) } catch { return syntax.failure(error, arguments) }
         switch prepare(options, environment: environment, home: home, platform: platform, client: client, cache: cache) {
         case .failure(let failure):
             return failure.output
         case .success(let prepared):
-            var result = output(prepared.snapshot, now: prepared.now, options: options)
-            result.stderr = prepared.notes
-            if let recording, let loader = prepared.loader {
+            var result = output(prepared, options: options)
+            if let recording = options.record, let loader = prepared.loader {
                 do {
                     result.stderr += try loader.record(to: ScreenshotCommand.absolute(recording))
                 } catch {
@@ -175,6 +145,8 @@ public enum RenderCommands {
         public var session: RenderSession?
         public var data: RenderData?
         var loader: RenderLoader?
+        /// The widgets left out because their source has no data, and why.
+        public var hidden: [HiddenWidget]
         /// A line for stderr for each source it read that has no data.
         public var notes: String
         public var now: Date
@@ -204,8 +176,11 @@ public enum RenderCommands {
         cache: SnapshotCache = SnapshotCache(),
         then: (RenderSession, RenderData, Date) -> Set<String> = { _, _, _ in [] }
     ) -> Result<Prepared, Failure> {
-        func failure(_ message: String, status: Int32 = 1) -> Result<Prepared, Failure> {
-            .failure(Failure(output: Output(status: status, stderr: "vestal: \(message)\n")))
+        func failure(_ message: String) -> Result<Prepared, Failure> {
+            .failure(Failure(output: Output(status: 1, stderr: "vestal: \(message)\n")))
+        }
+        func hidden(_ widgets: [HiddenWidget], _ missing: [String: String]) -> [HiddenWidget] {
+            widgets.map { HiddenWidget(id: $0.id, source: $0.source, reason: missing[$0.source] ?? $0.reason) }
         }
         let loaded: LoadedConfig
         switch SourceCommands.load(options.configPath, environment: environment, home: home) {
@@ -213,7 +188,9 @@ public enum RenderCommands {
         case .success(let config): loaded = config
         }
         let model = RenderConfigModel(loaded: loaded)
-        if let view = options.view, let message = model.unknownView(view) { return failure(message, status: 4) }
+        if let view = options.view, let error = model.unknownView(view) {
+            return .failure(Failure(output: .failure(error, code: "not-found", status: 4, json: options.json)))
+        }
         if let problem = options.mode.problem { return failure(problem) }
         let configErrors = loaded.warnings.filter { ConfigDiagnostics.severity(of: $0) == .error }
         let now = options.at ?? Date()
@@ -228,8 +205,8 @@ public enum RenderCommands {
             request.at = options.at?.timeIntervalSince1970
             if let answer = SourceCommands.ask(request, timeout: options.timeout, fetching: !options.noNetwork, client: client),
                answer.response.ok, let snapshot = answer.response.data?.decoded(as: RenderSnapshot.self) {
-                return .success(Prepared(snapshot: snapshot, notes: RenderLoader.notes(answer.missing, model: model), now: now,
-                                         loaded: loaded, configErrors: configErrors))
+                return .success(Prepared(snapshot: snapshot, hidden: hidden(answer.response.hidden ?? [], answer.missing),
+                                         notes: RenderLoader.notes(answer.missing, model: model), now: now, loaded: loaded, configErrors: configErrors))
             }
         }
         let loader = RenderLoader(
@@ -251,19 +228,26 @@ public enum RenderCommands {
             missing = missing.mapValues { $0.replacingOccurrences(of: "draft: pass --allow-commands", with: "a dry run runs no commands") }
         }
         return .success(Prepared(snapshot: snapshot, session: session, data: loader.data, loader: loader,
+                                 hidden: hidden(session.hidden, missing),
                                  notes: RenderLoader.notes(missing, model: model), now: now, loaded: loaded,
                                  configErrors: configErrors))
     }
 
-    static func output(_ snapshot: RenderSnapshot, now: Date, options: Options) -> Output {
-        let output: String
+    private static func output(_ prepared: Prepared, options: Options) -> Output {
+        let snapshot = prepared.snapshot
+        var output = Output(status: options.strict && !snapshot.diagnostics.isEmpty ? 3 : 0, stderr: prepared.notes)
         switch options.format {
-        case "json": output = jsonText(snapshot) + "\n"
-        case "text": output = RenderText.picture(snapshot, now: now)
-        default: output = RenderText.tree(snapshot)
+        case "json":
+            var json = RenderJSON.tree(snapshot)?.objectValue ?? [:]
+            json["hidden"] = RenderJSON.tree(prepared.hidden)
+            output.stdout = AnyJSON.object(json).canonicalText() + "\n"
+        case "text":
+            output.stdout = RenderText.picture(snapshot, now: prepared.now)
+            output.stderr += RenderText.problems(snapshot, hidden: prepared.hidden)
+        default:
+            output.stdout = RenderText.tree(snapshot, hidden: prepared.hidden)
         }
-        let status: Int32 = options.strict && !snapshot.diagnostics.isEmpty ? 3 : 0
-        return Output(status: status, stdout: output)
+        return output
     }
 
     public static func jsonText(_ snapshot: RenderSnapshot) -> String {

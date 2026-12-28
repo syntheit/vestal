@@ -19,14 +19,16 @@ public struct RenderStageView: View {
     }
 
     public var body: some View {
+        GeometryReader { window in stage(window.size) }
+    }
+
+    private func stage(_ size: CGSize) -> some View {
         StageLayout {
             if let change = store.pageChange {
                 // The page leaving, while the new one comes in.
                 let motion = PageMotion.layer(arriving: false, slides: change.slides, direction: change.direction,
-                                              from: change.startOffset, progress: store.pageProgress, width: store.stageWidth)
-                RenderNodeView(handle: change.outgoing, parentAxis: nil)
-                    .offset(x: motion.offset)
-                    .opacity(motion.opacity)
+                                              from: change.startOffset, progress: store.pageProgress, width: Double(size.width))
+                page(change.outgoing, motion, windowHeight: Double(size.height))
                     .allowsHitTesting(false)
                     .id(change.serial)
                     .onAppear { store.runChange(change.serial) }
@@ -35,11 +37,9 @@ public struct RenderStageView: View {
             if let root = store.root {
                 let motion = store.pageChange.map {
                     PageMotion.layer(arriving: true, slides: $0.slides, direction: $0.direction,
-                                     progress: store.pageProgress, width: store.stageWidth)
+                                     progress: store.pageProgress, width: Double(size.width))
                 } ?? (offset: store.dragOffset, opacity: 1)
-                RenderNodeView(handle: root, parentAxis: nil)
-                    .offset(x: motion.offset)
-                    .opacity(motion.opacity)
+                page(root, motion, windowHeight: Double(size.height))
                     .layoutValue(key: StageRoleKey.self, value: .root)
             }
             if let popup = store.popup {
@@ -62,13 +62,7 @@ public struct RenderStageView: View {
         }
         .coordinateSpace(name: FrameCollector.space)
         .background {
-            // Not part of the layout: the width pages slide by, and the dots
-            // (under the popup's scrim).
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear { store.stageWidth = Double(proxy.size.width) }
-                    .onChange(of: proxy.size.width) { _, width in store.stageWidth = Double(width) }
-            }
+            // Not part of the layout, and under the popup's scrim.
             if let pages = store.pages, pages.showsDots {
                 PageDots(pages: pages, style: store.style)
             }
@@ -77,6 +71,28 @@ public struct RenderStageView: View {
         .animation(.easeInOut(duration: 0.18), value: store.popup?.handle.id)
         .environment(\.renderStyle, store.style)
         .environment(\.renderSend, store.send)
+    }
+
+    private func page(_ root: NodeHandle, _ motion: (offset: Double, opacity: Double), windowHeight: Double) -> some View {
+        // 44 clears the page dots, down to a scale of 0.8.
+        RenderNodeView(handle: root, window: (windowHeight, store.pages?.showsDots == true ? 44 : 16))
+            .modifier(ShrinkToFit(windowHeight: windowHeight))
+            .offset(x: motion.offset)
+            .opacity(motion.opacity)
+    }
+}
+
+/// Draws a root that is too tall even without its padding smaller, at 0.7 at
+/// least, towards the middle of its top edge (layout rule 8). An effect,
+/// because a layout can't scale what it places; clicks and `FrameProbe` follow it.
+private struct ShrinkToFit: GeometryEffect {
+    let windowHeight: Double
+
+    nonisolated func effectValue(size: CGSize) -> ProjectionTransform {
+        let height = Double(size.height)
+        // A height off by a rounding error keeps its texts on the pixel grid.
+        let scale = height > windowHeight + 0.01 ? max(0.7, windowHeight / height) : 1
+        return ProjectionTransform(CGAffineTransform(a: scale, b: 0, c: 0, d: scale, tx: size.width * (1 - scale) / 2, ty: 0))
     }
 }
 

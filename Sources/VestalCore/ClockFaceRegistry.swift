@@ -67,7 +67,7 @@ public enum ClockFaces {
         """
         {
           "h12": "if $hour12 == \\"auto\\" then uses_12h else $hour12 end",
-          "secs": "if $seconds == null then \(seconds) else $seconds end",
+          "secs": "if $seconds == null then \(seconds) else $seconds != false and $seconds != \\"none\\" end",
           "dm": "if $date == \\"auto\\" then \\"full\\" else $date end",
           "clocks": "$worldClocks | map(select(.label != null and .tz != null and .tz != $tz and (.tz | tz_valid))) | uniq_by(.label)"
         }

@@ -9,10 +9,6 @@ import Foundation
 // process. Like check-config, they are functions of their arguments, so they
 // are tested directly; main.swift prints `Output` and exits with its status.
 //
-//   vestal sources [--json] [--config <path>]
-//   vestal fetch <name> [--config <path>] [--raw] [--shape] [--json] [--cached]
-//                [--local] [--timeout <duration>] [--allow-commands] [--no-network]
-//
 // Exit codes (11.1): 0 ok, 1 the fetch failed or nothing is cached, 2 usage,
 // 4 unknown source (with a did-you-mean on stderr).
 //
@@ -35,18 +31,9 @@ public enum SourceCommands {
         cache: SnapshotCache = SnapshotCache(),
         now: Date = Date()
     ) -> Output {
-        var json = false
-        var configPath: String?
-        var rest = arguments[...]
-        while let argument = rest.popFirst() {
-            switch argument {
-            case "--json": json = true
-            case "--config":
-                guard let path = rest.popFirst() else { return usage("--config needs a path", sourcesUsage) }
-                configPath = path
-            default: return usage("unknown argument '\(argument)'", sourcesUsage)
-            }
-        }
+        let given: CommandArguments
+        do { given = try sourcesSyntax.read(arguments) } catch { return sourcesSyntax.failure(error, arguments) }
+        let configPath = given["config"]
         var listing: [IPCSourceInfo]?
         if target(configPath, environment: environment, home: home, client: client).instance {
             if let response = try? client(IPCRequest(.sources)), response.ok { listing = response.sources ?? [] }
@@ -58,62 +45,13 @@ public enum SourceCommands {
             }
         }
         let sources = listing ?? []
-        if json {
+        if given.has("json") {
             return Output(status: 0, stdout: SourceListing.jsonText(sources))
         }
         return Output(status: 0, stdout: SourceListing.table(sources, now: now))
     }
 
     // MARK: fetch
-
-    public struct FetchOptions: Equatable, Sendable {
-        public var name = ""
-        public var configPath: String?
-        public var raw = false
-        public var shape = false
-        public var json = false
-        public var cached = false
-        public var local = false
-        public var timeout: TimeInterval?
-        public var allowCommands = false
-        public var noNetwork = false
-
-        public init() {}
-    }
-
-    /// Parses `vestal fetch`'s arguments; a message for a usage error.
-    public static func parseFetch(_ arguments: [String]) -> Result<FetchOptions, SourceError> {
-        var options = FetchOptions()
-        var names: [String] = []
-        var rest = arguments[...]
-        while let argument = rest.popFirst() {
-            switch argument {
-            case "--raw": options.raw = true
-            case "--shape": options.shape = true
-            case "--json": options.json = true
-            case "--cached": options.cached = true
-            case "--local": options.local = true
-            case "--allow-commands": options.allowCommands = true
-            case "--no-network": options.noNetwork = true
-            case "--config":
-                guard let path = rest.popFirst() else { return .failure(SourceError("--config needs a path")) }
-                options.configPath = path
-            case "--timeout":
-                guard let text = rest.popFirst(), let seconds = ConfigDuration.seconds(text) else {
-                    return .failure(SourceError("--timeout needs a duration such as 10s"))
-                }
-                options.timeout = seconds
-            default:
-                if argument.hasPrefix("--") { return .failure(SourceError("unknown option '\(argument)'")) }
-                names.append(argument)
-            }
-        }
-        guard names.count == 1 else {
-            return .failure(SourceError(names.isEmpty ? "fetch needs a source name" : "fetch takes one source name"))
-        }
-        options.name = names[0]
-        return .success(options)
-    }
 
     /// `vestal fetch`. `platform` serves a fetch in this process.
     public static func fetch(
@@ -124,144 +62,98 @@ public enum SourceCommands {
         client: Client,
         cache: SnapshotCache = SnapshotCache()
     ) -> Output {
-        let options: FetchOptions
-        switch parseFetch(arguments) {
-        case .failure(let error): return usage(error.description, fetchUsage)
-        case .success(let parsed): options = parsed
+        let given: CommandArguments, timeout: TimeInterval?
+        do throws(CLIError) {
+            given = try fetchSyntax.read(arguments)
+            timeout = try given.value("timeout", "a duration such as 10s", ConfigDuration.seconds)
+            if given.operands.isEmpty { throw CLIError("fetch needs a source name") }
+        } catch { return fetchSyntax.failure(error, arguments) }
+        let name = given.operands[0]
+        func failure(_ error: CLIError) -> Output {
+            .failure(error, code: "fetch-failed", status: 1, json: given.has("json"))
         }
-        let target = Self.target(options.configPath, environment: environment, home: home, client: client)
+        func unknown(among names: [String]) -> Output {
+            .failure(unknownSource(name, among: names), code: "not-found", status: 4, json: given.has("json"))
+        }
+        func printData(_ data: Data, _ source: SourceConfig, _ config: Config) -> Output {
+            switch SourceData.fetched(data, source, raw: given.has("raw"), .forConfig(config)) {
+            case .success(let value): return print(value, given)
+            case .failure(let error): return failure(CLIError("\(name): \(error.message)"))
+            }
+        }
+        let target = Self.target(given["config"], environment: environment, home: home, client: client)
 
         // The running instance, unless told otherwise.
-        if !options.local && target.instance {
-            let request = IPCRequest(.fetch, source: options.name, raw: options.raw ? true : nil,
-                                     cached: options.cached ? true : nil, timeout: options.timeout)
+        if !given.has("local") && target.instance {
+            let request = IPCRequest(.fetch, source: name, raw: given.has("raw") ? true : nil,
+                                     cached: given.has("cached") ? true : nil, timeout: timeout)
             do {
                 let response = try client(request)
-                if response.ok { return print(response.data ?? .null, options: options) }
-                let message = response.error ?? "fetch failed"
-                return failure(message, code: response.code == IPCResponse.notFound ? 4 : 1, options: options)
+                if response.ok { return print(response.data ?? .null, given) }
+                if response.code == IPCResponse.notFound {
+                    return unknown(among: (try? client(IPCRequest(.sources)))?.sources?.map(\.name) ?? [])
+                }
+                return failure(CLIError(response.error ?? "fetch failed"))
             } catch IPCError.notRunning {
                 // Below, in this process.
             } catch {
-                return failure("\(error)", code: 1, options: options)
+                return failure(CLIError("\(error)"))
             }
         }
 
         let config: Config
-        switch load(options.configPath, environment: environment, home: home) {
-        case .failure(let error): return failure(error.description, code: 1, options: options)
+        switch load(given["config"], environment: environment, home: home) {
+        case .failure(let error): return failure(CLIError(error.description))
         case .success(let loaded): config = loaded.config
         }
-        guard let source = config.sources[options.name] else {
-            return failure(unknownSourceMessage(options.name, among: Array(config.sources.keys)), code: 4, options: options)
-        }
+        guard let source = config.sources[name] else { return unknown(among: Array(config.sources.keys)) }
 
-        if options.cached {
-            guard let entry = cache.load(options.name), let data = entry.snapshot.data else {
-                return failure("\(options.name): nothing cached", code: 1, options: options)
+        if given.has("cached") {
+            guard let entry = cache.load(name), let data = entry.snapshot.data else {
+                return failure(CLIError("\(name): nothing cached"))
             }
-            return printData(data, source: source, config: config, options: options)
+            return printData(data, source, config)
         }
 
-        let allowCommands = !target.draft || options.allowCommands
+        let allowCommands = !target.draft || given.has("allow-commands")
         let fetcher = LiveFetcher(platform: platform, allowCommands: allowCommands,
-                                  allowNetwork: !options.noNetwork, home: home)
+                                  allowNetwork: !given.has("no-network"), home: home)
         let secrets = SecretStore(config.secrets, environment: environment, home: home, allowCommands: allowCommands)
-        let timeout = options.timeout ?? IPC.defaultFetchTimeout
         let result = blocking {
-            await fetchOnce(source, name: options.name, fetcher: fetcher, secrets: secrets, timeout: timeout)
+            await fetchOnce(source, name: name, fetcher: fetcher, secrets: secrets, timeout: timeout ?? IPC.defaultFetchTimeout)
         }
         switch result {
         case .success(let fetched):
-            var output = printData(fetched.data, source: source, config: config, options: options)
-            if let info = fetched.info { output.stderr += "vestal: \(options.name): \(info)\n" }
+            var output = printData(fetched.data, source, config)
+            if let info = fetched.info { output.stderr += "vestal: \(name): \(info)\n" }
             return output
         case .failure(let error):
-            return failure("\(options.name): \(error.description)", code: 1, options: options)
+            return failure(CLIError("\(name): \(error.description)"))
         }
     }
 
-    // MARK: Output
-
-    private static func printData(_ data: Data, source: SourceConfig, config: Config, options: FetchOptions) -> Output {
-        switch SourceData.fetched(data, source, raw: options.raw, .forConfig(config)) {
-        case .success(let value): return print(value, options: options)
-        case .failure(let error): return failure("\(options.name): \(error.message)", code: 1, options: options)
-        }
-    }
-
-    private static func print(_ value: AnyJSON, options: FetchOptions) -> Output {
-        if options.shape {
+    private static func print(_ value: AnyJSON, _ given: CommandArguments) -> Output {
+        if given.has("shape") {
             let lines = SourceShape.outline(value)
-            return Output(status: 0, stdout: options.json ? SourceShape.jsonText(lines) : SourceShape.text(lines))
+            return Output(status: 0, stdout: given.has("json") ? SourceShape.jsonText(lines) : SourceShape.text(lines))
         }
-        if options.raw, case .string(let text) = value { return Output(status: 0, stdout: text) }
+        if given.has("raw"), case .string(let text) = value { return Output(status: 0, stdout: text) }
         return Output(status: 0, stdout: value.canonicalText(indent: 2) + "\n")
     }
 
-    private static func failure(_ message: String, code: Int32, options: FetchOptions) -> Output {
-        if options.json {
-            var error: [String: AnyJSON] = [
-                "code": .string(code == 4 ? "not-found" : "fetch-failed"), "message": .string(message),
-            ]
-            if code == 4, let suggestion = message.components(separatedBy: "did you mean ").last,
-               message.contains("did you mean ") {
-                error["suggestion"] = .string(suggestion.trimmingCharacters(in: CharacterSet(charactersIn: "'?\" ")))
-            }
-            return Output(status: code, stderr: AnyJSON.object(["error": .object(error)]).canonicalText() + "\n")
-        }
-        return Output(status: code, stderr: "vestal: \(message)\n")
-    }
-
-    private static func usage(_ message: String, _ text: String) -> Output {
-        Output(status: 2, stderr: "vestal: \(message)\n\(text)\n")
-    }
-
-    static let sourcesUsage = "usage: vestal sources [--json] [--config <path>]"
-    static let fetchUsage = """
-        usage: vestal fetch <name> [--config <path>] [--raw] [--shape] [--json] [--cached]
-                            [--local] [--timeout <duration>] [--allow-commands] [--no-network]
-        """
+    static let sourcesSyntax = CommandSyntax(usage: "usage: vestal sources [--json] [--config <path>]", flags: ["json"], values: ["config"])
+    static let fetchSyntax = CommandSyntax(
+        usage: """
+            usage: vestal fetch <name> [--config <path>] [--raw] [--shape] [--json] [--cached]
+                                [--local] [--timeout <duration>] [--allow-commands] [--no-network]
+            """,
+        operands: 1, flags: ["raw", "shape", "json", "cached", "local", "allow-commands", "no-network"], values: ["config", "timeout"])
 
     // MARK: Helpers
 
-    /// "no source named "x"; did you mean "y"?" (Damerau-Levenshtein at
-    /// most 2 or a shared prefix, best 3).
-    public static func unknownSourceMessage(_ name: String, among names: [String]) -> String {
-        let close = suggestions(name, among: names)
-        guard !close.isEmpty else { return "no source named \"\(name)\"" }
-        return "no source named \"\(name)\"; did you mean " + close.map { "\"\($0)\"" }.joined(separator: " or ") + "?"
-    }
-
-    static func suggestions(_ name: String, among names: [String]) -> [String] {
-        let lower = name.lowercased()
-        let scored = names.compactMap { candidate -> (String, Int)? in
-            let distance = editDistance(lower, candidate.lowercased())
-            let prefix = lower.count >= 3 && (candidate.lowercased().hasPrefix(lower) || lower.hasPrefix(candidate.lowercased()))
-            guard distance <= 2 || prefix else { return nil }
-            return (candidate, prefix ? min(distance, 2) : distance)
-        }
-        return scored.sorted { ($0.1, $0.0) < ($1.1, $1.0) }.prefix(3).map(\.0)
-    }
-
-    /// Damerau-Levenshtein (optimal string alignment) distance.
-    static func editDistance(_ a: String, _ b: String) -> Int {
-        let a = Array(a), b = Array(b)
-        guard !a.isEmpty else { return b.count }
-        guard !b.isEmpty else { return a.count }
-        var d = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in 0...a.count { d[i][0] = i }
-        for j in 0...b.count { d[0][j] = j }
-        for i in 1...a.count {
-            for j in 1...b.count {
-                let cost = a[i - 1] == b[j - 1] ? 0 : 1
-                d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
-                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
-                    d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
-                }
-            }
-        }
-        return d[a.count][b.count]
+    /// "no source named "x"; did you mean "y"?"
+    static func unknownSource(_ name: String, among names: [String]) -> CLIError {
+        CLIError("no source named \"\(name)\"", suggestions: DidYouMean.suggestions(for: name, among: names))
     }
 
     /// The config at `path` (`-`: stdin), or the one vestal loads. Fails, with

@@ -32,6 +32,8 @@ By default a mount watches whether it is on screen and moves only then. A page w
 
 Input: clicks on `action` nodes send `invoke`; keys (in the key grammar) go as `key` while the mount is focused; a pointer drag or two-finger scroll swipes pages with the native thresholds and sends `page`. The static site acts on none of these unless it passes `views`, which makes arrows, tab and view keys switch locally. A `vestal subscribe` bridge would feed `update` and forward `onInput`.
 
+Screen readers: an `action` node is `role="button"`, a node with an `alt` is one `role="img"` of that name (a `group` when something in it can be clicked), and drawings and icons are hidden. A reader presses a button with its own cursor; buttons take no keyboard focus, because the keys belong to the dashboard.
+
 ## Files
 
 | File | |

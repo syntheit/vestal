@@ -1,6 +1,6 @@
 # The vestal command
 
-Every command below runs headlessly, on macOS and Linux, unless noted. Those that produce data take `--json`.
+Every command below runs headlessly, on macOS and Linux, unless noted. Those that produce data take `--json`. `vestal <command> --help` (or `vestal help <command>`) prints a command's arguments.
 
 ## Exit codes
 
@@ -15,7 +15,9 @@ The same for every command:
 | 4 | Not found: an unknown source, view, docs topic or icon. A did-you-mean goes to stderr. |
 | 5 | Not supported here, such as `screenshot` with no way to draw. |
 
-With `--json`, a usage or lookup error goes to stderr as `{"error": {"code": "...", "message": "...", "suggestion": "..."}}`. `--` ends the options: `vestal check-config -- --odd-name.json` reads that file.
+With `--json`, a usage or lookup error (exit 2 or 4) goes to stderr as `{"error": {"code": "...", "message": "...", "suggestion": "..."}}`; `suggestion` is the closest name, when there is one. `eval` is the exception: with `--json` an unknown source or a failed expression is on stdout (below).
+
+An option's value follows it or an `=`: `--view main`, `--view=main`. A mistyped option gets a did-you-mean. `--` ends the options: `vestal check-config -- --odd-name.json` reads that file.
 
 ## Common options
 
@@ -67,9 +69,9 @@ Fetches a source now and prints its data, after `transform`, as pretty JSON with
 
 ## Writing a config
 
-`vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]`
+`vestal check-config [path|-] [--config <path>] [--json] [--strict] [--platform macos|linux|all] [--commands]`
 
-Checks a config file (default: the one vestal loads; `-` reads stdin) after merging, template expansion and the legacy adapter: unknown keys, types, sources, templates, views, widgets, colors and icons (each with a did-you-mean), type mismatches, bad durations and keys, key conflicts, template parameters, expressions that don't compile (with the position), unknown functions and variables, `sf:` icons outside `platform.macos`, literal-looking tokens. It prints `<file>: ok`, or one line per finding with its JSON path, and under it a line with the RFC 6901 pointer into your file, the line and column, and a did-you-mean. Exit 0 when the file is usable (warnings included), 1 when it can't be read or parsed, 2 for bad usage, 3 with error findings or, with `--strict`, any warning.
+Checks a config file (default: the one vestal loads; `-` reads stdin) after merging, template expansion and the legacy adapter: unknown keys, types, sources, templates, views, widgets, colors and icons (each with a did-you-mean), type mismatches, bad durations and keys, key conflicts, sources, views and media commands that an action names, template definitions and parameters, the items of presets' lists, expressions that don't compile (with the position), unknown functions and variables, `sf:` icons outside `platform.macos`, literal-looking tokens. It prints `<file>: ok`, or one line per finding with its JSON path, and under it a line with the RFC 6901 pointer into your file, the line and column, and a did-you-mean. Exit 0 when the file is usable (warnings included), 1 when it can't be read or parsed, 2 for bad usage, 3 with error findings or, with `--strict`, any warning.
 
 - `--json`: `{"file", "status", "counts": {"error", "warning", "info"}, "diagnostics": [...]}`. Each diagnostic has `severity`, `code`, `pointer`, `layer` (`user`, `platform.macos`, `platform.linux` or `defaults`), `message`, and where they apply `suggestion` (the best) and `suggestions` (up to 3), `expected` and `found`, `line` and `column`, `exprOffset`, and `platform` (for a finding only the other OS's block causes).
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
@@ -84,37 +86,57 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 
 Severities: error (that part won't work; the rest still runs), warning (ignored or defaulted), info (advice, such as `legacy` notes about linked widgets).
 
-`vestal print-config [path|-] [--origins | --expanded | --templates]`
+`vestal print-config [path|-] [--config <path>] [--origins | --expanded | --templates]`
 
 The effective config: all layers merged, as pretty JSON with sorted keys. `--origins` prints each value as `pointer  value  layer`, showing which layer won. `--expanded` shows the config after template expansion and the legacy adapter, which is how you learn what a preset becomes. `--templates` prints every template, built-ins included.
 
 `vestal schema [--config <path>] [--out <file>]`
 
-The JSON Schema (draft 2020-12, `$id` `urn:vestal:config:1`) of the config. Every key has a description, its default, examples, `x-vestal-kind` (`expr`, `text` or `literal`) and `x-vestal-since`. Widgets and sources are a `oneOf` on `type`. `--config` adds that config's own templates as types. `--out` writes it to a file.
+The JSON Schema (draft 2020-12, `$id` `urn:vestal:config:1`) of the config. Every key has a description, its default, examples and `x-vestal-kind` (`expr`, `text` or `literal`). Widgets and sources are a `oneOf` on `type`. The keys that types share are written once, in `widgetCommon` and `sourceCommon`, and each type refers to them with `$ref`. `--config` adds that config's own templates as types. `--out` writes it to a file.
 
-`vestal eval <expr> [--source <name> | --input <file|-> | --null-input] [--template] [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--allow-commands] [--no-network] [--json]`
+`vestal eval <expr> [--source <name> | --input <file|-> | --null-input | -n] [--template] [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--allow-commands] [--no-network] [--json] [--follow [--every <duration>]]`
 
-Evaluates a jq expression exactly as a widget would: the vestal functions, the config's `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the source's data (`--source`), a file (`--input`), or `null` (`--null-input`, `-n`). Prints each output as compact JSON on its own line. `--template` reads the argument as a text field with `{{ }}` holes and prints the string. `--var` binds `$name`. `--json`: `{"ok": true, "outputs": [...]}` or `{"ok": false, "error": {"kind", "code", "offset", "message", "suggestion"}}`. A source it reads that has no data gives `null`, with the reason on stderr (`vestal: zpool: not loaded (draft: pass --allow-commands)`), or with `--json` in a `warnings` list; the exit code stays the same. Exit 3 for a compile or runtime error (with a caret under the position), 4 for an unknown source.
+Evaluates a jq expression exactly as a widget would: the vestal functions, the config's `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the source's data (`--source`), a file (`--input`), or `null` (`--null-input`, `-n`). Prints each output as compact JSON on its own line. `--template` reads the argument as a text field with `{{ }}` holes and prints the string. `--var` binds `$name`. `--json`: `{"ok": true, "outputs": [...]}` or `{"ok": false, "error": {"kind", "code", "message", "offset", "suggestion"}}`. A source it reads that has no data gives `null`, with the reason on stderr (`vestal: zpool: not loaded (draft: pass --allow-commands)`), or with `--json` in a `warnings` list; the exit code stays the same. Exit 3 for a compile or runtime error (with a caret under the position), 4 for an unknown source.
+
+`--follow` stays running until Ctrl-C and prints the outputs again each time they change, for a status bar or a script. It asks the running vestal every 5 s, or `--every` (at least `1s`), waits for it when it isn't running, and goes on after a restart. It reads only the data that vestal has: how fresh a value is depends on the source's `refresh`. A source with `when: visible`, such as the built-in `system`, is fetched only while the dashboard is shown, and `--follow` says so on stderr. To follow it at all times, define a copy of your own with `"when": "always"`:
+
+```json
+{ "sources": { "stats": { "type": "system", "when": "always", "refresh": "5s" } } }
+```
+
+A built-in source that no view uses, such as `weather` after you took its widget out, isn't refreshed either, and there is no note about that: define a copy of it too.
+
+A Waybar module with the CPU from `stats`, and a `class` for its color in Waybar's `style.css`:
+
+```jsonc
+"custom/cpu": {
+  "exec": "vestal eval '.cpu.percent | {text: \"CPU \\(round)%\", class: step([[0, \"good\"], [70, \"warn\"], [90, \"bad\"]])}' --source stats --follow",
+  "return-type": "json",
+  "restart-interval": 10
+}
+```
+
+With `--template` instead of an object, and without `return-type`, the module is only a text. An error while the value is computed goes to stderr and the last line stays (with `--json` it is printed as a line, like any other answer); a mistake in the expression or an unknown source ends the command at the start, as without `--follow`. `--input`, `--var`, `--config`, `--at` and the data options don't go with it.
 
 ## Seeing the result
 
-`vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]`
+`vestal render [path|-] [--config <path>] [--format tree|json|text] [--json] [--view <name>] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]`
 
-Builds the render model and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
+Builds the render model and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. `tree` ends with a line for each widget left out because its source has no data (`hidden: main/news, source hn: no data yet`), then `diagnostics: N` and the diagnostics; `text` has both on stderr, and `json` has `hidden`, a list of `{"id", "source", "reason"}`, besides the snapshot's own `diagnostics`. A widget hidden by its `when` is not listed, and `hidden` ones don't count for `--strict`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
 
 `--record <dir>` also keeps the data as fixtures for `--data`. It fetches every source the render reads, in this process, and writes them as they were before `transform`, with each failed fetch's error and the recorded histories. `<dir>` must not exist yet; only you can open it (0700, files 0600). The values of the config's `secrets` are replaced by `<secret>`, but the files hold your real data: read them before you share them. It ends with the `--data` and `--at` that render the same again; a history's samples come back evenly spaced.
 
-`vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
+`vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>] [--allow-commands] [--no-network] [--timeout <duration>]`
 
-Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics. A node id inside a widget (a list row) adds that node and its scope. An unknown view exits 4.
+Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics, all as in the render. The widget may be anywhere in the view; when it is drawn several times (in a list's rows), this is the first and `places` says how many. For one that isn't drawn, `stopped at` says why: no data, its `when`, the hidden widget it is in, or the views that do have it. A node id (a list row, or one from `render`) explains that node and the innermost widget around it. An unknown view exits 4.
 
 ## Keys
 
-`vestal press <key> --dry-run [--json] [--view <name>] [--press <key>]... [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>]`
+`vestal press <key> --dry-run [--json] [--view <name>] [--press <key>]... [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--allow-commands] [--no-network] [--timeout <duration>]`
 
-Says what a key is bound to and what it would do, without running anything and without an instance: the binding's level (`reserved`, `popup`, `widget` with its node id, `view`, `global`, `view-key`, `tab`), the action as written, and each effect (`run [argv]…`, `open <url>`, `copy "…"`, `refresh …`, `media …`, `audio …`, `hide the dashboard`, `show view …`, `open a popup`). `--press` presses keys first (open a popup, switch views). Exit 1 when the key is unbound.
+Says what a key is bound to and what it would do, without running anything and without an instance: the binding's level (`reserved`, `popup`, `widget` with its node id, `view`, `global`, `view-key`, `tab`, `page`, `select` for `up`, `down` and `enter`, `help` for `?`), the action as written, and each effect (`run [argv]…`, `open <url>`, `copy "…"`, `refresh …`, `media …`, `audio …`, `hide the dashboard`, `show view …`, `select <node id>`, `open a popup`). `--press` presses keys first (open a popup, switch views). `command` sources don't run either, not even with `--allow-commands`. Exit 1 when the key is unbound.
 
-`vestal screenshot <out.png|-> [--view <name>] [--press <key>]... [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--size <w>x<h>] [--scale <n>] [--background solid|transparent] [--frames <file.json>] [--json] [--strict] [--background-time <seconds>]`
+`vestal screenshot <out.png|-> [--view <name>] [--press <key>]... [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--size <w>x<h>] [--scale <n>] [--background solid|transparent] [--background-time <seconds>] [--frames <file.json>] [--json] [--strict] [--allow-commands] [--no-network] [--timeout <duration>]`
 
 The same render as `vestal render`, drawn by the dashboard's own renderer. macOS: offscreen with the SwiftUI renderer, into a PNG. It needs no window, no running instance and no screen-recording permission, and shows nothing. The data is `vestal render`'s. The desktop blur can't be captured: the background is the palette's `bg`, or transparent; the aurora (the default `theme.background`) and a background of the library (`mesh`, `sky`, ...) are drawn over it, frozen at `--background-time` seconds (default 14), with `sky` at the hour of `--at`. When that background can't be drawn (no Metal), the command fails; `--background transparent` leaves it out. `--size` defaults to the main screen in points, `--scale` to 2. `--frames` also writes every node's frame with `clipped` and `truncated` flags (`-` as the PNG path writes only the frames). It prints the path, or with `--json` `{"path", "width", "height", "scale", "clipped", "truncated"}`. Linux: the same, drawn offscreen by the GTK UI: by the running dashboard when one answers (from any shell, SSH included; while it is hidden nothing appears on screen, and while it is shown the model is drawn in place for a moment, without the desktop behind it), else by this process, which needs a Wayland session (exit 5 without one) and shows nothing either: its window is transparent, takes no clicks and, on a compositor with layer-shell, no keyboard. Either way it draws the screen as it is, so `--size`, `--scale` and `--background` are macOS-only (exit 2) and the reported size is the PNG's in pixels (scale 1). With the same `--data`, `--at` and `--background-time`, the PNG is the same every time.
 
@@ -124,9 +146,9 @@ Draws every sample (`vestal docs samples`) as `vestal screenshot` would, from th
 
 ## Starting a config
 
-`vestal init [--starter <id>] [--list] [--print] [--force] [--path <file>]`
+`vestal init [--starter <id>] [--list] [--print] [--force] [--path <file>] [--starters <dir>]`
 
-Writes a starter dashboard's config (`vestal docs starters`) to the config path: `$VESTAL_CONFIG`, else `$XDG_CONFIG_HOME/vestal/config.json`, else `~/.config/vestal/config.json`; `--path` names another file. Without `--starter` it writes `default`. A running vestal switches to it at once, unless you gave `--path`. It prints what you must provide (a login, coordinates, a token) and how to edit the result with your agent (`vestal docs agents`). `--list` prints each starter's id, title and pitch; `--print` prints the config and writes nothing. An existing file is not replaced unless `--force`, which first copies it to `<file>.bak-<timestamp>`. A config that is a link into `/nix/store` is never touched: `init` prints `programs.vestal.starter = "<id>";` instead. Exit 4 for an unknown starter (with a did-you-mean), 1 when it refuses or can't write.
+Writes a starter dashboard's config (`vestal docs starters`) to the config path: `$VESTAL_CONFIG`, else `$XDG_CONFIG_HOME/vestal/config.json`, else `~/.config/vestal/config.json`; `--path` names another file. Without `--starter` it writes `default`. A running vestal switches to it at once, unless you gave `--path`. It prints what you must provide (a login, coordinates, a token) and how to edit the result with your agent (`vestal docs agents`). `--list` prints each starter's id, title and pitch; `--print` prints the config and writes nothing. `--starters` reads the starters from another folder. An existing file is not replaced unless `--force`, which first copies it to `<file>.bak-<timestamp>`. A config that is a link into `/nix/store` is never touched: `init` prints `programs.vestal.starter = "<id>";` instead. Exit 4 for an unknown starter (with a did-you-mean), 1 when it refuses or can't write.
 
 ## Documentation
 
@@ -144,4 +166,4 @@ Searches the bundled icon set (Phosphor, `regular` and `fill`): `name  weights  
 |---|---|
 | `vestal claude-statusline [--then <command...>]` | Retired: prints a notice. With `--then` it runs that command in its place, for a Claude Code `statusLine` that still chains one. See `vestal docs ai-usage`. |
 | `vestal version` | The version and build. |
-| `vestal help` | The usage. |
+| `vestal help [command]` | The commands, or the arguments of one. |

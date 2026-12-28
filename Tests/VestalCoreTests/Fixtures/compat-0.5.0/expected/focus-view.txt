@@ -38,11 +38,11 @@ render --view main
           {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/3","size":12,"text":"84K","type":"text"}
       {"id":"main/systemBar/1","type":"spacer","width":"fill"}
     {"align":"center","axis":"h","clip":true,"gap":12,"height":20,"id":"main/media","spaceBefore":20,"type":"stack","width":"fill"}
-      {"action":true,"color":"good","glyph":"","id":"main/media/0","name":"play","type":"icon","weight":"fill"}
+      {"action":true,"alt":"pause","color":"good","glyph":"","id":"main/media/0","name":"play","type":"icon","weight":"fill"}
       {"align":"center","axis":"h","gap":4,"id":"main/media/1/=on","type":"stack","width":"fill"}
         {"id":"main/media/1/=on/0","lines":1,"size":14,"text":"Clair de Lune","type":"text","weight":500}
         {"color":"subtle","id":"main/media/1/=on/1","lines":1,"size":14,"text":"— Claude Debussy","type":"text"}
-      {"action":true,"align":"center","axis":"h","gap":6,"id":"main/media/2","justify":"end","type":"stack","width":70}
+      {"action":true,"align":"center","alt":"volume 64%","axis":"h","gap":6,"id":"main/media/2","justify":"end","type":"stack","width":70}
         {"color":"subtle","glyph":"","id":"main/media/2/0","name":"speaker-low","size":12,"type":"icon","weight":"fill"}
         {"color":"subtle","font":"mono","id":"main/media/2/1","size":12,"text":"64%","type":"text"}
     {"gap":8,"id":"main/agenda","spaceBefore":24,"type":"stack","width":"fill"}

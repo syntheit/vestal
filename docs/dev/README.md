@@ -24,11 +24,13 @@ The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal 
 
 Every sample has such a golden, the text tree. It leaves out paddings, backgrounds, click targets and popups, so a refactor of presets or the render engine also runs `scripts/render-snapshots.sh write DIR` before the change and `scripts/render-snapshots.sh compare DIR` after it. For every page of the samples, starters, recipes, examples and frozen 0.5.0 configs that compares the whole render model, what each click and key does, and the popups they open (all but the built-in `alt+i` one).
 
+A change to the checks of `check-config` shows its effects in `Fixtures/check-config.golden.txt`: `CheckConfigCorpusTests` records there what is found, on both platforms, in every sample, starter, recipe, example and frozen config and in about 300 of the frozen ones with a mistake put in.
+
 Configs written for 0.5.0 keep their meaning. `CompatibilityTests` compares what vestal makes of the configs of that version with what 0.5.0 made of them; [its README](../../Tests/VestalCoreTests/Fixtures/compat-0.5.0/README.md) says what may change there. `scripts/compat-0.5.0.sh VESTAL` (Linux) runs a new binary against the 0.5.0 one, headless: the commands of each with the daemon of the other, and each daemon taking over from the other. Run it at the end of each milestone, on a binary built by Nix.
 
 `nix flake check` runs all of these, builds the package and the website, and smoke-tests the CLI.
 
-CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` on two samples, compares pictures with the base of the pull request (below), starts, reloads and quits the app with `scripts/smoke-macos.sh` (which also checks the `system` source against `sysctl`, and every sample and starter in the bundle), then runs `swift test`.
+CI (`.github/workflows/ci.yml`) runs `nix flake check` on Linux. On macOS, with Xcode 16.4, it builds the app bundle with `scripts/release-macos.sh build`, runs `bench-render --verify` on five samples, with rows that come, go and change places, and `bench-render --steps` on the three largest starters, compares pictures with the base of the pull request (below), starts, reloads and quits the app with `scripts/smoke-macos.sh` (which also checks the `system` source against `sysctl`, every sample and starter in the bundle, and that no starter is cut off at 1280x720), then runs `swift test`.
 
 ## Checks that draw
 
@@ -114,10 +116,10 @@ These are committed. A test fails when one drifts from its source, so rerun the 
 
 ## Benchmarks
 
-Hidden subcommands (not in `vestal --help`) measure CPU use without opening a window. The last two are macOS-only.
+Hidden subcommands (not in `vestal --help`) measure CPU use without showing a window. The last two are macOS-only.
 
 - `vestal bench-tick --data <dir> [--ticks <n>] [--config <path>] [--view <name>] [--at <time>]` prints the CPU time of the engine alone: a whole render, a tick (the next second), the diff into a patch, and the encoded model. Use it for changes to the expression engine or the render pass.
-- `vestal bench-render --config <path> --data <dir> [--seconds <n>] [--at <time>] [--size <w>x<h>] [--view <name>] [--poll <n>] [--realtime] [--verify]` runs what a shown dashboard does every second (render the tick, diff, apply the patch, lay out in an offscreen view) and prints CPU time per step. `--verify` also checks that patched layouts match a fresh render and exits 1 when they differ.
+- `vestal bench-render --config <path> --data <dir> [--seconds <n>] [--at <time>] [--size <w>x<h>] [--view <name>] [--poll <n>] [--other <dir>] [--realtime] [--verify]` runs what a shown dashboard does every second (render the tick, diff, apply the patch, lay out in a window that is never shown) and prints CPU time per step. Every `n` ticks it polls all sources, with the same data or, with `--other`, the other folder's and back. `--verify` instead checks, after each poll and at the end, that the frames and the picture are those of a fresh render, and exits 1 when they differ. `--steps` instead prints how long a whole model, a popup and a change of page take to be laid out.
 - `vestal bench-background [name... | all | burst <name>] [--seconds <n>] [--fps <n>] [--size <w>x<h>] [--scale <x>]` draws backgrounds (default: all, aurora first) in the `MTKView` the dashboard uses and prints the process CPU percentage. `burst` prints the time of one draw instead.
 
 ### Baselines (Linux)

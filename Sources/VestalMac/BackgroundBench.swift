@@ -34,9 +34,9 @@ public enum BackgroundBench {
             i += 1
         }
         if names.first == "burst" { burst(names.count > 1 ? names[1] : "mesh", 3000); return 0 }
-        if names.isEmpty || names == ["all"] { names = ["aurora"] + Backgrounds.library }
+        if names.isEmpty || names == ["all"] { names = Backgrounds.names.filter(Backgrounds.hasShader) }
         for name in names {
-            let r = scale ?? (name == "aurora" ? 1 : Backgrounds.defaultResolution(name))
+            let r = scale ?? Backgrounds.defaultResolution(name)
             let w = max(16, Int((Double(width) * r).rounded())), h = max(10, Int((Double(height) * r).rounded()))
             let view = makeView(name, w, h)
             let cpu = pace(seconds, fps) { view.draw() }
@@ -81,14 +81,8 @@ public enum BackgroundBench {
     /// The dashboard's view for a background, with a drawable of `w` x `h`.
     private static func makeView(_ name: String, _ w: Int, _ h: Int) -> MTKView {
         _ = NSApplication.shared
-        let view: MTKView
-        if name == "aurora" {
-            view = AuroraMTKView()
-        } else {
-            let background = BackgroundMTKView()
-            background.configure(RenderTheme(background: name))
-            view = background
-        }
+        let view = BackgroundMTKView()
+        view.configure(RenderTheme(background: name))
         view.frame = CGRect(x: 0, y: 0, width: Double(w) / 2, height: Double(h) / 2)
         view.drawableSize = CGSize(width: w, height: h)
         return view

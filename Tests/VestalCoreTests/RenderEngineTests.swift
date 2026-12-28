@@ -366,7 +366,8 @@ final class RenderEngineTests: XCTestCase {
                           { "label": "B", "text": "{{ .cpu * 2 }}", "color": "bad" },
                           { "label": "C", "source": "r", "value": ".x" },
                           { "label": "D", "value": ".missing" },
-                          { "label": "E", "value": "1", "when": "false" } ] },
+                          { "label": "E", "value": "1", "when": "false" },
+                          { "label": "F", "value": "1", "when": false } ] },
                 "d": { "type": "divider" },
                 "r2": { "type": "row", "children": [ { "type": "spacer" }, { "type": "divider", "axis": "v" } ] }
               },

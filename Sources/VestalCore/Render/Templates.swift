@@ -29,9 +29,10 @@ public enum WidgetTypes {
 
     /// Keys the expansion adds to a widget: the data parameters in scope
     /// (`$params`; computed ones are in `$vars` until they join `vars`), the
-    /// template chain (`$template`) and the `widgets` key it came from
-    /// (`$widget`). Never written by users.
-    public static let internalKeys: Set<String> = ["$params", "$vars", "$template", "$widget"]
+    /// template chain (`$template`), the `widgets` key it came from
+    /// (`$widget`) and, until it is expanded, where a widget given to a
+    /// template is written (`$path`). Never written by users.
+    public static let internalKeys: Set<String> = ["$params", "$vars", "$template", "$widget", "$path"]
 }
 
 /// One parameter of a template.
@@ -100,6 +101,19 @@ public struct TemplateParam: Equatable, Sendable {
         }
     }
 
+    /// What is wrong with `value`, if anything.
+    func problem(_ value: AnyJSON) -> ConfigWarning? {
+        guard accepts(value) else {
+            return ConfigWarning(kind: .wrongType, message: "\"\(name)\" must be \(typeDescription), found \(value.kindDescription)",
+                                 expected: type, found: value.jsonTypeName)
+        }
+        let raw = ComputedValue.raw(value)
+        guard let enumValues, raw.objectValue == nil, !enumValues.contains(raw) else { return nil }
+        return ConfigWarning(kind: .invalidValue, message: "\"\(name)\" must be one of \(enumValues.map { $0.canonicalText() }.joined(separator: ", "))",
+                             suggestions: DidYouMean.suggestions(for: raw.stringValue ?? "", among: enumValues.compactMap(\.stringValue)),
+                             found: raw.canonicalText())
+    }
+
     var typeDescription: String {
         switch type {
         case "text", "expr", "duration": return "a string (\(type))"
@@ -131,6 +145,29 @@ public struct TemplateDefinition: Equatable, Sendable {
     public private(set) var takesTitle = false
 
     public var isSource: Bool { source != nil }
+
+    /// Whether this is one of the presets that are older than templates
+    /// (`OriginalWidgets`), where a value of the wrong type counts as absent.
+    var isOriginal: Bool { builtin && OriginalWidgets.keysByType[name] != nil }
+
+    /// Whether a wrong value of `key` counts as absent.
+    func isLenient(_ key: String) -> Bool { isOriginal || takesTitle && key == "title" }
+
+    /// What is wrong with the parameter `key` of an instance at `path` that
+    /// has `value` there, or nothing. The registry checks the keys that an
+    /// original preset has always had.
+    func problem(_ key: String, _ value: AnyJSON?, _ path: String) -> ConfigWarning? {
+        guard let param = params[key], !isOriginal || key != "title" && !OriginalWidgets.keysByType[name]!.contains(key) else { return nil }
+        guard let value else {
+            guard param.required, param.defaultValue == nil else { return nil }
+            return ConfigWarning(kind: .missingKey, path: path, message: "\(name) needs \"\(key)\"; the widget is not shown", severity: .error)
+        }
+        guard var problem = param.problem(value) else { return nil }
+        problem.path = "\(path).\(key)"
+        problem.message += !isLenient(key) ? "; the widget is not shown" : key == "title" ? "; no header is drawn" : "; the default is used"
+        problem.severity = isLenient(key) ? nil : .error
+        return problem
+    }
 
     init(name: String, json: AnyJSON, builtin: Bool) {
         let object = json.objectValue ?? [:]
@@ -315,12 +352,6 @@ public struct TemplateRegistry: Equatable, Sendable {
                                               message: "a template needs exactly one of \"widget\" or \"source\"; template ignored",
                                               severity: .error))
                 continue
-            }
-            for (param, spec) in definition.params where !TemplateParam.types.contains(spec.type) {
-                problems.append(ConfigWarning(kind: .invalidValue, path: "\(path).params.\(param).type",
-                                              message: "unknown parameter type \"\(spec.type)\"",
-                                              severity: .error,
-                                              suggestions: DidYouMean.suggestions(for: spec.type, among: Array(TemplateParam.types))))
             }
             // Only data parameters are bound as variables.
             for param in definition.params.keys.sorted()

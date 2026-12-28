@@ -205,13 +205,16 @@ public final class RenderEngine {
                 tick = nil
             }
             failures.removeAll(where: \.shown)
-            queue.async { [worker] in worker.session.closePopup() }
+            queue.async { [worker] in
+                worker.session.closePopup()
+                worker.session.selected = nil
+            }
             send(.visibility(visible: false, view: currentView))
         }
     }
 
     /// See `RenderConfigModel.unknownView`.
-    public func unknownView(_ name: String) -> String? { model.unknownView(name) }
+    public func unknownView(_ name: String) -> CLIError? { model.unknownView(name) }
 
     /// Switches to `view` (and shows the dashboard's content for it).
     public func show(view: String?) {
@@ -331,6 +334,8 @@ public final class RenderEngine {
             switch effect {
             case .changed:
                 fullPending = true
+                schedule()
+            case .selected:
                 schedule()
             case .hide:
                 onHide?()
@@ -819,7 +824,7 @@ public final class RenderActionRunner: RenderActionHandler {
                 // The list reads the file again, ticked or not.
                 if let source { engine?.refresh([source]) }
             }
-        case .hide, .changed:
+        case .hide, .changed, .selected:
             break
         }
     }

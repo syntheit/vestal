@@ -21,7 +21,7 @@ public struct ExprError: Error, Equatable, Sendable, CustomStringConvertible {
 
     public var kind: Kind
     /// The diagnostic code: `expr-syntax`, `expr-unknown-function`,
-    /// `expr-unknown-variable`, `expr-runtime` or `expr-limit`.
+    /// `expr-runtime` or `expr-limit`.
     public var code: String
     public var message: String
     /// UTF-8 offset in the field (for a text field, in the whole text).
@@ -43,47 +43,21 @@ public struct ExprError: Error, Equatable, Sendable, CustomStringConvertible {
     }
 
     /// Maps the engine's error.
-    init(_ error: JQError, functionNames: () -> [String] = { [] }) {
+    init(_ error: JQError) {
+        message = error.message
+        suggestion = error.suggestion
         switch error.kind {
-        case .syntax, .compile:
+        case .syntax, .compile, .unknownFunction:
             kind = .compile
+            code = error.kind == .unknownFunction ? "expr-unknown-function" : "expr-syntax"
             offset = error.offset
-            let unknown = ExprError.unknownFunction(in: error.message)
-            if let (name, _) = unknown {
-                code = "expr-unknown-function"
-                message = "unknown function '\(name)'"
-                suggestion = DidYouMean.suggestions(for: name, among: functionNames()).first
-            } else if error.message.hasSuffix(" is not defined"), error.message.hasPrefix("$") {
-                code = "expr-unknown-variable"
-                message = "unknown variable '\(error.message.dropLast(" is not defined".count))'"
-                suggestion = nil
-            } else {
-                code = "expr-syntax"
-                message = error.message
-                suggestion = nil
-            }
         case .runtime:
             kind = .runtime
             code = "expr-runtime"
-            message = error.message
-            offset = nil
-            suggestion = nil
         case .limit:
             kind = .limit
             code = "expr-limit"
-            message = error.message
-            offset = nil
-            suggestion = nil
         }
-    }
-
-    /// `rond/0 is not defined…` → ("rond", 0).
-    static func unknownFunction(in message: String) -> (String, Int)? {
-        guard let range = message.range(of: " is not defined") else { return nil }
-        let head = message[..<range.lowerBound]
-        let parts = head.split(separator: "/")
-        guard parts.count == 2, let arity = Int(parts[1]), !parts[0].hasPrefix("$") else { return nil }
-        return (String(parts[0]), arity)
     }
 }
 
@@ -147,7 +121,7 @@ public final class ExprEnvironment: @unchecked Sendable {
         do {
             result = .success(try JQExpression(source, functions: functions, allowFreeVariables: true, limits: limits))
         } catch let error as JQError {
-            result = .failure(ExprError(error, functionNames: { self.functionNames }))
+            result = .failure(ExprError(error))
         } catch {
             result = .failure(ExprError(kind: .compile, code: "expr-syntax", message: "\(error)"))
         }
@@ -158,13 +132,6 @@ public final class ExprEnvironment: @unchecked Sendable {
         cache[source] = result
         lock.unlock()
         return result
-    }
-
-    /// Every function an expression can call (builtins, vestal and user),
-    /// names only, for did-you-mean.
-    public var functionNames: [String] {
-        Set((functions.names + JQBuiltins.publicNames).map { String($0.prefix { $0 != "/" }) })
-            .filter { !$0.hasPrefix("_") }.sorted()
     }
 
     // MARK: Evaluating

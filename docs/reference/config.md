@@ -2,6 +2,8 @@
 
 One JSON file drives vestal on macOS and Linux. `vestal schema` prints its JSON Schema; `vestal check-config` checks a file against it and against the rules below. The key tables after this text are generated from the same registry.
 
+For completion and errors in an editor, run `vestal schema --out ~/.config/vestal/vestal.schema.json` (again after an update; with `--config <file>` it knows your templates too) and start the config with `"$schema": "./vestal.schema.json"`. vestal ignores that key.
+
 The other topics go deeper: `sources`, `widgets`, `expressions`, `functions`, `templates`, `presets`, `styling`, `icons`, `views`, `keys`, `actions`. Under Home Manager, the same JSON is `programs.vestal.settings` (`vestal docs agents` shows the patterns).
 
 ## Where vestal looks

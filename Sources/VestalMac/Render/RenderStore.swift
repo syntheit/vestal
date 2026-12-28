@@ -13,7 +13,7 @@ import VestalCore
 // `root`, `popup` and `theme` ops publish only what they name. The GTK UI
 // (VestalLinux/Dashboard.swift) applies patches with the same rules.
 //
-// The engine or `vestal render-file` feeds it on the main actor:
+// The engine or `vestal screenshot` feeds it on the main actor:
 //
 //   let store = RenderStore { input in … }  clicks and keys come back here
 //   store.apply(snapshot)                   a whole model
@@ -35,6 +35,8 @@ final class NodeHandle: ObservableObject, Identifiable {
     private(set) var node: RenderNode
     private(set) var children: [NodeHandle]
     private(set) var spec: NodeSpec
+    /// Whether something in it can be clicked.
+    private(set) var holdsAction: Bool
     weak var parent: NodeHandle?
 
     init(node: RenderNode, children: [NodeHandle]) {
@@ -43,6 +45,7 @@ final class NodeHandle: ObservableObject, Identifiable {
         self.node = node
         self.children = children
         spec = NodeSpec(node, hasBaseline: Self.hasBaseline(node, children))
+        holdsAction = Self.holdsAction(children)
         for child in children { child.parent = self }
     }
 
@@ -52,17 +55,23 @@ final class NodeHandle: ObservableObject, Identifiable {
         self.node = node
         self.children = children
         spec = NodeSpec(node, hasBaseline: Self.hasBaseline(node, children))
+        holdsAction = Self.holdsAction(children)
         for child in children { child.parent = self }
     }
 
-    /// Recomputes `hasBaseline` after a descendant changed; true when it
-    /// changed (and was published).
-    func refreshBaseline() -> Bool {
-        let has = Self.hasBaseline(node, children)
-        guard has != spec.hasBaseline else { return false }
+    /// Recomputes `hasBaseline` and `holdsAction` after a descendant
+    /// changed; true when one of them changed (and was published).
+    func refresh() -> Bool {
+        let baseline = Self.hasBaseline(node, children), action = Self.holdsAction(children)
+        guard baseline != spec.hasBaseline || action != holdsAction else { return false }
         revision += 1
-        spec.hasBaseline = has
+        spec.hasBaseline = baseline
+        holdsAction = action
         return true
+    }
+
+    private static func holdsAction(_ children: [NodeHandle]) -> Bool {
+        children.contains { $0.node.action || $0.holdsAction }
     }
 
     /// A text has a first baseline, and so does a stack or grid holding
@@ -100,8 +109,6 @@ public final class RenderStore: ObservableObject {
     @Published private(set) var pageChange: PageChange?
     /// How far the current page is dragged by a swipe, in points.
     @Published var dragOffset: Double = 0
-    /// The stage's width, for sliding pages by a screen (set by the stage).
-    var stageWidth = 0.0
     /// 0 when a change of page begins, animated to 1 (`runChange`).
     @Published private(set) var pageProgress: Double = 1
     /// Whether changes of view are animated: the app turns it on while the
@@ -111,16 +118,13 @@ public final class RenderStore: ObservableObject {
     /// Clicks on `action` nodes (`invoke`), and `escape` for a click on the
     /// popup's scrim. Keys are the host's to send (the key monitor).
     public let send: (RenderInput) -> Void
-    /// Overrides `theme.icons.mode` (`vestal render-file --icons`).
-    public let iconMode: String?
 
     /// Every handle by node id. Ids are unique; should one repeat,
     /// the first keeps it, as `RenderSnapshot.apply` finds the first match
     /// (root before popup).
     private var index: [String: NodeHandle] = [:]
 
-    public init(iconMode: String? = nil, send: @escaping (RenderInput) -> Void) {
-        self.iconMode = iconMode
+    public init(send: @escaping (RenderInput) -> Void) {
         self.send = send
         IconFonts.register()
     }
@@ -216,7 +220,7 @@ public final class RenderStore: ObservableObject {
         var rest = theme
         rest.backgroundParams = style.theme.backgroundParams
         if rest != style.theme || snapshot == nil {
-            style = RenderStyle(theme, iconMode: iconMode.flatMap(RenderIconMode.init(rawValue:)))
+            style = RenderStyle(theme)
         }
     }
 
@@ -235,10 +239,10 @@ public final class RenderStore: ObservableObject {
             register(node.id, handle)
         }
         handle.update(node: node, children: node.children.map { build($0) })
-        // A container whose first text came or went changes its ancestors'
-        // baselines.
+        // A first text or a click target that came or went changes what the
+        // ancestors hold.
         var ancestor = handle.parent
-        while let current = ancestor, current.refreshBaseline() { ancestor = current.parent }
+        while let current = ancestor, current.refresh() { ancestor = current.parent }
         return true
     }
 

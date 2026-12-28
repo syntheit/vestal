@@ -103,33 +103,9 @@ public enum StarterLibrary {
 public enum InitCommand {
     public typealias Output = ConfigCommands.Output
 
-    static let usage = "usage: vestal init [--starter <id>] [--list] [--print] [--force] [--path <file>]"
-
-    struct Options {
-        var starter: String?
-        var list = false
-        var print = false
-        var force = false
-        var path: String?
-        var directory: String?
-    }
-
-    static func parse(_ arguments: [String]) -> Result<Options, SourceError> {
-        var options = Options()
-        var rest = arguments[...]
-        while let argument = rest.popFirst() {
-            switch argument {
-            case "--list": options.list = true
-            case "--print": options.print = true
-            case "--force": options.force = true
-            case "--starter", "--path", "--starters":
-                guard let value = rest.popFirst() else { return .failure(SourceError("\(argument) needs a value")) }
-                if argument == "--starter" { options.starter = value } else if argument == "--path" { options.path = value } else { options.directory = value }
-            default: return .failure(SourceError("unknown argument '\(argument)'"))
-            }
-        }
-        return .success(options)
-    }
+    static let syntax = CommandSyntax(
+        usage: "usage: vestal init [--starter <id>] [--list] [--print] [--force] [--path <file>] [--starters <dir>]",
+        flags: ["list", "print", "force"], values: ["starter", "path", "starters"])
 
     /// The Home Manager line that does what `init` does for a file.
     public static func nixSnippet(_ id: String) -> String {
@@ -158,17 +134,14 @@ public enum InitCommand {
         now: Date = Date(),
         reload: () -> Void = {}
     ) -> Output {
-        let options: Options
-        switch parse(arguments) {
-        case .failure(let error): return Output(status: 2, stderr: "vestal: init: \(error.description)\n\(usage)\n")
-        case .success(let parsed): options = parsed
-        }
-        guard let directory = options.directory ?? StarterLibrary.locate(environment: environment) else {
+        let given: CommandArguments
+        do { given = try syntax.read(arguments) } catch { return syntax.failure(error, arguments) }
+        guard let directory = given["starters"] ?? StarterLibrary.locate(environment: environment) else {
             return Output(status: 4, stderr: "vestal: no starters directory found; set VESTAL_STARTERS_DIR\n")
         }
         let loaded = StarterLibrary.load(directory)
         let starters = loaded.starters
-        if options.list {
+        if given.has("list") {
             let width = starters.map { $0.id.count }.max() ?? 0
             let titleWidth = starters.map { $0.title.count }.max() ?? 0
             let lines = starters.map {
@@ -178,18 +151,17 @@ public enum InitCommand {
             return Output(status: 0, stdout: lines.joined(separator: "\n") + "\n")
         }
 
-        let id = options.starter ?? StarterLibrary.defaultID
+        let id = given["starter"] ?? StarterLibrary.defaultID
         guard let starter = starters.first(where: { $0.id == id }) else {
-            let close = DidYouMean.suggestions(for: id, among: starters.map(\.id))
-            return Output(status: 4, stderr: "vestal: no starter named \"\(id)\"" + (DidYouMean.phrase(close).map { "; \($0)" } ?? "")
-                          + "\n`vestal init --list` lists them.\n")
+            return .failure(CLIError("no starter named \"\(id)\"", suggestions: DidYouMean.suggestions(for: id, among: starters.map(\.id)),
+                                     more: "\n`vestal init --list` lists them."), code: "not-found", status: 4, json: false)
         }
         guard let config = FileManager.default.contents(atPath: starter.configPath) else {
             return Output(status: 1, stderr: "vestal: can't read \(starter.configPath)\n")
         }
-        if options.print { return Output(status: 0, stdout: String(decoding: config, as: UTF8.self)) }
+        if given.has("print") { return Output(status: 0, stdout: String(decoding: config, as: UTF8.self)) }
 
-        let target = CommandRunner.expandTilde(options.path ?? ConfigLoader.watchedPath(environment: environment, home: home), home: home)
+        let target = CommandRunner.expandTilde(given["path"] ?? ConfigLoader.watchedPath(environment: environment, home: home), home: home)
         if isNixLink(target) {
             return Output(status: 1, stderr: """
                 vestal: \(target) is managed by Nix (a link into /nix/store), so init leaves it alone.
@@ -203,7 +175,7 @@ public enum InitCommand {
         var backup: String?
         var mode: NSNumber?
         if ConfigLoader.entryExists(target) {
-            guard options.force else {
+            guard given.has("force") else {
                 return Output(status: 1, stderr: "vestal: \(target) exists; --force replaces it after copying it to \(target).bak-<timestamp>\n")
             }
             if (try? FileManager.default.destinationOfSymbolicLink(atPath: target)) != nil {
@@ -231,7 +203,7 @@ public enum InitCommand {
         } catch {
             return Output(status: 1, stderr: "vestal: can't write \(target): \(error.localizedDescription)\n")
         }
-        if options.path == nil { reload() }
+        if given["path"] == nil { reload() }
 
         var out = "Wrote the \(starter.title) starter to \(target)\n"
         if let backup { out += "The file it replaced is at \(backup)\n" }

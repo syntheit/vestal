@@ -21,6 +21,8 @@ public enum RenderJSON {
     }
 
     public static var decoder: JSONDecoder { JSONDecoder() }
+
+    static func tree(_ value: some Encodable) -> AnyJSON? { (try? encoder.encode(value)).flatMap(AnyJSON.decode) }
 }
 
 /// An entry of the snapshot's `views` list.

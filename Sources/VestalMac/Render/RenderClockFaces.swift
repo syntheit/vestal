@@ -24,6 +24,8 @@ final class RenderPulse: ObservableObject {
 
 struct AnalogDrawing: View {
     let analog: RenderNode.Analog
+    /// What VoiceOver says, before the time.
+    let name: String
     let style: RenderStyle
 
     @ObservedObject private var pulse = RenderPulse.shared
@@ -129,6 +131,8 @@ struct AnalogDrawing: View {
                              with: .color(hole))
             }
         }
+        .accessibilityElement()
+        .accessibilityLabel(name + String(format: " %d:%02d", time.hour, time.minute))
     }
 }
 

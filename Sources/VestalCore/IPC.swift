@@ -329,10 +329,12 @@ public struct IPCResponse: Codable, Equatable, Sendable {
     public var fetchedAt: Date?
     /// For `render` and `eval`: the sources they read that have no data.
     public var missing: [String]?
+    /// For `render`: the widgets not drawn because their source has no data.
+    public var hidden: [HiddenWidget]?
 
     public init(ok: Bool, error: String? = nil, status: IPCStatus? = nil, message: String? = nil,
                 code: String? = nil, sources: [IPCSourceInfo]? = nil, data: AnyJSON? = nil,
-                fetchedAt: Date? = nil, missing: [String]? = nil) {
+                fetchedAt: Date? = nil, missing: [String]? = nil, hidden: [HiddenWidget]? = nil) {
         self.ok = ok
         self.error = error
         self.status = status
@@ -342,6 +344,7 @@ public struct IPCResponse: Codable, Equatable, Sendable {
         self.data = data
         self.fetchedAt = fetchedAt
         self.missing = missing
+        self.hidden = hidden
     }
 
     /// `{"ok":true}`
@@ -939,17 +942,13 @@ public final class IPCServer: @unchecked Sendable {
         nextConnectionID += 1
         connections[connection.id] = connection
 
-        let reader = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        track(reader, of: connection)
-        reader.setEventHandler { self.readInput(connection) }
-        connection.reader = reader
+        connection.reader = source(of: connection) { self.readInput(connection) }
 
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.setEventHandler { self.deadlinePassed(connection) }
         timer.schedule(deadline: .now() + ioTimeout)
         connection.timer = timer
 
-        reader.resume()
         timer.resume()
     }
 
@@ -1066,11 +1065,7 @@ public final class IPCServer: @unchecked Sendable {
         let code = Posix.sendAll(connection.fd, connection.output, from: &connection.written)
         if code == EAGAIN {
             guard connection.writer == nil else { return }
-            let writer = DispatchSource.makeWriteSource(fileDescriptor: connection.fd, queue: queue)
-            track(writer, of: connection)
-            writer.setEventHandler { self.flush(connection) }
-            connection.writer = writer
-            writer.resume()
+            connection.writer = source(of: connection, writing: true) { self.flush(connection) }
             return
         }
         // Another code: the client left.
@@ -1182,12 +1177,13 @@ public final class IPCServer: @unchecked Sendable {
         flush(connection)
     }
 
-    /// Counts the sources watching a connection's descriptor. A descriptor
-    /// must not be closed (and its number reused) while a source still
-    /// watches it; cancellation completes in the cancel handler.
-    private func track(_ source: DispatchSourceProtocol, of connection: IPCConnection) {
+    /// Watches a connection's descriptor, and counts the sources that do: it
+    /// must not be closed (and its number reused) while one still watches it;
+    /// cancellation completes in the cancel handler.
+    private func source(of connection: IPCConnection, writing: Bool = false,
+                        ready: @escaping () -> Void) -> DispatchSourceProtocol {
         connection.openSources += 1
-        source.setCancelHandler {
+        return descriptorSource(connection.fd, writing: writing, queue: queue, ready: ready) {
             connection.openSources -= 1
             self.closeIfDone(connection)
         }
@@ -1221,8 +1217,8 @@ private final class IPCConnection: @unchecked Sendable {
     var input: [UInt8] = []
     var output: [UInt8] = []
     var written = 0
-    var reader: DispatchSourceRead?
-    var writer: DispatchSourceWrite?
+    var reader: DispatchSourceProtocol?
+    var writer: DispatchSourceProtocol?
     var timer: DispatchSourceTimer?
     var openSources = 0
     var fdClosed = false

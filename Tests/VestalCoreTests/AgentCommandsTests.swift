@@ -12,13 +12,10 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertEqual(CLI.parse(["subscribe", "--while-hidden"]), .command(.subscribe(["--while-hidden"])))
         XCTAssertEqual(CLI.parse(["capabilities", "--json"]), .command(.capabilities(["--json"])))
         XCTAssertEqual(CLI.parse(["screenshot", "/tmp/a.png"]), .command(.screenshot(["/tmp/a.png"])))
-        XCTAssertTrue(CLI.usage.contains("subscribe [--view <name>]"))
-        XCTAssertTrue(CLI.usage.contains("capabilities [--json]"))
-        XCTAssertTrue(CLI.usage.contains("screenshot <out.png>"))
     }
 
     func testSubscribeOptions() throws {
-        let options = try SubscribeCommand.parse(["--view", "focus", "--role", "ui", "--minor", "0", "--input"]).get()
+        let options = try SubscribeCommand.parse(["--view", "focus", "--role", "ui", "--minor", "0", "--input"])
         XCTAssertEqual(options.view, "focus")
         XCTAssertEqual(options.role, "ui")
         XCTAssertTrue(options.input)
@@ -26,7 +23,7 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertEqual(request.command, .subscribe)
         XCTAssertEqual(request.protocols, [1])
         XCTAssertEqual(request.control, true, "a view needs control")
-        XCTAssertNil(try? SubscribeCommand.parse(["--role", "admin"]).get())
+        XCTAssertNil(try? SubscribeCommand.parse(["--role", "admin"]))
         XCTAssertEqual(SubscribeCommand.run(["--bogus"], paths: ["/nonexistent/s.sock"], write: { _ in }).status, 2)
         XCTAssertEqual(SubscribeCommand.run([], paths: ["/nonexistent/s.sock"], write: { _ in }),
                        SubscribeCommand.Output(status: 1, stderr: "vestal: not running\n"))
@@ -110,8 +107,9 @@ final class AgentCommandsTests: XCTestCase {
     func testScreenshotOptions() throws {
         let options = try ScreenshotCommand.parse(["out.png", "--view", "main", "--size", "800x600", "--scale", "1",
                                                    "--background", "transparent", "--background-time", "3.5", "--frames", "f.json", "--data", "/d",
-                                                   "--at", "0", "--press", "h", "--json"]).get()
-        XCTAssertEqual(options.output, "out.png")
+                                                   "--at", "0", "--press", "h", "--json"])
+        XCTAssertEqual(options.png, FileManager.default.currentDirectoryPath + "/out.png")
+        XCTAssertEqual(options.frames, FileManager.default.currentDirectoryPath + "/f.json")
         XCTAssertEqual(options.render.view, "main")
         XCTAssertEqual(options.render.mode, .fixtures("/d"))
         XCTAssertEqual(options.render.press, ["h"])
@@ -119,27 +117,62 @@ final class AgentCommandsTests: XCTestCase {
         XCTAssertTrue(options.transparent)
         XCTAssertEqual(options.backgroundTime, 3.5)
         for bad in ["soon", "-1", "nan", "inf"] {
-            XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--background-time", bad]).get(), bad)
+            XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--background-time", bad]), bad)
         }
-        XCTAssertNil(try? ScreenshotCommand.parse([]).get())
-        XCTAssertNil(try? ScreenshotCommand.parse(["-"]).get(), "- needs --frames")
-        XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--size", "big"]).get())
-        XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--format", "json"]).get())
+        XCTAssertNil(try? ScreenshotCommand.parse([]))
+        XCTAssertNil(try? ScreenshotCommand.parse(["-"]), "- needs --frames")
+        XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--size", "big"]))
+        XCTAssertNil(try? ScreenshotCommand.parse(["a.png", "--format", "json"]))
     }
 
     func testScreenshotOnLinuxRefusesSizeOptions() {
         let output = ScreenshotCommand.run(["a.png", "--size", "800x600"], platform: SourcePlatform(),
                                            client: { _ in throw IPCError.notRunning(path: "/x") },
-                                           renderer: { _ in 0 }, fixedSize: false)
+                                           renderer: drawsNothing, fixedSize: false)
         XCTAssertEqual(output.status, 2)
         XCTAssertTrue(output.stderr.contains("macOS-only"), output.stderr)
     }
 
     func testScreenshotWithoutARendererExitsFive() {
         let output = ScreenshotCommand.run(["a.png"], platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "/x") },
-                                           renderer: nil, unsupported: "needs a Wayland session")
+                                           renderer: nil)
         XCTAssertEqual(output.status, 5)
-        XCTAssertTrue(output.stderr.contains("needs a Wayland session"), output.stderr)
+        XCTAssertTrue(output.stderr.contains("no renderer"), output.stderr)
+    }
+
+    func testAFailedScreenshotSaysWhyWithTheRenderersStatus() throws {
+        let config = try makeTemporaryDirectory().appendingPathComponent("config.json")
+        try Data(#"{"sources": {"gone": {"type": "file", "path": "/missing.json"}}, "widgets": {"w": {"type": "text", "source": "gone", "text": "x"}}, "views": {"main": {"children": ["w"]}}}"#.utf8).write(to: config)
+        let output = ScreenshotCommand.run(["a.png", "--config", config.path], platform: SourcePlatform(),
+                                           client: { _ in throw IPCError.notRunning(path: "/x") },
+                                           renderer: { _, _ in throw ScreenshotCommand.Failure("needs a Wayland session", status: 5) })
+        XCTAssertEqual(output.status, 5)
+        XCTAssertTrue(output.stderr.hasSuffix("vestal: screenshot: needs a Wayland session\n"), output.stderr)
+        XCTAssertTrue(output.stderr.contains("gone"), "the source without data too: " + output.stderr)
+    }
+
+    func testFramesThatCannotBeWrittenNameTheirPath() throws {
+        let directory = try makeTemporaryDirectory()
+        let config = directory.appendingPathComponent("config.json"), frames = directory.path + "/missing/f.json"
+        try Data(#"{"views": {"main": {"children": []}}}"#.utf8).write(to: config)
+        let output = ScreenshotCommand.run(["-", "--frames", frames, "--config", config.path], platform: SourcePlatform(),
+                                           client: { _ in throw IPCError.notRunning(path: "/x") }, renderer: drawsNothing)
+        XCTAssertEqual(output.status, 1)
+        XCTAssertTrue(output.stderr.contains("vestal: screenshot: could not write \(frames): "), output.stderr)
+    }
+
+    func testATooLargePictureIsAUsageError() {
+        for (arguments, tooLarge) in [(["--size", "8193x10"], true), (["--size", "8192x10"], false), (["--size", "8192x10", "--scale", "3"], true)] {
+            // The config is missing, which it says once it reads anything.
+            let output = ScreenshotCommand.run(["a.png", "--json", "--config", "/missing.json"] + arguments, platform: SourcePlatform(),
+                                               client: { _ in throw IPCError.notRunning(path: "/x") }, renderer: drawsNothing)
+            XCTAssertEqual(output.stderr.contains("at most 16384 pixels"), tooLarge, output.stderr)
+            XCTAssertEqual(output.stderr.contains("missing.json"), !tooLarge, output.stderr)
+            if tooLarge {
+                XCTAssertEqual(output.status, 2)
+                XCTAssertNotNil(try? AnyJSON.parse(Data(output.stderr.utf8)).get().objectValue?["error"], output.stderr)
+            }
+        }
     }
 
     func testStrictScreenshotExitsThreeOnAnyProblem() throws {
@@ -149,45 +182,40 @@ final class AgentCommandsTests: XCTestCase {
             for strict in [false, true] {
                 let output = ScreenshotCommand.run(["-", "--frames", config.path + ".frames", "--config", config.path] + (strict ? ["--strict"] : []),
                                                    platform: SourcePlatform(), client: { _ in throw IPCError.notRunning(path: "/x") },
-                                                   renderer: { _ in 0 }, fixedSize: false)
+                                                   renderer: drawsNothing, fixedSize: false)
                 XCTAssertEqual(output.status, strict ? status : 0, text + output.stderr)
             }
         }
     }
 
     func testScreenshotHandsTheRenderedModelToTheRenderer() throws {
-        let directory = NSTemporaryDirectory() + "shot-\(UUID().uuidString.prefix(8))"
-        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(atPath: directory) }
-        let config = Fixture.repository("examples/full.json").path
-        var seen: [String] = []
-        var model: RenderSnapshot?
+        let directory = try makeTemporaryDirectory().path
+        var drawn: (model: RenderSnapshot, options: ScreenshotCommand.Options)?
+        let frames = [RenderedFrame(id: "main", x: 0, y: 0, width: 100, height: 60, clipped: true, truncated: false)]
         let output = ScreenshotCommand.run(
-            [directory + "/a.png", "--config", config, "--data", Self.fixtures, "--at", "2026-09-27T14:03:22Z",
-             "--size", "100x50", "--scale", "2", "--background-time", "3.5", "--json"],
+            [directory + "/a.png", "--config", Fixture.repository("examples/full.json").path, "--data", Self.fixtures,
+             "--at", "2026-09-27T14:03:22Z", "--size", "100x50", "--scale", "2", "--background-time", "3.5",
+             "--frames", directory + "/f.json", "--json"],
             environment: ["TZ": "UTC"], platform: SourcePlatform(),
             client: { _ in throw IPCError.notRunning(path: "/x") },
-            renderer: { arguments in
-                seen = arguments
-                model = try? RenderJSON.decoder.decode(RenderSnapshot.self, from: Data(contentsOf: URL(fileURLWithPath: arguments[0])))
-                // A 200x100 PNG header, and a frames file with one clipped node.
-                var png: [UInt8] = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13]
-                png += Array("IHDR".utf8) + [0, 0, 0, 200, 0, 0, 0, 100]
-                let pngPath = arguments[arguments.firstIndex(of: "--screenshot")! + 1]
-                FileManager.default.createFile(atPath: pngPath, contents: Data(png))
-                let frames = arguments[arguments.firstIndex(of: "--frames")! + 1]
-                FileManager.default.createFile(atPath: frames, contents: Data(#"[{"id":"main","clipped":true,"truncated":false}]"#.utf8))
-                return 0
+            renderer: {
+                drawn = ($0, $1)
+                return ScreenshotCommand.Drawing(width: 100, height: 50, scale: 2, frames: frames)
             })
         XCTAssertEqual(output.status, 0, output.stderr)
-        XCTAssertTrue(seen.contains("--size") && seen.contains("100x50") && seen.contains("--scale"), "\(seen)")
-        XCTAssertEqual(Array(seen.suffix(4)), ["--at", "1790517802.0", "--background-time", "3.5"])
-        XCTAssertEqual(model?.root.id, "main")
+        XCTAssertEqual(drawn?.model.root.id, "main")
+        XCTAssertEqual(drawn?.options.png, directory + "/a.png")
+        XCTAssertEqual(drawn?.options.size?.0, 100)
+        XCTAssertEqual(drawn?.options.scale, 2)
+        XCTAssertEqual(drawn?.options.render.at, Date(timeIntervalSince1970: 1_790_517_802))
+        XCTAssertEqual(drawn?.options.backgroundTime, 3.5)
+        XCTAssertEqual(try RenderFile.load([RenderedFrame].self, directory + "/f.json"), frames)
         guard case .success(let report) = AnyJSON.parse(Data(output.stdout.utf8)), let top = report.objectValue else {
             return XCTFail(output.stdout)
         }
         XCTAssertEqual(top["path"], .string(directory + "/a.png"))
         XCTAssertEqual(top["width"], .int(100))
+        XCTAssertEqual(top["scale"], .int(2))
         XCTAssertEqual(top["clipped"], .int(1))
         XCTAssertEqual(top["truncated"], .int(0))
         XCTAssertTrue(output.stderr.contains("1 clipped"), output.stderr)

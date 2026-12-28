@@ -256,8 +256,10 @@ public final class Resident {
         await rendered(view: view, at: now, press: press)?.snapshot
     }
 
-    /// The same, with the sources it read that have no data.
-    private func rendered(view: String?, at now: Date, press: [String]) async -> (snapshot: RenderSnapshot, missing: [String])? {
+    /// The same, with the sources it read that have no data and the widgets
+    /// that hides.
+    private func rendered(view: String?, at now: Date, press: [String]) async
+        -> (snapshot: RenderSnapshot, missing: [String], hidden: [HiddenWidget])? {
         let model = RenderConfigModel(loaded: loaded)
         if let view, model.views[view] == nil { return nil }
         let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
@@ -268,7 +270,7 @@ public final class Resident {
             session.notices = notices
             let (snapshot, reads) = session.render(data: data, now: now, pressing: press,
                                                    readers: TreeReaders(model: model, actions: !press.isEmpty))
-            return (snapshot, data.missing(reads))
+            return (snapshot, data.missing(reads), session.hidden)
         }.value
     }
 
@@ -280,8 +282,9 @@ public final class Resident {
         let now = request.at.map { Date(timeIntervalSince1970: $0) } ?? Date()
         Task {
             let rendered = await rendered(view: request.view, at: now, press: request.press ?? [])
-            let json = rendered.flatMap { try? RenderJSON.encoder.encode($0.snapshot) }.flatMap(AnyJSON.decode)
-            reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json, missing: rendered?.missing))
+            let json = rendered.flatMap { RenderJSON.tree($0.snapshot) }
+            reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json,
+                              missing: rendered?.missing, hidden: rendered?.hidden))
         }
     }
 
@@ -291,7 +294,7 @@ public final class Resident {
         guard let expression = request.expression else { return reply(.failure("eval needs \"expr\"")) }
         let model = RenderConfigModel(loaded: loaded)
         if let source = request.source, !model.sourceNames.contains(source) {
-            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(source, among: Array(model.sourceNames)),
+            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSource(source, among: Array(model.sourceNames)).description,
                                      code: IPCResponse.notFound))
         }
         let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources), values = runtime.values
@@ -314,7 +317,7 @@ public final class Resident {
             return reply(.failure("fetch needs a source name"))
         }
         guard let source = runtime.source(name) else {
-            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSourceMessage(name, among: runtime.keys),
+            return reply(IPCResponse(ok: false, error: SourceCommands.unknownSource(name, among: runtime.keys).description,
                                      code: IPCResponse.notFound))
         }
         let raw = request.raw ?? false
@@ -428,8 +431,8 @@ public final class Resident {
 
     /// A failure reply for a view the config doesn't have (exit 4), or nil.
     private func unknownView(_ view: String?) -> IPCResponse? {
-        guard let view, let message = engine.unknownView(view) else { return nil }
-        return IPCResponse(ok: false, error: message, code: IPCResponse.notFound)
+        guard let view, let error = engine.unknownView(view) else { return nil }
+        return IPCResponse(ok: false, error: error.description, code: IPCResponse.notFound)
     }
 
     /// `.ok`, with the surface's notice and the new state when it has one:
@@ -476,7 +479,7 @@ public final class Resident {
         let gestureChanged = fresh.config.gesture != loaded.config.gesture
         loaded = fresh
         vestalLog("config reloaded from \(fresh.path ?? "the built-in defaults"): \(fresh.warnings.count) warnings")
-        for warning in fresh.warnings { vestalLog("config warning: \(warning)") }
+        for warning in fresh.runtimeWarnings { vestalLog("config warning: \(warning)") }
         runtime.apply(fresh.config)
         engine.apply(fresh)
         if hotkeyChanged || hotkeyProblem != nil { registerHotkey() }

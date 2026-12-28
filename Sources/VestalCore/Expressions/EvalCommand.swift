@@ -2,91 +2,62 @@ import Foundation
 
 // MARK: - vestal eval
 //
-//   vestal eval <expr> [--source <name> | --input <file|-> | --null-input] [--template]
-//                      [--config <path>] [--var <name>=<json>]... [--at <time>]
-//                      [--cached|--fetch|--data <dir>] [--json] [--allow-commands] [--no-network]
-//
 // Evaluates `expr` as a widget would: the vestal functions, the config's
 // `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the
 // source's data, or the input file. Prints each output as compact JSON on
 // its own line; `--template` reads the argument as a text field and prints
 // the string. A source without data is noted on stderr, as its null looks
 // like an answer. Exit: 0; 1 for a config that can't be read; 3 for a compile
-// or runtime error; 4 for an unknown source; 2 for usage.
+// or runtime error; 4 for an unknown source; 2 for usage. `--follow` asks the
+// running instance again and again, and prints the outputs when they change.
 
 public enum EvalCommand {
     public typealias Output = ConfigCommands.Output
 
     struct Options {
-        var expression: String?
+        var expression: String
         var source: String?
         var input: String?
-        var nullInput = false
-        var template = false
-        var configPath: String?
-        var variables: [String: JQValue] = [:]
-        var at: Date?
-        var mode = RenderCommands.DataMode.auto
-        var json = false
-        var allowCommands = false
-        var noNetwork = false
+        var template: Bool
+        var variables: [String: JQValue]
+        /// The seconds between two answers with `--follow`.
+        var every: TimeInterval?
+        /// `--config`, the data options, `--at` and `--json`.
+        var render: RenderCommands.Options
     }
 
-    static let usage = """
-        usage: vestal eval <expr> [--source <name> | --input <file|-> | --null-input] [--template]
-                          [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--json]
-        """
+    static let syntax = CommandSyntax(
+        usage: """
+            usage: vestal eval <expr> [--source <name> | --input <file|-> | --null-input | -n] [--template]
+                              [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>]
+                              [--allow-commands] [--no-network] [--json] [--follow [--every <duration>]]
+            """,
+        operands: 1, flags: ["null-input", "template", "cached", "fetch", "json", "allow-commands", "no-network", "follow"],
+        values: ["source", "input", "config", "var", "at", "data", "every"], short: ["-n": "null-input"], dashedOperands: true)
 
-    static func parse(_ arguments: [String]) -> Result<Options, SourceError> {
-        var options = Options()
-        var rest = arguments[...]
-        func value(_ flag: String) throws -> String {
-            guard let v = rest.popFirst() else { throw SourceError("\(flag) needs a value") }
-            return v
+    static func parse(_ arguments: [String]) throws(CLIError) -> Options {
+        let given = try syntax.read(arguments)
+        guard let expression = given.operands.first else { throw CLIError("give an expression") }
+        guard ["source", "input", "null-input"].filter(given.has).count <= 1 else {
+            throw CLIError("give one of --source, --input and --null-input")
         }
-        do {
-            while let argument = rest.popFirst() {
-                switch argument {
-                case "--source": options.source = try value(argument)
-                case "--input": options.input = try value(argument)
-                case "--null-input", "-n": options.nullInput = true
-                case "--template": options.template = true
-                case "--config": options.configPath = try value(argument)
-                case "--var":
-                    let binding = try value(argument)
-                    guard let eq = binding.firstIndex(of: "=") else { throw SourceError("--var takes <name>=<json>") }
-                    let name = String(binding[..<eq])
-                    let text = String(binding[binding.index(after: eq)...])
-                    let parsed = (try? JQValue.parse(text)) ?? .string(text)
-                    options.variables[name.hasPrefix("$") ? String(name.dropFirst()) : name] = parsed
-                case "--at":
-                    let text = try value(argument)
-                    guard let date = RenderCommands.parseTime(text) else { throw SourceError("--at: not a time: '\(text)'") }
-                    options.at = date
-                case "--cached": options.mode = .cached
-                case "--fetch": options.mode = .fetch
-                case "--data": options.mode = .fixtures(try value(argument))
-                case "--json": options.json = true
-                case "--allow-commands": options.allowCommands = true
-                case "--no-network": options.noNetwork = true
-                case "--":
-                    if let expression = rest.popFirst() { options.expression = expression }
-                default:
-                    guard options.expression == nil, !argument.hasPrefix("--") || argument == "-" else {
-                        throw SourceError("unknown argument '\(argument)'")
-                    }
-                    options.expression = argument
-                }
+        var variables: [String: JQValue] = [:]
+        for binding in given.all("var") {
+            guard let equals = binding.firstIndex(of: "=") else { throw CLIError("--var takes <name>=<json>") }
+            let name = binding[..<equals], text = String(binding[binding.index(after: equals)...])
+            variables[String(name.hasPrefix("$") ? name.dropFirst() : name)] = (try? JQValue.parse(text)) ?? .string(text)
+        }
+        var every = try given.value("every", "a duration such as 5s", ConfigDuration.seconds)
+        if given.has("follow") {
+            if let other = ["input", "var", "config", "at", "cached", "fetch", "data"].first(where: given.has) {
+                throw CLIError("--follow asks the running vestal, so it can't go with --\(other)")
             }
-        } catch let error as SourceError {
-            return .failure(error)
-        } catch {
-            return .failure(SourceError("\(error)"))
+            every = every ?? 5
+        } else if every != nil {
+            throw CLIError("--every goes with --follow")
         }
-        guard options.expression != nil else { return .failure(SourceError("give an expression")) }
-        let inputs = [options.source != nil, options.input != nil, options.nullInput].filter { $0 }.count
-        guard inputs <= 1 else { return .failure(SourceError("give one of --source, --input and --null-input")) }
-        return .success(options)
+        return Options(expression: expression, source: given["source"], input: given["input"], template: given.has("template"),
+                       variables: variables, every: every, render: try RenderCommands.Options(given))
     }
 
     public static func run(
@@ -96,39 +67,42 @@ public enum EvalCommand {
         platform: SourcePlatform,
         client: SourceCommands.Client,
         cache: SnapshotCache = SnapshotCache(),
-        stdin: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() }
+        stdin: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() },
+        write: (Output) -> Void = CLI.write,
+        pause: (TimeInterval) -> Bool = { Thread.sleep(forTimeInterval: $0); return true }
     ) -> Output {
         let options: Options
-        switch parse(arguments) {
-        case .failure(let error):
-            return Output(status: 2, stderr: "vestal: \(error.description)\n\(usage)\n")
-        case .success(let parsed):
-            options = parsed
-        }
-        let expression = options.expression!
+        do { options = try parse(arguments) } catch { return syntax.failure(error, arguments) }
+        let expression = options.expression
         let loaded: LoadedConfig
-        switch SourceCommands.load(options.configPath, environment: environment, home: home) {
+        switch SourceCommands.load(options.render.configPath, environment: environment, home: home) {
         case .failure(let error): return failure(error.description, kind: "config", status: 1, options: options)
         case .success(let config): loaded = config
         }
         let model = RenderConfigModel(loaded: loaded)
-        let now = options.at ?? Date()
+        let now = options.render.at ?? Date()
 
         // The data: the named source and every source the expression reads.
         if let source = options.source, !model.sourceNames.contains(source) {
-            return failure(SourceCommands.unknownSourceMessage(source, among: Array(model.sourceNames)),
+            return failure(SourceCommands.unknownSource(source, among: Array(model.sourceNames)).description,
                            kind: "not-found", status: 4, options: options)
         }
-        if let problem = options.mode.problem { return failure(problem, kind: "data", status: 1, options: options) }
+        if let problem = options.render.mode.problem { return failure(problem, kind: "data", status: 1, options: options) }
         let names = Self.names(expression, source: options.source, model: model)
-        let target = SourceCommands.target(options.configPath, environment: environment, home: home, client: client)
-        if target.instance, options.mode == .auto, options.input == nil, options.variables.isEmpty,
+        if let every = options.every {
+            let hidden = names.filter { loaded.config.sources[$0]?.when == "visible" }.sorted().joined(separator: ", ")
+            let note = hidden.isEmpty ? "" : "vestal: fetched only while the dashboard is shown: \(hidden). To follow it at all times, "
+                + "add a copy to `sources` with \"when\": \"always\" and name that (`vestal docs cli`)\n"
+            return follow(options, every: every, note: note, client: client, write: write, pause: pause)
+        }
+        let target = SourceCommands.target(options.render.configPath, environment: environment, home: home, client: client)
+        if target.instance, options.render.mode == .auto, options.input == nil, options.variables.isEmpty,
            environment["VESTAL_LOCALE", default: ""].isEmpty,
-           let result = remote(options, client: client) {
+           let result = remote(options, fetching: !options.render.noNetwork, client: client) {
             return present(result, expression: expression, options: options)
         }
-        let loader = RenderLoader(model: model, mode: options.mode, platform: platform, cache: cache,
-                                  allowCommands: !target.draft || options.allowCommands, allowNetwork: !options.noNetwork,
+        let loader = RenderLoader(model: model, mode: options.render.mode, platform: platform, cache: cache,
+                                  allowCommands: !target.draft || options.render.allowCommands, allowNetwork: !options.render.noNetwork,
                                   now: now, secrets: loaded.config.secrets, environment: environment, home: home)
 
         var input: JQValue = .null
@@ -151,14 +125,42 @@ public enum EvalCommand {
                        expression: expression, options: options)
     }
 
-    /// Asks the running instance (its data, its permissions); nil when none
-    /// answers.
-    static func remote(_ options: Options, client: SourceCommands.Client) -> AnyJSON? {
+    /// Writes the outputs, and what is wrong, each time they differ from the
+    /// last ones, until `pause` returns false (or Ctrl-C). It waits for an
+    /// instance that isn't running. A mistake in the expression, or an unknown
+    /// source, ends it only before the first outputs: later the config may be
+    /// in the middle of an edit.
+    private static func follow(_ options: Options, every: TimeInterval, note: String, client: SourceCommands.Client,
+                               write: (Output) -> Void, pause: (TimeInterval) -> Bool) -> Output {
+        // systemd starts services with SIGPIPE ignored: a reader that is gone would crash the write.
+        signal(SIGPIPE, SIG_DFL)
+        var note = note, last = Output(status: 0)
+        // A source without data is fetched once, not at every turn.
+        var complete = true
+        repeat {
+            var next = Output(status: 1, stderr: "vestal: no answer from vestal; waiting for it\n")
+            if let result = remote(options, fetching: complete && !options.render.noNetwork, client: client) {
+                next = present(result, expression: options.expression, options: options)
+                let kind = result.objectValue?["error"]?.objectValue?["kind"]?.stringValue
+                if last.stdout.isEmpty, kind == "compile" || kind == "not-found" { return next }
+                complete = result.objectValue?["warnings"] == nil
+            }
+            if next.stdout.isEmpty { next.stdout = last.stdout }
+            write(Output(status: 0, stdout: next.stdout == last.stdout ? "" : next.stdout,
+                         stderr: note + (next.stderr == last.stderr ? "" : next.stderr)))
+            (note, last) = ("", next)
+        } while pause(every)
+        return Output(status: 0)
+    }
+
+    /// Asks the running instance (its data, its permissions), which may fetch
+    /// what it lacks; nil when none answers.
+    static func remote(_ options: Options, fetching: Bool, client: SourceCommands.Client) -> AnyJSON? {
         var request = IPCRequest(.eval, source: options.source)
         request.expression = options.expression
         request.template = options.template ? true : nil
-        request.at = options.at?.timeIntervalSince1970
-        guard let (response, missing) = SourceCommands.ask(request, timeout: 10, fetching: !options.noNetwork, client: client) else { return nil }
+        request.at = options.render.at?.timeIntervalSince1970
+        guard let (response, missing) = SourceCommands.ask(request, timeout: 10, fetching: fetching, client: client) else { return nil }
         if response.ok, let data = response.data {
             guard case .object(var object) = data, let warnings = object["warnings"]?.arrayValue else { return data }
             // The instance doesn't know why the fetches made for it failed.
@@ -199,7 +201,7 @@ public enum EvalCommand {
         guard !missing.isEmpty, case .object(var object) = result else { return result }
         object["warnings"] = .array(missing.map { name in
             guard model.sourceNames.contains(name) else {
-                return .string(SourceCommands.unknownSourceMessage(name, among: Array(model.sourceNames)))
+                return .string(SourceCommands.unknownSource(name, among: Array(model.sourceNames)).description)
             }
             let error = data.metas[name]?.anyJSON.objectValue?["error"]?.stringValue
             return .string("\(name): \(data.problems[name]?.message ?? reasons[name] ?? error ?? "no data yet")")
@@ -265,7 +267,7 @@ public enum EvalCommand {
         let error = object["ok"] == .bool(true) ? nil : object["error"]?.objectValue ?? [:]
         let kind = error?["kind"]?.stringValue
         let status: Int32 = error == nil ? 0 : kind == "not-found" ? 4 : 3
-        if options.json { return Output(status: status, stdout: result.canonicalText() + "\n") }
+        if options.render.json { return Output(status: status, stdout: result.canonicalText() + "\n") }
         let notes = (object["warnings"]?.arrayValue ?? []).compactMap(\.stringValue).map { "vestal: \($0)\n" }.joined()
         guard let error else {
             let outputs = object["outputs"]?.arrayValue ?? []
@@ -298,7 +300,7 @@ public enum EvalCommand {
     }
 
     static func failure(_ message: String, kind: String, status: Int32, options: Options) -> Output {
-        if options.json {
+        if options.render.json {
             return Output(status: status, stdout: AnyJSON.object([
                 "ok": .bool(false), "error": .object(["kind": .string(kind), "message": .string(message)]),
             ]).canonicalText() + "\n")

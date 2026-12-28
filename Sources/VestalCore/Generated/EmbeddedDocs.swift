@@ -311,7 +311,7 @@ diagnostics: 0
 - `--view <name>` renders another view; `--press <key>` presses keys first (switch views, open popups; nothing is run).
 - `--data <dir>` renders from fixture files (`<dir>/<source>.json`) instead of live data, to test states you can't produce: a CPU at 95%, an empty list, a failed source (`<dir>/<source>.error`). `--at <time>` freezes the clock.
 - Anything but `diagnostics: 0` is a problem: an expression that failed at runtime, an unknown icon or color. `--strict` exits 3 on any.
-- A line on stderr such as `vestal: prs: not loaded (draft: pass --allow-commands)` names a source that had no data: its widgets are missing from the outline, which `diagnostics: 0` doesn't tell.
+- A line such as `hidden: main/reviews, source prs: not loaded (draft: pass --allow-commands)`, before the diagnostics, names a widget left out because its source has no data. It is not a diagnostic, so look for these lines too.
 
 To see what a key does, without running anything: `vestal press <key> --dry-run --config /tmp/vestal-draft.json` prints its binding (widget, view or global) and each effect (`run [argv]`, `open <url>`, `show view …`). `vestal press <key>` sends it to the running dashboard for real.
 
@@ -331,7 +331,7 @@ resolved
 …
 ```
 
-It shows the template chain, the source and its `$meta` (did the fetch work?), each `vars` value, the `when` result, and the fields as written and as resolved. A widget whose source never loaded is hidden, not an error.
+It shows the template chain, the source and its `$meta` (did the fetch work?), each `vars` value, the `when` result, and the fields as written and as resolved, for a widget anywhere in the view or a node id from `render`. `stopped at` says why it isn't drawn: no data, its `when`, the hidden widget it is in, or that it is only in another view. A widget whose source never loaded is hidden, not an error.
 
 ### Step 7: look at it
 
@@ -342,7 +342,7 @@ $ vestal screenshot /tmp/vestal.png --config /tmp/vestal-draft.json --json
 {"clipped":0,"diagnostics":0,"frames":null,"height":982,"path":"/tmp/vestal.png","scale":2,"truncated":0,"width":1512}
 ```
 
-Then open `/tmp/vestal.png` with your image-viewing tool and look: alignment, crowding, colors, anything cut off. `--frames` writes every node's frame, with `clipped: true` on nodes cut off at the bottom of the screen (vestal never scrolls; on Linux a view that is too tall shrinks first, to 70% at most) and `truncated: true` on texts cut by `lines`: check those without reading pixels. It takes the same `--view`, `--press`, `--data` and `--at` as `render`, plus `--size <w>x<h>`, `--scale` and `--background` on macOS (on Linux the PNG is the screen as the GTK UI draws it, in pixels). The desktop blur is never captured; the aurora or library background is, frozen at `--background-time` seconds (14 by default). It draws with the real UI code: SwiftUI on macOS, GTK on Linux (which needs a Wayland session; exit 5 without one: rely on `render` then).
+Then open `/tmp/vestal.png` with your image-viewing tool and look: alignment, crowding, colors, anything cut off. `--frames` writes every node's frame, with `clipped: true` on nodes cut off at the bottom of the screen (vestal never scrolls; a view that is too tall shrinks first, to 70% at most) and `truncated: true` on texts cut by `lines`: check those without reading pixels. It takes the same `--view`, `--press`, `--data` and `--at` as `render`, plus `--size <w>x<h>`, `--scale` and `--background` on macOS (on Linux the PNG is the screen as the GTK UI draws it, in pixels). The desktop blur is never captured; the aurora or library background is, frozen at `--background-time` seconds (14 by default). It draws with the real UI code: SwiftUI on macOS, GTK on Linux (which needs a Wayland session; exit 5 without one: rely on `render` then).
 
 ### Step 8: iterate and deploy
 
@@ -392,9 +392,9 @@ Common mistakes:
 | `unknown function 'rates'` | A path in a new field needs a leading dot: `.rates.EUR`. |
 | Text shows `\(` or a JSON parse error | Use `{{ }}` in text fields, not jq's `"\(…)"`. |
 | `fmt_time(…; .tz)` is wrong or fails | Arguments see the piped input; use `$item.tz`, or `.tz as $z \| now \| fmt_time("HH:mm"; $z)`. |
-| The widget never appears | `vestal explain <key>`: usually its source has no data (a draft `command` source needs `--allow-commands`), or `when` is false, or its key isn't in the view's `children`. |
+| The widget never appears | A `hidden:` line of `vestal render`, or `stopped at` in `vestal explain <key>`: usually its source has no data (a draft `command` source needs `--allow-commands`), or `when` is false, or its key isn't in the view's `children`. |
 | Every default widget vanished | You wrote `views.main.children` without them: lists replace. |
-| Rows cut off at the bottom, or everything smaller than usual (Linux) | The view is taller than the screen, and vestal doesn't scroll. Lower `limit`; `screenshot --frames` shows `clipped`. |
+| Rows cut off at the bottom, or everything smaller than usual | The view is taller than the screen, and vestal doesn't scroll. Lower `limit`; `screenshot --frames` shows `clipped`. |
 | `optimistic` uses `\|=` | Not in the subset: return new data, `. + {exists: (.exists \| not)}`. |
 | The whole list redraws every refresh | Give `rowId` a real id (`.id`, `.url`). |
 | A value is `false` but `//` picks the fallback | jq's `//` treats `false` like `null`: `if . == null then … else . end`. |
@@ -1066,7 +1066,7 @@ Both sources give the same shape:
         "cli": #"""
 # The vestal command
 
-Every command below runs headlessly, on macOS and Linux, unless noted. Those that produce data take `--json`.
+Every command below runs headlessly, on macOS and Linux, unless noted. Those that produce data take `--json`. `vestal <command> --help` (or `vestal help <command>`) prints a command's arguments.
 
 ## Exit codes
 
@@ -1081,7 +1081,9 @@ The same for every command:
 | 4 | Not found: an unknown source, view, docs topic or icon. A did-you-mean goes to stderr. |
 | 5 | Not supported here, such as `screenshot` with no way to draw. |
 
-With `--json`, a usage or lookup error goes to stderr as `{"error": {"code": "...", "message": "...", "suggestion": "..."}}`. `--` ends the options: `vestal check-config -- --odd-name.json` reads that file.
+With `--json`, a usage or lookup error (exit 2 or 4) goes to stderr as `{"error": {"code": "...", "message": "...", "suggestion": "..."}}`; `suggestion` is the closest name, when there is one. `eval` is the exception: with `--json` an unknown source or a failed expression is on stdout (below).
+
+An option's value follows it or an `=`: `--view main`, `--view=main`. A mistyped option gets a did-you-mean. `--` ends the options: `vestal check-config -- --odd-name.json` reads that file.
 
 ## Common options
 
@@ -1133,9 +1135,9 @@ Fetches a source now and prints its data, after `transform`, as pretty JSON with
 
 ## Writing a config
 
-`vestal check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]`
+`vestal check-config [path|-] [--config <path>] [--json] [--strict] [--platform macos|linux|all] [--commands]`
 
-Checks a config file (default: the one vestal loads; `-` reads stdin) after merging, template expansion and the legacy adapter: unknown keys, types, sources, templates, views, widgets, colors and icons (each with a did-you-mean), type mismatches, bad durations and keys, key conflicts, template parameters, expressions that don't compile (with the position), unknown functions and variables, `sf:` icons outside `platform.macos`, literal-looking tokens. It prints `<file>: ok`, or one line per finding with its JSON path, and under it a line with the RFC 6901 pointer into your file, the line and column, and a did-you-mean. Exit 0 when the file is usable (warnings included), 1 when it can't be read or parsed, 2 for bad usage, 3 with error findings or, with `--strict`, any warning.
+Checks a config file (default: the one vestal loads; `-` reads stdin) after merging, template expansion and the legacy adapter: unknown keys, types, sources, templates, views, widgets, colors and icons (each with a did-you-mean), type mismatches, bad durations and keys, key conflicts, sources, views and media commands that an action names, template definitions and parameters, the items of presets' lists, expressions that don't compile (with the position), unknown functions and variables, `sf:` icons outside `platform.macos`, literal-looking tokens. It prints `<file>: ok`, or one line per finding with its JSON path, and under it a line with the RFC 6901 pointer into your file, the line and column, and a did-you-mean. Exit 0 when the file is usable (warnings included), 1 when it can't be read or parsed, 2 for bad usage, 3 with error findings or, with `--strict`, any warning.
 
 - `--json`: `{"file", "status", "counts": {"error", "warning", "info"}, "diagnostics": [...]}`. Each diagnostic has `severity`, `code`, `pointer`, `layer` (`user`, `platform.macos`, `platform.linux` or `defaults`), `message`, and where they apply `suggestion` (the best) and `suggestions` (up to 3), `expected` and `found`, `line` and `column`, `exprOffset`, and `platform` (for a finding only the other OS's block causes).
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
@@ -1150,37 +1152,57 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 
 Severities: error (that part won't work; the rest still runs), warning (ignored or defaulted), info (advice, such as `legacy` notes about linked widgets).
 
-`vestal print-config [path|-] [--origins | --expanded | --templates]`
+`vestal print-config [path|-] [--config <path>] [--origins | --expanded | --templates]`
 
 The effective config: all layers merged, as pretty JSON with sorted keys. `--origins` prints each value as `pointer  value  layer`, showing which layer won. `--expanded` shows the config after template expansion and the legacy adapter, which is how you learn what a preset becomes. `--templates` prints every template, built-ins included.
 
 `vestal schema [--config <path>] [--out <file>]`
 
-The JSON Schema (draft 2020-12, `$id` `urn:vestal:config:1`) of the config. Every key has a description, its default, examples, `x-vestal-kind` (`expr`, `text` or `literal`) and `x-vestal-since`. Widgets and sources are a `oneOf` on `type`. `--config` adds that config's own templates as types. `--out` writes it to a file.
+The JSON Schema (draft 2020-12, `$id` `urn:vestal:config:1`) of the config. Every key has a description, its default, examples and `x-vestal-kind` (`expr`, `text` or `literal`). Widgets and sources are a `oneOf` on `type`. The keys that types share are written once, in `widgetCommon` and `sourceCommon`, and each type refers to them with `$ref`. `--config` adds that config's own templates as types. `--out` writes it to a file.
 
-`vestal eval <expr> [--source <name> | --input <file|-> | --null-input] [--template] [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--allow-commands] [--no-network] [--json]`
+`vestal eval <expr> [--source <name> | --input <file|-> | --null-input | -n] [--template] [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--allow-commands] [--no-network] [--json] [--follow [--every <duration>]]`
 
-Evaluates a jq expression exactly as a widget would: the vestal functions, the config's `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the source's data (`--source`), a file (`--input`), or `null` (`--null-input`, `-n`). Prints each output as compact JSON on its own line. `--template` reads the argument as a text field with `{{ }}` holes and prints the string. `--var` binds `$name`. `--json`: `{"ok": true, "outputs": [...]}` or `{"ok": false, "error": {"kind", "code", "offset", "message", "suggestion"}}`. A source it reads that has no data gives `null`, with the reason on stderr (`vestal: zpool: not loaded (draft: pass --allow-commands)`), or with `--json` in a `warnings` list; the exit code stays the same. Exit 3 for a compile or runtime error (with a caret under the position), 4 for an unknown source.
+Evaluates a jq expression exactly as a widget would: the vestal functions, the config's `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the source's data (`--source`), a file (`--input`), or `null` (`--null-input`, `-n`). Prints each output as compact JSON on its own line. `--template` reads the argument as a text field with `{{ }}` holes and prints the string. `--var` binds `$name`. `--json`: `{"ok": true, "outputs": [...]}` or `{"ok": false, "error": {"kind", "code", "message", "offset", "suggestion"}}`. A source it reads that has no data gives `null`, with the reason on stderr (`vestal: zpool: not loaded (draft: pass --allow-commands)`), or with `--json` in a `warnings` list; the exit code stays the same. Exit 3 for a compile or runtime error (with a caret under the position), 4 for an unknown source.
+
+`--follow` stays running until Ctrl-C and prints the outputs again each time they change, for a status bar or a script. It asks the running vestal every 5 s, or `--every` (at least `1s`), waits for it when it isn't running, and goes on after a restart. It reads only the data that vestal has: how fresh a value is depends on the source's `refresh`. A source with `when: visible`, such as the built-in `system`, is fetched only while the dashboard is shown, and `--follow` says so on stderr. To follow it at all times, define a copy of your own with `"when": "always"`:
+
+```json
+{ "sources": { "stats": { "type": "system", "when": "always", "refresh": "5s" } } }
+```
+
+A built-in source that no view uses, such as `weather` after you took its widget out, isn't refreshed either, and there is no note about that: define a copy of it too.
+
+A Waybar module with the CPU from `stats`, and a `class` for its color in Waybar's `style.css`:
+
+```jsonc
+"custom/cpu": {
+  "exec": "vestal eval '.cpu.percent | {text: \"CPU \\(round)%\", class: step([[0, \"good\"], [70, \"warn\"], [90, \"bad\"]])}' --source stats --follow",
+  "return-type": "json",
+  "restart-interval": 10
+}
+```
+
+With `--template` instead of an object, and without `return-type`, the module is only a text. An error while the value is computed goes to stderr and the last line stays (with `--json` it is printed as a line, like any other answer); a mistake in the expression or an unknown source ends the command at the start, as without `--follow`. `--input`, `--var`, `--config`, `--at` and the data options don't go with it.
 
 ## Seeing the result
 
-`vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]`
+`vestal render [path|-] [--config <path>] [--format tree|json|text] [--json] [--view <name>] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]`
 
-Builds the render model and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
+Builds the render model and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. `tree` ends with a line for each widget left out because its source has no data (`hidden: main/news, source hn: no data yet`), then `diagnostics: N` and the diagnostics; `text` has both on stderr, and `json` has `hidden`, a list of `{"id", "source", "reason"}`, besides the snapshot's own `diagnostics`. A widget hidden by its `when` is not listed, and `hidden` ones don't count for `--strict`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
 
 `--record <dir>` also keeps the data as fixtures for `--data`. It fetches every source the render reads, in this process, and writes them as they were before `transform`, with each failed fetch's error and the recorded histories. `<dir>` must not exist yet; only you can open it (0700, files 0600). The values of the config's `secrets` are replaced by `<secret>`, but the files hold your real data: read them before you share them. It ends with the `--data` and `--at` that render the same again; a history's samples come back evenly spaced.
 
-`vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
+`vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>] [--allow-commands] [--no-network] [--timeout <duration>]`
 
-Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics. A node id inside a widget (a list row) adds that node and its scope. An unknown view exits 4.
+Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics, all as in the render. The widget may be anywhere in the view; when it is drawn several times (in a list's rows), this is the first and `places` says how many. For one that isn't drawn, `stopped at` says why: no data, its `when`, the hidden widget it is in, or the views that do have it. A node id (a list row, or one from `render`) explains that node and the innermost widget around it. An unknown view exits 4.
 
 ## Keys
 
-`vestal press <key> --dry-run [--json] [--view <name>] [--press <key>]... [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>]`
+`vestal press <key> --dry-run [--json] [--view <name>] [--press <key>]... [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--allow-commands] [--no-network] [--timeout <duration>]`
 
-Says what a key is bound to and what it would do, without running anything and without an instance: the binding's level (`reserved`, `popup`, `widget` with its node id, `view`, `global`, `view-key`, `tab`), the action as written, and each effect (`run [argv]…`, `open <url>`, `copy "…"`, `refresh …`, `media …`, `audio …`, `hide the dashboard`, `show view …`, `open a popup`). `--press` presses keys first (open a popup, switch views). Exit 1 when the key is unbound.
+Says what a key is bound to and what it would do, without running anything and without an instance: the binding's level (`reserved`, `popup`, `widget` with its node id, `view`, `global`, `view-key`, `tab`, `page`, `select` for `up`, `down` and `enter`, `help` for `?`), the action as written, and each effect (`run [argv]…`, `open <url>`, `copy "…"`, `refresh …`, `media …`, `audio …`, `hide the dashboard`, `show view …`, `select <node id>`, `open a popup`). `--press` presses keys first (open a popup, switch views). `command` sources don't run either, not even with `--allow-commands`. Exit 1 when the key is unbound.
 
-`vestal screenshot <out.png|-> [--view <name>] [--press <key>]... [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--size <w>x<h>] [--scale <n>] [--background solid|transparent] [--frames <file.json>] [--json] [--strict] [--background-time <seconds>]`
+`vestal screenshot <out.png|-> [--view <name>] [--press <key>]... [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--size <w>x<h>] [--scale <n>] [--background solid|transparent] [--background-time <seconds>] [--frames <file.json>] [--json] [--strict] [--allow-commands] [--no-network] [--timeout <duration>]`
 
 The same render as `vestal render`, drawn by the dashboard's own renderer. macOS: offscreen with the SwiftUI renderer, into a PNG. It needs no window, no running instance and no screen-recording permission, and shows nothing. The data is `vestal render`'s. The desktop blur can't be captured: the background is the palette's `bg`, or transparent; the aurora (the default `theme.background`) and a background of the library (`mesh`, `sky`, ...) are drawn over it, frozen at `--background-time` seconds (default 14), with `sky` at the hour of `--at`. When that background can't be drawn (no Metal), the command fails; `--background transparent` leaves it out. `--size` defaults to the main screen in points, `--scale` to 2. `--frames` also writes every node's frame with `clipped` and `truncated` flags (`-` as the PNG path writes only the frames). It prints the path, or with `--json` `{"path", "width", "height", "scale", "clipped", "truncated"}`. Linux: the same, drawn offscreen by the GTK UI: by the running dashboard when one answers (from any shell, SSH included; while it is hidden nothing appears on screen, and while it is shown the model is drawn in place for a moment, without the desktop behind it), else by this process, which needs a Wayland session (exit 5 without one) and shows nothing either: its window is transparent, takes no clicks and, on a compositor with layer-shell, no keyboard. Either way it draws the screen as it is, so `--size`, `--scale` and `--background` are macOS-only (exit 2) and the reported size is the PNG's in pixels (scale 1). With the same `--data`, `--at` and `--background-time`, the PNG is the same every time.
 
@@ -1190,9 +1212,9 @@ Draws every sample (`vestal docs samples`) as `vestal screenshot` would, from th
 
 ## Starting a config
 
-`vestal init [--starter <id>] [--list] [--print] [--force] [--path <file>]`
+`vestal init [--starter <id>] [--list] [--print] [--force] [--path <file>] [--starters <dir>]`
 
-Writes a starter dashboard's config (`vestal docs starters`) to the config path: `$VESTAL_CONFIG`, else `$XDG_CONFIG_HOME/vestal/config.json`, else `~/.config/vestal/config.json`; `--path` names another file. Without `--starter` it writes `default`. A running vestal switches to it at once, unless you gave `--path`. It prints what you must provide (a login, coordinates, a token) and how to edit the result with your agent (`vestal docs agents`). `--list` prints each starter's id, title and pitch; `--print` prints the config and writes nothing. An existing file is not replaced unless `--force`, which first copies it to `<file>.bak-<timestamp>`. A config that is a link into `/nix/store` is never touched: `init` prints `programs.vestal.starter = "<id>";` instead. Exit 4 for an unknown starter (with a did-you-mean), 1 when it refuses or can't write.
+Writes a starter dashboard's config (`vestal docs starters`) to the config path: `$VESTAL_CONFIG`, else `$XDG_CONFIG_HOME/vestal/config.json`, else `~/.config/vestal/config.json`; `--path` names another file. Without `--starter` it writes `default`. A running vestal switches to it at once, unless you gave `--path`. It prints what you must provide (a login, coordinates, a token) and how to edit the result with your agent (`vestal docs agents`). `--list` prints each starter's id, title and pitch; `--print` prints the config and writes nothing. `--starters` reads the starters from another folder. An existing file is not replaced unless `--force`, which first copies it to `<file>.bak-<timestamp>`. A config that is a link into `/nix/store` is never touched: `init` prints `programs.vestal.starter = "<id>";` instead. Exit 4 for an unknown starter (with a did-you-mean), 1 when it refuses or can't write.
 
 ## Documentation
 
@@ -1210,13 +1232,15 @@ Searches the bundled icon set (Phosphor, `regular` and `fill`): `name  weights  
 |---|---|
 | `vestal claude-statusline [--then <command...>]` | Retired: prints a notice. With `--then` it runs that command in its place, for a Claude Code `statusLine` that still chains one. See `vestal docs ai-usage`. |
 | `vestal version` | The version and build. |
-| `vestal help` | The usage. |
+| `vestal help [command]` | The commands, or the arguments of one. |
 
 """#,
         "config": #"""
 # The config file
 
 One JSON file drives vestal on macOS and Linux. `vestal schema` prints its JSON Schema; `vestal check-config` checks a file against it and against the rules below. The key tables after this text are generated from the same registry.
+
+For completion and errors in an editor, run `vestal schema --out ~/.config/vestal/vestal.schema.json` (again after an update; with `--config <file>` it knows your templates too) and start the config with `"$schema": "./vestal.schema.json"`. vestal ignores that key.
 
 The other topics go deeper: `sources`, `widgets`, `expressions`, `functions`, `templates`, `presets`, `styling`, `icons`, `views`, `keys`, `actions`. Under Home Manager, the same JSON is `programs.vestal.settings` (`vestal docs agents` shows the patterns).
 
@@ -1633,7 +1657,7 @@ These names are reserved: a template parameter or a `vars` entry may not use `va
 - jq expressions produce streams. A scalar field takes the first output. `items` collects all outputs into an array, and when the only output is an array it uses that array, so `".items"` and `".items[]"` both work.
 - `null` is quiet. A `{{ }}` hole that is `null` inserts nothing. A `value` that is `null` shows the widget's `placeholder` (default `–`) and draws empty bars, rings and sparklines. `when` hides the widget on `null` and `false`.
 - A runtime error (for example `tonumber` on `"n/a"`) never stops rendering: that field behaves as `null`, and the error goes to the render model's `diagnostics`, which `vestal render` prints.
-- A compile error is found when the config loads: that widget is hidden, and `vestal check-config` reports the error with its position.
+- A compile error is found when the config loads: that widget is hidden, and `vestal check-config` reports the error with its position and, for a function that does not exist, what was probably meant: a similar name, the number of arguments it takes, the quoted form of a key with a hyphen (`."foo-bar"`), or the field with its leading dot (`.rates`).
 - Limits: one evaluation may take at most 100,000 steps and 50 ms of CPU time (a source's `transform`: 1,000,000 steps and 250 ms), and produce at most 4 MiB. Past a limit it fails like any runtime error (`expr-limit`), so `range(1e9)` can't freeze the dashboard.
 - jq's `//` treats `false` like `null`: `.enabled // true` is `true` when `.enabled` is `false`. Use `if .enabled == null then true else .enabled end`.
 
@@ -1913,7 +1937,7 @@ Numbers are written the American way on every system, whatever its locale (`LC_N
 | `titlecase` | every word capitalized | `"new york"` → `"New York"` |
 | `truncate(n)` | text cut to `n` characters, with `…` when cut | `"Windowlicker" \| truncate(6)` → `"Window…"` |
 
-The `format` field of `text`, table columns, `keyValue` and `keyValueList` items names these: `int`, `number`, `fixed:N`, `percent`, `percent:N`, `thousands`, `thousands:N`, `compact`, `bytes`, `rate`, `duration`, `duration:N`, `uptime`, `relative`, `startsIn`, `time:<pattern>`, `localized:<skeleton>`, and the older names `integer` and `decimal`.
+The `format` field of `text`, table columns, `keyValue` and `keyValueList` items names these: `int`, `number`, `fixed:N`, `percent`, `percent:N`, `thousands`, `thousands:N`, `compact`, `bytes`, `rate`, `duration`, `duration:N`, `uptime`, `relative`, `startsIn`, `time:<pattern>`, `localized:<skeleton>`, and the older names `integer`, `decimal` and `%.2f`.
 
 Arguments see the piped input, not the row: inside `now | fmt_time("HH:mm"; …)` the argument's `.` is `now`. Use `$item.tz`, or bind first: `.tz as $z | now | fmt_time("HH:mm"; $z)`.
 
@@ -2080,11 +2104,18 @@ Where bindings come from, highest precedence first:
 2. widget `key`s in the current view (the key runs that widget's `action`);
 3. the view's `keys`;
 4. the top-level `keys`, and the views' `key` shorthands;
-5. `left` and `right`, which go to the previous and next page, and `tab` and `shift+tab`, which cycle the pages (`vestal docs views`).
+5. `left` and `right`, which go to the previous and next page, and `tab` and `shift+tab`, which cycle the pages (`vestal docs views`);
+6. `up`, `down` and `enter`, which select and open anything clickable, and `?`, which lists the keys.
 
 `escape` (close the popup, else hide the dashboard) and `alt+i` (the info popup: version, config file and the sources that fail) are reserved: binding them is an error.
 
-Holding a key runs its action once, except for moving through the pages, `view` actions and volume steps, which go on. For another action to go on, such as a brightness command, give it `"repeat": true` (`vestal docs actions`).
+`?` opens a popup with every key bound at the moment and what it does: a widget's `keyHint` (or its first text), the title of the view it shows, or the action as written. Give a `keyHint` to a widget with a key whose first text says little. A second `?`, or `escape`, closes it. If there are more keys than fit on a small screen, the last line says how many are left out.
+
+`up` and `down` select what a click would act on, in the order it is written (a table row with a `rowAction` counts as one), and `enter` does what that click would. The selected one has an accent background (or an accent border, if it has a background of its own). With a popup open, they move through the popup. The selection stays on its row when a refresh moves it, if the list or table has a `rowId` (without one it stays at its place in the list), and is gone when the row goes, the view changes or the dashboard hides.
+
+To turn one of these keys off, bind it to an empty list: `"keys": { "up": [], "down": [] }`.
+
+Holding a key runs its action once, except for moving through the pages or the selection, `view` actions and volume steps, which go on; `enter` held on a selected one does the same. For another action to go on, such as a brightness command, give it `"repeat": true` (`vestal docs actions`).
 
 A widget's key is bound only while that widget is drawn on the current view, and widget keys beat the view's `keys` and the top-level ones, so a preset can bind plain keys without taking them from other pages: `focusTimer` binds space, `R` and `N`, and a top-level `r` still works on every view without it. In a view that does have the widget, the widget wins.
 
@@ -2092,7 +2123,7 @@ A widget's key is bound only while that widget is drawn on the current view, and
 
 Inside a widget with a `key`, `$boundKey` is the key it got, or `null` when it has none, so a row can show it: `"text": "{{ $boundKey }}"`. With `auto`, write a `keyHint` too. `headlines` draws its letters this way.
 
-check-config reports keys that aren't keys (`invalid-key`) and bindings of the reserved ones (`key-conflict`). When two widgets bind the same key explicitly, the first in tree order wins: check with `vestal render --press <key>`.
+check-config reports keys that aren't keys (`invalid-key`) and bindings of the reserved ones, two views with the same key and a view's key that the top-level `keys` bind too (`key-conflict`). When two widgets bind the same key explicitly, the first in tree order wins: check with `vestal render --press <key>`.
 
 Test a key without a screen: `vestal render --press h` renders the model after pressing `h` (it opens popups and switches views, but never runs a command).
 
@@ -3115,7 +3146,7 @@ Any vestal instance serves subscribers, including one without a window (`vestal 
 
 - The instance's unix socket: `$XDG_RUNTIME_DIR/vestal.sock` on Linux (else `/run/user/<uid>/vestal.sock`, else `vestal-<uid>.sock` in the temporary directory); `vestal-<uid>.sock` in the per-user temporary directory on macOS. The instance logs the path when it starts.
 - Only the owner's processes get in: the socket is `0600` and both ends check the peer's uid.
-- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. Keys the instance doesn't know are ignored. A known one of the wrong type is refused with an error: `"at": "2020"`, or a `protocol` that is not a list. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none.
+- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. Keys the instance doesn't know are ignored. A known one of the wrong type is refused with an error: `"at": "2020"`, or a `protocol` that is not a list. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none, and for `render` `hidden` lists the widgets left out for that (`id`, `source`).
 
 ## Subscribing
 
@@ -3268,8 +3299,8 @@ Common fields
 | `spaceBefore` | none | Replaces the parent stack's `gap` before this node. |
 | `alignSelf` | the parent's `align` | `start`, `center`, `end`, `stretch`. |
 | `span` | `1` | Grid columns. |
-| `action` | `false` | Clickable: the whole frame sends `invoke` with this id. |
-| `alt` | none | Plain-text rendition. |
+| `action` | `false` | Clickable: the whole frame sends `invoke` with this id. To a screen reader it is a button named by its `alt`, else by what is in it (not on GTK, whose nodes take no focus). |
+| `alt` | none | Plain-text rendition. The macOS and web UIs give it to a screen reader as the node's name, in place of its children; a drawing without one is not read. An `analog` face adds the time it shows. |
 
 Types
 
@@ -3311,7 +3342,7 @@ Units are logical points (macOS points, Wayland logical pixels).
 5. The root is centered on the screen both ways, `min(maxWidth, window width)` wide.
 6. A fit text is as wide as its line, capped by the offer; it wraps unless `lines` is 1. `baseline` lines up the first baselines of text children.
 7. Hidden widgets have no node.
-8. Nothing scrolls. When the root is taller than the window, its padding above and below gives way first, in proportion, down to 16 points each (44 below while page dots are drawn, which clears them down to a scale of 0.8). If that isn't enough, the whole root is drawn smaller, at the window's height over its own and at least 0.7, centered across. Only what is still too tall is clipped at the bottom. A root whose `height` is `"fill"` counts as tall as its content here. Popups don't shrink, and the macOS UI doesn't yet: it clips.
+8. Nothing scrolls. When the root is taller than the window, its padding above and below gives way first, in proportion, down to 16 points each (44 below while page dots are drawn, which clears them down to a scale of 0.8). If that isn't enough, the whole root is drawn smaller, at the window's height over its own and at least 0.7, centered across. Only what is still too tall is clipped at the bottom. A root whose `height` is `"fill"` counts as tall as its content here. Popups don't shrink.
 
 Fonts differ between OSes, so layouts match in structure, not to the pixel. The core can't measure text, so overflow is found by the renderer: `vestal screenshot --frames` writes every node's frame with `clipped` and `truncated` flags.
 
@@ -4123,7 +4154,7 @@ programs.vestal.starter = "agentops";
 | `palette` | `tokyo-night` | A built-in palette or a key of `palettes`. |
 | `background` | `aurora` | `aurora` (animated, over the blurred desktop), `blur` (the blurred desktop), `none` (the palette's `bg`), or a background of the library ([below](#backgrounds)) as a name or an object `{ "type": ..., ... }`. A UI that can't draw the aurora draws `blur`. |
 | `backgroundFPS` | `30` | Frames a second of the aurora or a library background, 1 to 60. |
-| `backgroundResolution` | per background | The share of the screen's pixels a library background, and on Linux the aurora, renders at, 0.1 to 1, scaled up to fit. The default is in the table below; the aurora's is `0.35`. |
+| `backgroundResolution` | per background | The share of the screen's pixels the aurora or a library background renders at, 0.1 to 1, scaled up to fit. The default is in the table below; the aurora's is `0.35` on Linux and `1` on macOS. |
 | `dim` | Linux `0.5`, macOS none | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `aurora` and `blur`. About `0.75` to `0.85` hides busy windows behind the dashboard. macOS by default keeps the material's own tint; set, it adds `bg` over it. On Linux it lies over vestal's own blur (`backdrop` `self`), or over the compositor's (`compositor`), where it is the knob for how much shows through: Hyprland can't set blur strength per layer, and below its `ignore_alpha` (0.3 by default) it blurs only behind the aurora's ribbons, not the tint (check-config warns). Over a bright desktop that is not enough to read by, so without `dim` vestal also darkens its own blur (`backdrop` `self`) to at most 30% brightness, unless the palette is light. Clamped to 0 to 1. |
 | `backdrop` | Linux `self` | Linux only (macOS ignores it). `self`: vestal captures the output it is about to cover right before it shows and blurs it itself, heavily, under `bg` at `dim` (the window is opaque). `compositor`: a translucent window over the compositor's blur. `none`: translucent, no blur. Without screen capture (`ext-image-copy-capture-v1` or `wlr-screencopy-unstable-v1`) a show falls back to `compositor`. |
 | `blur` | `48` | Linux, `backdrop` `self`: the blur radius in points, 0 to 200. |
@@ -4193,7 +4224,7 @@ Fonts are also the usual reason for a `platform` block:
 
 ## Backgrounds
 
-`theme.background` takes `aurora`, `blur`, `none` and these, drawn over the blurred desktop (`theme.dim` tints it as for the aurora). Each is a fragment shader (`Resources/shaders`, the same on macOS and Linux) rendered at a reduced resolution and scaled up. None draws while the dashboard is hidden: the frame loop stops, so the cost is zero. With reduced motion on (macOS "Reduce motion", GTK animations off) the background is one still frame; the aurora on macOS still moves.
+`theme.background` takes `aurora`, `blur`, `none` and these, drawn over the blurred desktop (`theme.dim` tints it as for the aurora). Each is a fragment shader (`Resources/shaders`, the same on macOS and Linux) rendered at a reduced resolution and scaled up. None draws while the dashboard is hidden: the frame loop stops, so the cost is zero. With reduced motion on (macOS "Reduce motion", GTK animations off) the background is one still frame.
 
 | Name | Feel | Cost | Resolution | Parameters |
 |---|---|---|---|---|
@@ -4526,7 +4557,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `source` | name or definition | inherited | Sets `.` and `$data` for this subtree. An object is an inline source. |
 | `input` | expr | none | Re-roots `.` for this subtree: `".current_condition[0]"`. |
 | `vars` | object of expr | none | Binds `$name` for this subtree. |
-| `when` | expr | shown | Hidden when it yields `false` or `null`. A hidden widget takes no space. |
+| `when` | expr | shown | Hidden when it yields `false` or `null`. A plain `true` or `false` works too. A hidden widget takes no space. |
 | `loading` | `hide`, `show` or a widget | `hide` | While this widget's own `source` has never produced data. `show` renders with `.` = `null`. |
 | `style` | object | inherited | Text style, inherited by everything under it (`vestal docs styling`). |
 | `width`, `height` | number, `"fill"`, `"fit"` | `"fit"` | Points; `fill` takes the space the parent offers. |
@@ -4542,8 +4573,8 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `span` | integer | `1` | Grid columns this child takes, at most 100. |
 | `action` | action or list | none | Run on click and on `key` (`vestal docs actions`). |
 | `key` | key or `"auto"` | none | A key that runs `action` (`vestal docs keys`). |
-| `keyHint` | text | the first text | Letters `"auto"` tries, in order. |
-| `alt` | text | derived | Plain text for `vestal render --format tree` and text-only UIs. |
+| `keyHint` | text | the first text | Letters `"auto"` tries, in order, and what the list of keys (`?`) calls it. |
+| `alt` | text | derived | What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Without it: the widget's texts, a summary of what a chart, gauge or clock draws, or the icon's name for a button that is only an icon. |
 
 `size`, `weight` and `color` are also accepted directly on `text`, `icon` and templates, as shorthands for `style.<field>`.
 
@@ -4551,7 +4582,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 
 - A stack or row places its visible children in order with `gap` between them (a child's `spaceBefore` replaces the gap before it).
 - `fill` takes the space left over on that axis, shared equally among `fill` siblings. A container with a `fill` child is itself `fill` on that axis. Without a size a widget fits its content.
-- Text wraps unless `lines` limits it; then it is cut with `…`. With `lines: 1` a line break in the text is a space. On Linux a text that both has line breaks and wraps can take more than `lines`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom (on macOS at once), so keep lists short with `limit`.
+- Text wraps unless `lines` limits it; then it is cut with `…`. With `lines: 1` a line break in the text is a space. On Linux a text that both has line breaks and wraps can take more than `lines`. Nothing scrolls: a view taller than the screen first loses its outer padding, then shrinks to 70% at most, and what is still too tall is cut off at the bottom, so keep lists short with `limit`.
 - A view's root is at most `maxWidth` (680) wide, centered on the screen both ways (`vestal docs views`).
 
 ## Containers

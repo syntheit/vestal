@@ -235,7 +235,7 @@ enum JQBuiltins {
     /// Binding ids for user expressions start above the prelude's.
     static let firstUserId = 1_000_000
 
-    /// Every public builtin, "name/arity", for `builtins` and suggestions.
+    /// Every public builtin, "name/arity", for `builtins` and the docs.
     static let publicNames: [String] = {
         let names = Set(natives.keys).union(prelude.keys).filter { !$0.hasPrefix("_") }
         return names.sorted()

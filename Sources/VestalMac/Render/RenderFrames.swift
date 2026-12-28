@@ -11,21 +11,15 @@ import VestalCore
 // ancestor, `truncated` texts cut by `lines`. Only offscreen renders ask for
 // frames; the app draws without probes.
 
-/// One node's frame, as the GTK UI writes it.
-public struct RenderedFrame: Codable, Equatable {
-    public var id: String
-    public var x: Double, y: Double, width: Double, height: Double
-    public var clipped: Bool
-    public var truncated: Bool
-}
-
 /// Frames by node id, written during rendering on the main thread.
 final class FrameCollector: @unchecked Sendable {
     static let space = "vestal-stage"
-    private var frames: [ObjectIdentifier: CGRect] = [:]
+    /// The frame as drawn, and the width the node was laid out at: more in a
+    /// view that is shrunk to fit.
+    private var frames: [ObjectIdentifier: (drawn: CGRect, width: CGFloat)] = [:]
 
-    func record(_ handle: NodeHandle, _ frame: CGRect) {
-        frames[ObjectIdentifier(handle)] = frame
+    func record(_ handle: NodeHandle, _ frame: CGRect, width: CGFloat) {
+        frames[ObjectIdentifier(handle)] = (frame, width)
     }
 
     /// The frames in tree order (the root's, then the popup's), with the
@@ -34,28 +28,28 @@ final class FrameCollector: @unchecked Sendable {
     func frames(of store: RenderStore, window: CGRect) -> [RenderedFrame] {
         var result: [RenderedFrame] = []
         func visit(_ handle: NodeHandle, clip: CGRect) {
-            guard let frame = frames[ObjectIdentifier(handle)] else { return }
+            guard let (frame, width) = frames[ObjectIdentifier(handle)] else { return }
             let clipped = !clip.insetBy(dx: -0.5, dy: -0.5).contains(frame)
             result.append(RenderedFrame(id: handle.node.id, x: Double(frame.minX), y: Double(frame.minY),
                                         width: Double(frame.width), height: Double(frame.height),
-                                        clipped: clipped, truncated: Self.truncated(handle, frame, store.style)))
+                                        clipped: clipped, truncated: Self.truncated(handle, width, store.style)))
             let inner = handle.node.clip ? clip.intersection(frame) : clip
             for child in handle.children { visit(child, clip: inner) }
         }
         if let root = store.root { visit(root, clip: window) }
-        if let popup = store.popup, let card = frames[ObjectIdentifier(popup.handle)] {
+        if let popup = store.popup, let card = frames[ObjectIdentifier(popup.handle)]?.drawn {
             // The card clips its content (RenderStageView).
             visit(popup.handle, clip: window.intersection(card))
         }
         return result
     }
 
-    /// Whether a text with `lines` doesn't fit its frame: measured with the
+    /// Whether a text with `lines` doesn't fit its width: measured with the
     /// AppKit font SwiftUI's system font resolves to.
     @MainActor
-    private static func truncated(_ handle: NodeHandle, _ frame: CGRect, _ style: RenderStyle) -> Bool {
+    private static func truncated(_ handle: NodeHandle, _ width: CGFloat, _ style: RenderStyle) -> Bool {
         guard case .text(let t) = handle.node.content, let lines = t.lines else { return false }
-        let available = frame.width - handle.node.padding.horizontal
+        let available = width - handle.node.padding.horizontal
         let font = nsFont(role: t.font, size: t.size, weight: t.weight, style: style)
         var attributes: [NSAttributedString.Key: Any] = [.font: font]
         if t.tracking != 0 { attributes[.kern] = t.tracking }
@@ -124,7 +118,7 @@ struct FrameProbe: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let _ = collector.record(handle, proxy.frame(in: .named(FrameCollector.space)))
+            let _ = collector.record(handle, proxy.frame(in: .named(FrameCollector.space)), width: proxy.size.width)
             Color.clear
         }
     }

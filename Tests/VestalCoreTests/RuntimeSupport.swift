@@ -360,3 +360,46 @@ final class LocalHTTPServer: @unchecked Sendable {
         }
     }
 }
+
+/// A screenshot renderer that draws no picture and no nodes.
+let drawsNothing: ScreenshotCommand.Renderer = { _, _ in ScreenshotCommand.Drawing(width: nil, height: nil, scale: 1, frames: []) }
+
+/// Runs `vestal <arguments>`, for the commands that don't need an instance,
+/// as main.swift does.
+func runVestal(_ arguments: [String], environment: [String: String] = [:], home: URL,
+               client: @escaping SourceCommands.Client = { _ in throw IPCError.notRunning(path: "/nowhere") }) -> CLI.Output {
+    let platform = SourcePlatform(), cache = SnapshotCache(directory: home.path + "/cache"), home = home.path
+    guard case .command(let command) = CLI.parse(arguments) else {
+        guard case .failure(let output) = CLI.parse(arguments) else { fatalError() }
+        return output
+    }
+    switch command {
+    case .help(let text): return .init(status: 0, stdout: text + "\n")
+    case .sources(let rest): return SourceCommands.sources(rest, environment: environment, home: home, client: client, cache: cache)
+    case .fetch(let rest):
+        return SourceCommands.fetch(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
+    case .eval(let rest):
+        return EvalCommand.run(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
+    case .render(let rest):
+        return RenderCommands.render(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
+    case .explain(let rest):
+        return RenderCommands.explain(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
+    case .press(let rest): return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client)
+    case .screenshot(let rest):
+        return ScreenshotCommand.run(rest, environment: environment, home: home, platform: platform, client: client, renderer: drawsNothing)
+    case .capabilities(let rest):
+        let host = CapabilitiesCommand.Host(os: "linux", ui: nil, screenshot: .init(false, ""), hotkey: .init(false, ""), platform: platform)
+        return CapabilitiesCommand.run(rest, host: host, environment: environment, home: home, client: client)
+    case .schema(let rest): return ConfigCommands.schema(rest, home: home)
+    case .printConfig(let rest): return ConfigCommands.printConfig(rest, environment: environment, home: home)
+    case .checkConfig(let rest): return ConfigCommands.checkConfig(rest, environment: environment, home: home)
+    case .docs(let rest): return DocsCommand.run(rest)
+    case .icons(let rest): return IconsCommand.run(rest)
+    case .gallery(let rest): return GalleryCommand.run(rest, environment: environment, platform: platform, shoot: nil)
+    case .initConfig(let rest): return InitCommand.run(rest, environment: environment, home: home)
+    case .subscribe(let rest): return SubscribeCommand.run(rest, paths: [], write: { _ in })
+    case .claudeStatusLine(let rest): return ClaudeStatusLine.run(rest)
+    case .send(let request, let json): return CLI.send(request, json: json, client: client, launch: { throw SourceError("no launch") })
+    case .version, .start, .loginItem: fatalError("\(arguments)")
+    }
+}

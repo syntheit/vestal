@@ -281,14 +281,30 @@ final class ExprTests: XCTestCase {
     }
 
     func testCompileErrorsSuggestFixes() {
-        func message(_ expr: String) -> String? {
-            do { _ = try JQExpression(expr); return nil } catch { return (error as? JQError)?.message }
+        func error(_ expr: String) -> JQError? {
+            do { _ = try JQExpression(expr); return nil } catch { return error as? JQError }
         }
-        XCTAssertEqual(message("lenght"), "lenght/0 is not defined; did you mean length?")
-        XCTAssertEqual(message("map"), "map/0 is not defined (defined: map/1)")
-        XCTAssertEqual(message("rates"), "rates/0 is not defined; did you mean paths? To read a field, write .rates")
-        XCTAssertEqual(message("temperature"), "temperature/0 is not defined; to read a field, write .temperature")
-        XCTAssertEqual(message(".foo-bar"), #"bar/0 is not defined; for a key containing '-', write ."foo-bar""#)
+        func message(_ expr: String) -> String? { error(expr)?.message }
+        for (expr, said, suggestion) in [
+            ("lenght", "unknown function 'lenght'", "length"),
+            ("map", "unknown function 'map' with 0 arguments (it takes 1)", nil),
+            ("length(1)", "unknown function 'length' with 1 argument (it takes 0)", nil),
+            ("sub(\"a\")", "unknown function 'sub' with 1 argument (it takes 2 or 3)", nil),
+            ("def f(a): a; f", "unknown function 'f' with 0 arguments (it takes 1)", nil),
+            ("def double: . * 2; dubble", "unknown function 'dubble' (to read a field, write .dubble)", "double"),
+            ("rates", "unknown function 'rates' (to read a field, write .rates)", "paths"),
+            ("rates.EUR", "unknown function 'rates'", ".rates"),
+            ("data[0]", "unknown function 'data'", ".data"),
+            ("temperature", "unknown function 'temperature'", ".temperature"),
+            ("temperature(1)", "unknown function 'temperature'", nil),
+            (".foo-bar", "unknown function 'bar' (a key with a '-' needs quotes)", #"."foo-bar""#),
+            (".a.x-y-z | length", "unknown function 'y' (a key with a '-' needs quotes)", #"."x-y-z""#),
+            (".5-foo", "unknown function 'foo' (to read a field, write .foo)", "floor"),
+        ] as [(String, String, String?)] {
+            XCTAssertEqual(error(expr)?.kind, .unknownFunction, expr)
+            XCTAssertEqual(message(expr), said)
+            XCTAssertEqual(error(expr)?.suggestion, suggestion, expr)
+        }
         XCTAssertEqual(message("{a: 1 + 2}"),
                        "unexpected '+' in object value; an object value must be a term or a pipe of terms, so wrap it in parentheses, e.g. {key: (.a + .b)}")
         XCTAssertEqual(message("1 == 1 == 1"), "'==' cannot follow '==' without parentheses (these operators do not chain)")
@@ -482,20 +498,36 @@ final class ExprTests: XCTestCase {
         XCTAssertEqual(error("[recurse(if . < 1e9 then . + 1 else empty end)] | length", 0)?.kind, .limit)
     }
 
-    func testRecursionOnASmallStackFailsCleanly() {
-        // Background threads can have 512 KiB stacks; running out of stack
-        // must be an error, not a crash.
+    /// Evaluates on a thread with the 512 KiB stack of macOS's background
+    /// threads. Running out of stack must be an error, not a crash.
+    private func onASmallStack(_ expression: String) throws -> Result<[JQValue], Error> {
+        // The builtins compile once, at the first use. A debug build needs
+        // more than 512 KiB for that.
+        _ = try one("1")
         var result: Result<[JQValue], Error>?
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
-            result = Result { try JQExpression("def f: if . > 0 then . - 1 | f else . end; 1000000 | f").run(input: .null) }
+            result = Result { try JQExpression(expression).run(input: .null) }
             done.signal()
         }
         thread.stackSize = 512 * 1024
         thread.start()
         done.wait()
-        guard case .failure(let error)? = result else { return XCTFail("expected a failure, got \(String(describing: result))") }
+        return try XCTUnwrap(result)
+    }
+
+    func testRecursionOnASmallStackFailsCleanly() throws {
+        guard case .failure(let error) = try onASmallStack("def f: if . > 0 then . - 1 | f else . end; 1000000 | f") else { return XCTFail("expected a failure") }
         XCTAssertEqual((error as? JQError)?.kind, .limit)
+    }
+
+    func testNestingOnASmallStackDoesNotCrash() throws {
+        for (open, close) in [("(", ")"), ("[", "]"), ("{a: (", ")}"), ("if ", " then 1 else 2 end")] {
+            let n = 250  // the parser allows 256
+            if case .failure(let error) = try onASmallStack(String(repeating: open, count: n) + "1" + String(repeating: close, count: n)) {
+                XCTAssertNotNil(error as? JQError, "\(error)")
+            }
+        }
     }
 
     func testModerateRecursionWorks() throws {
