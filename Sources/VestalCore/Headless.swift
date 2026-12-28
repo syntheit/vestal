@@ -14,8 +14,8 @@ import Foundation
 //
 // With `--draft` the config is a draft (web/preview.mjs): no command source or
 // secret runs, claude, codex and media are not read, a click or key only
-// changes the view or opens a popup, nothing is notified, and no fetched data or
-// timer is kept on the disk.
+// changes the view or opens a popup, no picture is fetched, nothing is notified,
+// and no fetched data or timer is kept on the disk.
 //
 // The resident's render engine follows that visibility, so UIs in other
 // processes can draw the dashboard over the socket (`vestal subscribe`,

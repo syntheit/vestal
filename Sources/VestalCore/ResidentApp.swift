@@ -47,6 +47,8 @@ public final class ResidentApp {
         resident = Resident(loaded: loaded, runtime: runtime, surface: surface,
                             hotkeys: hotkeys, gestures: gestures, watcher: platform.watcher?(), stats: platform.stats,
                             actions: draft ? DraftActions() : RenderActionRunner(media: platform.sources.media, audio: platform.audio))
+        // The engine turned it on. A picture's URL can hold what a source read.
+        if draft { ImageCache.shared.fetchesRemote = false }
     }
 
     /// Runs the resident and answers commands. From here on this object lives
