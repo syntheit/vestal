@@ -125,16 +125,16 @@ final class ThemeDimTests: XCTestCase {
     // MARK: The GTK window's CSS
 
     func testLinuxWindowCSSUsesDim() {
-        XCTAssertEqual(theme(#"{"theme": {}}"#).linuxWindowCSS,
+        XCTAssertEqual(theme(#"{"theme": {}}"#).linuxWindowCSS(),
                        "window.vestal { background-color: rgba(26, 28, 38, 0.500); }")
-        XCTAssertEqual(theme(#"{"theme": {"dim": 0.8}}"#).linuxWindowCSS,
+        XCTAssertEqual(theme(#"{"theme": {"dim": 0.8}}"#).linuxWindowCSS(),
                        "window.vestal { background-color: rgba(26, 28, 38, 0.800); }")
-        XCTAssertEqual(theme(#"{"theme": {"background": "blur", "dim": 1.5}}"#).linuxWindowCSS,
+        XCTAssertEqual(theme(#"{"theme": {"background": "blur", "dim": 1.5}}"#).linuxWindowCSS(),
                        "window.vestal { background-color: rgba(26, 28, 38, 1.000); }")
-        XCTAssertEqual(theme(#"{"theme": {"background": "none", "dim": 0.8}}"#).linuxWindowCSS,
+        XCTAssertEqual(theme(#"{"theme": {"background": "none", "dim": 0.8}}"#).linuxWindowCSS(),
                        "window.vestal { background-color: rgba(26, 28, 38, 1.000); }")
         // A `bg` of the user's, with its own alpha (0x80), times dim.
-        XCTAssertEqual(theme(##"{"theme": {"colors": {"bg": "#10203080"}, "dim": 0.8}}"##).linuxWindowCSS,
+        XCTAssertEqual(theme(##"{"theme": {"colors": {"bg": "#10203080"}, "dim": 0.8}}"##).linuxWindowCSS(),
                        "window.vestal { background-color: rgba(16, 32, 48, 0.402); }")
     }
 
@@ -145,7 +145,7 @@ final class ThemeDimTests: XCTestCase {
         let previous = setlocale(LC_NUMERIC, nil).map { String(cString: $0) } ?? "C"
         guard setlocale(LC_NUMERIC, "es_AR.UTF-8") != nil else { throw XCTSkip("no es_AR.UTF-8 locale") }
         defer { setlocale(LC_NUMERIC, previous) }
-        XCTAssertEqual(RenderTheme(background: "blur", dim: 0.8).linuxWindowCSS,
+        XCTAssertEqual(RenderTheme(background: "blur", dim: 0.8).linuxWindowCSS(),
                        "window.vestal { background-color: rgba(26, 28, 38, 0.800); }")
         XCTAssertEqual(Format.cssRGBA(red: 1, green: 0, blue: 0.5, alpha: 0.25), "rgba(255, 0, 128, 0.250)")
     }

@@ -269,7 +269,7 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(config.theme, ThemeConfig(palette: "tokyo-night", background: "aurora"))
         XCTAssertEqual(config.sources["calendar"]?.type, "calendar")
         XCTAssertEqual(config.sources["weather"]?.url, "https://wttr.in/?m&format=j1")
-        // Plus the media preset's inline source (v0.4 expansion).
+        // Plus the media preset's inline source.
         XCTAssertEqual(Set(config.sources.keys.filter { !$0.hasPrefix("inline:") }),
                        ["weather", "calendar", "system", "media", "claude", "codex"])
         let media = SourceConfig(type: "media", player: ["auto"])
@@ -304,7 +304,7 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(config.version, expected.version)
         XCTAssertEqual(config.hotkey, expected.hotkey)
         XCTAssertEqual(config.theme, expected.theme)
-        // v0.4: the presets' inline sources and the adapter's `host:<name>`
+        // The presets' inline sources and the adapter's `host:<name>`
         // sources come in with the expansion.
         let named = config.sources.filter { !$0.key.hasPrefix("inline:") && !$0.key.hasPrefix("host:") }
         XCTAssertEqual(Set(named.keys), Set(expected.sources.keys))

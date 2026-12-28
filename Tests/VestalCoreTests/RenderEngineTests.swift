@@ -987,7 +987,7 @@ final class RenderEngineTests: XCTestCase {
                     { "type": "text", "text": "\#(hole)", "action": { "copy": "\#(hole)" } }, { "copy": "\#(hole)" }] }
             """#)
         let values = feed.objectValue?["v"]?.arrayValue ?? []
-        for type in SchemaRegistry.v04WidgetTypes {
+        for type in SchemaRegistry.engineWidgetTypes {
             var base: [String: AnyJSON] = ["type": .string(type.name)]
             for key in type.keys { base[key.name] = key.examples.first }
             var widgets: [String: AnyJSON] = [:]

@@ -257,14 +257,14 @@ final class CLITests: XCTestCase {
     }
 
     func testAges() {
-        XCTAssertEqual(CLI.age(0), "0s")
-        XCTAssertEqual(CLI.age(-5), "0s")
-        XCTAssertEqual(CLI.age(59.9), "59s")
-        XCTAssertEqual(CLI.age(60), "1m")
-        XCTAssertEqual(CLI.age(3599), "59m")
-        XCTAssertEqual(CLI.age(3600 + 12 * 60), "1h 12m")
-        XCTAssertEqual(CLI.age(2 * 86400 + 4 * 3600 + 59), "2d 4h")
-        XCTAssertEqual(CLI.age(.infinity), "0s")
+        XCTAssertEqual(Format.age(0), "0s")
+        XCTAssertEqual(Format.age(-5), "0s")
+        XCTAssertEqual(Format.age(59.9), "59s")
+        XCTAssertEqual(Format.age(60), "1m")
+        XCTAssertEqual(Format.age(3599), "59m")
+        XCTAssertEqual(Format.age(3600 + 12 * 60), "1h 12m")
+        XCTAssertEqual(Format.age(2 * 86400 + 4 * 3600 + 59), "2d 4h")
+        XCTAssertEqual(Format.age(.infinity), "0s")
     }
 
     // MARK: Starting

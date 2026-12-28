@@ -1,6 +1,6 @@
 # Expression engine (jq)
 
-`VestalCore/Expr` is a jq interpreter written in Swift (Foundation only, no dependencies). It evaluates every data expression in the config: widget values, labels, colors, filters. It follows **jq 1.7.1**. `Tests/VestalCoreTests/Fixtures/expr-cases.json` holds about 1000 cases whose expected output came from the real jq binary; `ExprFixtureTests` replays them.
+The `JQ` files in `Sources/VestalCore/Expr` are a jq interpreter written in Swift (Foundation only, no dependencies). `VestalFunctions.swift` there adds vestal's own functions, and `ExprEnvironment.swift` has what a config's expressions share. It evaluates every data expression in the config: widget values, labels, colors, filters. It follows **jq 1.7.1**. `Tests/VestalCoreTests/Fixtures/expr-cases.json` holds about 1000 cases whose expected output came from the real jq binary; `ExprFixtureTests` replays them.
 
 ## API
 

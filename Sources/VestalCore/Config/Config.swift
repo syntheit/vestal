@@ -1,0 +1,511 @@
+import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+// MARK: - Top-level Config
+//
+// The whole shape of a Vestal configuration, as decoded after the layers are
+// merged (see ConfigLoader): built-in defaults, the user file, then the user
+// file's `platform.<os>` block. SchemaRegistry describes every key here;
+// keep the two in step.
+//
+// Decoding is permissive. Unknown keys are ignored, a value of the wrong type
+// counts as absent, and an entry that can't be used (a source without a
+// `type`) is dropped by itself rather than failing the whole file. `vestal
+// check-config` reports all of these (see ConfigValidator).
+//
+// The widgets, views and everything else that is drawn stay JSON, in
+// `expanded`: the render engine reads them from there (RenderConfigModel).
+
+public struct Config: Equatable, Sendable {
+    public var version: Int = 1
+    public var hotkey: String?
+    /// A trackpad gesture ("pinch": in opens, out closes), macOS only.
+    public var gesture: String?
+    public var theme: ThemeConfig = ThemeConfig()
+    /// Every source by name: the user's and the defaults', `inline:<sha8>`
+    /// ones, and `host:<name>` for a host's health.
+    public var sources: [String: SourceConfig] = [:]
+    /// Named secrets for source definitions.
+    public var secrets: [String: SecretConfig] = [:]
+    /// The config with templates expanded and the legacy adapter applied
+    /// (ConfigExpansion), when it came from ConfigLoader: what the render
+    /// engine draws.
+    public var expanded: ExpandedConfig?
+}
+
+extension Config: Decodable {
+    enum CodingKeys: String, CodingKey {
+        case version, hotkey, gesture, theme, sources, secrets
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = c.lenient(Int.self, .version) ?? 1
+        hotkey  = c.lenient(String.self, .hotkey)
+        gesture = c.lenient(String.self, .gesture)
+        theme   = c.lenient(ThemeConfig.self, .theme) ?? ThemeConfig()
+        sources = c.lenientEntries(SourceConfig.self, .sources)
+        secrets = c.lenientEntries(SecretConfig.self, .secrets)
+    }
+}
+
+// MARK: - Theme
+
+public struct ThemeConfig: Codable, Equatable, Sendable {
+    /// `theme.backdrop` (Linux): who blurs the desktop behind the dashboard.
+    public static let backdrops = ["self", "compositor", "none"]
+    /// `theme.density`: how much room the built-in presets take.
+    public static let densities = ["comfortable", "compact"]
+
+    /// `theme.density` of a `theme` object: one of `densities`, else
+    /// `comfortable`.
+    public static func density(_ theme: AnyJSON?) -> String {
+        theme?.objectValue?["density"]?.stringValue.flatMap { densities.contains($0) ? $0 : nil } ?? "comfortable"
+    }
+
+    public var palette: String = "tokyo-night"
+    public var background: String = "aurora" // a name of `Backgrounds.names`; an object's `type`
+
+    enum CodingKeys: String, CodingKey { case palette, background }
+    public init(palette: String = "tokyo-night", background: String = "aurora") {
+        self.palette = palette
+        self.background = background
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        palette    = c.lenient(String.self, .palette) ?? "tokyo-night"
+        background = c.lenient(String.self, .background) ?? c.lenient(BackgroundObject.self, .background)?.type ?? "aurora"
+    }
+
+    /// `theme.background` written as an object; the render engine reads the rest.
+    private struct BackgroundObject: Decodable {
+        var type: String?
+        init(from decoder: Decoder) throws {
+            type = try? decoder.container(keyedBy: Key.self).decodeIfPresent(String.self, forKey: .type)
+        }
+        enum Key: String, CodingKey { case type }
+    }
+}
+
+// MARK: - Source
+//
+// A data source is something widgets read from. Sources are fetched on their
+// `refresh` interval; widgets referencing the same source share the result
+// (dedupe is the runtime's job, not the config's).
+//
+// One flat struct for every type; `type` says which keys apply (besides the
+// common `refresh`, `when`, `transform`, `history`, `maxAge` and `cache`):
+//   http      url, also, parse, method, headers, body, timeout
+//   command   argv, timeout, parse, env
+//   calendar  days, includePast, remind, calendars, ics, caldav, thunderbird, timeout   ("eventkit" is an alias)
+//   file      path, parse, watch
+//   system    disks, interfaces, processes
+//   media     player
+//   claude    backend, argv (path, fiveHourLimit and weeklyLimit are accepted and ignored)
+//   codex     argv
+//   astro     latitude, longitude
+//   flake     path, behind, headers, argv, timeout
+//   timer     focus, shortBreak, longBreak, rounds, task, autoStart, notify
+
+public struct SourceConfig: Codable, Equatable, Sendable {
+    /// Keys each type accepts besides `type` (from SchemaRegistry).
+    public static let keysByType = SchemaRegistry.keysByType(SchemaRegistry.sourceTypes)
+    public static let aliases = SchemaRegistry.aliases(SchemaRegistry.sourceTypes)
+    public static let parseModes = ["json", "raw", "lines", "feed"]
+    /// `file` also takes `exists` and `checklist`.
+    public static let fileParseModes = parseModes + ["exists", "checklist"]
+    public static let whenValues = ["always", "visible"]
+    public static let methods = ["GET", "POST"]
+    /// claude: where the numbers come from (`auto`: the API, else the CLI).
+    public static let claudeBackends = ["auto", "api", "cli"]
+
+    public static let defaultRefresh = "30m"
+    public static let defaultTimeout = "10s"
+    public static let defaultDays = 1
+    public static let defaultPlayer = "auto"
+    public static let defaultDisks = ["/"]
+    /// The most top processes a `system` source reports.
+    public static let maxProcesses = 20
+
+    /// `refresh` when the source doesn't set it.
+    public static func defaultRefresh(for type: String) -> String {
+        switch canonicalType(type) {
+        case "system", "media": return "3s"
+        case "astro": return "10m"
+        case "file": return "30s"
+        case "claude", "codex": return "5m"
+        case "flake": return "1h"
+        case "timer": return "1s"
+        default: return defaultRefresh
+        }
+    }
+
+    /// `when` when the source doesn't set it: the platform's live data only
+    /// while the dashboard is shown, everything else always.
+    public static func defaultWhen(for type: String) -> String {
+        switch canonicalType(type) {
+        case "system", "media", "claude", "codex", "astro", "flake", "timer": return "visible"
+        default: return "always"
+        }
+    }
+
+    /// A visible-only source whose data is older than this when the
+    /// dashboard is shown fetches at once, though its `refresh` hasn't
+    /// passed: `claude` and `codex`, whose refresh is long, after a minute.
+    /// Nil: only `refresh` counts.
+    public var showRefreshSeconds: TimeInterval? {
+        if type == "timer" { return 0 }
+        return type == "claude" || type == "codex" || type == "astro" ? min(60, refreshSeconds) : nil
+    }
+
+    /// The data covers the local day, so it is due again at midnight.
+    public var endsWithDay: Bool { type == "calendar" || type == "astro" }
+
+    public var type: String                 // a key of `keysByType` (aliases resolved)
+    public var url: String?                 // http
+    public var refresh: String              // duration: "30s", "5m", "1h", "4h"; per type by default
+    public var parse: String = "json"       // http, command, file: see `parseModes`
+    public var argv: [String]?              // command; claude, codex (default claude -p ... /usage, codex app-server)
+    public var timeout: String = SourceConfig.defaultTimeout // command, http, calendar (ics URLs)
+    public var env: [String: String]?       // command: extra environment
+    public var days: Int = SourceConfig.defaultDays          // calendar: lookahead in days
+    public var calendars: [String]?         // calendar: names to include (nil = all)
+
+    public var when: String                 // "always" | "visible"; per type by default
+    public var transform: String?           // jq, applied on read
+    public var history: [String: HistorySpec]?
+    public var maxAge: String?              // duration: older cached data isn't shown at startup
+    public var cache: Bool = true           // false: never written to disk
+    public var method: String = "GET"       // http: "GET" | "POST"
+    public var headers: [String: String]?   // http
+    public var body: AnyJSON?               // http POST: text, or JSON sent as application/json
+    public var path: String?                // file (required)
+    public var watch: Bool?                 // file: also read when it changes (nil: false)
+    public var disks: [String]?             // system: mount points (default ["/"])
+    public var interfaces: [String]?        // system: interfaces to sum (nil: all but loopback)
+    public var player: [String]?            // media: names in order, or ["auto"] (a string decodes as one)
+    public var ics: [String]?               // calendar: .ics files, directories or http(s) URLs
+    public var thunderbird: String?         // calendar: a Thunderbird profile ("" = the default one); nil: off
+    public var backend: String?             // claude: see `claudeBackends` (nil: auto)
+    public var caldav: [String]?            // calendar: CalDAV collection or server URLs
+    public var processes: Int?              // system: how many top processes to report (nil: none, and none are read)
+    public var latitude: Double?            // astro (required): degrees north
+    public var longitude: Double?           // astro (required): degrees east
+    public var behind: Bool?                // flake: also ask GitHub how far behind each input is
+    public var also: [String]?              // http: more URLs fetched with `url`; the data is then a list of the answers
+    public var includePast: Bool?           // calendar: start at the beginning of today, not now (nil: false)
+    public var remind: String?              // calendar: a notification this long before each timed event (nil: none)
+    public var focus: String?               // timer: focus length (duration; nil: 25m)
+    public var shortBreak: String?          // timer: short break (nil: 5m)
+    public var longBreak: String?           // timer: long break after the last round (nil: 15m)
+    public var rounds: Int?                 // timer: focus rounds before the long break (nil: 4)
+    public var task: String?                // timer: the task label shown
+    public var autoStart: Bool?             // timer: start the next phase by itself (nil: false)
+    public var notify: Bool?                // timer: a desktop notification when a phase ends (nil: true)
+
+    enum CodingKeys: String, CodingKey {
+        case type, url, refresh, parse, argv, timeout, env, days, calendars
+        case when, transform, history, maxAge, cache, method, headers, body, path, watch
+        case disks, interfaces, player, ics, thunderbird, backend, caldav, processes, latitude, longitude, behind, also
+        case includePast, remind, focus, shortBreak, longBreak, rounds, task, autoStart, notify
+    }
+
+    public init(
+        type: String,
+        url: String? = nil,
+        refresh: String? = nil,
+        parse: String = "json",
+        argv: [String]? = nil,
+        timeout: String = SourceConfig.defaultTimeout,
+        env: [String: String]? = nil,
+        days: Int = SourceConfig.defaultDays,
+        calendars: [String]? = nil,
+        when: String? = nil,
+        transform: String? = nil,
+        history: [String: HistorySpec]? = nil,
+        maxAge: String? = nil,
+        cache: Bool = true,
+        method: String = "GET",
+        headers: [String: String]? = nil,
+        body: AnyJSON? = nil,
+        path: String? = nil,
+        disks: [String]? = nil,
+        interfaces: [String]? = nil,
+        player: [String]? = nil,
+        ics: [String]? = nil,
+        thunderbird: String? = nil,
+        backend: String? = nil,
+        caldav: [String]? = nil,
+        processes: Int? = nil,
+        latitude: Double? = nil,
+        longitude: Double? = nil,
+        behind: Bool? = nil,
+        also: [String]? = nil,
+        includePast: Bool? = nil,
+        remind: String? = nil,
+        focus: String? = nil,
+        shortBreak: String? = nil,
+        longBreak: String? = nil,
+        rounds: Int? = nil,
+        task: String? = nil,
+        autoStart: Bool? = nil,
+        notify: Bool? = nil
+    ) {
+        let type = Self.canonicalType(type)
+        self.type = type
+        self.url = url; self.refresh = refresh ?? Self.defaultRefresh(for: type); self.parse = parse
+        self.argv = argv; self.timeout = timeout; self.env = env
+        self.days = days; self.calendars = calendars
+        self.when = when ?? Self.defaultWhen(for: type)
+        self.transform = transform; self.history = history; self.maxAge = maxAge; self.cache = cache
+        self.method = method; self.headers = headers; self.body = body; self.path = path
+        self.disks = disks; self.interfaces = interfaces; self.player = player
+        self.ics = ics; self.thunderbird = thunderbird; self.backend = backend; self.caldav = caldav
+        self.processes = processes
+        self.latitude = latitude; self.longitude = longitude
+        self.behind = behind
+        self.also = also
+        self.includePast = includePast; self.remind = remind
+        self.focus = focus; self.shortBreak = shortBreak; self.longBreak = longBreak
+        self.rounds = rounds; self.task = task; self.autoStart = autoStart; self.notify = notify
+        fillDefaults()
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let type = c.lenient(String.self, .type) else {
+            throw DecodingError.keyNotFound(CodingKeys.type, DecodingError.Context(
+                codingPath: c.codingPath, debugDescription: "a source needs a type"))
+        }
+        let canonical = Self.canonicalType(type)
+        self.type = canonical
+        url       = c.lenient(String.self, .url)
+        refresh   = c.lenient(String.self, .refresh) ?? Self.defaultRefresh(for: canonical)
+        parse     = c.lenient(String.self, .parse) ?? "json"
+        argv      = c.lenient([String].self, .argv)
+        timeout   = c.lenient(String.self, .timeout) ?? Self.defaultTimeout
+        env       = c.lenient([String: String].self, .env)
+        days      = c.lenientPositive(.days).map { min($0, ConfigDuration.maxSeconds / 86_400) } ?? Self.defaultDays
+        calendars = c.lenient([String].self, .calendars)
+        when      = c.lenient(String.self, .when).flatMap { Self.whenValues.contains($0) ? $0 : nil }
+            ?? Self.defaultWhen(for: canonical)
+        transform = c.lenient(String.self, .transform)
+        history   = c.lenientEntries(HistorySpec.self, .history)
+        if history?.isEmpty == true { history = nil }
+        maxAge    = c.lenient(String.self, .maxAge)
+        cache     = c.lenient(Bool.self, .cache) ?? (canonical != "timer")
+        method    = c.lenient(String.self, .method).map { $0.uppercased() }.flatMap { Self.methods.contains($0) ? $0 : nil } ?? "GET"
+        headers   = c.lenient([String: String].self, .headers)
+        body      = c.lenient(AnyJSON.self, .body)
+        path      = c.lenient(String.self, .path)
+        watch     = c.lenient(Bool.self, .watch)
+        disks     = c.lenient([String].self, .disks)
+        interfaces = c.lenient([String].self, .interfaces)
+        player    = c.lenient([String].self, .player) ?? c.lenient(String.self, .player).map { [$0] }
+        ics       = c.lenient([String].self, .ics) ?? c.lenient(String.self, .ics).map { [$0] }
+        caldav    = c.lenient([String].self, .caldav) ?? c.lenient(String.self, .caldav).map { [$0] }
+        also      = c.lenient([String].self, .also) ?? c.lenient(String.self, .also).map { [$0] }
+        if also?.isEmpty == true { also = nil }
+        thunderbird = c.lenient(String.self, .thunderbird).map { $0.trimmingCharacters(in: .whitespaces) }
+            ?? (c.lenient(Bool.self, .thunderbird) == true ? "" : nil)
+        processes = c.lenientPositive(.processes).map { min($0, Self.maxProcesses) }
+        backend   = c.lenient(String.self, .backend).map { $0.lowercased() }.flatMap { Self.claudeBackends.contains($0) ? $0 : nil }
+        latitude  = c.lenient(Double.self, .latitude)
+        longitude = c.lenient(Double.self, .longitude)
+        behind    = c.lenient(Bool.self, .behind)
+        includePast = c.lenient(Bool.self, .includePast)
+        remind    = c.lenient(String.self, .remind)
+        focus     = c.lenient(String.self, .focus)
+        shortBreak = c.lenient(String.self, .shortBreak)
+        longBreak = c.lenient(String.self, .longBreak)
+        rounds    = c.lenientPositive(.rounds)
+        task      = c.lenient(String.self, .task)
+        autoStart = c.lenient(Bool.self, .autoStart)
+        notify    = c.lenient(Bool.self, .notify)
+        fillDefaults()
+    }
+
+    /// The per-type defaults that are values rather than "absent", so two
+    /// definitions that mean the same have the same canonical JSON.
+    private mutating func fillDefaults() {
+        switch type {
+        case "media":
+            if player?.isEmpty ?? true { player = [Self.defaultPlayer] }
+        case "system":
+            if disks?.isEmpty ?? true { disks = Self.defaultDisks }
+        case "claude":
+            // `path` is ignored (it was the legacy log directory).
+            path = nil
+        default:
+            break
+        }
+    }
+
+    /// `type` with aliases resolved ("eventkit" → "calendar").
+    public static func canonicalType(_ type: String) -> String {
+        aliases[type] ?? type
+    }
+
+    /// Fetched only while the dashboard is shown.
+    public var isVisibleOnly: Bool { when == "visible" }
+
+    /// A `file` that is read when it changes.
+    public var isWatched: Bool { type == "file" && watch == true }
+
+    /// A `calendar` that names no calendars of its own (`ics`, `caldav`,
+    /// `thunderbird`): it reads the system's (EventKit).
+    public var readsSystemCalendar: Bool {
+        type == "calendar" && (ics ?? []).isEmpty && (caldav ?? []).isEmpty && thunderbird == nil
+    }
+
+    /// `refresh` in seconds; the type's default if it doesn't parse.
+    public var refreshSeconds: TimeInterval {
+        ConfigDuration.seconds(refresh)
+            ?? ConfigDuration.seconds(Self.defaultRefresh(for: type)) ?? 1800
+    }
+
+    /// `timeout` in seconds; 10 if it doesn't parse.
+    public var timeoutSeconds: TimeInterval {
+        ConfigDuration.seconds(timeout) ?? ConfigDuration.seconds(Self.defaultTimeout) ?? 10
+    }
+
+    /// The definition as canonical JSON (CanonicalJSON.swift): every key,
+    /// defaults filled in, text fields as written (a `{{ $secrets.x }}` is
+    /// the name `x`, never its value). A new field must be optional: with a
+    /// default here, every inline source would change its name and lose its
+    /// cache and histories.
+    public var canonicalJSON: String {
+        let encoder = JSONEncoder()
+        guard let data = try? encoder.encode(self), let tree = AnyJSON.decode(data) else { return "" }
+        return tree.canonicalText()
+    }
+
+    /// SHA-256 of `canonicalJSON`, in hex: what the snapshot cache records,
+    /// and where inline sources get their names.
+    public var definitionHash: String { SHA256.hex(canonicalJSON) }
+
+    /// An inline source's name: `inline:` and the first 8 hex digits of its
+    /// definition hash.
+    public var inlineName: String { "inline:" + definitionHash.prefix(8) }
+}
+
+/// One named history of a source.
+public struct HistorySpec: Codable, Equatable, Sendable {
+    public static let defaultSize = 120
+    public static let maxSize = 10_000
+
+    /// jq giving the number to record, evaluated against the (transformed)
+    /// data after each successful fetch.
+    public var value: String
+    /// How many samples to keep, 1...10000.
+    public var size: Int = HistorySpec.defaultSize
+    /// The least time between samples (a duration); the source's `refresh`
+    /// when absent.
+    public var every: String?
+
+    enum CodingKeys: String, CodingKey { case value, size, every }
+
+    public init(value: String, size: Int = HistorySpec.defaultSize, every: String? = nil) {
+        self.value = value
+        self.size = min(max(size, 1), Self.maxSize)
+        self.every = every
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        guard let value = c.lenient(String.self, .value) else {
+            throw DecodingError.keyNotFound(CodingKeys.value, DecodingError.Context(
+                codingPath: c.codingPath, debugDescription: "a history needs a value"))
+        }
+        self.value = value
+        size = min(c.lenientPositive(.size) ?? Self.defaultSize, Self.maxSize)
+        every = c.lenient(String.self, .every)
+    }
+}
+
+// MARK: - Secrets
+
+/// One named secret: read from a file, an environment
+/// variable or a command's output (SecretStore), and usable only in source
+/// definitions as `{{ $secrets.<name> }}`.
+public struct SecretConfig: Codable, Equatable, Sendable {
+    public var file: String?
+    public var env: String?
+    public var command: [String]?
+
+    enum CodingKeys: String, CodingKey { case file, env, command }
+
+    public init(file: String? = nil, env: String? = nil, command: [String]? = nil) {
+        self.file = file; self.env = env; self.command = command
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        file    = c.lenient(String.self, .file)
+        env     = c.lenient(String.self, .env)
+        command = c.lenient([String].self, .command)
+    }
+}
+
+// MARK: - The original widgets
+
+/// The eight widget types of 0.3, presets now: what their options accept, and
+/// the defaults that more than one place needs.
+public enum OriginalWidgets {
+    /// Keys each type accepts besides `type` (from SchemaRegistry).
+    public static let keysByType = SchemaRegistry.keysByType(SchemaRegistry.originalWidgetTypes)
+    public static let aliases = SchemaRegistry.aliases(SchemaRegistry.originalWidgetTypes)
+
+    /// `type` with aliases resolved ("spotify" → "media").
+    public static func canonicalType(_ type: String) -> String {
+        aliases[type] ?? type
+    }
+
+    static let systemBarItems = ["uptime", "disk", "battery", "cpu", "memory", "temperature", "claudeUsage", "codexUsage", "network", "privacy"]
+    /// What an absent or empty `show` shows.
+    static let systemBarDefaultItems = ["uptime", "disk", "battery", "claudeUsage", "network", "privacy"]
+    static let maxEvents = 5
+    static let unitSystems = ["metric", "imperial"]
+    /// A host's `source` that means this machine, read in-process.
+    static let localHost = "local"
+    static let healthProvider = "foyer"
+    static let healthInterval = "5s"
+    // The expressions of the presets that read sources their parameters name.
+    // `SourceScan` knows them by their text.
+    static let healthRows = "$hosts | map(select(.name != null)) | uniq_by(.name) | map(. + host_health(.; $provider)) | map(select(.seen))"
+    static let hostDetails = "host_health($host; $provider)"
+    static let keyValueRows = "$items | map(kv_legacy(.; $source)) | map(select(. != null))"
+    /// A view's `layout`.
+    static let viewLayouts = ["stack", "row", "grid"]
+}
+
+// MARK: - Permissive decoding
+
+/// Decodes to nil instead of throwing, so a bad entry in a list or map drops
+/// only itself.
+struct Lossy<T: Decodable>: Decodable {
+    var value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
+extension KeyedDecodingContainer {
+    /// The value for `key`, or nil when it is absent, null or not a `T`.
+    func lenient<T: Decodable>(_ type: T.Type, _ key: Key) -> T? {
+        try? decodeIfPresent(type, forKey: key)
+    }
+
+    /// A whole number of at least 1, or nil: a count or limit below 1 counts
+    /// as absent, so the default applies (`prefix(-1)` would trap).
+    func lenientPositive(_ key: Key) -> Int? {
+        lenient(Int.self, key).flatMap { $0 >= 1 ? $0 : nil }
+    }
+
+    /// A map of entries (sources, secrets, histories); entries that fail to
+    /// decode are dropped.
+    func lenientEntries<T: Decodable>(_ type: T.Type, _ key: Key) -> [String: T] {
+        (lenient([String: Lossy<T>].self, key) ?? [:]).compactMapValues(\.value)
+    }
+}

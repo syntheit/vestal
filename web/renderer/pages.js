@@ -1,5 +1,5 @@
 // Pages: which view a step leads to, what a change of view looks like, and the
-// swipe state machine. A port of VestalCore/Render/Pages.swift, so the web UI
+// swipe state machine. A port of VestalCore/RenderModel/Pages.swift, so the web UI
 // pages the way the native ones do. Pure: no DOM.
 
 export const SLIDE_MS = 250;

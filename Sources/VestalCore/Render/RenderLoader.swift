@@ -151,7 +151,7 @@ public final class RenderLoader {
     }
 
     static func untried(left: TimeInterval, timeout: TimeInterval) -> String {
-        left > 0 ? "not loaded: only read after \(maxRounds) rounds of fetches" : "not loaded within \(CLI.age(timeout))"
+        left > 0 ? "not loaded: only read after \(maxRounds) rounds of fetches" : "not loaded within \(Format.age(timeout))"
     }
 
     /// `missing` as lines for stderr. An inline source has no name to go by,

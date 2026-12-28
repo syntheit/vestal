@@ -209,7 +209,7 @@ final class KeyboardTests: XCTestCase {
     }
 
     func testTheListMatchesTheBindingsOnEveryStarterPage() throws {
-        let names = (32..<127).map { String(UnicodeScalar(UInt8($0))) } + V04Checker.namedKeys.sorted()
+        let names = (32..<127).map { String(UnicodeScalar(UInt8($0))) } + WidgetValidator.namedKeys.sorted()
         let all = Set((names + names.map { "shift+" + $0 } + ["alt+i"]).map(RenderKeyMap.normalize))
         for starter in StarterLibrary.load(StarterTests.directory).starters {
             let sample = try XCTUnwrap(SampleTests.library.samples.first { $0.name == "starter-" + starter.id })

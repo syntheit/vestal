@@ -556,9 +556,9 @@ final class ClockFacesTests: XCTestCase {
 
     func testSchemaKnowsTheNewTypes() {
         for type in ["analog", "flip"] {
-            XCTAssertNotNil(SchemaRegistry.v04WidgetTypes.first { $0.name == type }, type)
+            XCTAssertNotNil(SchemaRegistry.engineWidgetTypes.first { $0.name == type }, type)
         }
-        let gauge = SchemaRegistry.v04WidgetTypes.first { $0.name == "gauge" }
+        let gauge = SchemaRegistry.engineWidgetTypes.first { $0.name == "gauge" }
         let keys = Set(gauge?.keys.map(\.name) ?? [])
         XCTAssertTrue(keys.isSuperset(of: ["dot", "dotColor", "ticks", "labels", "center"]))
     }

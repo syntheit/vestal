@@ -113,7 +113,7 @@ final class AstroTests: XCTestCase {
         // The phases go round: 8 names, each reached within a month.
         var seen = Set<String>()
         for day in 0..<30 { seen.insert(Astro.moon(epoch: 1_704_974_220 + Double(day) * 86400).name) }
-        XCTAssertEqual(seen, Set(Astro.phaseNames))
+        XCTAssertEqual(seen, Set(MoonGeometry.phaseNames))
     }
 
     // MARK: The source's data

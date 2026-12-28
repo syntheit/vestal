@@ -6,7 +6,7 @@ import VestalCore
 // MARK: - Clock faces
 //
 // The drawing of `analog` and `flip` nodes, after VestalLinux/NodeClockFaces.swift
-// and web/renderer/clock.js, from the numbers in VestalCore's ClockFaces.swift
+// and web/renderer/clock.js, from the numbers in VestalCore's ClockGeometry.swift
 // (angles, geometry, the tiles that change). The hands and the fold animate
 // here, and only while the dashboard is shown: `RenderPulse` says so, and a
 // hidden dashboard draws a still face with no timeline running at all. A

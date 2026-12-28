@@ -201,7 +201,7 @@ let
   compositorBlur =
     (linuxSettings.theme.backdrop or null) == "compositor" && (linuxSettings.theme.background or null) != "none";
 
-  # vestal's hotkey grammar (Sources/VestalCore/Hotkey.swift) in Hyprland's
+  # vestal's hotkey grammar (Sources/VestalCore/Config/Hotkey.swift) in Hyprland's
   # bind syntax: modifiers as Hyprland names them, keys as XKB keysym names.
   hyprModifiers = {
     cmd = "SUPER";

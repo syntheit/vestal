@@ -299,7 +299,7 @@ final class SourceValidationTests: XCTestCase {
         ConfigLoader.load(data: Data(json.utf8)).warnings.map(\.description)
     }
 
-    func testV04SourceKeysAreKnown() {
+    func testSourceKeysAreKnown() {
         XCTAssertEqual(warnings("""
         {"sources": {
           "a": {"type": "http", "url": "https://x.example", "method": "POST", "headers": {"X": "1"},

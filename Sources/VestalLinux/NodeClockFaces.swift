@@ -6,7 +6,7 @@ import VestalCore
 // MARK: - Clock faces
 //
 // The drawing of `analog` and `flip` nodes and the marks of a `ring`, from
-// the numbers in VestalCore's ClockFaces.swift (angles, geometry, the tiles
+// the numbers in VestalCore's ClockGeometry.swift (angles, geometry, the tiles
 // that change), line for line the macOS UI's (VestalMac/Render/RenderClockFaces.swift).
 // All but `analog` is drawn with cairo, text with Pango through cairo.
 //

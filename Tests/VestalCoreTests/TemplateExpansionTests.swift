@@ -357,7 +357,7 @@ final class TemplateExpansionTests: XCTestCase {
         XCTAssertEqual(nas?.argv, ["foyer-api", "--host", "https://nas.example.com", "/api/health"])
     }
 
-    func testAdapterLeavesV04ConfigsAlone() {
+    func testAdapterLeavesEngineWidgetsAlone() {
         let e = expand("""
             { "widgets": { "t": { "type": "text", "text": "hi" } }, "views": { "main": { "children": ["t"] } } }
             """)

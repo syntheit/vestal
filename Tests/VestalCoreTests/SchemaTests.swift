@@ -6,8 +6,7 @@ import XCTest
 final class SchemaTests: XCTestCase {
     // MARK: Registry
 
-    /// The key tables Config and the validator read: v0.3's, plus the v0.4
-    /// source keys.
+    /// The key tables Config and the validator read.
     func testKeyTablesAreUnchanged() {
         let common: Set<String> = ["refresh", "when", "transform", "history", "maxAge", "cache"]
         XCTAssertEqual(SourceConfig.keysByType, [
@@ -99,7 +98,7 @@ final class SchemaTests: XCTestCase {
     func testEveryKeyIsDocumented() {
         var all: [(String, SchemaKey)] = []
         for shape in SchemaRegistry.shapes { all += shape.keys.map { ("\(shape.name).\($0.name)", $0) } }
-        for type in SchemaRegistry.sourceTypes + SchemaRegistry.widgetTypes {
+        for type in SchemaRegistry.sourceTypes + SchemaRegistry.originalWidgetTypes {
             all += type.keys.map { ("\(type.name).\($0.name)", $0) }
         }
         for (name, key) in all {
@@ -112,10 +111,10 @@ final class SchemaTests: XCTestCase {
             if case .list(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
         }
         // Titles and labels are text.
-        XCTAssertEqual(SchemaRegistry.widgetTypes.first { $0.name == "agendaList" }?.keys.first { $0.name == "title" }?.kind, .text)
+        XCTAssertEqual(SchemaRegistry.originalWidgetTypes.first { $0.name == "agendaList" }?.keys.first { $0.name == "title" }?.kind, .text)
         XCTAssertEqual(SchemaRegistry.shape("item").key("label")?.kind, .text)
         XCTAssertEqual(SchemaRegistry.shape("theme").key("palette")?.kind, .literal)
-        XCTAssertEqual(SchemaRegistry.aliases(SchemaRegistry.widgetTypes)["spotify"], "media")
+        XCTAssertEqual(SchemaRegistry.aliases(SchemaRegistry.originalWidgetTypes)["spotify"], "media")
     }
 
     // MARK: vestal schema

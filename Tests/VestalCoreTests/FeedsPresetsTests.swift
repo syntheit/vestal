@@ -587,7 +587,7 @@ final class FeedsPresetsTests: XCTestCase {
         XCTAssertNil(read(""))
         XCTAssertNil(read("data:image/png;base64,AAAA"), "a data URL is not a file or a fetchable URL")
         XCTAssertNil(read("file://relative/path"))
-        // The v0.4 format without the cover field still reads.
+        // The older format without the cover field still reads.
         let old = LinuxProc.playerctlNowPlaying(["Playing", "T", "A", "B", "256000000", "108000000"].joined(separator: sep))
         XCTAssertNil(old.artwork)
         XCTAssertEqual(old.duration, 256)

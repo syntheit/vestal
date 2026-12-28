@@ -37,9 +37,12 @@ public enum MoonGeometry {
         return points
     }
 
+    public static let phaseNames = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous",
+                                    "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"]
+
     /// The name of the phase, as the `astro` source words it.
     public static func name(phase: Double) -> String {
         let p = phase - phase.rounded(.down)
-        return Astro.phaseNames[Int((p * 8).rounded()) % 8]
+        return phaseNames[Int((p * 8).rounded()) % 8]
     }
 }
