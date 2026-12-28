@@ -8545,7 +8545,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -9078,7 +9078,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -9666,7 +9666,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -10210,7 +10210,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -10728,7 +10728,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -11264,7 +11264,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -11794,7 +11794,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -12521,7 +12521,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -13069,7 +13069,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -13600,7 +13600,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -14302,7 +14302,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -14803,7 +14803,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -15338,7 +15338,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -15843,7 +15843,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -16359,7 +16359,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -17066,7 +17066,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -17671,7 +17671,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -18237,7 +18237,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -18818,7 +18818,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -19326,7 +19326,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -19924,7 +19924,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -20485,7 +20485,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -21006,7 +21006,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -21507,7 +21507,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -22054,7 +22054,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -22610,7 +22610,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -23111,7 +23111,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -23658,7 +23658,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -24258,7 +24258,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -24866,7 +24866,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -25438,7 +25438,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -25952,7 +25952,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -26730,7 +26730,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -27299,7 +27299,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -27891,7 +27891,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -28425,7 +28425,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -29114,7 +29114,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -29708,7 +29708,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -30221,7 +30221,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -30786,7 +30786,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -31334,7 +31334,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -31893,7 +31893,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -32432,7 +32432,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -33104,7 +33104,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -33685,7 +33685,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -34220,7 +34220,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -34708,7 +34708,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -35261,7 +35261,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -35770,7 +35770,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -36310,7 +36310,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -36901,7 +36901,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -40196,7 +40196,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -40701,7 +40701,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -41508,7 +41508,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -42083,7 +42083,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -42627,7 +42627,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -43149,7 +43149,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -43649,7 +43649,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -44328,7 +44328,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -44892,7 +44892,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -45497,7 +45497,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -46143,7 +46143,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -46644,7 +46644,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -47182,7 +47182,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -47780,7 +47780,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -48309,7 +48309,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -48976,7 +48976,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -49647,7 +49647,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -50394,7 +50394,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -50990,7 +50990,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -51564,7 +51564,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -52111,7 +52111,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -52616,7 +52616,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -53134,7 +53134,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -53681,7 +53681,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],
@@ -54217,7 +54217,7 @@
           "x-vestal-since": "0.4"
         },
         "alt": {
-          "description": "Plain-text rendition for text-only UIs and accessibility.",
+          "description": "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws.",
           "examples": [
             "CPU {{ .cpu.percent }}%"
           ],

@@ -107,7 +107,7 @@ render --view ops
     {"gap":8,"id":"ops/3","type":"stack","width":"fill"}
       {"color":"dim","id":"ops/3/0","size":9,"text":"5-HOUR USAGE","tracking":1.2,"type":"text","weight":600}
       {"align":"center","axis":"h","gap":14,"id":"ops/3/1","type":"stack"}
-        {"color":"orange","dot":true,"fill":"#ff9e6426","height":40,"id":"ops/3/1/0","max":100,"min":0,"type":"spark","values":[34,30,29,32,27,23,20,24,20,23,26,22,23,22,22,29,24,18,24,24,20,19,17,24,20,17,19,20,26,31,30,27,31,38,33,36,42,44,41,45,49,45,48,44,39,37,36,35,37,42,49,55,62,66,64,61,63,64,67,62,58,64,66,69,65,64,70,72,79,75,75,80,80,84,85,81,76,83,78,75,73,76,81,82,82,86,84,83,85,87,82,77,73,76,79,62],"width":460}
+        {"alt":"sparkline: last 62, lowest 17, highest 87","color":"orange","dot":true,"fill":"#ff9e6426","height":40,"id":"ops/3/1/0","max":100,"min":0,"type":"spark","values":[34,30,29,32,27,23,20,24,20,23,26,22,23,22,22,29,24,18,24,24,20,19,17,24,20,17,19,20,26,31,30,27,31,38,33,36,42,44,41,45,49,45,48,44,39,37,36,35,37,42,49,55,62,66,64,61,63,64,67,62,58,64,66,69,65,64,70,72,79,75,75,80,80,84,85,81,76,83,78,75,73,76,81,82,82,86,84,83,85,87,82,77,73,76,79,62],"width":460}
         {"gap":2,"id":"ops/3/1/1","type":"stack"}
           {"font":"mono","id":"ops/3/1/1/0","size":16,"text":"62%","type":"text"}
           {"color":"dim","id":"ops/3/1/1/1","size":11,"text":"5-hour window","type":"text"}
@@ -219,7 +219,7 @@ render --view main
           {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/3","size":11,"text":"84K","type":"text"}
       {"id":"main/systemBar/1","type":"spacer","width":"fill"}
     {"align":"center","axis":"h","clip":true,"gap":10,"height":18,"id":"main/music","spaceBefore":4,"type":"stack","width":"fill"}
-      {"action":true,"color":"good","glyph":"","id":"main/music/0","name":"play","size":11,"type":"icon","weight":"fill"}
+      {"action":true,"alt":"pause","color":"good","glyph":"","id":"main/music/0","name":"play","size":11,"type":"icon","weight":"fill"}
       {"align":"center","axis":"h","gap":4,"id":"main/music/1/=on","type":"stack","width":"fill"}
         {"id":"main/music/1/=on/0","lines":1,"size":12,"text":"Clair de Lune","type":"text","weight":500}
         {"color":"subtle","id":"main/music/1/=on/1","lines":1,"size":12,"text":"— Claude Debussy","type":"text"}

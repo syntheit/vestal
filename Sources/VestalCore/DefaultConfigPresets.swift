@@ -260,7 +260,8 @@ public enum DefaultPresets {
           "when": "($hideWhenOff | not) or ((.state // \"off\") != \"off\")",
           "children": [
             { "type": "icon", "name": { "expr": "if .state == \"playing\" then \"play\" else \"pause\" end" },
-              "weight": "fill", "size": { "density": [13, 11] }, "color": "good", "action": { "media": "playPause" } },
+              "weight": "fill", "size": { "density": [13, 11] }, "color": "good",
+              "alt": "{{ if .state == \"playing\" then \"pause\" else \"play\" end }}", "action": { "media": "playPause" } },
             { "type": "switch", "width": "fill", "on": "if (.state // \"off\") == \"off\" then \"off\" else \"on\" end",
               "cases": {
                 "off": { "type": "text", "text": "{{ if $player == \"auto\" then \"Nothing playing\" else $player end }}", "lines": 1, "style": { "size": { "density": [14, 12] }, "weight": "medium", "color": "subtle" } },
@@ -421,6 +422,7 @@ public enum DefaultPresets {
               "loading": "show",
               "action": { "run": { "param": "privacy.command" }, "optimistic": ". + {exists: (.exists | not)}" },
               "key": { "param": "privacyKey" }, "keyHint": "Privacy",
+              "alt": "microphone and camera {{ if .exists then \"off\" else \"on\" end }}",
               "children": [
                 { "type": "icon", "size": { "density": [11, 10] }, "weight": "fill",
                   "name": { "expr": "if .exists then \"microphone-slash\" else \"microphone\" end" },

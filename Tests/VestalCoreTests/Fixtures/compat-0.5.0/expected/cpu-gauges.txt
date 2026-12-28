@@ -42,23 +42,23 @@ render --view main
         {"color":"dim","id":"main/machine/0/0","size":11,"text":"ATLAS","tracking":1.5,"type":"text","weight":700}
         {"color":"dim@0.65","id":"main/machine/0/1","type":"divider","width":"fill"}
       {"align":"center","axis":"h","gap":28,"id":"main/machine/1","type":"stack","width":"fill"}
-        {"align":"center","gap":4,"id":"main/machine/1/0","type":"stack"}
+        {"align":"center","alt":"CPU 23%","gap":4,"id":"main/machine/1/0","type":"stack"}
           {"center":{"font":"mono","id":"main/machine/1/0/0/0","lines":1,"size":15,"text":"23%","textAlign":"center","type":"text","weight":600},"color":"good","height":64,"id":"main/machine/1/0/0","trackColor":"#73cf8f26","type":"ring","value":0.23,"width":64}
           {"color":"subtle","id":"main/machine/1/0/1","lines":1,"size":10,"text":"CPU","textAlign":"center","type":"text","weight":600}
-        {"align":"center","gap":4,"id":"main/machine/1/1","type":"stack"}
+        {"align":"center","alt":"RAM 61%","gap":4,"id":"main/machine/1/1","type":"stack"}
           {"center":{"font":"mono","id":"main/machine/1/1/0/0","lines":1,"size":15,"text":"61%","textAlign":"center","type":"text","weight":600},"color":"good","height":64,"id":"main/machine/1/1/0","trackColor":"#73cf8f26","type":"ring","value":0.61,"width":64}
           {"color":"subtle","id":"main/machine/1/1/1","lines":1,"size":10,"text":"RAM","textAlign":"center","type":"text","weight":600}
-        {"align":"center","gap":4,"id":"main/machine/1/2","type":"stack"}
+        {"align":"center","alt":"Disk 56%","gap":4,"id":"main/machine/1/2","type":"stack"}
           {"center":{"font":"mono","id":"main/machine/1/2/0/0","lines":1,"size":15,"text":"56%","textAlign":"center","type":"text","weight":600},"color":"good","height":64,"id":"main/machine/1/2/0","trackColor":"#73cf8f26","type":"ring","value":0.555,"width":64}
           {"color":"subtle","id":"main/machine/1/2/1","lines":1,"size":10,"text":"Disk","textAlign":"center","type":"text","weight":600}
-        {"align":"center","gap":4,"id":"main/machine/1/3","type":"stack"}
+        {"align":"center","alt":"Temp 54°","gap":4,"id":"main/machine/1/3","type":"stack"}
           {"center":{"font":"mono","id":"main/machine/1/3/0/0","lines":1,"size":15,"text":"54°","textAlign":"center","type":"text","weight":600},"color":"cyan","height":64,"id":"main/machine/1/3/0","trackColor":"#7dcfff26","type":"ring","value":0.54,"width":64}
           {"color":"subtle","id":"main/machine/1/3/1","lines":1,"size":10,"text":"Temp","textAlign":"center","type":"text","weight":600}
         {"gap":4,"id":"main/machine/1/4","type":"stack","width":"fill"}
           {"color":"subtle","id":"main/machine/1/4/0","size":10,"text":"CPU, last hour","type":"text","weight":600}
-          {"color":"accent","fill":"#7aa1f71f","height":40,"id":"main/machine/1/4/1","max":100,"min":0,"type":"spark","width":"fill"}
+          {"alt":"sparkline: no data","color":"accent","fill":"#7aa1f71f","height":40,"id":"main/machine/1/4/1","max":100,"min":0,"type":"spark","width":"fill"}
     {"align":"center","axis":"h","clip":true,"gap":12,"height":20,"id":"main/media","spaceBefore":20,"type":"stack","width":"fill"}
-      {"action":true,"color":"good","glyph":"","id":"main/media/0","name":"play","type":"icon","weight":"fill"}
+      {"action":true,"alt":"pause","color":"good","glyph":"","id":"main/media/0","name":"play","type":"icon","weight":"fill"}
       {"align":"center","axis":"h","gap":4,"id":"main/media/1/=on","type":"stack","width":"fill"}
         {"id":"main/media/1/=on/0","lines":1,"size":14,"text":"Clair de Lune","type":"text","weight":500}
         {"color":"subtle","id":"main/media/1/=on/1","lines":1,"size":14,"text":"— Claude Debussy","type":"text"}

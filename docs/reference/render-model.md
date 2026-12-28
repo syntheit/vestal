@@ -74,8 +74,8 @@ Common fields
 | `spaceBefore` | none | Replaces the parent stack's `gap` before this node. |
 | `alignSelf` | the parent's `align` | `start`, `center`, `end`, `stretch`. |
 | `span` | `1` | Grid columns. |
-| `action` | `false` | Clickable: the whole frame sends `invoke` with this id. |
-| `alt` | none | Plain-text rendition. |
+| `action` | `false` | Clickable: the whole frame sends `invoke` with this id. To a screen reader it is a button named by its `alt`, else by what is in it (not on GTK, whose nodes take no focus). |
+| `alt` | none | Plain-text rendition. The macOS and web UIs give it to a screen reader as the node's name, in place of its children; a drawing without one is not read. An `analog` face adds the time it shows. |
 
 Types
 

@@ -40,7 +40,7 @@ render --view main
           {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/3","size":12,"text":"84K","type":"text"}
       {"id":"main/systemBar/1","type":"spacer","width":"fill"}
     {"align":"center","axis":"h","clip":true,"gap":12,"height":20,"id":"main/media","spaceBefore":20,"type":"stack","width":"fill"}
-      {"action":true,"color":"good","glyph":"","id":"main/media/0","name":"play","type":"icon","weight":"fill"}
+      {"action":true,"alt":"pause","color":"good","glyph":"","id":"main/media/0","name":"play","type":"icon","weight":"fill"}
       {"align":"center","axis":"h","gap":4,"id":"main/media/1/=on","type":"stack","width":"fill"}
         {"id":"main/media/1/=on/0","lines":1,"size":14,"text":"Clair de Lune","type":"text","weight":500}
         {"color":"subtle","id":"main/media/1/=on/1","lines":1,"size":14,"text":"— Claude Debussy","type":"text"}
