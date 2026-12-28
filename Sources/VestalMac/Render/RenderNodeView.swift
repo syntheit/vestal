@@ -30,7 +30,7 @@ struct RenderNodeView: View {
         .background {
             if let frames { FrameProbe(handle: handle, collector: frames) }
         }
-        .modifier(NodeChrome(node: node, style: style, send: send))
+        .modifier(NodeChrome(node: node, holdsAction: handle.holdsAction, style: style, send: send))
         .layoutValue(key: NodeSpecKey.self, value: handle.spec)
     }
 
@@ -108,14 +108,17 @@ private extension RenderNode {
     }
 }
 
-/// A node with an `alt` is one element of that name instead of its children.
-/// An analog face names itself, with the time it shows.
+/// A node with an `alt` is one element of that name instead of its children,
+/// or a group of that name when something in it can be clicked. An analog face
+/// names itself, with the time it shows.
 private struct NodeName: ViewModifier {
     let node: RenderNode
+    let holdsAction: Bool
 
     func body(content: Content) -> some View {
         if let alt = node.alt, node.type != "analog" {
-            content.accessibilityElement(children: node.isDrawing ? .ignore : .combine).accessibilityLabel(alt)
+            content.accessibilityElement(children: node.isDrawing ? .ignore : holdsAction && !node.action ? .contain : .combine)
+                .accessibilityLabel(alt)
         } else if node.action {
             content.accessibilityElement(children: .combine)
         } else {
@@ -132,6 +135,7 @@ private struct NodeName: ViewModifier {
 /// hand for a pointer.
 private struct NodeChrome: ViewModifier {
     let node: RenderNode
+    let holdsAction: Bool
     let style: RenderStyle
     let send: (RenderInput) -> Void
 
@@ -148,7 +152,7 @@ private struct NodeChrome: ViewModifier {
             }
         }
         let clipped = boxed.modifier(ClipToBox(shape: node.clip ? shape : nil))
-        let named = clipped.modifier(SubtreeOpacity(opacity: node.opacity)).modifier(NodeName(node: node))
+        let named = clipped.modifier(SubtreeOpacity(opacity: node.opacity)).modifier(NodeName(node: node, holdsAction: holdsAction))
         if node.action {
             let id = node.id
             named.contentShape(Rectangle())
