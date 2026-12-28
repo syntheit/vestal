@@ -169,9 +169,16 @@ public final class LinuxDashboard {
 
     // MARK: Model
 
-    /// Draws a whole model: theme, the view's tree and the popup.
+    /// Draws a whole model: what differs from the last one when it is the
+    /// same view, else the theme, the view's tree and the popup.
     public func apply(_ snapshot: RenderSnapshot) {
         let previous = self.snapshot
+        if var model = previous, model.view == snapshot.view,
+           apply(RenderEngine.patchOps(from: model, to: snapshot), to: &model) {
+            stage.pages = snapshot.pages
+            self.snapshot = snapshot
+            return
+        }
         let themeChanged = previous?.theme != snapshot.theme
         self.snapshot = snapshot
         if themeChanged { setTheme(snapshot.theme) }
@@ -211,7 +218,16 @@ public final class LinuxDashboard {
     public func apply(_ patch: RenderPatch) -> Bool {
         guard var model = snapshot, patch.base == model.seq else { return false }
         snapshot = nil // until every op is in: half a patch leaves nothing to compare the next snapshot with
-        for op in patch.ops {
+        guard apply(patch.ops, to: &model) else { return false }
+        model.seq = patch.seq
+        snapshot = model
+        return true
+    }
+
+    /// Applies `ops` to `model`, which is what is drawn, and to the widgets.
+    /// False: one doesn't apply, and the widgets are part way.
+    private func apply(_ ops: [RenderPatchOp], to model: inout RenderSnapshot) -> Bool {
+        for op in ops {
             do { try model.apply(op) } catch { return false }
             switch op {
             case .replace(let id, let node):
@@ -234,20 +250,16 @@ public final class LinuxDashboard {
                 break
             }
         }
-        model.seq = patch.seq
-        snapshot = model
         return true
     }
 
-    /// `popup` is the popup as patched so far (an earlier op may have
-    /// replaced it).
-    private func replaceNode(id: String, with node: RenderNode, popup current: RenderPopup?) -> Bool {
+    /// `popup` is the popup with `node` in it.
+    private func replaceNode(id: String, with node: RenderNode, popup: RenderPopup?) -> Bool {
         guard let old = context.nodes[id] else { return false }
         if old === stage.root {
             stage.setRoot(node)
-        } else if let card = stage.card, card.children.first === old, let popup = current {
-            // The popup's own root: rebuild the card around the new node.
-            stage.setPopup(RenderPopup(id: popup.id, width: popup.width, node: node))
+        } else if let card = stage.card, card.children.first === old {
+            stage.setPopup(popup)
         } else if let parent = old.parent {
             parent.replaceChild(old, with: node)
         } else {
@@ -660,7 +672,7 @@ public final class LinuxDashboard {
         }
         let settle = offscreen || model != nil
         let clock = RenderClock.override
-        if settle { RenderClock.override = at ?? clock ?? Date() }
+        if settle { setClock(at ?? clock ?? Date()) }
         if let model { apply(model) }
         if offscreen {
             // A hide's fade may still be running: its end would unmap the
@@ -676,10 +688,16 @@ public final class LinuxDashboard {
             setInputRegion(empty: true)
         }
         capturing = true
-        captureStep(attempt: 1, offscreen: offscreen, settle: settle, png: png, backgroundTime: backgroundTime) {
-            RenderClock.override = clock
+        captureStep(attempt: 1, offscreen: offscreen, settle: settle, png: png, backgroundTime: backgroundTime) { [weak self] in
+            self?.setClock(clock)
             completion($0)
         }
+    }
+
+    /// Stops the clock faces at `date`; nil: they show the time again.
+    private func setClock(_ date: Date?) {
+        RenderClock.override = date
+        for view in context.nodes.values where view.faceState != nil { gtk_widget_queue_draw(view.widget) }
     }
 
     /// Waits (100 ms steps, up to 8 s) until the window is mapped, laid out

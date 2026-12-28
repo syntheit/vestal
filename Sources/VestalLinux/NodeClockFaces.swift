@@ -56,7 +56,6 @@ extension NodeView {
         let state = FaceState()
         faceState = state
         let mode = LinuxDashboard.reducedMotion && analog.seconds == "sweep" ? "step" : analog.seconds
-        guard RenderClock.override == nil else { return }
         onWidgetSignal(widget, "map") { [weak self, weak state] in
             guard let self, let state else { return }
             state.stop(self.widget)
@@ -255,7 +254,7 @@ extension NodeView {
         let top = theme.color(flip.tile), bottom = theme.color(flip.tileBottom), ink = theme.color(flip.color)
         let squares = FlipLayout.colonSquares(height: layout.height, scale: scale)
         let state = faceState
-        let elapsed: Double? = (state?.before.isEmpty ?? true) ? nil : Double(g_get_monotonic_time() - (state?.foldStart ?? 0)) / 1000
+        let elapsed: Double? = (state?.before.isEmpty ?? true) || RenderClock.override != nil ? nil : Double(g_get_monotonic_time() - (state?.foldStart ?? 0)) / 1000
         var rect = box.graphene
         let cr = gtk_snapshot_append_cairo(snapshot, &rect)
         defer { cairo_destroy(cr) }
