@@ -105,11 +105,12 @@ jobs:
             !${{ runner.temp }}/pictures/before
           if-no-files-found: ignore
           retention-days: 14
-      # The frames after 20 patches are a fresh layout's.
-      # In this window the first fits, the second gives up padding and the third
-      # is shrunk. The times of a whole model, a popup and a change of page are
-      # printed; there is no limit.
-      - name: Patch three dashboards, time the largest starters
+      # The frames and the picture after patches are a fresh render's, also when
+      # rows come, go and change places: `other` has every list reversed, without
+      # its first item, and no music. In this window some dashboards fit, some give
+      # up padding and some are shrunk. The times of a whole model, a popup and a
+      # change of page are printed; there is no limit.
+      - name: Patch five dashboards, time the largest starters
         run: |
           bench() {
             sample="$PWD/Resources/samples/$1"
@@ -117,7 +118,17 @@ jobs:
               --config "$sample/config.json" --data "$sample/data" --at "$(jq -r .at "$sample/sample.json")" \
               --size "$(jq -r '.size | join("x")' "$sample/sample.json")" "${@:2}"
           }
-          for name in dashboard-default dashboard-full starter-agentops; do bench "$name" --size 1280x720 --poll 5 --verify; done
+          for name in dashboard-default dashboard-full starter-agentops starter-homelab starter-focus; do
+            other="$RUNNER_TEMP/other/$name"
+            mkdir -p "$other"
+            cp Resources/samples/"$name"/data/* "$other"
+            for file in "$other"/*.json; do
+              jq 'walk(if type == "array" and length > 1 then .[1:] | reverse else . end)' "$file" > "$RUNNER_TEMP/other.json"
+              cp "$RUNNER_TEMP/other.json" "$file"
+            done
+            echo null > "$other/media.json"
+            bench "$name" --size 1280x720 --poll 5 --other "$other" --verify
+          done
           for name in starter-homelab starter-focus starter-developer; do echo "$name"; bench "$name" --steps; done
       - run: scripts/smoke-macos.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal"
       # Print what the render engine and the backgrounds cost here; there is no
