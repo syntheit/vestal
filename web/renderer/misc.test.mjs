@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { makePalette, parseHex } from "./color.js";
 import { keyName, showsDots } from "./pages.js";
 import { fitLabel, visibleTicks, arcPath, barSVG, barsSVG, heatmapSVG, moonSVG, sparkSVG } from "./draw.js";
+import { accessibility, syncNode } from "./dom.js";
 import { fillDefaults } from "./nodes.js";
 import { cssWeight, fontFamily } from "./text.js";
 import { FONT_FILES, fontFaceCSS } from "./typefaces.js";
@@ -102,6 +103,46 @@ test("a spark's dot has its own color only at a place on the line", () => {
 
 test("a moon sits in the middle of a wide box", () => {
   assert.match(moonSVG(node("moon", { phase: 0.38 }), 100, 22, { pal: makePalette({}) }), /^<g transform="translate\(39 0\)"><circle cx="11" cy="11" r="10"/);
+});
+
+// MARK: screen readers
+
+test("clickable nodes are buttons and drawn ones pictures, named by their alt", () => {
+  const a11y = (type, fields) => { const { role, "aria-label": label } = accessibility(node(type, fields)); return [role, label]; };
+  const button = node("icon", { action: true, alt: "play" }), text = node("text", { text: "Docs" });
+  assert.deepEqual(a11y("icon", { action: true, alt: "play" }), ["button", "play"]);
+  assert.deepEqual(a11y("stack", { action: true, children: [text] }), ["button", null]); // its text names it
+  assert.deepEqual(a11y("bars", { alt: "bars: 1, 2" }), ["img", "bars: 1, 2"]);
+  assert.deepEqual(a11y("stack", { alt: "CPU 42%", children: [text] }), ["img", "CPU 42%"]);
+  assert.deepEqual(a11y("stack", { alt: "Player", children: [text, button] }), ["group", "Player"]); // the button stays reachable
+  assert.deepEqual(a11y("bar", {}), [null, null]);
+  assert.deepEqual(a11y("text", { text: "Docs" }), [null, null]);
+  assert.deepEqual(a11y("analog", { alt: "clock" }), [null, null]); // the face says the time too
+  assert.deepEqual(a11y("hologram", { alt: "3D" }), [null, null]); // drawn as that text
+});
+
+test("role and name reach the element, and go when the node has none", () => {
+  const element = () => ({
+    style: {}, dataset: {}, children: [], attributes: {}, classList: { add() {}, remove() {} },
+    setAttribute(name, value) { this.attributes[name] = value; }, removeAttribute(name) { delete this.attributes[name]; },
+    appendChild(child) { this.children.push(child); }, insertBefore(child) { this.children.push(child); }, remove() {},
+  });
+  globalThis.document = { createElement: element, createElementNS: element };
+  try {
+    const sync = (n, el) => {
+      const pal = makePalette({}), frames = new Map([[n, { x: 0, y: 0, w: 14, h: 14 }]]);
+      return syncNode(n, { frames, pal, theme: {}, drawEnv: { pal, theme: {} } }, el);
+    };
+    const drawn = (el) => el.children[0].children[0].attributes["aria-hidden"];
+    const icon = sync(node("icon", { id: "a", glyph: "x", action: true, alt: "play" }));
+    assert.deepEqual(icon.attributes, { role: "button", "aria-label": "play" });
+    assert.equal(drawn(icon), "true");
+    assert.deepEqual(sync(node("icon", { id: "a", glyph: "x" }), icon).attributes, {});
+    assert.equal(drawn(sync(node("spark", { id: "b", values: [1, 2] }))), "true");
+    assert.equal(drawn(sync(node("analog", { id: "c", size: 14 }))), undefined); // its face has the name
+  } finally {
+    delete globalThis.document;
+  }
 });
 
 // MARK: text and shaders

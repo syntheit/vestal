@@ -48,13 +48,13 @@ render --view main
           {"align":"baseline","axis":"h","gap":6,"id":"main/crypto/1/0/1","type":"stack"}
             {"id":"main/crypto/1/0/1/0","size":24,"text":"$84,726","type":"text","weight":500}
             {"color":"good","id":"main/crypto/1/0/1/1","size":11,"text":"▲0.58%","type":"text"}
-        {"color":"good","dot":true,"fill":"#7aa1f726","height":36,"id":"main/crypto/1/1","type":"spark","values":[84267.20440378101,83995.81955943778,84130.04680937463,84160.19839979429,84037.84340248976,83912.93704893261,84006.19327929338,84108.0448738699,84134.27255062929,84078.78005261968,84002.82825789182,83992.80679091802,83887.49911417533,84149.67586507388,84261.55679629411,84343.69259691112,84330.6367528127,84379.68352548711,84461.32225380038,84381.51459390005,84294.80465167556,84521.1865424915,84505.08672225302,84591.81074806237,84720.18875998519],"width":"fill"}
+        {"alt":"sparkline: last 84720, lowest 83887, highest 84720","color":"good","dot":true,"fill":"#7aa1f726","height":36,"id":"main/crypto/1/1","type":"spark","values":[84267.20440378101,83995.81955943778,84130.04680937463,84160.19839979429,84037.84340248976,83912.93704893261,84006.19327929338,84108.0448738699,84134.27255062929,84078.78005261968,84002.82825789182,83992.80679091802,83887.49911417533,84149.67586507388,84261.55679629411,84343.69259691112,84330.6367528127,84379.68352548711,84461.32225380038,84381.51459390005,84294.80465167556,84521.1865424915,84505.08672225302,84591.81074806237,84720.18875998519],"width":"fill"}
         {"gap":2,"id":"main/crypto/1/2","type":"stack"}
           {"color":"subtle","id":"main/crypto/1/2/0","size":11,"text":"ETH","type":"text","weight":600}
           {"align":"baseline","axis":"h","gap":6,"id":"main/crypto/1/2/1","type":"stack"}
             {"id":"main/crypto/1/2/1/0","size":24,"text":"$2,717","type":"text","weight":500}
             {"color":"good","id":"main/crypto/1/2/1/1","size":11,"text":"▲0.87%","type":"text"}
-        {"color":"purple","height":36,"id":"main/crypto/1/3","type":"spark","width":"fill"}
+        {"alt":"sparkline: no data","color":"purple","height":36,"id":"main/crypto/1/3","type":"spark","width":"fill"}
     {"gap":8,"id":"main/agenda","spaceBefore":24,"type":"stack","width":"fill"}
       {"align":"center","axis":"h","gap":8,"id":"main/agenda/0","type":"stack","width":"fill"}
         {"color":"dim","id":"main/agenda/0/0","size":11,"text":"TODAY","tracking":1.5,"type":"text","weight":700}

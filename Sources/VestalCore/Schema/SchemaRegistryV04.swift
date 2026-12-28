@@ -59,7 +59,7 @@ extension SchemaRegistry {
         SchemaKey("keyHint", .string, kind: .text, since: "0.4", examples: [.string("{{ .name }}")],
                   "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text."),
         SchemaKey("alt", .string, kind: .text, since: "0.4", examples: [.string("CPU {{ .cpu.percent }}%")],
-                  "Plain-text rendition for text-only UIs and accessibility."),
+                  "What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Default: its texts, or a summary of what it draws."),
     ]
 
     private static func key(_ name: String, _ type: SchemaType, kind: SchemaKind = .literal, default defaultValue: AnyJSON? = nil,

@@ -834,12 +834,18 @@ final class RenderPass {
         ring.width = .points(size)
         ring.height = .points(size)
         var children = [ring]
+        // A bare ring (an empty `text`) is named by its value.
+        var name = [centerText.isEmpty ? renderText("{{ $value | round }}", id: id, field: "text", scope: scope) : centerText]
         if let label = w["label"]?.stringValue {
             let labelStyle = partStyle(w["labelStyle"], size: 10, weight: 600, color: "subtle", id: id, scope: scope)
-            children.append(textNode(id: "\(id)/1", text: renderText(label, id: id, field: "label", scope: scope),
-                                     style: labelStyle, lines: 1, align: .center))
+            let text = renderText(label, id: id, field: "label", scope: scope)
+            children.append(textNode(id: "\(id)/1", text: text, style: labelStyle, lines: 1, align: .center))
+            name.insert(text, at: 0)
         }
-        return RenderNode(id: id, .stack(.init(axis: .v, gap: 4, align: .center, children: children)))
+        var node = RenderNode(id: id, .stack(.init(axis: .v, gap: 4, align: .center, children: children)))
+        // A widget of its own in the middle is read by itself.
+        if ringContent.center == center { node.alt = name.filter { !$0.isEmpty }.joined(separator: " ") }
+        return node
     }
 
     private func sparkline(_ w: [String: AnyJSON], id: String, scope: Scope) -> RenderNode {
@@ -865,6 +871,10 @@ final class RenderPass {
         var node = RenderNode(id: id, .spark(spark))
         node.width = .fill
         node.height = .points(24 * scope.style.scale)
+        node.alt = "sparkline: no data"
+        if let last = values.last, let low = values.min(), let high = values.max() {
+            node.alt = "sparkline: last \(Self.shortNumber(last)), lowest \(Self.shortNumber(low)), highest \(Self.shortNumber(high))"
+        }
         return node
     }
 
@@ -981,6 +991,9 @@ final class RenderPass {
     private func bind(_ w: [String: AnyJSON], node: inout RenderNode, scope: Scope) {
         guard let action = w["action"], action != .null else { return }
         node.action = true
+        if node.alt == nil, !Self.isNamed(node) {
+            node.alt = Self.firstIcon(node)?.replacingOccurrences(of: "-", with: " ")
+        }
         actions[node.id] = RenderActionBinding(action: action, dot: scope.dot, variables: scope.vars, source: scope.source)
         guard let key = string(w["key"], id: node.id, field: "key", scope: scope), !key.isEmpty else { return }
         let hint: String
@@ -998,6 +1011,17 @@ final class RenderPass {
             if let text = firstText(child) { return text }
         }
         return nil
+    }
+
+    /// Whether a screen reader finds something to say in `node`.
+    private static func isNamed(_ node: RenderNode) -> Bool {
+        if case .text(let text) = node.content, !text.text.isEmpty { return true }
+        return node.alt?.isEmpty == false || node.children.contains(where: isNamed)
+    }
+
+    private static func firstIcon(_ node: RenderNode) -> String? {
+        if case .icon(let icon) = node.content { return icon.name }
+        return node.children.lazy.compactMap(firstIcon).first
     }
 
     /// Layout rule 1: a container with a `fill` child on an axis fills on

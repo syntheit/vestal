@@ -18,7 +18,7 @@ render --view focus
   {"diagnostics":[],"minor":3,"pages":{"index":0,"indicator":"dots","items":[{"key":"1","name":"focus","title":"Focus"},{"key":"2","name":"main","title":"Main"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"grain","backgroundParams":{},"colors":{"accent":"#7aa1f7ff","bad":"#f06b6bff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","good":"#73cf8fff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#e3c975ff","yellow":"#e3c975ff"},"fonts":{"display":"Geist Mono","mono":"Geist Mono","rounded":"Geist","sans":"Geist"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"focus","views":[{"key":"1","name":"focus","title":"Focus"},{"key":"2","name":"main","title":"Main"}],"visible":true}
   {"align":"center","gap":28,"id":"focus","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
     {"align":"center","alignSelf":"center","axis":"h","gap":24,"id":"focus/timer","type":"stack","width":"fill"}
-      {"align":"center","gap":4,"id":"focus/timer/0","type":"stack"}
+      {"align":"center","alt":"18:24","gap":4,"id":"focus/timer/0","type":"stack"}
         {"center":{"font":"mono","id":"focus/timer/0/0/0","lines":1,"size":20,"text":"18:24","textAlign":"center","type":"text","weight":600},"color":"orange","height":96,"id":"focus/timer/0/0","trackColor":"#ff9e6426","type":"ring","value":0.736,"width":96}
       {"gap":8,"id":"focus/timer/1","type":"stack"}
         {"align":"baseline","axis":"h","gap":8,"id":"focus/timer/1/0","type":"stack"}

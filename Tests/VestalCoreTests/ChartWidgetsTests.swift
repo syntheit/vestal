@@ -78,6 +78,36 @@ final class ChartWidgetsTests: XCTestCase {
         return nil
     }
 
+    // MARK: names for screen readers
+
+    func testDrawnAndClickableWidgetsHaveAName() {
+        func alt(_ widget: String) -> String? { node(render(widget).0).alt }
+        XCTAssertEqual(alt(##"{ "type": "gauge", "label": "CPU", "value": "42", "text": "{{ $value }}%" }"##), "CPU 42%")
+        XCTAssertEqual(alt(#"{ "type": "gauge", "label": "CPU", "value": "null" }"#), "CPU –")
+        XCTAssertEqual(alt(#"{ "type": "gauge", "value": "42", "alt": "load {{ 1 + 1 }}" }"#), "load 2", "the widget's own alt wins")
+        XCTAssertEqual(alt(#"{ "type": "gauge", "label": "CPU", "value": "41.6", "text": "" }"#), "CPU 42", "a bare ring says its value")
+        XCTAssertEqual(alt(#"{ "type": "gauge", "value": "41.6", "text": "" }"#), "42")
+        XCTAssertNil(alt(#"{ "type": "gauge", "value": "42", "center": { "type": "text", "text": "17:03" } }"#), "its own center is read")
+        XCTAssertEqual(alt(#"{ "type": "sparkline", "values": "[3, 90, 41.25]" }"#), "sparkline: last 41.2, lowest 3, highest 90")
+        XCTAssertEqual(alt(#"{ "type": "sparkline", "values": "[]" }"#), "sparkline: no data")
+        XCTAssertEqual(alt(#"{ "type": "analog" }"#), "clock", "the UI adds the time it shows")
+
+        XCTAssertNil(alt(#"{ "type": "icon", "name": "skip-forward" }"#), "a plain icon is decoration")
+        XCTAssertEqual(alt(#"{ "type": "icon", "name": "skip-forward", "action": { "media": "next" } }"#), "skip forward")
+        XCTAssertEqual(alt(#"""
+            { "type": "row", "action": { "media": "next" },
+              "children": [ { "type": "icon", "name": "skip-forward" }, { "type": "text", "text": "" } ] }
+            """#), "skip forward", "an empty text says nothing")
+        XCTAssertNil(alt(#"""
+            { "type": "row", "action": { "open": "https://example.com" },
+              "children": [ { "type": "icon", "name": "chart-line" }, { "type": "sparkline", "values": "[1, 2]" } ] }
+            """#), "named by the chart's own alt")
+        XCTAssertNil(alt(#"""
+            { "type": "row", "action": { "open": "https://example.com" },
+              "children": [ { "type": "icon", "name": "globe" }, { "type": "text", "text": "Docs" } ] }
+            """#), "named by its text")
+    }
+
     // MARK: bars
 
     func testVerticalBarsFromNumbers() {

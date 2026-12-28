@@ -3299,8 +3299,8 @@ Common fields
 | `spaceBefore` | none | Replaces the parent stack's `gap` before this node. |
 | `alignSelf` | the parent's `align` | `start`, `center`, `end`, `stretch`. |
 | `span` | `1` | Grid columns. |
-| `action` | `false` | Clickable: the whole frame sends `invoke` with this id. |
-| `alt` | none | Plain-text rendition. |
+| `action` | `false` | Clickable: the whole frame sends `invoke` with this id. To a screen reader it is a button named by its `alt`, else by what is in it (not on GTK, whose nodes take no focus). |
+| `alt` | none | Plain-text rendition. The macOS and web UIs give it to a screen reader as the node's name, in place of its children; a drawing without one is not read. An `analog` face adds the time it shows. |
 
 Types
 
@@ -4574,7 +4574,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `action` | action or list | none | Run on click and on `key` (`vestal docs actions`). |
 | `key` | key or `"auto"` | none | A key that runs `action` (`vestal docs keys`). |
 | `keyHint` | text | the first text | Letters `"auto"` tries, in order, and what the list of keys (`?`) calls it. |
-| `alt` | text | derived | Plain text for `vestal render --format tree` and text-only UIs. |
+| `alt` | text | derived | What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Without it: the widget's texts, a summary of what a chart, gauge or clock draws, or the icon's name for a button that is only an icon. |
 
 `size`, `weight` and `color` are also accepted directly on `text`, `icon` and templates, as shorthands for `style.<field>`.
 

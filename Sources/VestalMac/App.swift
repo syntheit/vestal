@@ -273,6 +273,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
                 guard let self, fade == self.fade else { return }
                 self.isHiding = false
                 window.orderOut(nil)
+                NSCursor.arrow.set()
                 self.setAuroraPaused(true)
                 NSApp.hide(nil)
             }

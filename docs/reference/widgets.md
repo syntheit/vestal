@@ -39,7 +39,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `action` | action or list | none | Run on click and on `key` (`vestal docs actions`). |
 | `key` | key or `"auto"` | none | A key that runs `action` (`vestal docs keys`). |
 | `keyHint` | text | the first text | Letters `"auto"` tries, in order, and what the list of keys (`?`) calls it. |
-| `alt` | text | derived | Plain text for `vestal render --format tree` and text-only UIs. |
+| `alt` | text | derived | What a screen reader says for the widget (macOS and the web), and what a text-only UI shows. Without it: the widget's texts, a summary of what a chart, gauge or clock draws, or the icon's name for a button that is only an icon. |
 
 `size`, `weight` and `color` are also accepted directly on `text`, `icon` and templates, as shorthands for `style.<field>`.
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analogTime, polar, buildFlip, analogSVG, nextBeat } from "./clock.js";
+import { analogTime, polar, buildFlip, analogSVG, nextBeat, ClockDriver } from "./clock.js";
 import { makePalette } from "./color.js";
 import { fillDefaults } from "./nodes.js";
 
@@ -27,7 +27,17 @@ test("analog markup carries the hands and the fixed time", () => {
   assert.match(svg, /data-hand="s"/);
   assert.match(svg, /data-mode="sweep"/);
   assert.match(svg, />27</);
+  assert.match(svg, /role="img" aria-label="clock 17:03"/);
   assert.equal((svg.match(/<line /g) || []).length, 60 + 3);
+});
+
+test("a tick puts the new time in the face's name", () => {
+  const el = {
+    dataset: { alt: "clock" }, name: "clock 17:02",
+    getAttribute() { return this.name; }, setAttribute(attribute, value) { assert.equal(attribute, "aria-label"); this.name = value; },
+  };
+  ClockDriver.prototype.tick.call({ coarse: false, reduced: () => false, faces: [{ el, zone: "UTC", mode: "none", c: 50 }] }, NOW);
+  assert.equal(el.name, "clock 17:03");
 });
 
 test("small dials: a day or night fill", () => {

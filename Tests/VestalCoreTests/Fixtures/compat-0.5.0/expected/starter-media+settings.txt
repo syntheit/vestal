@@ -37,9 +37,9 @@ render --view now
           {"color":"#ffffffcc","height":4,"id":"now/now/2/1/1","trackColor":"#ffffff24","type":"bar","value":0.421875,"width":"fill"}
         {"color":"dim","font":"mono","id":"now/now/2/2","size":11,"text":"4:16","type":"text"}
       {"align":"center","axis":"h","gap":30,"id":"now/now/3","type":"stack"}
-        {"action":true,"color":"subtle","glyph":"","id":"now/now/3/0","name":"skip-back","size":22,"type":"icon","weight":"fill"}
-        {"action":true,"glyph":"","id":"now/now/3/1","name":"pause","size":22,"type":"icon","weight":"fill"}
-        {"action":true,"color":"subtle","glyph":"","id":"now/now/3/2","name":"skip-forward","size":22,"type":"icon","weight":"fill"}
+        {"action":true,"alt":"skip back","color":"subtle","glyph":"","id":"now/now/3/0","name":"skip-back","size":22,"type":"icon","weight":"fill"}
+        {"action":true,"alt":"pause","glyph":"","id":"now/now/3/1","name":"pause","size":22,"type":"icon","weight":"fill"}
+        {"action":true,"alt":"skip forward","color":"subtle","glyph":"","id":"now/now/3/2","name":"skip-forward","size":22,"type":"icon","weight":"fill"}
 render --view main
   {"diagnostics":[],"minor":3,"pages":{"index":1,"indicator":"dots","items":[{"key":"1","name":"now","title":"Now playing"},{"key":"2","name":"main","title":"Main"}],"swipe":true,"transition":"slide","wrap":false},"popup":null,"protocol":1,"seq":1,"theme":{"background":"artmesh","backgroundParams":{},"colors":{"accent":"#88c0d0ff","bad":"#bf616aff","bg":"#1a1c26ff","blue":"#7aa1f7ff","cyan":"#7dcfffff","dim":"#ffffff76","frost":"#8fbcbbff","good":"#a3be8cff","green":"#73cf8fff","orange":"#ff9e64ff","purple":"#ba99f7ff","red":"#f06b6bff","scrim":"#000000a6","subtle":"#ffffffa6","teal":"#73d6c2ff","text":"#ffffffff","track":"#ffffff0f","warn":"#ebcb8bff","yellow":"#e3c975ff"},"fonts":{"display":"Instrument Serif","mono":"JetBrains Mono","rounded":"Instrument Sans","sans":"Instrument Sans"},"icons":{"fonts":{"fill":"Phosphor-Fill","regular":"Phosphor"},"set":"phosphor"}},"type":"snapshot","view":"main","views":[{"key":"2","name":"main","title":"Main"},{"key":"1","name":"now","title":"Now playing"},{"key":"o","name":"old","title":"Old"}],"visible":true}
   {"align":"center","gap":24,"id":"main","maxWidth":680,"padding":[48,48,48,48],"type":"stack","width":"fill"}
@@ -70,11 +70,11 @@ render --view main
           {"color":"subtle","font":"mono","id":"main/systemBar/0/@network/=network/3","size":12,"text":"84K","type":"text"}
       {"id":"main/systemBar/1","type":"spacer","width":"fill"}
     {"align":"center","axis":"h","clip":true,"gap":12,"height":20,"id":"main/music","spaceBefore":20,"type":"stack","width":"fill"}
-      {"action":true,"color":"good","glyph":"","id":"main/music/0","name":"play","type":"icon","weight":"fill"}
+      {"action":true,"alt":"pause","color":"good","glyph":"","id":"main/music/0","name":"play","type":"icon","weight":"fill"}
       {"align":"center","axis":"h","gap":4,"id":"main/music/1/=on","type":"stack","width":"fill"}
         {"id":"main/music/1/=on/0","lines":1,"size":14,"text":"Night Swim","type":"text","weight":500}
         {"color":"subtle","id":"main/music/1/=on/1","lines":1,"size":14,"text":"— The Lowlands","type":"text"}
-      {"action":true,"align":"center","axis":"h","gap":6,"id":"main/music/2","justify":"end","type":"stack","width":70}
+      {"action":true,"align":"center","alt":"volume 64%","axis":"h","gap":6,"id":"main/music/2","justify":"end","type":"stack","width":70}
         {"color":"subtle","glyph":"","id":"main/music/2/0","name":"speaker-low","size":12,"type":"icon","weight":"fill"}
         {"color":"subtle","font":"mono","id":"main/music/2/1","size":12,"text":"64%","type":"text"}
     {"gap":8,"id":"main/agenda","spaceBefore":24,"type":"stack","width":"fill"}

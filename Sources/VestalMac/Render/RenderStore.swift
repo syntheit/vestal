@@ -35,6 +35,8 @@ final class NodeHandle: ObservableObject, Identifiable {
     private(set) var node: RenderNode
     private(set) var children: [NodeHandle]
     private(set) var spec: NodeSpec
+    /// Whether something in it can be clicked.
+    private(set) var holdsAction: Bool
     weak var parent: NodeHandle?
 
     init(node: RenderNode, children: [NodeHandle]) {
@@ -43,6 +45,7 @@ final class NodeHandle: ObservableObject, Identifiable {
         self.node = node
         self.children = children
         spec = NodeSpec(node, hasBaseline: Self.hasBaseline(node, children))
+        holdsAction = Self.holdsAction(children)
         for child in children { child.parent = self }
     }
 
@@ -52,17 +55,23 @@ final class NodeHandle: ObservableObject, Identifiable {
         self.node = node
         self.children = children
         spec = NodeSpec(node, hasBaseline: Self.hasBaseline(node, children))
+        holdsAction = Self.holdsAction(children)
         for child in children { child.parent = self }
     }
 
-    /// Recomputes `hasBaseline` after a descendant changed; true when it
-    /// changed (and was published).
-    func refreshBaseline() -> Bool {
-        let has = Self.hasBaseline(node, children)
-        guard has != spec.hasBaseline else { return false }
+    /// Recomputes `hasBaseline` and `holdsAction` after a descendant
+    /// changed; true when one of them changed (and was published).
+    func refresh() -> Bool {
+        let baseline = Self.hasBaseline(node, children), action = Self.holdsAction(children)
+        guard baseline != spec.hasBaseline || action != holdsAction else { return false }
         revision += 1
-        spec.hasBaseline = has
+        spec.hasBaseline = baseline
+        holdsAction = action
         return true
+    }
+
+    private static func holdsAction(_ children: [NodeHandle]) -> Bool {
+        children.contains { $0.node.action || $0.holdsAction }
     }
 
     /// A text has a first baseline, and so does a stack or grid holding
@@ -232,10 +241,10 @@ public final class RenderStore: ObservableObject {
             register(node.id, handle)
         }
         handle.update(node: node, children: node.children.map { build($0) })
-        // A container whose first text came or went changes its ancestors'
-        // baselines.
+        // A first text or a click target that came or went changes what the
+        // ancestors hold.
         var ancestor = handle.parent
-        while let current = ancestor, current.refreshBaseline() { ancestor = current.parent }
+        while let current = ancestor, current.refresh() { ancestor = current.parent }
         return true
     }
 
