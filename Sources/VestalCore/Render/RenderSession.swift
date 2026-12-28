@@ -96,16 +96,19 @@ public final class RenderSession {
     /// parameters are filled in (`RenderPass.color`).
     private(set) var popupCode: Set<String> = []
 
-    private var children: [RenderedChild] = []
-    private var popupChild: RenderedChild?
+    private(set) var children: [RenderedChild] = []
+    private(set) var popupChild: RenderedChild?
     /// What the library background read from its source, with what it depends on.
     private var background: (params: RenderBackground, child: RenderedChild)?
     private var renderedView: String?
-    /// Key → node id of the last render (widget keys, popup first).
-    public private(set) var widgetKeys: [String: String] = [:]
-    private var boundKeys: [String: String] {
-        Dictionary(widgetKeys.map { ($1, $0) }, uniquingKeysWith: min)
+    /// Key → node id of what is drawn (widget keys, popup first).
+    public var widgetKeys: [String: String] {
+        let configured = Array(model.views[view]?.keys.keys ?? [:].keys) + Array(model.keys.keys) + viewInfos.compactMap(\.key)
+        return RenderKeyMap.assign((popupChild?.keys ?? []) + children.flatMap(\.keys),
+                                   taken: Set(configured.map(RenderKeyMap.normalize)))
     }
+    /// Node id → its key, as last drawn.
+    private var boundKeys: [String: String] = [:]
     public private(set) var actions: [String: RenderActionBinding] = [:]
     /// For `vestal explain`: what the next renders do with one widget.
     var tracer: WidgetTracer?
@@ -113,6 +116,9 @@ public final class RenderSession {
     public var hidden: [HiddenWidget] { rendered.flatMap(\.hidden) }
     /// What the action of the last key or click read.
     var actionReads: Set<String> = []
+    /// The node that `up` or `down` picked, gone with its node, the view or
+    /// the dashboard.
+    var selected: String?
 
     public init(model: RenderConfigModel, view: String? = nil) {
         self.model = model
@@ -192,12 +198,13 @@ public final class RenderSession {
             } else {
                 pageDirection = nil
             }
+            selected = nil
         }
         view = name
     }
 
-    /// Whether the open popup is the built-in info popup (`alt+i`).
-    public internal(set) var infoOpen = false
+    /// The open popup when it is one of vestal's own: `vestal.info` or `vestal.keys`.
+    var builtInPopup: String?
 
     /// Opens `widget` as the popup, `width` points wide before `theme.scale`
     /// (a fixed size).
@@ -209,14 +216,16 @@ public final class RenderSession {
         popup = (widget, width * model.scale)
         popupCode = code
         popupChild = nil
-        infoOpen = false
+        builtInPopup = nil
+        // Every popup has the same ids: what was selected in the last one is not selected in this one.
+        if selected?.hasPrefix("popup") == true { selected = nil }
     }
 
     public func closePopup() {
         popup = nil
         popupCode = []
         popupChild = nil
-        infoOpen = false
+        builtInPopup = nil
     }
 
     /// Whether a popup is open that shows something, or may: one not drawn yet.
@@ -272,12 +281,10 @@ public final class RenderSession {
         }
 
         // Keys and actions: popup first (popup keys first), then the view.
-        let candidates = (popupChild?.keys ?? []) + children.flatMap(\.keys)
-        let configured = Array(spec.keys.keys) + Array(model.keys.keys) + viewInfos.compactMap(\.key)
-        let assigned = RenderKeyMap.assign(candidates, taken: Set(configured.map(RenderKeyMap.normalize)))
-        if assigned != widgetKeys {
+        let assigned = Dictionary(widgetKeys.map { ($1, $0) }, uniquingKeysWith: min)
+        if assigned != boundKeys {
             // What shows its key is drawn once more, with the key it has now.
-            widgetKeys = assigned
+            boundKeys = assigned
             pass.boundKeys = boundKeys
             for (index, entry) in spec.children.enumerated() where active && children[index].readsBoundKey {
                 children[index] = pass.renderRootChild(entry, index: index, axis: axis)
@@ -287,7 +294,9 @@ public final class RenderSession {
             }
         }
         actions = children.reduce(into: popupChild?.actions ?? [:]) { $0.merge($1.actions) { a, _ in a } }
-        let root = pass.root(spec, children: children, notice: notices.last?.message)
+        if let selected, actions[selected] == nil { self.selected = nil }
+        var root = pass.root(spec, children: children, notice: notices.last?.message)
+        markSelected(in: &root)
 
         var diagnostics: [RenderDiagnostic] = []
         for problem in model.palette.problems {
@@ -302,9 +311,10 @@ public final class RenderSession {
         if let popupChild { diagnostics += popupChild.diagnostics }
         diagnostics += (background?.child.diagnostics ?? []) + notices
 
-        let renderedPopup = popup.flatMap { state in
+        var renderedPopup = popup.flatMap { state in
             popupChild?.node.map { RenderPopup(width: state.width, node: $0) }
         }
+        if renderedPopup != nil { markSelected(in: &renderedPopup!.node) }
         return RenderSnapshot(seq: 1, view: view, views: viewInfos,
                               pages: model.renderPages(view: view, direction: pageDirection, order: pageOrder),
                               visible: true, theme: theme, root: root, popup: renderedPopup, diagnostics: diagnostics)
@@ -331,9 +341,10 @@ public final class RenderSession {
         func drawn() -> Set<String> { rendered.reduce(into: []) { $0.formUnion(taken($1.sources)) } }
         var reads = drawn()
         for key in keys {
+            let before = selected
             let effects = self.key(key, data: data, now: now)
             reads.formUnion(taken(actionReads))
-            guard effects.contains(.changed) else { continue }
+            guard effects.contains(.changed) || selected != before else { continue }
             snapshot = render(data: data, now: now)
             known = readers.sources(in: view)
             reads.formUnion(drawn())

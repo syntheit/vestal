@@ -38,7 +38,7 @@ A widget is a JSON object with a `type`. Define it under `widgets.<key>` and lis
 | `span` | integer | `1` | Grid columns this child takes, at most 100. |
 | `action` | action or list | none | Run on click and on `key` (`vestal docs actions`). |
 | `key` | key or `"auto"` | none | A key that runs `action` (`vestal docs keys`). |
-| `keyHint` | text | the first text | Letters `"auto"` tries, in order. |
+| `keyHint` | text | the first text | Letters `"auto"` tries, in order, and what the list of keys (`?`) calls it. |
 | `alt` | text | derived | Plain text for `vestal render --format tree` and text-only UIs. |
 
 `size`, `weight` and `color` are also accepted directly on `text`, `icon` and templates, as shorthands for `style.<field>`.

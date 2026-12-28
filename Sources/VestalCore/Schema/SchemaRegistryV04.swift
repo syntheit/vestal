@@ -57,7 +57,7 @@ extension SchemaRegistry {
         SchemaKey("key", .any, since: "0.4", examples: [.string("g"), .string("auto")], computed: true,
                   "A key that runs action; auto takes the first free letter of keyHint."),
         SchemaKey("keyHint", .string, kind: .text, since: "0.4", examples: [.string("{{ .name }}")],
-                  "Letters auto tries, in order. Default: the widget's first text."),
+                  "Letters auto tries, in order, and what the list of keys (?) calls it. Default: the widget's first text."),
         SchemaKey("alt", .string, kind: .text, since: "0.4", examples: [.string("CPU {{ .cpu.percent }}%")],
                   "Plain-text rendition for text-only UIs and accessibility."),
     ]

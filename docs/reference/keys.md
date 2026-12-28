@@ -25,11 +25,18 @@ Where bindings come from, highest precedence first:
 2. widget `key`s in the current view (the key runs that widget's `action`);
 3. the view's `keys`;
 4. the top-level `keys`, and the views' `key` shorthands;
-5. `left` and `right`, which go to the previous and next page, and `tab` and `shift+tab`, which cycle the pages (`vestal docs views`).
+5. `left` and `right`, which go to the previous and next page, and `tab` and `shift+tab`, which cycle the pages (`vestal docs views`);
+6. `up`, `down` and `enter`, which select and open anything clickable, and `?`, which lists the keys.
 
 `escape` (close the popup, else hide the dashboard) and `alt+i` (the info popup: version, config file and the sources that fail) are reserved: binding them is an error.
 
-Holding a key runs its action once, except for moving through the pages, `view` actions and volume steps, which go on. For another action to go on, such as a brightness command, give it `"repeat": true` (`vestal docs actions`).
+`?` opens a popup with every key bound at the moment and what it does: a widget's `keyHint` (or its first text), the title of the view it shows, or the action as written. Give a `keyHint` to a widget with a key whose first text says little. A second `?`, or `escape`, closes it. If there are more keys than fit on a small screen, the last line says how many are left out.
+
+`up` and `down` select what a click would act on, in the order it is written (a table row with a `rowAction` counts as one), and `enter` does what that click would. The selected one has an accent background (or an accent border, if it has a background of its own). With a popup open, they move through the popup. The selection stays on its row when a refresh moves it, if the list or table has a `rowId` (without one it stays at its place in the list), and is gone when the row goes, the view changes or the dashboard hides.
+
+To turn one of these keys off, bind it to an empty list: `"keys": { "up": [], "down": [] }`.
+
+Holding a key runs its action once, except for moving through the pages or the selection, `view` actions and volume steps, which go on; `enter` held on a selected one does the same. For another action to go on, such as a brightness command, give it `"repeat": true` (`vestal docs actions`).
 
 A widget's key is bound only while that widget is drawn on the current view, and widget keys beat the view's `keys` and the top-level ones, so a preset can bind plain keys without taking them from other pages: `focusTimer` binds space, `R` and `N`, and a top-level `r` still works on every view without it. In a view that does have the widget, the widget wins.
 

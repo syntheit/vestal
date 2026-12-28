@@ -92,7 +92,7 @@ extension DefaultPresets {
                   { "type": "text", "text": "{{ $joinKey }}", "background": "track", "radius": 4, "padding": [1, 5, 1, 5],
                     "style": { "size": 10, "weight": "medium", "color": "dim", "case": "upper" } }
                 ] },
-              { "type": "row", "gap": 6, "key": { "param": "copyKey" }, "action": { "copy": "{{ $link }}" },
+              { "type": "row", "gap": 6, "key": { "param": "copyKey" }, "keyHint": "Copy the link", "action": { "copy": "{{ $link }}" },
                 "children": [
                   { "type": "text", "text": "{{ $copyKey }}", "background": "track", "radius": 4, "padding": [1, 5, 1, 5],
                     "style": { "size": 10, "weight": "medium", "color": "dim", "case": "upper" } },
@@ -140,17 +140,17 @@ extension DefaultPresets {
                 "vars": { "round": ".round" } },
               { "type": "text", "when": "$shownTask != null", "text": "{{ $shownTask }}", "lines": 1, "style": { "size": 12, "color": "dim" } },
               { "type": "row", "gap": 10, "children": [
-                { "type": "row", "gap": 5, "key": { "param": "toggleKey" }, "action": { "timer": "toggle" }, "children": [
+                { "type": "row", "gap": 5, "key": { "param": "toggleKey" }, "keyHint": "{{ if .state == \"running\" then \"Pause\" else \"Start\" end }}", "action": { "timer": "toggle" }, "children": [
                   { "type": "text", "text": "{{ if ($toggleKey | length) == 1 then ($toggleKey | ascii_upcase) else $toggleKey end }}", "background": "track", "radius": 4, "padding": [1, 5, 1, 5],
                     "style": { "size": 10, "weight": "medium", "color": "dim" } },
                   { "type": "text", "text": "{{ if .state == \"running\" then \"pause\" else \"start\" end }}", "style": { "size": 11, "color": "dim" } }
                 ] },
-                { "type": "row", "gap": 5, "key": { "param": "resetKey" }, "action": { "timer": "reset" }, "children": [
+                { "type": "row", "gap": 5, "key": { "param": "resetKey" }, "keyHint": "Reset", "action": { "timer": "reset" }, "children": [
                   { "type": "text", "text": "{{ if ($resetKey | length) == 1 then ($resetKey | ascii_upcase) else $resetKey end }}", "background": "track", "radius": 4, "padding": [1, 5, 1, 5],
                     "style": { "size": 10, "weight": "medium", "color": "dim" } },
                   { "type": "text", "text": "reset", "style": { "size": 11, "color": "dim" } }
                 ] },
-                { "type": "row", "gap": 5, "key": { "param": "skipKey" }, "action": { "timer": "skip" }, "children": [
+                { "type": "row", "gap": 5, "key": { "param": "skipKey" }, "keyHint": "Skip", "action": { "timer": "skip" }, "children": [
                   { "type": "text", "text": "{{ if ($skipKey | length) == 1 then ($skipKey | ascii_upcase) else $skipKey end }}", "background": "track", "radius": 4, "padding": [1, 5, 1, 5],
                     "style": { "size": 10, "weight": "medium", "color": "dim" } },
                   { "type": "text", "text": "skip", "style": { "size": 11, "color": "dim" } }

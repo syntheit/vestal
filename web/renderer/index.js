@@ -531,7 +531,7 @@ class Mount {
         if (!neighbor({ ...(pages || {}), wrap: true }, 1)) return;
       }
       e.preventDefault();
-      this.send({ cmd: "key", key: name });
+      this.send(e.repeat ? { cmd: "key", key: name, repeat: true } : { cmd: "key", key: name });
     });
 
     // Swipe: pointer drag (mouse, touch, pen) and two-finger trackpad scroll.

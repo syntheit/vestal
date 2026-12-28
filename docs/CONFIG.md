@@ -628,7 +628,8 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 2. widget `key`s in the current view (a widget's key runs its `action`);
 3. the view's `keys`;
 4. the top-level `keys`, and the views' `key` shorthands;
-5. `left` and `right` paging, and `tab` and `shift+tab` view cycling.
+5. `left` and `right` paging, and `tab` and `shift+tab` view cycling;
+6. `up`, `down` and `enter`, which select and open anything clickable, and `?`, which lists the keys bound now.
 
 `escape` (close the popup, else hide) and `alt+i` (the info popup: version, config file and the sources that fail) are reserved. `"key": "auto"` gives a widget the first letter of its `keyHint` that no explicit key took, in tree order, never `i` or `p` (the info and privacy keys); `$boundKey` is the letter it got. `vestal render --press <key>` shows what a key does to the model, without running commands.
 

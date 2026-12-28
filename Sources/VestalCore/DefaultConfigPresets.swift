@@ -420,7 +420,7 @@ public enum DefaultPresets {
               "source": { "type": "file", "path": { "param": "privacy.stateFile" }, "parse": "exists", "refresh": "1s", "when": "visible" },
               "loading": "show",
               "action": { "run": { "param": "privacy.command" }, "optimistic": ". + {exists: (.exists | not)}" },
-              "key": { "param": "privacyKey" },
+              "key": { "param": "privacyKey" }, "keyHint": "Privacy",
               "children": [
                 { "type": "icon", "size": { "density": [11, 10] }, "weight": "fill",
                   "name": { "expr": "if .exists then \"microphone-slash\" else \"microphone\" end" },
