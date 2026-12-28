@@ -112,7 +112,7 @@ final class CheckConfigCorpusTests: XCTestCase {
             let text = place.value.stringValue! + "x"
             return ("\(pointer) = \(AnyJSON.string(text).canonicalText())", (key, .string(text)))
         default:
-            let others: [AnyJSON] = [.string("x"), .int(-1), .bool(true), .array([]), .object([:]), .object(["expr": .string("1 |")])]
+            let others: [AnyJSON] = [.null, .string("x"), .int(-1), .bool(true), .array([]), .object([:]), .object(["expr": .string("1 |")])]
                 .filter { $0.kindDescription != place.value.kindDescription }
             let value = others[random.next(others.count)]
             return ("\(pointer) = \(value.canonicalText())", (key, value))

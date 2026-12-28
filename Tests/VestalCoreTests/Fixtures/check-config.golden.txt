@@ -212,32 +212,29 @@ linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer
 {"code":"duplicate-key","column":51,"layer":"user","line":5,"message":"\"title\" is set twice: \"Second\" counts, not the \"First\" before it","pointer":"/widgets/agenda/title","severity":"warning"}
 {"code":"duplicate-key","column":70,"layer":"user","line":5,"message":"\"maxEvents\" is set twice: 2 counts, not the 1 before it","pointer":"/widgets/agenda/maxEvents","severity":"warning"}
 # ai-usage: no /views
-# ai-usage, inline: /version = {"expr":"1 |"}
-{"code":"type-mismatch","column":2,"expected":"integer","found":"object","layer":"user","line":1,"message":"expected a whole number, found an object; treated as absent; the built-in value is not restored","pointer":"/version","severity":"warning"}
+# ai-usage, inline: /version = null
 # ai-usage: /views/main/children/3 = "agendax"
 {"code":"unknown-widget","column":71,"layer":"user","line":1,"message":"no widget named \"agendax\"","pointer":"/views/main/children/3","severity":"error","suggestion":"agenda","suggestions":["agenda"]}
 # ai-usage, inline: no /widgets/usage
-# ai-usage: /views/main/children = true
-{"code":"type-mismatch","column":31,"expected":"array","found":"boolean","layer":"user","line":1,"message":"expected a list, found a boolean; treated as absent; the built-in value is not restored","pointer":"/views/main/children","severity":"warning"}
+# ai-usage: /views/main/children = {}
+{"code":"type-mismatch","column":31,"expected":"array","found":"object","layer":"user","line":1,"message":"expected a list, found an object; treated as absent; the built-in value is not restored","pointer":"/views/main/children","severity":"warning"}
 # ai-usage, inline: /version is "versin"
 {"code":"unknown-key","column":2,"layer":"user","line":1,"message":"unknown key (known: $schema, version, hotkey, gesture, theme, sources, widgets, views, secrets, defaultView, pages, keys, templates, functions, platform)","pointer":"/versin","severity":"warning","suggestion":"version","suggestions":["version"]}
-# charts: /widgets/activity/children/0/children/0 = true
-{"code":"type-mismatch","column":329,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a boolean","pointer":"/widgets/activity/children/0/children/0","severity":"error"}
+# charts: /widgets/activity/children/0/children/0 = null
+{"code":"type-mismatch","column":329,"expected":"object","found":"null","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found null","pointer":"/widgets/activity/children/0/children/0","severity":"error"}
 # charts, inline: /sources/calendar/refresh is "refreh"
 {"code":"unknown-key","column":34,"layer":"user","line":1,"message":"unknown key for calendar sources (known: cache, caldav, calendars, days, history, ics, includePast, maxAge, refresh, thunderbird, timeout, transform, when)","pointer":"/sources/calendar/refreh","severity":"warning","suggestion":"refresh","suggestions":["refresh"]}
-# charts: /widgets/activity/children/0/children/0/values/62 = []
-# charts, inline: /widgets/activity/children/0/children/0/values/38 = {"expr":"1 |"}
-# charts: /widgets/activity/children/0/children/0/values/37 = []
+# charts: /widgets/activity/children/0/children/0/values/62 = "x"
+# charts, inline: /widgets/activity/children/0/children/0/values/38 = []
+# charts: /widgets/activity/children/0/children/0/values/37 = true
 # charts, inline: /views/main/children/3/children/0/type is "tye"
 {"code":"missing-required","column":1270,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3/children/0","severity":"error"}
-# config-md-a-complete-example: /widgets/systemBar/privacy/command = {}
-linux {"code":"legacy","column":1153,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:web","pointer":"/widgets/systems","severity":"info"}
+# config-md-a-complete-example: /widgets/systemBar/privacy/command = null
+linux {"code":"legacy","column":1155,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:web","pointer":"/widgets/systems","severity":"info"}
 linux {"code":"missing-required","column":1016,"layer":"user","line":1,"message":"\"privacy\" is in show, but privacy.command and privacy.stateFile are not both set; the item stays hidden","pointer":"/widgets/systemBar/privacy","severity":"warning"}
-linux {"code":"type-mismatch","column":1027,"expected":"array","found":"object","layer":"user","line":1,"message":"expected a list, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/systemBar/privacy/command","severity":"warning"}
 linux {"code":"unsupported-platform","column":37,"found":"home","layer":"platform.linux","line":1,"message":"'home' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/platform/linux/hotkey","severity":"info"}
-macos {"code":"legacy","column":1153,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:web","pointer":"/widgets/systems","severity":"info"}
+macos {"code":"legacy","column":1155,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:web","pointer":"/widgets/systems","severity":"info"}
 macos {"code":"missing-required","column":1016,"layer":"user","line":1,"message":"\"privacy\" is in show, but privacy.command and privacy.stateFile are not both set; the item stays hidden","pointer":"/widgets/systemBar/privacy","severity":"warning"}
-macos {"code":"type-mismatch","column":1027,"expected":"array","found":"object","layer":"user","line":1,"message":"expected a list, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/systemBar/privacy/command","severity":"warning"}
 # config-md-a-complete-example, inline: /widgets/systems/hosts/0/key = "lx"
 linux {"code":"invalid-key","column":1889,"found":"lx","layer":"user","line":1,"message":"\"lx\" is not a key (a letter, digit, tab, space, enter, left, f5, ... with cmd, ctrl, alt and shift joined by +)","pointer":"/widgets/systems/hosts/0/key","severity":"warning"}
 linux {"code":"legacy","column":1868,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:web","pointer":"/widgets/systems","severity":"info"}
@@ -313,46 +310,44 @@ macos {"code":"missing-required","column":855,"layer":"user","line":1,"message":
 {"code":"unknown-key","column":304,"layer":"user","line":1,"message":"unknown key for actions (known: audio, close, copy, env, hash, hide, line, match, media, open, optimistic, popup, refresh, refreshAfter, repeat, run, source, timeout, timer, toggleTodo, view, width)","pointer":"/views/main/children/2/children/0/row/action/1/coy","severity":"warning","suggestion":"copy","suggestions":["copy"]}
 # config-md-actions: /views/main/children/2 = "reviewsx"
 {"code":"unknown-widget","column":200,"layer":"user","line":1,"message":"no widget named \"reviewsx\"","pointer":"/views/main/children/2","severity":"error","suggestion":"reviews","suggestions":["reviews"]}
-# config-md-actions, inline: /views/main/children/0 = {}
-{"code":"missing-required","column":180,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/0","severity":"error"}
-# config-md-builtin-defaults: /widgets/media = true
-{"code":"type-mismatch","column":555,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; widget ignored","pointer":"/widgets/media","severity":"warning"}
+# config-md-actions, inline: /views/main/children/0 = true
+{"code":"type-mismatch","column":180,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a boolean","pointer":"/views/main/children/0","severity":"error"}
+# config-md-builtin-defaults: /widgets/media = null
 # config-md-builtin-defaults, inline: /sources/calendar/refresh = "5mx"
 {"code":"invalid-duration","column":34,"expected":"a duration such as \"30s\"","found":"5mx","layer":"user","line":1,"message":"invalid duration \"5mx\" (a whole number and s, m, h or d, such as \"30s\"); using 30m","pointer":"/sources/calendar/refresh","severity":"warning"}
 # config-md-builtin-defaults: no /widgets/weather/fields/location
-# config-md-builtin-defaults, inline: /widgets/agenda/source = {}
-{"code":"missing-required","column":988,"layer":"user","line":1,"message":"missing \"type\"; source ignored","pointer":"/widgets/agenda/source","severity":"warning"}
+# config-md-builtin-defaults, inline: /widgets/agenda/source = -1
+{"code":"type-mismatch","column":988,"expected":"string","found":"integer","layer":"user","line":1,"message":"expected a string, found a number; treated as absent; the built-in value is not restored","pointer":"/widgets/agenda/source","severity":"warning"}
 # config-md-builtin-defaults: /widgets/agenda/source = "calendarx"
 {"code":"unknown-source","column":489,"layer":"user","line":1,"message":"no source named \"calendarx\"","pointer":"/widgets/agenda/source","severity":"warning","suggestion":"calendar","suggestions":["calendar"]}
 # config-md-builtin-defaults, inline: /widgets/systems/type = "systemHealthx"
 {"code":"unknown-type","column":1216,"found":"systemHealthx","layer":"user","line":1,"message":"unknown widget type \"systemHealthx\"; the widget is not shown","pointer":"/widgets/systems/type","severity":"error","suggestion":"systemHealth","suggestions":["systemHealth","systemBar"]}
 # config-md-functions: no /functions
-# config-md-functions, inline: /functions/ha_num = {}
+# config-md-functions, inline: /functions/ha_num = true
 {"code":"type-mismatch","column":64,"layer":"user","line":1,"message":"expected a jq expression (a string)","pointer":"/functions/ha_num","severity":"error"}
-# config-md-functions: /functions = []
-{"code":"type-mismatch","column":2,"layer":"user","line":1,"message":"expected an object of name → jq body","pointer":"/functions","severity":"warning"}
+# config-md-functions: /functions = null
 # config-md-functions, inline: no /functions/ha_num
 # config-md-functions: /functions = true
 {"code":"type-mismatch","column":2,"layer":"user","line":1,"message":"expected an object of name → jq body","pointer":"/functions","severity":"warning"}
 # config-md-functions, inline: no /functions/gib
-# config-md-homelab-presets: /sources/status/slug = {}
-{"code":"type-mismatch","column":156,"expected":"string","found":"object","layer":"user","line":1,"message":"\"slug\" must be string","pointer":"/sources/status/slug","severity":"error"}
+# config-md-homelab-presets: /sources/status/slug = true
+{"code":"type-mismatch","column":156,"expected":"string","found":"boolean","layer":"user","line":1,"message":"\"slug\" must be string","pointer":"/sources/status/slug","severity":"error"}
 # config-md-homelab-presets, inline: /widgets/monitors/type = "uptimeMonitorsx"
 {"code":"unknown-type","column":628,"found":"uptimeMonitorsx","layer":"user","line":1,"message":"unknown widget type \"uptimeMonitorsx\"; the widget is not shown","pointer":"/widgets/monitors/type","severity":"error","suggestion":"uptimeMonitors","suggestions":["uptimeMonitors"]}
-# config-md-homelab-presets: /widgets/monitors = true
-{"code":"type-mismatch","column":455,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; widget ignored","pointer":"/widgets/monitors","severity":"warning"}
-# config-md-homelab-presets, inline: /version = true
-{"code":"type-mismatch","column":227,"expected":"integer","found":"boolean","layer":"user","line":1,"message":"expected a whole number, found a boolean; treated as absent; the built-in value is not restored","pointer":"/version","severity":"warning"}
-# config-md-homelab-presets: /views = "x"
-{"code":"type-mismatch","column":239,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; treated as absent; the built-in value is not restored","pointer":"/views","severity":"warning"}
+# config-md-homelab-presets: /widgets/monitors = []
+{"code":"type-mismatch","column":455,"expected":"object","found":"array","layer":"user","line":1,"message":"expected an object, found a list; widget ignored","pointer":"/widgets/monitors","severity":"warning"}
+# config-md-homelab-presets, inline: /version = {"expr":"1 |"}
+{"code":"type-mismatch","column":227,"expected":"integer","found":"object","layer":"user","line":1,"message":"expected a whole number, found an object; treated as absent; the built-in value is not restored","pointer":"/version","severity":"warning"}
+# config-md-homelab-presets: /views = null
+{"code":"missing-required","column":239,"layer":"user","line":1,"message":"missing; the dashboard shows nothing","pointer":"/views/main","severity":"warning"}
 # config-md-homelab-presets, inline: /widgets/containers/type is "tye"
 {"code":"missing-required","column":530,"layer":"user","line":1,"message":"missing \"type\"; widget ignored","pointer":"/widgets/containers","severity":"warning"}
 # config-md-keys: /keys/r = true
 {"code":"type-mismatch","column":110,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an action (an object) or a list of them","pointer":"/keys/r","severity":"error"}
 # config-md-keys, inline: /keys/m/source is "soure"
 {"code":"unknown-key","column":92,"layer":"user","line":1,"message":"unknown key for actions (known: audio, close, copy, env, hash, hide, line, match, media, open, optimistic, popup, refresh, refreshAfter, repeat, run, source, timeout, timer, toggleTodo, view, width)","pointer":"/keys/m/soure","severity":"warning","suggestion":"source","suggestions":["source"]}
-# config-md-keys: /keys/m = "x"
-{"code":"type-mismatch","column":67,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an action (an object) or a list of them","pointer":"/keys/m","severity":"error"}
+# config-md-keys: /keys/m = -1
+{"code":"type-mismatch","column":67,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected an action (an object) or a list of them","pointer":"/keys/m","severity":"error"}
 # config-md-keys, inline: /keys/g/open is "opn"
 {"code":"missing-required","column":10,"layer":"user","line":1,"message":"an action needs one of run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide","pointer":"/keys/g","severity":"error"}
 {"code":"unknown-key","column":15,"layer":"user","line":1,"message":"unknown key for actions (known: audio, close, copy, env, hash, hide, line, match, media, open, optimistic, popup, refresh, refreshAfter, repeat, run, source, timeout, timer, toggleTodo, view, width)","pointer":"/keys/g/opn","severity":"warning","suggestion":"open","suggestions":["open","copy","run"]}
@@ -404,8 +399,8 @@ macos {"code":"missing-required","column":855,"layer":"user","line":1,"message":
 {"code":"unknown-widget","layer":"defaults","message":"no widget named \"weather\"","pointer":"/views/main/children/5","severity":"warning"}
 # config-md-systembar: no /widgets/systemBar/trailing/0/color/expr
 {"code":"unknown-color","column":283,"layer":"user","line":1,"message":"not a color: a name, hex, {\"steps\": …} or {\"expr\": …}","pointer":"/widgets/systemBar/trailing/0/color","severity":"error"}
-# config-md-systembar, inline: /widgets/systemBar/trailing/0/size = {}
-{"code":"type-mismatch","column":456,"expected":"number","found":"object","layer":"user","line":1,"message":"expected a number, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/systemBar/trailing/0/size","severity":"warning"}
+# config-md-systembar, inline: /widgets/systemBar/trailing/0/size = {"expr":"1 |"}
+{"code":"expr-syntax","column":464,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/systemBar/trailing/0/size/expr","severity":"error"}
 # config-md-templates: /widgets/cpu/label = "CPUx"
 # config-md-templates, inline: /views/main/children/3/value is "vale"
 {"code":"missing-required","column":584,"layer":"user","line":1,"message":"metric needs \"value\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
@@ -414,18 +409,16 @@ macos {"code":"missing-required","column":855,"layer":"user","line":1,"message":
 # config-md-templates, inline: /views/main/children/3/label is "labl"
 {"code":"missing-required","column":584,"layer":"user","line":1,"message":"metric needs \"label\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 {"code":"unknown-key","column":594,"layer":"user","line":1,"message":"unknown key \"labl\" for a metric (parameters: bad, label, title, value, warn)","pointer":"/views/main/children/3/labl","severity":"warning","suggestion":"label","suggestions":["label"]}
-# config-md-templates: /widgets/disk/label = {}
-{"code":"type-mismatch","column":634,"expected":"text","found":"object","layer":"user","line":1,"message":"\"label\" must be a string (text), found an object; the widget is not shown","pointer":"/widgets/disk/label","severity":"error"}
+# config-md-templates: /widgets/disk/label = []
+{"code":"type-mismatch","column":634,"expected":"text","found":"array","layer":"user","line":1,"message":"\"label\" must be a string (text), found a list; the widget is not shown","pointer":"/widgets/disk/label","severity":"error"}
 # config-md-templates, inline: /views/main/children/3/bad is "bd"
 {"code":"unknown-key","column":585,"layer":"user","line":1,"message":"unknown key \"bd\" for a metric (parameters: bad, label, title, value, warn)","pointer":"/views/main/children/3/bd","severity":"warning","suggestion":"bad","suggestions":["bad","id"]}
 # config-md-the-platform-block: no /platform
 linux {"code":"unsupported-platform","column":2,"found":"f3","layer":"user","line":1,"message":"'f3' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # config-md-the-platform-block, inline: /platform/linux/theme/fonts/mono = "JetBrains Monox"
 linux {"code":"unsupported-platform","column":37,"found":"home","layer":"platform.linux","line":1,"message":"'home' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/platform/linux/hotkey","severity":"info"}
-# config-md-the-platform-block: /platform/linux = -1
-linux {"code":"type-mismatch","column":28,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected an object, found a number; ignored","pointer":"/platform/linux","severity":"warning"}
+# config-md-the-platform-block: /platform/linux = null
 linux {"code":"unsupported-platform","column":2,"found":"f3","layer":"user","line":1,"message":"'f3' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"type-mismatch","column":28,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected an object, found a number; ignored","pointer":"/platform/linux","severity":"warning"}
 # config-md-the-platform-block, inline: /platform/linux/theme/fonts/mono is "moo"
 linux {"code":"unknown-key","column":71,"layer":"platform.linux","line":1,"message":"unknown key for fonts objects (known: display, mono, rounded, sans)","pointer":"/platform/linux/theme/fonts/moo","severity":"warning","suggestion":"mono","suggestions":["mono"]}
 linux {"code":"unsupported-platform","column":37,"found":"home","layer":"platform.linux","line":1,"message":"'home' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/platform/linux/hotkey","severity":"info"}
@@ -443,8 +436,7 @@ linux {"code":"unsupported-platform","column":37,"found":"home","layer":"platfor
 {"code":"invalid-value","column":11,"expected":"one of tokyo-night","found":"ember","layer":"user","line":1,"message":"unknown value \"ember\" (expected tokyo-night)","pointer":"/theme/palette","severity":"warning"}
 # config-md-theme, inline: /theme/palettes/ember/colors = true
 {"code":"type-mismatch","column":50,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; treated as absent; the built-in value is not restored","pointer":"/theme/palettes/ember/colors","severity":"warning"}
-# config-md-theme: /theme/palettes/ember/extends = -1
-{"code":"type-mismatch","column":112,"expected":"string","found":"integer","layer":"user","line":1,"message":"expected a string, found a number; treated as absent; the built-in value is not restored","pointer":"/theme/palettes/ember/extends","severity":"warning"}
+# config-md-theme: /theme/palettes/ember/extends = null
 # config-md-theme, inline: /theme/palettes/ember = "x"
 {"code":"type-mismatch","column":41,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; ignored, possibly with the whole object","pointer":"/theme/palettes/ember","severity":"warning"}
 # config-md-views: no /views/focus
@@ -458,53 +450,51 @@ linux {"code":"unsupported-platform","column":37,"found":"home","layer":"platfor
 {"code":"missing-required","column":57,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 # config-md-widgets, inline: no /views/main/children/2/value
 {"code":"missing-required","column":51,"layer":"user","line":1,"message":"missing \"value\", which gauge needs","pointer":"/views/main/children/2","severity":"warning"}
-# config-md-widgets: /widgets/cpu/color = []
-{"code":"type-mismatch","column":115,"expected":"a color","found":"array","layer":"user","line":1,"message":"expected a color, found a list; treated as absent; the built-in value is not restored","pointer":"/widgets/cpu/color","severity":"warning"}
-# config-md-widgets, inline: /widgets/cpu/color/steps/0 = "x"
+# config-md-widgets: /widgets/cpu/color = true
+{"code":"type-mismatch","column":115,"expected":"a color","found":"boolean","layer":"user","line":1,"message":"expected a color, found a boolean; treated as absent; the built-in value is not restored","pointer":"/widgets/cpu/color","severity":"warning"}
+# config-md-widgets, inline: /widgets/cpu/color/steps/0 = {"expr":"1 |"}
 {"code":"invalid-value","column":290,"layer":"user","line":1,"message":"a step is [threshold, color]","pointer":"/widgets/cpu/color/steps/0","severity":"error"}
 # config-md-widgets: /widgets/cpu/color/steps/0/1 = "goodx"
 {"code":"unknown-color","column":136,"found":"goodx","layer":"user","line":1,"message":"unknown color \"goodx\"","pointer":"/widgets/cpu/color/steps/0/1","severity":"error","suggestion":"good","suggestions":["good"]}
 # config-md-widgets, inline: /widgets/cpu/color = []
 {"code":"type-mismatch","column":272,"expected":"a color","found":"array","layer":"user","line":1,"message":"expected a color, found a list; treated as absent; the built-in value is not restored","pointer":"/widgets/cpu/color","severity":"warning"}
 # cpu-gauges: no /widgets/machine/children/0/children/1/text
-# cpu-gauges, inline: /views/main/children/2/children/0/children = true
-{"code":"type-mismatch","column":201,"expected":"array","found":"boolean","layer":"user","line":1,"message":"expected a list, found a boolean; treated as absent; the built-in value is not restored","pointer":"/views/main/children/2/children/0/children","severity":"warning"}
+# cpu-gauges, inline: /views/main/children/2/children/0/children = {"expr":"1 |"}
+{"code":"type-mismatch","column":201,"expected":"array","found":"object","layer":"user","line":1,"message":"expected a list, found an object; treated as absent; the built-in value is not restored","pointer":"/views/main/children/2/children/0/children","severity":"warning"}
 # cpu-gauges: no /sources/stats/history
-# cpu-gauges, inline: /widgets/machine/children/0/children/4/width = {}
-{"code":"type-mismatch","column":2130,"expected":"a number, fill or fit","found":"object","layer":"user","line":1,"message":"expected a number, fill or fit, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/machine/children/0/children/4/width","severity":"warning"}
+# cpu-gauges, inline: /widgets/machine/children/0/children/4/width = -1
 # cpu-gauges: no /widgets/machine/children/0/children/1/color/steps/0
-# cpu-gauges, inline: /views/main/children/2/children/0/children/0/color/steps/0/0 = []
+# cpu-gauges, inline: /views/main/children/2/children/0/children/0/color/steps/0/0 = "x"
 {"code":"invalid-value","column":232,"layer":"user","line":1,"message":"a step is [threshold, color]","pointer":"/views/main/children/2/children/0/children/0/color/steps/0","severity":"error"}
 # crypto: /widgets/crypto/children/0/children/0/format = "thousandsx"
 {"code":"invalid-value","column":501,"expected":"one of int, number, fixed:N, percent, percent:N, thousands, thousands:N, compact, bytes, rate, duration, duration:N, uptime, relative, startsIn, time:<pattern>, localized:<skeleton>, integer, decimal, %.2f","found":"thousandsx","layer":"user","line":1,"message":"unknown value \"thousandsx\" (expected int, number, fixed:N, percent, percent:N, thousands, thousands:N, compact, bytes, rate, duration, duration:N, uptime, relative, startsIn, time:<pattern>, localized:<skeleton>, integer, decimal or %.2f)","pointer":"/widgets/crypto/children/0/children/0/format","severity":"warning","suggestion":"thousands","suggestions":["thousands","thousands:N"]}
 # crypto, inline: /views/main/children/2/children/0/children/0/source = "pricesx"
 {"code":"unknown-source","column":508,"layer":"user","line":1,"message":"no source named \"pricesx\"","pointer":"/views/main/children/2/children/0/children/0/source","severity":"error","suggestion":"prices","suggestions":["prices"]}
-# crypto: /sources/btcDay/transform = {"expr":"1 |"}
-{"code":"type-mismatch","column":39,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; treated as absent; the built-in value is not restored","pointer":"/sources/btcDay/transform","severity":"warning"}
-# crypto, inline: /widgets/crypto/children/0/rowGap = "x"
-{"code":"type-mismatch","column":1808,"expected":"number","found":"string","layer":"user","line":1,"message":"expected a number, found a string; treated as absent; the built-in value is not restored","pointer":"/widgets/crypto/children/0/rowGap","severity":"warning"}
-# crypto: /widgets/crypto/children/0/columns/0/width = []
-{"code":"type-mismatch","column":1057,"expected":"a number, fill or fit","found":"array","layer":"user","line":1,"message":"expected a number, fill or fit, found a list; treated as absent; the built-in value is not restored","pointer":"/widgets/crypto/children/0/columns/0/width","severity":"warning"}
+# crypto: /sources/btcDay/transform = true
+{"code":"type-mismatch","column":39,"expected":"string","found":"boolean","layer":"user","line":1,"message":"expected a string, found a boolean; treated as absent; the built-in value is not restored","pointer":"/sources/btcDay/transform","severity":"warning"}
+# crypto, inline: /widgets/crypto/children/0/rowGap = {"expr":"1 |"}
+{"code":"expr-syntax","column":1818,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/crypto/children/0/rowGap/expr","severity":"error"}
+# crypto: /widgets/crypto/children/0/columns/0/width = {"expr":"1 |"}
+{"code":"type-mismatch","column":1057,"expected":"a number, fill or fit","found":"object","layer":"user","line":1,"message":"expected a number, fill or fit, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/crypto/children/0/columns/0/width","severity":"warning"}
 # crypto, inline: /views/main/children/2/children/0/children/2/prefix is "prefx"
 {"code":"unknown-key","column":818,"layer":"user","line":1,"message":"unknown key \"prefx\" for a stat (parameters: color, delta, deltaFormat, deltaSuffix, format, label, prefix, size, suffix, title, trend, value)","pointer":"/views/main/children/2/children/0/children/2/prefx","severity":"warning","suggestion":"prefix","suggestions":["prefix"]}
 # disk-table: no /widgets/disks/children/0/columns/1/color/steps/2/0
 {"code":"invalid-value","column":354,"layer":"user","line":1,"message":"a step is [threshold, color]","pointer":"/widgets/disks/children/0/columns/1/color/steps/2","severity":"error"}
-# disk-table, inline: /views/main/children/2/children/0/columns/1 = -1
-{"code":"type-mismatch","column":259,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected an object, found a number; treated as absent; the built-in value is not restored","pointer":"/views/main/children/2/children/0/columns/1","severity":"warning"}
-# disk-table: /sources/storage = true
-{"code":"type-mismatch","column":13,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; source ignored","pointer":"/sources/storage","severity":"warning"}
-# disk-table, inline: /sources = "x"
-{"code":"type-mismatch","column":2,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; treated as absent; the built-in value is not restored","pointer":"/sources","severity":"warning"}
-{"code":"unknown-source","column":1087,"layer":"user","line":1,"message":"no source named \"storage\"","pointer":"/widgets/disks/source","severity":"error"}
-{"code":"unknown-source","column":540,"layer":"user","line":1,"message":"no source named \"storage\"","pointer":"/views/main/children/2/source","severity":"error"}
+# disk-table, inline: /views/main/children/2/children/0/columns/1 = true
+{"code":"type-mismatch","column":259,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; treated as absent; the built-in value is not restored","pointer":"/views/main/children/2/children/0/columns/1","severity":"warning"}
+# disk-table: /sources/storage = -1
+{"code":"type-mismatch","column":13,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected an object, found a number; source ignored","pointer":"/sources/storage","severity":"warning"}
+# disk-table, inline: /sources = null
+{"code":"unknown-source","column":1088,"layer":"user","line":1,"message":"no source named \"storage\"","pointer":"/widgets/disks/source","severity":"error"}
+{"code":"unknown-source","column":541,"layer":"user","line":1,"message":"no source named \"storage\"","pointer":"/views/main/children/2/source","severity":"error"}
 {"code":"unknown-source","layer":"defaults","message":"no source named \"calendar\"","pointer":"/widgets/agenda/source","severity":"warning"}
 # disk-table: /widgets/disks/children/0/columns/1/header = "Usedx"
-# disk-table, inline: /widgets/disks/children/0/columns/3 = []
-{"code":"type-mismatch","column":1022,"expected":"object","found":"array","layer":"user","line":1,"message":"expected an object, found a list; treated as absent; the built-in value is not restored","pointer":"/widgets/disks/children/0/columns/3","severity":"warning"}
+# disk-table, inline: /widgets/disks/children/0/columns/3 = "x"
+{"code":"type-mismatch","column":1022,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; treated as absent; the built-in value is not restored","pointer":"/widgets/disks/children/0/columns/3","severity":"warning"}
 # docker: /widgets/docker/children/0/row/width is "widh"
 {"code":"unknown-key","column":971,"layer":"user","line":1,"message":"unknown key for row widgets (known: action, align, alignSelf, alt, background, border, children, clip, gap, height, id, input, justify, key, keyHint, loading, maxHeight, maxWidth, minHeight, minWidth, opacity, padding, radius, source, spaceBefore, span, style, vars, when, width)","pointer":"/widgets/docker/children/0/row/widh","severity":"warning","suggestion":"width","suggestions":["width","id"]}
-# docker, inline: /widgets/docker/type = []
-{"code":"type-mismatch","column":2012,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; widget ignored","pointer":"/widgets/docker/type","severity":"warning"}
+# docker, inline: /widgets/docker/type = true
+{"code":"type-mismatch","column":2012,"expected":"string","found":"boolean","layer":"user","line":1,"message":"expected a string, found a boolean; widget ignored","pointer":"/widgets/docker/type","severity":"warning"}
 # docker: /version is "versin"
 {"code":"unknown-key","column":171,"layer":"user","line":1,"message":"unknown key (known: $schema, version, hotkey, gesture, theme, sources, widgets, views, secrets, defaultView, pages, keys, templates, functions, platform)","pointer":"/versin","severity":"warning","suggestion":"version","suggestions":["version"]}
 # docker, inline: no /views/main/children/2/children/0/row/gap
@@ -514,8 +504,8 @@ linux {"code":"unsupported-platform","column":37,"found":"home","layer":"platfor
 # focus-view, inline: /views/focus/children/0/text = "{{ now | fmt_time(\"HH:mm\") }}x"
 # focus-view: no /version
 # focus-view, inline: no /views/main/children
-# focus-view: /views/main/children/4 = {}
-{"code":"missing-required","column":186,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/4","severity":"error"}
+# focus-view: /views/main/children/4 = true
+{"code":"type-mismatch","column":186,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a boolean","pointer":"/views/main/children/4","severity":"error"}
 # focus-view, inline: /widgets/todo/source/refresh = "30sx"
 {"code":"invalid-duration","column":1096,"expected":"a duration such as \"30s\"","found":"30sx","layer":"user","line":1,"message":"invalid duration \"30sx\" (a whole number and s, m, h or d, such as \"30s\"); using 30s","pointer":"/widgets/todo/source/refresh","severity":"warning"}
 # full-keyvalue: no /widgets/weather/fields/region
@@ -530,86 +520,84 @@ linux {"code":"unsupported-platform","column":37,"found":"home","layer":"platfor
 # full-keyvalue, inline: /views/main/children/4 = true
 {"code":"legacy","column":2293,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
 {"code":"type-mismatch","column":830,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a boolean","pointer":"/views/main/children/4","severity":"error"}
-# full-keyvalue: /views/main/children/2 = {}
-{"code":"legacy","column":1095,"layer":"user","line":1,"message":"systemBar 'systemBar' gets the privacy key p (first system bar with privacy in view 'main')","pointer":"/widgets/systemBar","severity":"info"}
-{"code":"legacy","column":1287,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
+# full-keyvalue: /views/main/children/2 = {"expr":"1 |"}
+{"code":"legacy","column":1107,"layer":"user","line":1,"message":"systemBar 'systemBar' gets the privacy key p (first system bar with privacy in view 'main')","pointer":"/widgets/systemBar","severity":"info"}
+{"code":"legacy","column":1299,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
 {"code":"missing-required","column":399,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/2","severity":"error"}
-# full-keyvalue, inline: /widgets/exchange/children/0/items = {"expr":"1 |"}
-{"code":"legacy","column":2350,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
+# full-keyvalue, inline: /widgets/exchange/children/0/items = {}
+{"code":"legacy","column":2338,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
 {"code":"type-mismatch","column":1964,"expected":"array","found":"object","layer":"user","line":1,"message":"expected a list, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/exchange/children/0/items","severity":"warning"}
-# full: /widgets/claude = "x"
-{"code":"legacy","column":1076,"layer":"user","line":1,"message":"systemBar 'systemBar' gets the privacy key p (first system bar with privacy in view 'main')","pointer":"/widgets/systemBar","severity":"info"}
-{"code":"legacy","column":1268,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
-{"code":"type-mismatch","column":588,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; widget ignored","pointer":"/widgets/claude","severity":"warning"}
+# full: /widgets/claude = []
+{"code":"legacy","column":1075,"layer":"user","line":1,"message":"systemBar 'systemBar' gets the privacy key p (first system bar with privacy in view 'main')","pointer":"/widgets/systemBar","severity":"info"}
+{"code":"legacy","column":1267,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
+{"code":"type-mismatch","column":588,"expected":"object","found":"array","layer":"user","line":1,"message":"expected an object, found a list; widget ignored","pointer":"/widgets/claude","severity":"warning"}
 # full, inline: /views/main/order/5/items/1/pick = "rates.GBPx"
 {"code":"legacy","column":2520,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
 # full: /sources/rates/type is "tye"
 {"code":"legacy","column":1094,"layer":"user","line":1,"message":"systemBar 'systemBar' gets the privacy key p (first system bar with privacy in view 'main')","pointer":"/widgets/systemBar","severity":"info"}
 {"code":"legacy","column":1286,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
 {"code":"missing-required","column":82,"layer":"user","line":1,"message":"missing \"type\"; source ignored","pointer":"/sources/rates","severity":"warning"}
-# full, inline: /views/main/order/1/show = {"expr":"1 |"}
-{"code":"expr-syntax","column":666,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/views/main/order/1/show/expr","severity":"error"}
-{"code":"legacy","column":2472,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
+# full, inline: /views/main/order/1/show = null
+{"code":"legacy","column":2462,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
 # full: no /sources/weather/parse
 {"code":"legacy","column":1080,"layer":"user","line":1,"message":"systemBar 'systemBar' gets the privacy key p (first system bar with privacy in view 'main')","pointer":"/widgets/systemBar","severity":"info"}
 {"code":"legacy","column":1272,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
 # full, inline: /widgets/agenda/source is "soure"
 {"code":"legacy","column":2518,"layer":"user","line":1,"message":"systemHealth 'systems' reads its remote hosts from the sources host:nas, host:edge, host:backup","pointer":"/widgets/systems","severity":"info"}
 {"code":"unknown-key","column":1763,"layer":"user","line":1,"message":"unknown key for agendaList widgets (known: action, alignSelf, alt, background, border, clip, height, hour12, id, input, key, keyHint, limit, loading, maxEvents, maxHeight, maxWidth, minHeight, minWidth, opacity, padding, radius, source, spaceBefore, span, style, title, vars, when, width)","pointer":"/widgets/agenda/soure","severity":"warning","suggestion":"source","suggestions":["source"]}
-# github-reviews: /views/main/children = true
-{"code":"type-mismatch","column":313,"expected":"array","found":"boolean","layer":"user","line":1,"message":"expected a list, found a boolean; treated as absent; the built-in value is not restored","pointer":"/views/main/children","severity":"warning"}
-# github-reviews, inline: /views/main/children/2/children/0/empty = -1
-# github-reviews: /sources/prs/timeout = {}
-{"code":"type-mismatch","column":249,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; treated as absent; the built-in value is not restored","pointer":"/sources/prs/timeout","severity":"warning"}
+# github-reviews: /views/main/children = -1
+{"code":"type-mismatch","column":313,"expected":"array","found":"integer","layer":"user","line":1,"message":"expected a list, found a number; treated as absent; the built-in value is not restored","pointer":"/views/main/children","severity":"warning"}
+# github-reviews, inline: /views/main/children/2/children/0/empty = true
+# github-reviews: /sources/prs/timeout = null
 # github-reviews, inline: no /widgets/reviews/children/0/row/action
 # github-reviews: /views/main/children/0 = -1
 {"code":"type-mismatch","column":325,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a number","pointer":"/views/main/children/0","severity":"error"}
 # github-reviews, inline: /views/main/children/0 = {"expr":"1 |"}
 {"code":"missing-required","column":325,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/0","severity":"error"}
-# headlines: /widgets/news/children/1/row/gap = {}
-{"code":"type-mismatch","column":1147,"expected":"number","found":"object","layer":"user","line":1,"message":"expected a number, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/news/children/1/row/gap","severity":"warning"}
+# headlines: /widgets/news/children/1/row/gap = "x"
+{"code":"type-mismatch","column":1147,"expected":"number","found":"string","layer":"user","line":1,"message":"expected a number, found a string; treated as absent; the built-in value is not restored","pointer":"/widgets/news/children/1/row/gap","severity":"warning"}
 # headlines, inline: no /widgets/news/children/0/row/children/1/text
 # headlines: /widgets/news/children = -1
 {"code":"type-mismatch","column":443,"expected":"widgets","found":"integer","layer":"user","line":1,"message":"\"children\" must be a list of widgets, found a number; the widget is not shown","pointer":"/widgets/news/children","severity":"error"}
 # headlines, inline: no /widgets/news/children/1/row/action
 # headlines: no /views
-# headlines, inline: /views/main/children/0 = true
-{"code":"type-mismatch","column":375,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a boolean","pointer":"/views/main/children/0","severity":"error"}
+# headlines, inline: /views/main/children/0 = {}
+{"code":"missing-required","column":375,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/0","severity":"error"}
 # home-assistant: /widgets/home/children/0/columns is "colums"
 {"code":"unknown-key","column":1634,"layer":"user","line":1,"message":"unknown key for grid widgets (known: action, alignSelf, alt, background, border, children, clip, columns, gap, height, id, input, key, keyHint, loading, maxHeight, maxWidth, minHeight, minWidth, opacity, padding, radius, rowGap, source, spaceBefore, span, style, vars, when, width)","pointer":"/widgets/home/children/0/colums","severity":"warning","suggestion":"columns","suggestions":["columns"]}
-# home-assistant, inline: /views/main/children/2/children/0/children/1/color/steps = "x"
+# home-assistant, inline: /views/main/children/2/children/0/children/1/color/steps = -1
 {"code":"unknown-color","column":729,"layer":"user","line":1,"message":"not a color: a name, hex, {\"steps\": …} or {\"expr\": …}","pointer":"/views/main/children/2/children/0/children/1/color","severity":"error"}
-# home-assistant: /widgets/home/children/1/row/size = {"expr":"1 |"}
-{"code":"expr-syntax","column":1888,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/home/children/1/row/size/expr","severity":"error"}
-# home-assistant, inline: /sources/ha/headers = -1
-{"code":"type-mismatch","column":142,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected an object, found a number; treated as absent; the built-in value is not restored","pointer":"/sources/ha/headers","severity":"warning"}
-# home-assistant: /widgets/home/children/0/children/0/label = []
-{"code":"type-mismatch","column":698,"expected":"text","found":"array","layer":"user","line":1,"message":"\"label\" must be a string (text), found a list; the widget is not shown","pointer":"/widgets/home/children/0/children/0/label","severity":"error"}
+# home-assistant: /widgets/home/children/1/row/size = []
+{"code":"type-mismatch","column":1880,"expected":"string","found":"array","layer":"user","line":1,"message":"\"size\" must be string, found a list; the widget is not shown","pointer":"/widgets/home/children/1/row/size","severity":"error"}
+# home-assistant, inline: /sources/ha/headers = true
+{"code":"type-mismatch","column":142,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; treated as absent; the built-in value is not restored","pointer":"/sources/ha/headers","severity":"warning"}
+# home-assistant: /widgets/home/children/0/children/0/label = -1
+{"code":"type-mismatch","column":698,"expected":"text","found":"integer","layer":"user","line":1,"message":"\"label\" must be a string (text), found a number; the widget is not shown","pointer":"/widgets/home/children/0/children/0/label","severity":"error"}
 # home-assistant, inline: /widgets/home/children/0/children/4/color/steps/1/1 = true
-# ics-calendar: /views/main/children/3 = {}
-{"code":"missing-required","column":297,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
-# ics-calendar, inline: /views/main/children/0 = -1
-{"code":"type-mismatch","column":268,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a number","pointer":"/views/main/children/0","severity":"error"}
+# ics-calendar: /views/main/children/3 = true
+{"code":"type-mismatch","column":297,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a boolean","pointer":"/views/main/children/3","severity":"error"}
+# ics-calendar, inline: /views/main/children/0 = {}
+{"code":"missing-required","column":268,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/0","severity":"error"}
 # ics-calendar: /platform/linux/sources/calendar/refresh = "15mx"
 linux {"code":"invalid-duration","column":130,"expected":"a duration such as \"30s\"","found":"15mx","layer":"platform.linux","line":1,"message":"invalid duration \"15mx\" (a whole number and s, m, h or d, such as \"30s\"); using 30m","pointer":"/platform/linux/sources/calendar/refresh","severity":"warning"}
 # ics-calendar, inline: no /views/main/children/3
-# ics-calendar: /views/main/children/3 = []
-{"code":"type-mismatch","column":297,"expected":"object","found":"array","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a list","pointer":"/views/main/children/3","severity":"error"}
+# ics-calendar: /views/main/children/3 = true
+{"code":"type-mismatch","column":297,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a boolean","pointer":"/views/main/children/3","severity":"error"}
 # ics-calendar, inline: /views/main is "man"
 # metric-template: /templates/metric/params/bad is "bd"
 {"code":"expr-unknown-variable","column":358,"exprOffset":46,"layer":"user","line":1,"message":"unknown variable '$bad'","pointer":"/templates/metric/widget/children/0/color/expr","severity":"error","suggestion":"$bd","suggestions":["$bd"]}
 {"code":"unknown-key","column":1017,"layer":"user","line":1,"message":"unknown key \"bad\" for a metric (parameters: bd, label, note, title, value, warn)","pointer":"/widgets/machine/children/2/bad","severity":"warning","suggestion":"bd","suggestions":["bd","id"]}
 {"code":"unknown-key","column":895,"layer":"user","line":1,"message":"unknown key \"bad\" for a metric (parameters: bd, label, note, title, value, warn)","pointer":"/widgets/machine/children/1/bad","severity":"warning","suggestion":"bd","suggestions":["bd","id"]}
-# metric-template, inline: /views/main/children/2/type = true
+# metric-template, inline: /views/main/children/2/type = []
 {"code":"missing-required","column":736,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/2","severity":"error"}
 # metric-template: no /templates/metric/params/warn/default
-# metric-template, inline: /views/main/children = true
-{"code":"type-mismatch","column":704,"expected":"array","found":"boolean","layer":"user","line":1,"message":"expected a list, found a boolean; treated as absent; the built-in value is not restored","pointer":"/views/main/children","severity":"warning"}
+# metric-template, inline: /views/main/children = {"expr":"1 |"}
+{"code":"type-mismatch","column":704,"expected":"array","found":"object","layer":"user","line":1,"message":"expected a list, found an object; treated as absent; the built-in value is not restored","pointer":"/views/main/children","severity":"warning"}
 # metric-template: no /templates/metric/widget/children/0/value/param
-# metric-template, inline: /templates/metric/params/value/type = []
+# metric-template, inline: /templates/metric/params/value/type = true
 {"code":"invalid-value","column":217,"layer":"user","line":1,"message":"\"value\" is a reserved variable name; rename the parameter","pointer":"/templates/metric/params/value","severity":"error"}
-{"code":"type-mismatch","column":273,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; treated as absent; the built-in value is not restored","pointer":"/templates/metric/params/value/type","severity":"warning"}
-# per-os: /widgets = true
+{"code":"type-mismatch","column":273,"expected":"string","found":"boolean","layer":"user","line":1,"message":"expected a string, found a boolean; treated as absent; the built-in value is not restored","pointer":"/templates/metric/params/value/type","severity":"warning"}
+# per-os: /widgets = []
 linux {"code":"missing-required","column":142,"layer":"platform.linux","line":1,"message":"missing \"type\"; widget ignored","pointer":"/platform/linux/widgets/lock","severity":"warning"}
 linux {"code":"missing-required","column":208,"layer":"platform.linux","line":1,"message":"missing \"type\"; widget ignored","pointer":"/platform/linux/widgets/media","severity":"warning"}
 linux {"code":"unknown-widget","column":435,"layer":"user","line":1,"message":"no widget named \"clock\"","pointer":"/views/main/children/0","severity":"error","suggestion":"lock","suggestions":["lock"]}
@@ -620,17 +608,16 @@ macos {"code":"unknown-widget","column":435,"layer":"user","line":1,"message":"n
 macos {"code":"unknown-widget","column":443,"layer":"user","line":1,"message":"no widget named \"systemBar\"","pointer":"/views/main/children/1","severity":"error"}
 macos {"code":"unknown-widget","column":455,"layer":"user","line":1,"message":"no widget named \"media\"","pointer":"/views/main/children/2","severity":"error"}
 macos {"code":"unknown-widget","column":463,"layer":"user","line":1,"message":"no widget named \"agenda\"","pointer":"/views/main/children/3","severity":"error"}
-# per-os, inline: /widgets/lock/children/2/style/color = true
-{"code":"type-mismatch","column":1053,"expected":"a color","found":"boolean","layer":"user","line":1,"message":"expected a color, found a boolean; treated as absent; the built-in value is not restored","pointer":"/widgets/lock/children/2/style/color","severity":"warning"}
-# per-os: /platform/linux/sources/media = -1
-linux {"code":"type-mismatch","column":34,"expected":"object","found":"integer","layer":"platform.linux","line":1,"message":"expected an object, found a number; source ignored","pointer":"/platform/linux/sources/media","severity":"warning"}
+# per-os, inline: /widgets/lock/children/2/style/color = {"expr":"1 |"}
+{"code":"expr-syntax","column":1062,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/lock/children/2/style/color/expr","severity":"error"}
+# per-os: /platform/linux/sources/media = null
 # per-os, inline: /views/main/children/4/children/1/text = "Lock the screenx"
-# per-os: /widgets/lock/children/2 = -1
-{"code":"type-mismatch","column":655,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a number","pointer":"/widgets/lock/children/2","severity":"error"}
+# per-os: /widgets/lock/children/2 = null
+{"code":"type-mismatch","column":655,"expected":"object","found":"null","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found null","pointer":"/widgets/lock/children/2","severity":"error"}
 # per-os, inline: no /platform/linux/theme/fonts/mono
-# settings: /widgets/problems = -1
+# settings: /widgets/problems = []
 {"code":"builtin-name","column":280,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":1145,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected an object, found a number; widget ignored","pointer":"/widgets/problems","severity":"warning"}
+{"code":"type-mismatch","column":1145,"expected":"object","found":"array","layer":"user","line":1,"message":"expected an object, found a list; widget ignored","pointer":"/widgets/problems","severity":"warning"}
 # settings, inline: /widgets/music/type is "tye"
 {"code":"builtin-name","column":280,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":1388,"layer":"user","line":1,"message":"missing \"type\"; widget ignored","pointer":"/widgets/music","severity":"warning"}
@@ -650,19 +637,19 @@ linux {"code":"type-mismatch","column":34,"expected":"object","found":"integer",
 {"code":"missing-required","column":823,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/0","severity":"error"}
 {"code":"missing-required","column":928,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 {"code":"unknown-key","column":1021,"layer":"user","line":1,"message":"unknown key for style objects (known: case, color, emphasis, font, scale, size, tracking, weight)","pointer":"/views/main/children/5/style/colr","severity":"warning","suggestion":"color","suggestions":["color"]}
-# starter-agentops: /widgets/systemBar/show/3 = {}
-linux {"code":"type-mismatch","column":2425,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; ignored, possibly with the whole list","pointer":"/widgets/systemBar/show/3","severity":"warning"}
+# starter-agentops: /widgets/systemBar/show/3 = []
+linux {"code":"type-mismatch","column":2425,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; ignored, possibly with the whole list","pointer":"/widgets/systemBar/show/3","severity":"warning"}
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"type-mismatch","column":2425,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; ignored, possibly with the whole list","pointer":"/widgets/systemBar/show/3","severity":"warning"}
-# starter-agentops, inline: /widgets/agents/limit = []
-linux {"code":"type-mismatch","column":1730,"expected":"integer","found":"array","layer":"user","line":1,"message":"expected a whole number, found a list; treated as absent; the built-in value is not restored","pointer":"/widgets/agents/limit","severity":"warning"}
+macos {"code":"type-mismatch","column":2425,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; ignored, possibly with the whole list","pointer":"/widgets/systemBar/show/3","severity":"warning"}
+# starter-agentops, inline: /widgets/agents/limit = true
+linux {"code":"type-mismatch","column":1730,"expected":"integer","found":"boolean","layer":"user","line":1,"message":"expected a whole number, found a boolean; treated as absent; the built-in value is not restored","pointer":"/widgets/agents/limit","severity":"warning"}
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"type-mismatch","column":1730,"expected":"integer","found":"array","layer":"user","line":1,"message":"expected a whole number, found a list; treated as absent; the built-in value is not restored","pointer":"/widgets/agents/limit","severity":"warning"}
+macos {"code":"type-mismatch","column":1730,"expected":"integer","found":"boolean","layer":"user","line":1,"message":"expected a whole number, found a boolean; treated as absent; the built-in value is not restored","pointer":"/widgets/agents/limit","severity":"warning"}
 # starter-agentops: /widgets/agents/source = "agentsx"
 linux {"code":"unknown-source","column":2108,"layer":"user","line":1,"message":"no source named \"agentsx\"","pointer":"/widgets/agents/source","severity":"error","suggestion":"agents","suggestions":["agents"]}
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"unknown-source","column":2108,"layer":"user","line":1,"message":"no source named \"agentsx\"","pointer":"/widgets/agents/source","severity":"error","suggestion":"agents","suggestions":["agents"]}
-# starter-agentops, inline: /widgets/usage/children/0/max = true
+# starter-agentops, inline: /widgets/usage/children/0/max = null
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # starter-agentops: /widgets/agents/row/children/3/style/color/expr = "if .state == \"input\" then \"warn\" elif .state == \"failed\" then \"bad\" else \"subtle\" endx"
 linux {"code":"expr-syntax","column":1804,"exprOffset":82,"layer":"user","line":1,"message":"unexpected 'endx', expecting 'end' to close 'if' in expression at 82","pointer":"/widgets/agents/row/children/3/style/color/expr","severity":"error"}
@@ -672,9 +659,9 @@ macos {"code":"expr-syntax","column":1804,"exprOffset":82,"layer":"user","line":
 linux {"code":"unknown-key","column":401,"layer":"user","line":1,"message":"unknown key for theme objects (known: backdrop, background, backgroundFPS, backgroundResolution, blur, colors, density, dim, font, fonts, icons, palette, palettes, scale, typeface)","pointer":"/theme/backgroud","severity":"warning","suggestion":"background","suggestions":["background","backdrop","backgroundFPS"]}
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"unknown-key","column":401,"layer":"user","line":1,"message":"unknown key for theme objects (known: backdrop, background, backgroundFPS, backgroundResolution, blur, colors, density, dim, font, fonts, icons, palette, palettes, scale, typeface)","pointer":"/theme/backgroud","severity":"warning","suggestion":"background","suggestions":["background","backdrop","backgroundFPS"]}
-# starter-agentops+settings: /widgets/agents/row/children/1/lines = {"expr":"1 |"}
+# starter-agentops+settings: /widgets/agents/row/children/1/lines = []
 {"code":"builtin-name","column":591,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"expr-syntax","column":2361,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/agents/row/children/1/lines/expr","severity":"error"}
+{"code":"type-mismatch","column":2352,"expected":"integer","found":"array","layer":"user","line":1,"message":"expected a whole number, found a list; treated as absent; the built-in value is not restored","pointer":"/widgets/agents/row/children/1/lines","severity":"warning"}
 # starter-agentops+settings, inline: no /widgets/clock/worldClocks/0
 {"code":"builtin-name","column":591,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # starter-agentops+settings: no /widgets/usage/children/1/children/1/style/size
@@ -711,9 +698,9 @@ linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","laye
 macos {"code":"missing-required","column":2225,"layer":"user","line":1,"message":"missing \"items\"; nothing to show","pointer":"/widgets/exchange","severity":"warning"}
 # starter-default+settings: no /widgets/clock/worldClocks
 {"code":"builtin-name","column":545,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-# starter-default+settings, inline: /widgets/systems = -1
+# starter-default+settings, inline: /widgets/systems = "x"
 {"code":"builtin-name","column":545,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":3408,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected an object, found a number; widget ignored","pointer":"/widgets/systems","severity":"warning"}
+{"code":"type-mismatch","column":3408,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; widget ignored","pointer":"/widgets/systems","severity":"warning"}
 # starter-default+settings: no /views/focus/children/0
 {"code":"builtin-name","column":545,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # starter-default+settings, inline: /widgets/agenda/title is "tite"
@@ -749,9 +736,9 @@ macos {"code":"builtin-name","column":399,"layer":"user","line":1,"message":"ves
 # starter-developer+settings, inline: no /widgets/off/when
 {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":1363,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
-# starter-developer+settings: /widgets/flake/path = []
+# starter-developer+settings: /widgets/flake/path = -1
 {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":2030,"expected":"string","found":"array","layer":"user","line":1,"message":"\"path\" must be string, found a list; the widget is not shown","pointer":"/widgets/flake/path","severity":"error"}
+{"code":"type-mismatch","column":2030,"expected":"string","found":"integer","layer":"user","line":1,"message":"\"path\" must be string, found a number; the widget is not shown","pointer":"/widgets/flake/path","severity":"error"}
 # starter-developer+settings, inline: /platform/linux/views/old/order = {}
 linux {"code":"builtin-name","column":358,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 linux {"code":"missing-required","column":1319,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
@@ -761,24 +748,24 @@ macos {"code":"missing-required","column":1319,"layer":"user","line":1,"message"
 # starter-developer+settings: /widgets/problems/above is "aboe"
 {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"unknown-key","column":2269,"layer":"user","line":1,"message":"unknown key \"aboe\" for a problems (parameters: above, title)","pointer":"/widgets/problems/aboe","severity":"warning","suggestion":"above","suggestions":["above"]}
-# starter-developer+settings, inline: /widgets/problems = "x"
+# starter-developer+settings, inline: /widgets/problems = true
 {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":1363,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
-{"code":"type-mismatch","column":2702,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; widget ignored","pointer":"/widgets/problems","severity":"warning"}
+{"code":"type-mismatch","column":2702,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; widget ignored","pointer":"/widgets/problems","severity":"warning"}
 # starter-focus: /widgets/clock is "clok"
 linux {"code":"unsupported-platform","column":24,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # starter-focus, inline: /widgets/next/children/2/style/weight is "weigt"
 linux {"code":"unknown-key","column":2213,"layer":"user","line":1,"message":"unknown key for style objects (known: case, color, emphasis, font, scale, size, tracking, weight)","pointer":"/widgets/next/children/2/style/weigt","severity":"warning","suggestion":"weight","suggestions":["weight"]}
 linux {"code":"unsupported-platform","column":24,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"unknown-key","column":2213,"layer":"user","line":1,"message":"unknown key for style objects (known: case, color, emphasis, font, scale, size, tracking, weight)","pointer":"/widgets/next/children/2/style/weigt","severity":"warning","suggestion":"weight","suggestions":["weight"]}
-# starter-focus: /widgets/agenda/maxEvents = {}
-linux {"code":"type-mismatch","column":821,"expected":"integer","found":"object","layer":"user","line":1,"message":"expected a whole number, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/agenda/maxEvents","severity":"warning"}
+# starter-focus: /widgets/agenda/maxEvents = {"expr":"1 |"}
+linux {"code":"expr-syntax","column":834,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/agenda/maxEvents/expr","severity":"error"}
 linux {"code":"unsupported-platform","column":24,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"type-mismatch","column":821,"expected":"integer","found":"object","layer":"user","line":1,"message":"expected a whole number, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/agenda/maxEvents","severity":"warning"}
-# starter-focus, inline: /views/focus/children/1/children/0/style/color = -1
-linux {"code":"type-mismatch","column":652,"expected":"a color","found":"integer","layer":"user","line":1,"message":"expected a color, found a number; treated as absent; the built-in value is not restored","pointer":"/views/focus/children/1/children/0/style/color","severity":"warning"}
+macos {"code":"expr-syntax","column":834,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/agenda/maxEvents/expr","severity":"error"}
+# starter-focus, inline: /views/focus/children/1/children/0/style/color = true
+linux {"code":"type-mismatch","column":652,"expected":"a color","found":"boolean","layer":"user","line":1,"message":"expected a color, found a boolean; treated as absent; the built-in value is not restored","pointer":"/views/focus/children/1/children/0/style/color","severity":"warning"}
 linux {"code":"unsupported-platform","column":24,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"type-mismatch","column":652,"expected":"a color","found":"integer","layer":"user","line":1,"message":"expected a color, found a number; treated as absent; the built-in value is not restored","pointer":"/views/focus/children/1/children/0/style/color","severity":"warning"}
+macos {"code":"type-mismatch","column":652,"expected":"a color","found":"boolean","layer":"user","line":1,"message":"expected a color, found a boolean; treated as absent; the built-in value is not restored","pointer":"/views/focus/children/1/children/0/style/color","severity":"warning"}
 # starter-focus: no /widgets/next/children/2/text
 linux {"code":"unsupported-platform","column":24,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # starter-focus, inline: /sources/weather/url = "https://wttr.in/?m&format=j1x"
@@ -786,21 +773,20 @@ linux {"code":"unsupported-platform","column":24,"found":"cmd+shift+space","laye
 # starter-focus+settings: no /sources/habits/type
 {"code":"builtin-name","column":641,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":338,"layer":"user","line":1,"message":"missing \"type\"; source ignored","pointer":"/sources/habits","severity":"warning"}
-# starter-focus+settings, inline: /sources/calendar = true
-{"code":"builtin-name","column":616,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":283,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; source ignored","pointer":"/sources/calendar","severity":"warning"}
-# starter-focus+settings: /sources/calendar = true
-{"code":"builtin-name","column":616,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":283,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; source ignored","pointer":"/sources/calendar","severity":"warning"}
+# starter-focus+settings, inline: /sources/calendar = []
+{"code":"builtin-name","column":614,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"type-mismatch","column":283,"expected":"object","found":"array","layer":"user","line":1,"message":"expected an object, found a list; source ignored","pointer":"/sources/calendar","severity":"warning"}
+# starter-focus+settings: /sources/calendar = "x"
+{"code":"builtin-name","column":615,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"type-mismatch","column":283,"expected":"object","found":"string","layer":"user","line":1,"message":"expected an object, found a string; source ignored","pointer":"/sources/calendar","severity":"warning"}
 # starter-focus+settings, inline: /views/main/children/0/type = "clockx"
 {"code":"builtin-name","column":655,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"unknown-type","column":1938,"found":"clockx","layer":"user","line":1,"message":"unknown widget type \"clockx\"; the widget is not shown","pointer":"/views/main/children/0/type","severity":"error","suggestion":"clock","suggestions":["clock","clockFlip","clockRing"]}
 # starter-focus+settings: /templates/problems/widget/type = {}
 {"code":"builtin-name","column":655,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":762,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/templates/problems/widget","severity":"error"}
-# starter-focus+settings, inline: /views/focus/children/1/children/1/style/size = "x"
+# starter-focus+settings, inline: /views/focus/children/1/children/1/style/size = null
 {"code":"builtin-name","column":655,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"invalid-value","column":1450,"expected":"one of a number, xs, sm, md, base, lg, xl, 2xl, 3xl, display","found":"x","layer":"user","line":1,"message":"unknown value \"x\" (expected a number, xs, sm, md, base, lg, xl, 2xl, 3xl or display)","pointer":"/views/focus/children/1/children/1/style/size","severity":"warning"}
 # starter-homelab: /widgets/disks/usage is "usae"
 linux {"code":"legacy","column":1296,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 linux {"code":"unknown-key","column":1280,"layer":"user","line":1,"message":"unknown key \"usae\" for a diskBreakdown (parameters: source, title, usage)","pointer":"/widgets/disks/usae","severity":"warning","suggestion":"usage","suggestions":["usage"]}
@@ -819,28 +805,28 @@ linux {"code":"type-mismatch","column":1854,"expected":"number","found":"object"
 linux {"code":"unsupported-platform","column":27,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"legacy","column":1297,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 macos {"code":"type-mismatch","column":1854,"expected":"number","found":"object","layer":"user","line":1,"message":"expected a number, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/overview/children/1/gap","severity":"warning"}
-# starter-homelab, inline: /widgets/clock/face = {}
-linux {"code":"legacy","column":1906,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
-linux {"code":"type-mismatch","column":1645,"expected":"string","found":"object","layer":"user","line":1,"message":"\"face\" must be string, found an object; the default is used","pointer":"/widgets/clock/face","severity":"warning"}
+# starter-homelab, inline: /widgets/clock/face = {"expr":"1 |"}
+linux {"code":"expr-syntax","column":1653,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/clock/face/expr","severity":"error"}
+linux {"code":"legacy","column":1918,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 linux {"code":"unsupported-platform","column":27,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"legacy","column":1906,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
-macos {"code":"type-mismatch","column":1645,"expected":"string","found":"object","layer":"user","line":1,"message":"\"face\" must be string, found an object; the default is used","pointer":"/widgets/clock/face","severity":"warning"}
-# starter-homelab: /views/nas/children/2 = "x"
-linux {"code":"legacy","column":1241,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
-linux {"code":"unknown-widget","column":485,"layer":"user","line":1,"message":"no widget named \"x\"","pointer":"/views/nas/children/2","severity":"error"}
+macos {"code":"expr-syntax","column":1653,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/clock/face/expr","severity":"error"}
+macos {"code":"legacy","column":1918,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
+# starter-homelab: /views/nas/children/2 = -1
+linux {"code":"legacy","column":1240,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
+linux {"code":"type-mismatch","column":485,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a number","pointer":"/views/nas/children/2","severity":"error"}
 linux {"code":"unsupported-platform","column":27,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"legacy","column":1241,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
-macos {"code":"unknown-widget","column":485,"layer":"user","line":1,"message":"no widget named \"x\"","pointer":"/views/nas/children/2","severity":"error"}
+macos {"code":"legacy","column":1240,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
+macos {"code":"type-mismatch","column":485,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a number","pointer":"/views/nas/children/2","severity":"error"}
 # starter-homelab, inline: /views/overview/children/0/size is "sie"
 linux {"code":"legacy","column":1914,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 linux {"code":"unknown-key","column":985,"layer":"user","line":1,"message":"unknown key for clock widgets (known: action, alignSelf, alt, background, border, cells, clip, colon, color, date, dateWindow, face, height, hour12, id, input, key, keyHint, loading, maxHeight, maxWidth, minHeight, minWidth, minutesColor, numerals, opacity, padding, radius, seconds, secondsBar, size, source, spaceBefore, span, style, subdials, ticks, vars, when, width, worldClocks, worldStyle)","pointer":"/views/overview/children/0/sie","severity":"warning","suggestion":"size","suggestions":["size","id"]}
 linux {"code":"unsupported-platform","column":27,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"legacy","column":1914,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 macos {"code":"unknown-key","column":985,"layer":"user","line":1,"message":"unknown key for clock widgets (known: action, alignSelf, alt, background, border, cells, clip, colon, color, date, dateWindow, face, height, hour12, id, input, key, keyHint, loading, maxHeight, maxWidth, minHeight, minWidth, minutesColor, numerals, opacity, padding, radius, seconds, secondsBar, size, source, spaceBefore, span, style, subdials, ticks, vars, when, width, worldClocks, worldStyle)","pointer":"/views/overview/children/0/sie","severity":"warning","suggestion":"size","suggestions":["size","id"]}
-# starter-homelab+settings: /widgets/overview/children/0/children/2/title = -1
+# starter-homelab+settings: /widgets/overview/children/0/children/2/title = []
 {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"legacy","column":2310,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
-{"code":"type-mismatch","column":2642,"expected":"text","found":"integer","layer":"user","line":1,"message":"\"title\" must be a string (text), found a number; the widget is not shown","pointer":"/widgets/overview/children/0/children/2/title","severity":"error"}
+{"code":"type-mismatch","column":2642,"expected":"text","found":"array","layer":"user","line":1,"message":"\"title\" must be a string (text), found a list; the widget is not shown","pointer":"/widgets/overview/children/0/children/2/title","severity":"error"}
 # starter-homelab+settings, inline: /views/network/children/1/type = "sectionx"
 {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"legacy","column":3441,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
@@ -854,9 +840,9 @@ macos {"code":"unknown-key","column":985,"layer":"user","line":1,"message":"unkn
 {"code":"builtin-name","column":523,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"legacy","column":3429,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 {"code":"missing-required","column":1304,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
-# starter-homelab+settings: /sources/usage/paths/0/path = {"expr":"1 |"}
-{"code":"builtin-name","column":545,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"legacy","column":2321,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
+# starter-homelab+settings: /sources/usage/paths/0/path = {}
+{"code":"builtin-name","column":533,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"legacy","column":2309,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
 # starter-homelab+settings, inline: no /widgets/off/when
 {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"legacy","column":3440,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
@@ -865,7 +851,7 @@ macos {"code":"unknown-key","column":985,"layer":"user","line":1,"message":"unkn
 linux {"code":"unknown-widget","column":906,"layer":"user","line":1,"message":"no widget named \"fx\"","pointer":"/views/markets/children/4","severity":"error","suggestion":"x","suggestions":["x"]}
 linux {"code":"unsupported-platform","column":26,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"unknown-widget","column":906,"layer":"user","line":1,"message":"no widget named \"fx\"","pointer":"/views/markets/children/4","severity":"error","suggestion":"x","suggestions":["x"]}
-# starter-markets, inline: /views/markets/children/2/type = {}
+# starter-markets, inline: /views/markets/children/2/type = []
 linux {"code":"missing-required","column":2074,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/markets/children/2","severity":"error"}
 linux {"code":"unsupported-platform","column":26,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"missing-required","column":2074,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/markets/children/2","severity":"error"}
@@ -884,30 +870,30 @@ linux {"code":"unsupported-platform","column":26,"found":"cmd+shift+space","laye
 # starter-markets+settings: /widgets/indices/children/2/trend = "up-badx"
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"invalid-value","column":2683,"found":"\"up-badx\"","layer":"user","line":1,"message":"\"trend\" must be one of \"up-good\", \"up-bad\", \"none\"; the widget is not shown","pointer":"/widgets/indices/children/2/trend","severity":"error","suggestion":"up-bad","suggestions":["up-bad","up-good"]}
-# starter-markets+settings, inline: /views/main/children/0/hour12 = -1
+# starter-markets+settings, inline: /views/main/children/0/hour12 = {"expr":"1 |"}
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":1398,"expected":"false, true or \"auto\"","found":"integer","layer":"user","line":1,"message":"expected false, true or \"auto\", found a number; treated as absent; the built-in value is not restored","pointer":"/views/main/children/0/hour12","severity":"warning"}
-# starter-markets+settings: /views/markets/children/3/children/0 = -1
+{"code":"expr-syntax","column":1408,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/views/main/children/0/hour12/expr","severity":"error"}
+# starter-markets+settings: /views/markets/children/3/children/0 = {"expr":"1 |"}
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":1581,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a number","pointer":"/views/markets/children/3/children/0","severity":"error"}
-# starter-markets+settings, inline: /widgets/clock/worldClocks/0/label = -1
+{"code":"missing-required","column":1581,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/markets/children/3/children/0","severity":"error"}
+# starter-markets+settings, inline: /widgets/clock/worldClocks/0/label = true
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":3344,"expected":"string","found":"integer","layer":"user","line":1,"message":"expected a string, found a number; ignored","pointer":"/widgets/clock/worldClocks/0/label","severity":"warning"}
-# starter-markets+settings: /templates/problems/params = true
+{"code":"type-mismatch","column":3344,"expected":"string","found":"boolean","layer":"user","line":1,"message":"expected a string, found a boolean; ignored","pointer":"/widgets/clock/worldClocks/0/label","severity":"warning"}
+# starter-markets+settings: /templates/problems/params = []
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"expr-unknown-variable","column":834,"exprOffset":31,"layer":"user","line":1,"message":"unknown variable '$above'","pointer":"/templates/problems/widget/children/0/items","severity":"error"}
-{"code":"type-mismatch","column":782,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an object, found a boolean; treated as absent; the built-in value is not restored","pointer":"/templates/problems/params","severity":"warning"}
-{"code":"unknown-key","column":2786,"layer":"user","line":1,"message":"unknown key \"above\" for a problems (parameters: title)","pointer":"/widgets/problems/above","severity":"warning"}
+{"code":"expr-unknown-variable","column":832,"exprOffset":31,"layer":"user","line":1,"message":"unknown variable '$above'","pointer":"/templates/problems/widget/children/0/items","severity":"error"}
+{"code":"type-mismatch","column":782,"expected":"object","found":"array","layer":"user","line":1,"message":"expected an object, found a list; treated as absent; the built-in value is not restored","pointer":"/templates/problems/params","severity":"warning"}
+{"code":"unknown-key","column":2784,"layer":"user","line":1,"message":"unknown key \"above\" for a problems (parameters: title)","pointer":"/widgets/problems/above","severity":"warning"}
 # starter-markets+settings, inline: no /widgets/indices/children/0/label
 {"code":"builtin-name","column":770,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 # starter-media: no /widgets/now/children/3/children/2/type
 linux {"code":"missing-required","column":1781,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/widgets/now/children/3/children/2","severity":"error"}
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"missing-required","column":1781,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/widgets/now/children/3/children/2","severity":"error"}
-# starter-media, inline: /widgets/now/gap = {}
-linux {"code":"type-mismatch","column":4551,"expected":"number","found":"object","layer":"user","line":1,"message":"expected a number, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/now/gap","severity":"warning"}
+# starter-media, inline: /widgets/now/gap = true
+linux {"code":"type-mismatch","column":4551,"expected":"number","found":"boolean","layer":"user","line":1,"message":"expected a number, found a boolean; treated as absent; the built-in value is not restored","pointer":"/widgets/now/gap","severity":"warning"}
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"type-mismatch","column":4551,"expected":"number","found":"object","layer":"user","line":1,"message":"expected a number, found an object; treated as absent; the built-in value is not restored","pointer":"/widgets/now/gap","severity":"warning"}
+macos {"code":"type-mismatch","column":4551,"expected":"number","found":"boolean","layer":"user","line":1,"message":"expected a number, found a boolean; treated as absent; the built-in value is not restored","pointer":"/widgets/now/gap","severity":"warning"}
 # starter-media: /widgets/now/children/2/type = "rowx"
 linux {"code":"unknown-type","column":1462,"found":"rowx","layer":"user","line":1,"message":"unknown widget type \"rowx\"; the widget is not shown","pointer":"/widgets/now/children/2/type","severity":"error","suggestion":"row","suggestions":["row"]}
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
@@ -922,10 +908,10 @@ macos {"code":"expr-unknown-variable","column":3900,"exprOffset":0,"layer":"user
 macos {"code":"expr-unknown-variable","column":4113,"exprOffset":0,"layer":"user","line":1,"message":"unknown variable '$duration'","pointer":"/widgets/now/children/2/when","severity":"error","suggestion":"$duratin","suggestions":["$duratin","$durText"]}
 macos {"code":"expr-unknown-variable","column":4642,"exprOffset":3,"layer":"user","line":1,"message":"unknown variable '$duration'","pointer":"/widgets/now/vars/durText","severity":"error","suggestion":"$duratin","suggestions":["$duratin","$durText"]}
 macos {"code":"expr-unknown-variable","column":4792,"exprOffset":151,"layer":"user","line":1,"message":"unknown variable '$duration'","pointer":"/widgets/now/vars/pos","severity":"error","suggestion":"$duratin","suggestions":["$duratin","$durText"]}
-# starter-media: /widgets/now/children/1/children/1/lines = "x"
-linux {"code":"type-mismatch","column":955,"expected":"integer","found":"string","layer":"user","line":1,"message":"expected a whole number, found a string; treated as absent; the built-in value is not restored","pointer":"/widgets/now/children/1/children/1/lines","severity":"warning"}
+# starter-media: /widgets/now/children/1/children/1/lines = {"expr":"1 |"}
+linux {"code":"expr-syntax","column":964,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/now/children/1/children/1/lines/expr","severity":"error"}
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"type-mismatch","column":955,"expected":"integer","found":"string","layer":"user","line":1,"message":"expected a whole number, found a string; treated as absent; the built-in value is not restored","pointer":"/widgets/now/children/1/children/1/lines","severity":"warning"}
+macos {"code":"expr-syntax","column":964,"exprOffset":3,"layer":"user","line":1,"message":"missing right-hand side of '|' in expression at 3","pointer":"/widgets/now/children/1/children/1/lines/expr","severity":"error"}
 # starter-media, inline: /views/now/children/1/children/0 = -1
 linux {"code":"type-mismatch","column":1304,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a number","pointer":"/views/now/children/1/children/0","severity":"error"}
 linux {"code":"unsupported-platform","column":22,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
@@ -939,16 +925,16 @@ macos {"code":"type-mismatch","column":1304,"expected":"object","found":"integer
 {"code":"unknown-key","column":376,"layer":"user","line":1,"message":"unknown key for http sources (known: also, body, cache, headers, history, maxAge, method, parse, refresh, timeout, transform, url, when)","pointer":"/sources/weather/tye","severity":"warning"}
 # starter-media+settings, inline: no /widgets/now/children/2/children/1/text
 {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-# starter-media+settings: /widgets/clock/worldClocks/0/label = []
+# starter-media+settings: /widgets/clock/worldClocks/0/label = {}
 {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":1442,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; ignored","pointer":"/widgets/clock/worldClocks/0/label","severity":"warning"}
-# starter-media+settings, inline: /widgets/now/source/type = []
+{"code":"type-mismatch","column":1442,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; ignored","pointer":"/widgets/clock/worldClocks/0/label","severity":"warning"}
+# starter-media+settings, inline: /widgets/now/source/type = null
 {"code":"builtin-name","column":442,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":5528,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; source ignored","pointer":"/widgets/now/source/type","severity":"warning"}
-# starter-minimal: /pages/order/0 = -1
-linux {"code":"type-mismatch","column":68,"expected":"string","found":"integer","layer":"user","line":1,"message":"expected a string, found a number; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
+{"code":"missing-required","column":5502,"layer":"user","line":1,"message":"missing \"type\"; source ignored","pointer":"/widgets/now/source","severity":"warning"}
+# starter-minimal: /pages/order/0 = {"expr":"1 |"}
+linux {"code":"type-mismatch","column":68,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"type-mismatch","column":68,"expected":"string","found":"integer","layer":"user","line":1,"message":"expected a string, found a number; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
+macos {"code":"type-mismatch","column":68,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
 # starter-minimal, inline: /views/main/children/1/children/0/style/color is "colr"
 linux {"code":"unknown-key","column":356,"layer":"user","line":1,"message":"unknown key for style objects (known: case, color, emphasis, font, scale, size, tracking, weight)","pointer":"/views/main/children/1/children/0/style/colr","severity":"warning","suggestion":"color","suggestions":["color"]}
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
@@ -959,10 +945,10 @@ linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","laye
 linux {"code":"unknown-key","column":100,"layer":"user","line":1,"message":"unknown key for calendar sources (known: cache, caldav, calendars, days, history, ics, includePast, maxAge, refresh, thunderbird, timeout, transform, when)","pointer":"/sources/calendar/das","severity":"warning","suggestion":"days","suggestions":["days","ics"]}
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 macos {"code":"unknown-key","column":100,"layer":"user","line":1,"message":"unknown key for calendar sources (known: cache, caldav, calendars, days, history, ics, includePast, maxAge, refresh, thunderbird, timeout, transform, when)","pointer":"/sources/calendar/das","severity":"warning","suggestion":"days","suggestions":["days","ics"]}
-# starter-minimal: /sources/calendar/type = {"expr":"1 |"}
-linux {"code":"type-mismatch","column":124,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; source ignored","pointer":"/sources/calendar/type","severity":"warning"}
+# starter-minimal: /sources/calendar/type = []
+linux {"code":"type-mismatch","column":124,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; source ignored","pointer":"/sources/calendar/type","severity":"warning"}
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"type-mismatch","column":124,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; source ignored","pointer":"/sources/calendar/type","severity":"warning"}
+macos {"code":"type-mismatch","column":124,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; source ignored","pointer":"/sources/calendar/type","severity":"warning"}
 # starter-minimal, inline: no /pages/order
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # starter-minimal+settings: /templates/problems/widget/children/0/row is "rw"
@@ -975,25 +961,25 @@ linux {"code":"missing-required","column":1117,"layer":"user","line":1,"message"
 linux {"code":"missing-required","column":1526,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/old/order/2","severity":"error"}
 macos {"code":"builtin-name","column":342,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 macos {"code":"missing-required","column":1117,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
-# starter-minimal+settings: /views/main/children/0 = -1
+# starter-minimal+settings: /views/main/children/0 = []
 {"code":"builtin-name","column":343,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":941,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a number","pointer":"/views/main/children/0","severity":"error"}
+{"code":"type-mismatch","column":941,"expected":"object","found":"array","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a list","pointer":"/views/main/children/0","severity":"error"}
 # starter-minimal+settings, inline: no /widgets/weather
 {"code":"builtin-name","column":343,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":1118,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
-# starter-minimal+settings: /pages/order/0 = []
-{"code":"builtin-name","column":339,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
-{"code":"type-mismatch","column":103,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
+# starter-minimal+settings: /pages/order/0 = {"expr":"1 |"}
+{"code":"builtin-name","column":351,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
+{"code":"type-mismatch","column":103,"expected":"string","found":"object","layer":"user","line":1,"message":"expected a string, found an object; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
 # starter-minimal+settings, inline: /pages/order/0 = []
 {"code":"builtin-name","column":339,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 {"code":"missing-required","column":1114,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/3","severity":"error"}
 {"code":"type-mismatch","column":103,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; ignored, possibly with the whole list","pointer":"/pages/order/0","severity":"warning"}
-# twice: /widgets/note/type = -1
-{"code":"type-mismatch","column":147,"expected":"string","found":"integer","layer":"user","line":1,"message":"expected a string, found a number; widget ignored","pointer":"/widgets/note/type","severity":"warning"}
-# twice, inline: /views/main/children = {}
-{"code":"type-mismatch","column":31,"expected":"array","found":"object","layer":"user","line":1,"message":"expected a list, found an object; treated as absent; the built-in value is not restored","pointer":"/views/main/children","severity":"warning"}
-# twice: /views/main/children/0 = []
-{"code":"type-mismatch","column":43,"expected":"object","found":"array","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found a list","pointer":"/views/main/children/0","severity":"error"}
+# twice: /widgets/note/type = true
+{"code":"type-mismatch","column":147,"expected":"string","found":"boolean","layer":"user","line":1,"message":"expected a string, found a boolean; widget ignored","pointer":"/widgets/note/type","severity":"warning"}
+# twice, inline: /views/main/children = "x"
+{"code":"type-mismatch","column":31,"expected":"array","found":"string","layer":"user","line":1,"message":"expected a list, found a string; treated as absent; the built-in value is not restored","pointer":"/views/main/children","severity":"warning"}
+# twice: /views/main/children/0 = null
+{"code":"type-mismatch","column":43,"expected":"object","found":"null","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found null","pointer":"/views/main/children/0","severity":"error"}
 # twice, inline: no /widgets/note
 {"code":"missing-required","column":83,"layer":"user","line":1,"message":"a widget needs a \"type\"; the widget is not shown","pointer":"/views/main/children/2","severity":"error"}
 # twice: no /widgets/note/type
