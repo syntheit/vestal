@@ -17,11 +17,11 @@ extension DefaultPresets {
         "params": {
           "source": { "type": "source", "default": "calendar", "description": "A calendar source. Set \"includePast\": true on it to see events that already ended" },
           "hours": { "type": "integer", "default": 10, "description": "How many hours the strip covers" },
-          "lead": { "type": "integer", "default": 3, "description": "How many of them are before now (the strip starts earlier late in the day, and never before midnight)" },
-          "height": { "type": "number", "default": 56, "description": "Height of the strip, in points" },
+          "lead": { "type": "integer", "default": 3, "description": "How many of them are before now. Late in the day the strip starts earlier so it ends at midnight, and it never starts before midnight" },
+          "height": { "type": "number", "default": 56, "description": "Height of the strip, in points; 56 holds two rows" },
           "palette": { "type": "array", "default": ["accent", "cyan", "orange", "purple", "teal", "good"], "description": "Colors given to calendars, by a hash of their name" },
-          "calendarColors": { "type": "object", "default": {}, "description": "A color per calendar name: {\"Work\": \"accent\"}" },
-          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
+          "calendarColors": { "type": "object", "default": {}, "description": "A color per calendar name: {\"Work\": \"accent\"}. Default: none, so all come from palette" },
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12" }
         },
         "widget": {
           "type": "stack", "gap": 10, "width": "fill", "align": "start",
@@ -56,7 +56,7 @@ extension DefaultPresets {
           "joinKey": { "type": "string", "default": "j", "description": "Opens the call link" },
           "copyKey": { "type": "string", "default": "c", "description": "Copies the call link" },
           "warn": { "type": "integer", "default": 15, "description": "Minutes before the start from which the countdown is in the warning color" },
-          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12" }
         },
         "widget": {
           "type": "row", "gap": 16, "width": "fill", "align": "center",
@@ -104,7 +104,7 @@ extension DefaultPresets {
       "focusTimer": {
         "description": "A pomodoro ring with the round and the task, driven from the keyboard (the timer source keeps the state)",
         "params": {
-          "source": { "type": "source", "default": { "type": "timer" }, "description": "A timer source; the default one has the usual lengths (25m focus, 5m break, 15m long break after 4 rounds)" },
+          "source": { "type": "source", "default": { "type": "timer" }, "description": "A timer source. Default: one with the usual lengths (25m focus, 5m break, 15m long break after 4 rounds)" },
           "task": { "type": "string", "default": "", "description": "The task shown under the round. Default: the source's task" },
           "focusColor": { "type": "color", "default": "orange", "description": "The ring in a focus phase" },
           "breakColor": { "type": "color", "default": "good", "description": "The ring in a break" },
@@ -163,7 +163,7 @@ extension DefaultPresets {
         "description": "The tasks of a markdown checklist, each open one with a key that ticks it off in the file; a click ticks or unticks any",
         "params": {
           "path": { "type": "string", "default": "~/notes/todo.md", "description": "The markdown file; \"- [ ] task\" lines are the tasks" },
-          "section": { "type": "string", "default": "", "description": "Only the tasks under this heading (## Today), at any depth. Default: the whole file" },
+          "section": { "type": "string", "default": "", "description": "Only the tasks under this heading (Today for ## Today), at any depth. Default: the whole file" },
           "limit": { "type": "integer", "default": 8, "description": "At most this many tasks" },
           "showDone": { "type": "boolean", "default": true, "description": "Also list ticked tasks (dimmed, without a key); a click unticks one" },
           "keys": { "type": "string", "default": "asdfqwetyuzxvbm", "description": "The letters given to the open tasks, in order" },

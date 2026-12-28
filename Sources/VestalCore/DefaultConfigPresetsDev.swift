@@ -24,9 +24,9 @@ extension DefaultPresets {
       "github": {
         "description": "GitHub's GraphQL API with the token of the `github` secret (`gh auth token` unless you define that secret)",
         "params": {
-          "query": { "type": "string", "default": "", "description": "A GraphQL document" },
-          "variables": { "type": "object", "default": {}, "description": "Its variables" },
-          "body": { "type": "string", "default": "", "description": "A complete request body ({\"query\": …, \"variables\": …} as JSON text) instead of query and variables, for queries a preset builds from its parameters" }
+          "query": { "type": "string", "default": "", "description": "A GraphQL document. Default: none" },
+          "variables": { "type": "object", "default": {}, "description": "Its variables, an object" },
+          "body": { "type": "string", "default": "", "description": "A complete request body ({\"query\": …, \"variables\": …} as JSON text) instead of query and variables, for a query a preset builds from its parameters. Default: none" }
         },
         "source": {
           "type": "http",
@@ -47,10 +47,10 @@ extension DefaultPresets {
       "reviewQueue": {
         "description": "Pull requests waiting on your review, newest first: repository and number, title, size, author and age, with a summary",
         "params": {
-          "search": { "type": "string", "default": "is:pr is:open review-requested:@me archived:false", "description": "A GitHub issue search; every pull request it finds is listed" },
-          "limit": { "type": "integer", "default": 5, "description": "Rows shown" },
-          "refresh": { "type": "duration", "default": "5m", "description": "Five minutes keeps well inside GitHub's rate limits" },
-          "numberKeys": { "type": "boolean", "default": true, "description": "Keys 1 to 9 open the pull requests of the rows" }
+          "search": { "type": "string", "default": "is:pr is:open review-requested:@me archived:false", "description": "A GitHub issue search; every pull request it finds is listed (add -draft:true to skip drafts, or team-review-requested:org/team)" },
+          "limit": { "type": "integer", "default": 5, "description": "Rows shown; the summary counts all that were found, up to 30" },
+          "refresh": { "type": "duration", "default": "5m", "description": "How often to ask GitHub; five minutes keeps well inside its rate limits" },
+          "numberKeys": { "type": "boolean", "default": true, "description": "Keys 1 to 9 open the pull requests of the rows. They win over a page's key: set false where 1, 2 and 3 change pages, as the developer and agentops starters do" }
         },
         "widget": {
           "type": "stack", "gap": 9, "width": "fill", "align": "start",
@@ -104,9 +104,9 @@ extension DefaultPresets {
       "ciStatus": {
         "description": "The latest GitHub Actions results per repository and branch: a state icon, the last results as colored cells and how long the newest took",
         "params": {
-          "repos": { "type": "array", "required": true, "description": "[\"owner/name\", \"owner/name@branch\"]: a repository, on its default branch unless a branch follows the @" },
+          "repos": { "type": "array", "required": true, "description": "[\"owner/name\", \"owner/name@branch\"]: a repository on its default branch, or on the branch after the first @. An entry that is not owner/name is skipped" },
           "runs": { "type": "integer", "default": 12, "description": "Cells per repository, at most 30" },
-          "refresh": { "type": "duration", "default": "5m" }
+          "refresh": { "type": "duration", "default": "5m", "description": "How often to ask GitHub" }
         },
         "widget": {
           "type": "list", "gap": 9, "width": "fill",
@@ -149,11 +149,11 @@ extension DefaultPresets {
         "params": {
           "paths": { "type": "array", "required": true, "description": "Repository directories; ~/ expands" },
           "weeks": { "type": "integer", "default": 30, "description": "Columns (weeks), the last one the current week" },
-          "author": { "type": "string", "default": "", "description": "A git --author pattern; empty: each repository's own user.email" },
-          "levels": { "type": "array", "default": [1, 3, 6, 10], "description": "Commits per day from which a cell takes the 1st, 2nd, 3rd and 4th shade" },
-          "cell": { "type": "number", "default": 10 },
-          "gap": { "type": "number", "default": 3 },
-          "refresh": { "type": "duration", "default": "10m" }
+          "author": { "type": "string", "default": "", "description": "A git log --author pattern (a regular expression: me@example.com|me@work.example), for every repository. Default: each repository's own user.email" },
+          "levels": { "type": "array", "default": [1, 3, 6, 10], "description": "Commits in a day from which a cell takes the 1st, 2nd, 3rd and 4th shade; a day with none is empty" },
+          "cell": { "type": "number", "default": 10, "description": "A cell's side, in points" },
+          "gap": { "type": "number", "default": 3, "description": "The space between cells, in points" },
+          "refresh": { "type": "duration", "default": "10m", "description": "How often git log runs, while the dashboard is shown" }
         },
         "widget": {
           "type": "stack", "gap": 8, "align": "start",
@@ -216,7 +216,7 @@ extension DefaultPresets {
           "bad": { "type": "number", "default": 30, "description": "Days from which a lock is red" },
           "sort": { "type": "string", "default": "age", "enum": ["age", "name"], "description": "age: the oldest lock first" },
           "limit": { "type": "integer", "default": 8, "description": "Rows shown" },
-          "refresh": { "type": "duration", "default": "1h" }
+          "refresh": { "type": "duration", "default": "1h", "description": "How often the locks are read" }
         },
         "widget": {
           "type": "stack", "gap": 9, "width": "fill", "align": "start",

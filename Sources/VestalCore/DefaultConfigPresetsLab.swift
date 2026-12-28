@@ -241,7 +241,7 @@ extension DefaultPresets {
             "description": "Containers of a Docker or Podman host (docker ps -a --format json), as [{name, image, state, kind, code, text}]",
             "params": {
               "program": { "type": "string", "default": "docker", "description": "docker, podman, or the path of either" },
-              "host": { "type": "string", "description": "Another machine's Docker host URL, such as ssh://nas (set as DOCKER_HOST and CONTAINER_HOST). Default: this machine" }
+              "host": { "type": "string", "description": "Another machine: a Docker host URL such as ssh://nas, set as DOCKER_HOST (and CONTAINER_HOST for Podman). ssh needs a key that works without a prompt. Default: this machine" }
             },
             "source": {
               "type": "command",
@@ -314,7 +314,7 @@ extension DefaultPresets {
             "description": "Active and queued downloads of aria2 (JSON-RPC), as the progress shape [{id, name, percent, detail, right, icon, color}]",
             "params": {
               "url": { "type": "string", "default": "http://localhost:6800/jsonrpc", "description": "aria2's RPC endpoint" },
-              "auth": { "type": "text", "description": "With an rpc-secret: \"token:{{ $secrets.aria2 }}\"" }
+              "auth": { "type": "text", "description": "With an rpc-secret: \"token:{{ $secrets.aria2 }}\". Default: none" }
             },
             "source": {
               "type": "http",
@@ -332,9 +332,9 @@ extension DefaultPresets {
           "containers": {
             "description": "Containers of a Docker or Podman host: how many run and have exited, each one's state, CPU and memory",
             "params": {
-              "title": { "type": "string", "default": "", "description": "A label before the badges, such as the host's name" },
+              "title": { "type": "string", "default": "", "description": "A label before the badges, such as the host's name. Default: none" },
               "program": { "type": "string", "default": "docker", "description": "docker, podman, or the path of either" },
-              "host": { "type": "string", "description": "Another machine's Docker host URL, such as ssh://nas. Default: this machine" },
+              "host": { "type": "string", "description": "Another machine: a Docker host URL such as ssh://nas, set as DOCKER_HOST (and CONTAINER_HOST for Podman) in the program's environment. No shell is involved, and ssh needs a key that works without a prompt. Default: this machine" },
               "refresh": { "type": "duration", "default": "15s", "description": "How often to ask, for the list and for its CPU and memory" },
               "stats": { "type": "boolean", "default": true, "description": "Show CPU and memory (docker stats, which runs only while the dashboard is shown)" },
               "limit": { "type": "integer", "default": 10, "description": "Rows shown; containers that failed or are unhealthy are kept first" }
@@ -400,7 +400,7 @@ extension DefaultPresets {
               "program": { "type": "string", "default": "tailscale", "description": "The CLI; on macOS with the app, /Applications/Tailscale.app/Contents/MacOS/Tailscale" },
               "showOffline": { "type": "boolean", "default": true, "description": "Also list devices that are offline (dimmed, after the online ones)" },
               "limit": { "type": "integer", "default": 12, "description": "Devices shown" },
-              "refresh": { "type": "duration", "default": "10s" }
+              "refresh": { "type": "duration", "default": "10s", "description": "How often to ask, while the dashboard is shown" }
             },
             "widget": {
               "type": "stack", "gap": 8, "width": "fill",
@@ -484,7 +484,7 @@ extension DefaultPresets {
             "description": "Last run, result and next run of each backup job, from a directory of small JSON status files; failures say why",
             "params": {
               "dir": { "type": "string", "default": "~/.local/state/vestal/backups", "description": "The directory of status files, one .json per job" },
-              "expectEvery": { "type": "string", "default": "1d", "description": "A job that has not run for longer than this is late (\"26h\", \"1d\", \"7d\"); a file's own expectEvery wins" },
+              "expectEvery": { "type": "string", "default": "1d", "description": "How long a job may go without running before it is late: 26h, 1d, 7d. A file's own expectEvery (a number of seconds or the same text) wins; text that can't be read counts as absent, and 1d applies when neither can be read" },
               "limit": { "type": "integer", "default": 8, "description": "Jobs shown, failed ones first" },
               "refresh": { "type": "duration", "default": "30s", "description": "How often the directory is read" }
             },

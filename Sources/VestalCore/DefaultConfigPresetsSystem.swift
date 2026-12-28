@@ -122,7 +122,7 @@ extension DefaultPresets {
         "description": "The mounted volumes with their use, and for the first one what fills it by category (from a diskUsage source)",
         "params": {
           "source": { "type": "source", "default": "system", "description": "A system source; its disks are listed" },
-          "usage": { "type": "string", "default": "", "description": "A diskUsage source (or any source giving [{label, bytes}]) for the first volume's categories; empty: a plain bar" }
+          "usage": { "type": "string", "default": "", "description": "A diskUsage source (or any source giving [{label, bytes}]) for the first volume's categories. Default: none, a plain bar" }
         },
         "widget": {
           "type": "stack", "gap": 12, "width": "fill", "align": "start", "source": { "param": "source" },
@@ -156,7 +156,7 @@ extension DefaultPresets {
         "params": {
           "source": { "type": "source", "default": "system", "description": "A system source" },
           "minutes": { "type": "any", "description": "Ignored (no longer used): the history is `samples` long" },
-          "samples": { "type": "number", "default": 60, "description": "Samples kept, at most 10000: 20 per minute" }
+          "samples": { "type": "number", "default": 60, "description": "Samples kept per sparkline, at most 10000: 20 per minute" }
         },
         "widget": {
           "type": "stack", "gap": 10, "width": "fill", "align": "start", "source": { "param": "source" },
@@ -174,7 +174,7 @@ extension DefaultPresets {
         "params": {
           "limit": { "type": "integer", "default": { "param": "count" }, "description": "How many processes, at most 20" },
           "count": { "type": "integer", "default": 5, "description": "The older name of limit" },
-          "refresh": { "type": "duration", "description": "Default: that of the system source" },
+          "refresh": { "type": "duration", "description": "How often the processes are read. Default: as the system source" },
           "warn": { "type": "number", "default": 70, "description": "CPU at or above this percentage (of one core) is drawn in the warn color" }
         },
         "widget": {

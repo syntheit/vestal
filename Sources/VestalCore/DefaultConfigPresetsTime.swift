@@ -13,7 +13,7 @@ extension DefaultPresets {
       "worldClocks": {
         "description": "Cities side by side: local time there, day or night, the offset from here and whether it is working hours",
         "params": {
-          "cities": { "type": "array", "description": "[{label, tz}] with an IANA zone (America/New_York; the older name of tz is zone); a zone that isn't known is skipped",
+          "cities": { "type": "array", "description": "[{label, tz}] with an IANA zone (America/New_York; the older name of tz is zone); a zone that isn't known is skipped, a label repeated shows once. Default: San Francisco, New York, London and Tokyo",
             "default": [
               { "label": "San Francisco", "tz": "America/Los_Angeles" },
               { "label": "New York", "tz": "America/New_York" },
@@ -22,7 +22,7 @@ extension DefaultPresets {
             ] },
           "workHours": { "type": "array", "default": [9, 18], "description": "[start, end]: the hours of the day, in the city's own time, that count as working" },
           "columns": { "type": "integer", "default": 4, "description": "Cities per row" },
-          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12" }
         },
         "widget": {
           "type": "list", "direction": "grid", "columns": { "param": "columns" }, "gap": 18, "width": "fill",
@@ -90,7 +90,7 @@ extension DefaultPresets {
         "description": "The sun's place on today's arc, sunrise and sunset, day length and its daily change, and the moon's phase",
         "params": {
           "source": { "type": "source", "default": "astro", "description": "An astro source (latitude and longitude)" },
-          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12" }
         },
         "widget": {
           "type": "row", "gap": 24, "align": "start", "width": "fill", "source": { "param": "source" },
@@ -200,10 +200,10 @@ extension DefaultPresets {
       "aiPlanService": {
         "description": "One service's plan windows as full-width bars: percent, when it resets and, for weekly windows, an even-pace tick",
         "params": {
-          "name": { "type": "text", "required": true },
-          "color": { "type": "color", "default": "accent" },
-          "plan": { "type": "string", "default": "", "description": "The plan's name for the badge; default: what the source says, if it does" },
-          "hour12": { "type": "any", "default": null }
+          "name": { "type": "text", "required": true, "description": "The service's name" },
+          "color": { "type": "color", "default": "accent", "description": "The bars' color below 90%" },
+          "plan": { "type": "string", "default": "", "description": "The plan's name for the badge. Default: what the source says, if it does" },
+          "hour12": { "type": "any", "default": null, "description": "12-hour reset times: true, false or \"auto\". Default: the config's hour12" }
         },
         "widget": {
           "type": "stack", "gap": 7, "width": "fill", "when": ". != null",
@@ -243,10 +243,10 @@ extension DefaultPresets {
           "show": { "type": "array", "default": ["claude", "codex"], "description": "claude, codex: which services, in order" },
           "claudeSource": { "type": "source", "default": "claude", "description": "What the Claude bars read" },
           "codexSource": { "type": "source", "default": "codex", "description": "What the Codex bars read" },
-          "claudePlan": { "type": "string", "default": "", "description": "The badge for Claude (Pro, Max): the usage endpoint doesn't say" },
-          "codexPlan": { "type": "string", "default": "", "description": "The badge for Codex; default: the plan the app server reports" },
+          "claudePlan": { "type": "string", "default": "", "description": "The badge for Claude (Pro, Max): the usage endpoint doesn't say. Default: none" },
+          "codexPlan": { "type": "string", "default": "", "description": "The badge for Codex. Default: the plan the app server reports" },
           "hint": { "type": "boolean", "default": true, "description": "The line explaining the tick" },
-          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12" }
         },
         "widget": {
           "type": "stack", "gap": 12, "width": "fill",

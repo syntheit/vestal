@@ -27,9 +27,9 @@ public enum DefaultPresets {
       "section": {
         "description": "A titled block: upper-case header with a rule, then the children. Hidden when none of them is drawn",
         "params": {
-          "title": { "type": "text", "default": "" },
-          "children": { "type": "widgets", "default": [] },
-          "gap": { "type": "number", "default": 8 }
+          "title": { "type": "text", "default": "", "description": "The header's text; without one only the children. Default: none" },
+          "children": { "type": "widgets", "default": [], "description": "The widgets under it" },
+          "gap": { "type": "number", "default": 8, "description": "The space between the header and the children, and between them" }
         },
         "widget": {
           "type": "stack", "gap": { "param": "gap" }, "align": "start", "width": "fill", "hideEmpty": true,
@@ -49,16 +49,16 @@ public enum DefaultPresets {
       "stat": {
         "description": "A big value, a label and an optional colored delta",
         "params": {
-          "label": { "type": "text", "default": "" },
-          "value": { "type": "expr", "required": true },
-          "format": { "type": "string", "description": "A text format name: int, number, fixed:N, percent, thousands, compact, bytes, ..." },
-          "prefix": { "type": "text", "default": "" },
-          "suffix": { "type": "text", "default": "" },
-          "delta": { "type": "expr", "default": "null", "description": "A change to show after the value, colored by trend" },
-          "deltaFormat": { "type": "string", "default": "fixed:2" },
-          "deltaSuffix": { "type": "text", "default": "%" },
-          "trend": { "type": "string", "default": "up-good", "enum": ["up-good", "up-bad", "none"] },
-          "size": { "type": "string", "default": "md", "enum": ["sm", "md", "lg"] },
+          "label": { "type": "text", "default": "", "description": "Shown over the value. Default: none" },
+          "value": { "type": "expr", "required": true, "description": "The value" },
+          "format": { "type": "string", "description": "A text format name: int, number, fixed:N, percent, thousands, compact, bytes, ... Default: the value as it is" },
+          "prefix": { "type": "text", "default": "", "description": "Before the value, such as $. Default: none" },
+          "suffix": { "type": "text", "default": "", "description": "After the value, such as °C. Default: none" },
+          "delta": { "type": "expr", "default": "null", "description": "A change to show after the value with ▲ or ▼, colored by trend. Default: none" },
+          "deltaFormat": { "type": "string", "default": "fixed:2", "description": "The delta's format, as format" },
+          "deltaSuffix": { "type": "text", "default": "%", "description": "After the delta" },
+          "trend": { "type": "string", "default": "up-good", "enum": ["up-good", "up-bad", "none"], "description": "up-good: up is good and down is bad; up-bad: the other way round; none: no color" },
+          "size": { "type": "string", "default": "md", "enum": ["sm", "md", "lg"], "description": "The value's size: sm 14, md 24, lg 36" },
           "color": { "type": "color", "default": "text", "description": "The value's color" }
         },
         "widget": {
@@ -90,9 +90,9 @@ public enum DefaultPresets {
       "badge": {
         "description": "A small pill of text",
         "params": {
-          "text": { "type": "text", "default": "" },
-          "icon": { "type": "icon" },
-          "color": { "type": "color", "default": "accent" }
+          "text": { "type": "text", "default": "", "description": "The text in the pill. Default: none" },
+          "icon": { "type": "icon", "description": "A Phosphor icon before the text. Default: none" },
+          "color": { "type": "color", "default": "accent", "description": "The text's color; the pill is the same at 15%" }
         },
         "widget": {
           "type": "text", "text": { "param": "text" }, "icon": { "param": "icon" }, "gap": 4,
@@ -107,7 +107,7 @@ public enum DefaultPresets {
           "face": { "type": "string", "default": "mono", "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix. A theme.typeface, or theme.fonts.display, replaces the font of its own that a face has" },
           "worldClocks": { "type": "array", "default": [], "description": "[{\"label\": \"NYC\", \"tz\": \"America/New_York\"}]; clocks in the local zone or with an unknown zone are skipped" },
           "hour12": { "type": "any", "default": null, "description": "true: 12-hour times with AM/PM (1:46:38 PM, world clocks 1:46 PM); false: 24-hour (13:46:38, 13:46); \"auto\": the config's hour12, else whichever the system is set to. Default: the config's hour12, else 24-hour" },
-          "seconds": { "type": "any", "default": null, "description": "Show seconds. Default: the face's own (mono, condensed and rounded show them). analog: false, true or \"step\" (once a second) or \"sweep\" (every frame); flip: true shows small seconds tiles" },
+          "seconds": { "type": "any", "default": null, "description": "Show seconds. analog: false, true or \"step\" (once a second) or \"sweep\" (every frame); flip: true shows small seconds tiles. Default: the face's own (mono, condensed, rounded and matrix show them)" },
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line: full (the locale's), none, or words (\"It is Sunday, the twenty-seventh of September\", the serif face). auto: full" },
           "size": { "type": "any", "default": null, "description": "The time's point size; the drawn faces' size: the dial's diameter (analog), the big tiles' font size (flip) or the ring's diameter (ring). Default: the face's own" },
           "minutesColor": { "type": "color", "default": "accent", "description": "stacked: the minutes' color" },
@@ -127,7 +127,7 @@ public enum DefaultPresets {
       "claudeItem": {
         "description": "An icon and 'session% / weekly%' from a claude or codex source ('–' for a window it doesn't report; only weekly% without a 5-hour window)",
         "params": {
-          "icon": { "type": "icon", "default": "hourglass" }
+          "icon": { "type": "icon", "default": "hourglass", "description": "A Phosphor icon before the percentages" }
         },
         "widget": {
           "type": "row", "gap": { "density": [5, 4] },
@@ -155,7 +155,7 @@ public enum DefaultPresets {
       "aiWindow": {
         "description": "One plan-usage window: a small bar with its percentage, then when it resets",
         "params": {
-          "label": { "type": "text", "required": true },
+          "label": { "type": "text", "required": true, "description": "Shown before the bar, such as 5h" },
           "window": { "type": "expr", "required": true, "description": "The window: .session or .weekly of a claude or codex source" },
           "color": { "type": "color", "default": "accent", "description": "The bar's color below 90%" }
         },
@@ -180,7 +180,7 @@ public enum DefaultPresets {
       "aiService": {
         "description": "One service's plan usage: its name and the 5-hour and weekly windows of a claude or codex source",
         "params": {
-          "name": { "type": "text", "required": true },
+          "name": { "type": "text", "required": true, "description": "The service's name" },
           "color": { "type": "color", "default": "accent", "description": "The bars' color below 90%" }
         },
         "widget": {
@@ -251,7 +251,7 @@ public enum DefaultPresets {
         "params": {
           "player": { "type": "string", "default": "auto", "description": "A media source player name; auto: the first one playing (Spotify, then Music; MPRIS on Linux)" },
           "hideWhenOff": { "type": "boolean", "default": true },
-          "refresh": { "type": "duration", "description": "Default: that of the media source" }
+          "refresh": { "type": "duration", "description": "How often the player is asked. Default: as the media source does" }
         },
         "widget": {
           "type": "row", "gap": { "density": [12, 10] }, "height": { "density": [20, 18] }, "clip": true, "width": "fill", "spaceBefore": { "density": [20, 4] },
@@ -289,7 +289,7 @@ public enum DefaultPresets {
           "limit": { "type": "integer", "default": { "param": "maxEvents" }, "description": "At most this many events" },
           "maxEvents": { "type": "integer", "default": 5, "description": "The older name of limit" },
           "title": { "type": "text", "default": "Today" },
-          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\". Default: the config's hour12" }
         },
         "widget": {
           "type": "section", "title": { "param": "title" }, "gap": { "density": [null, 4] }, "spaceBefore": { "density": [24, 14] },
@@ -361,7 +361,7 @@ public enum DefaultPresets {
           "privacy": { "type": "object", "default": {}, "description": "{command: [argv], stateFile: path}" },
           "claudeSource": { "type": "source", "default": "claude", "description": "What the claudeUsage item reads" },
           "codexSource": { "type": "source", "default": "codex", "description": "What the codexUsage item reads" },
-          "privacyKey": { "type": "string", "description": "The privacy toggle's key" },
+          "privacyKey": { "type": "string", "description": "The privacy toggle's key. Default: p for the first system bar of the default view, none for another" },
           "trailing": { "type": "widgets", "default": [], "description": "Extra widgets at the right end, after the privacy toggle (e.g. per-device mic and camera toggles)" }
         },
         "widget": {
@@ -455,7 +455,7 @@ public enum DefaultPresets {
         "description": "A host's detail popup: CPU, RAM, GPU, pools or mounts, network and services",
         "params": {
           "host": { "type": "object", "required": true, "description": "A systemHealth host" },
-          "provider": { "type": "string", "default": "foyer" }
+          "provider": { "type": "string", "default": "foyer", "description": "As systemHealth's" }
         },
         "widget": {
           "type": "stack", "gap": 16, "padding": 20, "width": "fill",
@@ -511,7 +511,7 @@ public enum DefaultPresets {
 
       "foyer": {
         "description": "Host health from foyer (foyer-api signs the request), mapped to the system shape",
-        "params": { "url": { "type": "string", "required": true } },
+        "params": { "url": { "type": "string", "required": true, "description": "The host's address, such as https://box.example.com" } },
         "source": {
           "type": "command",
           "argv": ["foyer-api", "--host", "{{ $url }}", "/api/health"],

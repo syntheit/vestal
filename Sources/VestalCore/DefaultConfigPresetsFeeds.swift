@@ -47,7 +47,7 @@ extension DefaultPresets {
       "rssFeed": {
         "description": "Any RSS 2.0, Atom or JSON Feed URL, as headlines",
         "params": {
-          "url": { "type": "string", "required": true },
+          "url": { "type": "string", "required": true, "description": "The address of an RSS 2.0, Atom or JSON Feed document" },
           "name": { "type": "string", "default": "Feed", "description": "The source badge" }
         },
         "source": {
@@ -64,7 +64,7 @@ extension DefaultPresets {
         "description": "Prices, 24-hour change and a day of hourly prices for some coins, from CoinGecko (no key; one request for all coins)",
         "params": {
           "coins": { "type": "array", "default": ["bitcoin", "ethereum", "solana"], "description": "CoinGecko coin ids, in the order to show" },
-          "currency": { "type": "string", "default": "usd" }
+          "currency": { "type": "string", "default": "usd", "description": "The currency of the prices, a code such as eur" }
         },
         "source": {
           "type": "http",
@@ -79,7 +79,7 @@ extension DefaultPresets {
         "description": "Intraday quotes for some symbols from Yahoo Finance's unofficial chart endpoint (no key; one request for all symbols)",
         "params": {
           "symbols": { "type": "array", "default": ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA"], "description": "Tickers, in the order to show" },
-          "interval": { "type": "string", "default": "5m", "enum": ["1m", "2m", "5m", "15m"] }
+          "interval": { "type": "string", "default": "5m", "enum": ["1m", "2m", "5m", "15m"], "description": "The time between the points of history" }
         },
         "source": {
           "type": "http",
@@ -110,11 +110,11 @@ extension DefaultPresets {
       "headlines": {
         "description": "Top stories: key, title, points and comments, source badges and the data's age; a row or its key opens the link",
         "params": {
-          "source": { "type": "source", "default": { "type": "hackerNews", "refresh": { "param": "refresh" } }, "description": "A source of headlines (hackerNews, lobsters, rssFeed, or any parse: feed source). Default: Hacker News" },
+          "source": { "type": "source", "default": { "type": "hackerNews", "refresh": { "param": "refresh" } }, "description": "hackerNews, lobsters, rssFeed, or any source whose data is [{title, link, published, source, points, comments}] (or a feed's {items}). Default: Hacker News" },
           "refresh": { "type": "duration", "description": "How often the default source is read. Default: 15m" },
           "also": { "type": "array", "default": [], "description": "Names of more sources to interleave with it: [\"lobsters\"]" },
-          "limit": { "type": "integer", "default": 5 },
-          "keys": { "type": "boolean", "default": true, "description": "Give each row a key that opens its link (the first free letter of its title)" }
+          "limit": { "type": "integer", "default": 5, "description": "Rows shown" },
+          "keys": { "type": "boolean", "default": true, "description": "Give each row a key that opens its link (the first free letter of its title); false: row numbers in their place" }
         },
         "widget": {
           "type": "stack", "gap": 8, "width": "fill",
@@ -164,11 +164,11 @@ extension DefaultPresets {
       "cryptoTicker": {
         "description": "Prices with 24-hour change and a day of history for a few coins (CoinGecko, no key)",
         "params": {
-          "source": { "type": "source", "default": { "type": "coingecko", "coins": { "param": "coins" }, "refresh": { "param": "refresh" } }, "description": "A coingecko source, or any with [{id, symbol, name, price, currency, change24h, history}]. Default: one of the coins" },
-          "coins": { "type": "array", "description": "CoinGecko coin ids, in the order to show. Default: bitcoin, ethereum, solana" },
+          "source": { "type": "source", "default": { "type": "coingecko", "coins": { "param": "coins" }, "refresh": { "param": "refresh" } }, "description": "A coingecko source, or any with [{id, symbol, name, price, currency, change24h, history}]. Default: a coingecko source of coins" },
+          "coins": { "type": "array", "description": "CoinGecko coin ids, in the order to show; for the default source only. Default: bitcoin, ethereum, solana" },
           "refresh": { "type": "duration", "description": "How often the default source is read. Default: 5m" },
-          "limit": { "type": "integer", "default": 8 },
-          "currency": { "type": "string", "default": "auto", "description": "Written before each price. auto: the sign of the data's currency, or $ when it names none" }
+          "limit": { "type": "integer", "default": 8, "description": "Rows shown" },
+          "currency": { "type": "string", "default": "auto", "description": "Written before each price. auto: the sign of the data's currency ($, €, £, or the code: CHF 84,000), or $ when it names none" }
         },
         "widget": {
           "type": "list", "gap": 10, "width": "fill",
@@ -201,10 +201,10 @@ extension DefaultPresets {
       "watchlist": {
         "description": "A short stock list with intraday lines and the day's change; the market state under it (Yahoo Finance, no key)",
         "params": {
-          "source": { "type": "source", "default": { "type": "yahooQuotes", "symbols": { "param": "symbols" }, "refresh": { "param": "refresh" } }, "description": "A yahooQuotes source, or any with [{symbol, last, change, history, time}]. Default: one of the symbols" },
-          "symbols": { "type": "array", "description": "Tickers, in the order to show. Default: five large caps" },
+          "source": { "type": "source", "default": { "type": "yahooQuotes", "symbols": { "param": "symbols" }, "refresh": { "param": "refresh" } }, "description": "A yahooQuotes source, or any with [{symbol, last, change, history, time}]. Default: a yahooQuotes source of symbols" },
+          "symbols": { "type": "array", "description": "Tickers, in the order to show; for the default source only. Default: five large caps" },
           "refresh": { "type": "duration", "description": "How often the default source is read. Default: 5m" },
-          "limit": { "type": "integer", "default": 8 },
+          "limit": { "type": "integer", "default": 8, "description": "Rows shown" },
           "header": { "type": "boolean", "default": true, "description": "The Symbol / Last / Day header row" }
         },
         "widget": {
@@ -247,11 +247,11 @@ extension DefaultPresets {
       "homeAssistant": {
         "description": "A grid of Home Assistant entities as tiles: icon, label, state with unit, a second line, colored by state or thresholds",
         "params": {
-          "entities": { "type": "array", "required": true, "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]" },
-          "url": { "type": "string", "default": "http://homeassistant.local:8123", "description": "Home Assistant's base URL, also for toggle" },
-          "refresh": { "type": "duration", "default": "30s" },
-          "columns": { "type": "integer", "default": 3 },
-          "stateColors": { "type": "object", "default": { "on": "warn", "open": "warn", "unlocked": "warn", "locked": "good", "closed": "good", "connected": "good", "disconnected": "bad", "home": "good", "playing": "accent", "heat": "orange", "cool": "cyan", "unavailable": "dim", "unknown": "dim" }, "description": "Word (as shown, in lower case) or state to color, for entities without numbers" }
+          "entities": { "type": "array", "required": true, "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]; a plain string is an id" },
+          "url": { "type": "string", "default": "http://homeassistant.local:8123", "description": "Home Assistant's base URL. toggle sends there, so give it beside a source of your own too, written out" },
+          "refresh": { "type": "duration", "default": "30s", "description": "How often the states are read" },
+          "columns": { "type": "integer", "default": 3, "description": "Tiles per row" },
+          "stateColors": { "type": "object", "default": { "on": "warn", "open": "warn", "unlocked": "warn", "locked": "good", "closed": "good", "connected": "good", "disconnected": "bad", "home": "good", "playing": "accent", "heat": "orange", "cool": "cyan", "unavailable": "dim", "unknown": "dim" }, "description": "Word to color, for entities without numbers: the word shown, in lower case (open), or else Home Assistant's state (on)" }
         },
         "widget": {
           "type": "list", "direction": "grid", "columns": { "param": "columns" }, "gap": 10, "width": "fill",
@@ -290,9 +290,9 @@ extension DefaultPresets {
         "description": "Album art, title, artist and album, progress with times, and previous / pause / next",
         "params": {
           "player": { "type": "string", "default": "auto", "description": "A media source player name; auto: the first one playing (Spotify, then Music; MPRIS on Linux)" },
-          "hideWhenOff": { "type": "boolean", "default": true },
-          "artSize": { "type": "number", "default": 72 },
-          "refresh": { "type": "duration", "description": "Default: that of the media source" }
+          "hideWhenOff": { "type": "boolean", "default": true, "description": "false keeps the widget, reading Nothing playing" },
+          "artSize": { "type": "number", "default": 72, "description": "The cover's side, in points" },
+          "refresh": { "type": "duration", "description": "How often the player is asked. Default: as the media source does" }
         },
         "widget": {
           "type": "row", "gap": 16, "width": "fill",
