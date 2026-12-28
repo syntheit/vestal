@@ -1,0 +1,21 @@
+name: Scratch M7-08
+on: { push: { branches: [scratch/m7-08] } }
+permissions: { contents: read }
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: { DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer, ARCHS: arm64 }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: scripts/release-macos.sh build
+      - run: for i in 1 2 3; do bash .github/scratch/verify.sh unchanged-$i || true; done
+      - run: |
+          for mutant in drop-row stale-color stale-icon; do
+            cp .github/scratch/$mutant.swift Sources/VestalMac/Render/RenderStore.swift
+            scripts/release-macos.sh build > /dev/null
+            bash .github/scratch/verify.sh $mutant || true
+          done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: pictures, path: "${{ runner.temp }}/pictures", retention-days: 3 }

@@ -297,10 +297,15 @@ public enum RenderBench {
         return view
     }
 
+    nonisolated(unsafe) static var serial = 0
     @MainActor
     private static func picture(_ view: NSView) -> Data? {
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
         view.cacheDisplay(in: view.bounds, to: bitmap)
+        serial += 1
+        if let folder = ProcessInfo.processInfo.environment["PICTURES"] {
+            try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "\(folder)/\(serial).png"))
+        }
         return bitmap.tiffRepresentation
     }
 
