@@ -134,7 +134,7 @@ let fixedSize = false
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "render-file" { becomeUI() }
 #endif
 
-// Hidden: CPU time of the render engine, on both systems (VestalCore/Render/BenchCommand.swift).
+// Hidden: CPU time of the render engine, on both systems (VestalCore/CLI/BenchCommand.swift).
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "bench-tick" {
     emit(BenchCommand.run(Array(CommandLine.arguments.dropFirst(2)), platform: sourcePlatform))
 }
