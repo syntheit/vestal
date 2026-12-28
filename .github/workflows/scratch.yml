@@ -1,0 +1,24 @@
+name: Scratch M7-08
+on: { push: { branches: [scratch/m7-08b] } }
+permissions: { contents: read }
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: { DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer, ARCHS: arm64 }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: scripts/release-macos.sh build
+      - run: |
+          for i in 1 2 3; do time bash .github/scratch/verify.sh unchanged-$i || true; done
+          for name in starter-homelab starter-focus starter-developer; do
+            sample="$PWD/Resources/samples/$name"; echo "== $name"
+            scripts/sandbox.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal" bench-render --steps --config "$sample/config.json" --data "$sample/data" \
+              --at "$(jq -r .at "$sample/sample.json")" --size "$(jq -r '.size | join("x")' "$sample/sample.json")"
+          done
+      - run: |
+          for mutant in drop-row stale-color stale-icon; do
+            cp .github/scratch/$mutant.swift Sources/VestalMac/Render/RenderStore.swift
+            scripts/release-macos.sh build > /dev/null
+            bash .github/scratch/verify.sh $mutant || true
+          done
