@@ -9,6 +9,7 @@ import VestalCore
 //
 //   vestal bench-render --config <path> --data <dir> [--seconds <n>] [--at <time>]
 //                       [--size <w>x<h>] [--view <name>] [--poll <n>] [--realtime] [--verify]
+//   vestal bench-render --steps --config <path> --data <dir> [--at <time>] [--size <w>x<h>] [--view <name>]
 //
 // What a shown dashboard does every second, with no window: the session
 // renders the `now` tick (as the engine's queue does), the engine's diff
@@ -29,11 +30,17 @@ import VestalCore
 // every node's frame after all the patches is the frame a fresh render of
 // the last model gives: the layouts' caches never keep a stale
 // measurement. Exit 1 when either differs.
+//
+// `--steps` times what a person waits for instead of ticks: a whole model,
+// the key help opening as a popup, and the next page and back, from the change
+// to a finished layout, then to a picture of the whole dashboard drawn on the
+// CPU (more than the app draws).
 
 public enum RenderBench {
     static let usage = """
     usage: vestal bench-render --config <path> --data <dir> [--seconds <n>] [--at <time>] [--size <w>x<h>]
                                [--view <name>] [--poll <n>] [--realtime] [--verify]
+           vestal bench-render --steps --config <path> --data <dir> [--at <time>] [--size <w>x<h>] [--view <name>]
     """
 
     static func fail(_ message: String) -> Int32 {
@@ -47,6 +54,7 @@ public enum RenderBench {
         var width = 1512.0, height = 982.0
         var realtime = false
         var verify = false
+        var steps = false
         var churn = 0
         var i = 0
         func value() -> String? {
@@ -67,6 +75,8 @@ public enum RenderBench {
                 realtime = true
             case "--verify":
                 verify = true
+            case "--steps":
+                steps = true
             case "--poll":
                 guard let v = value().flatMap(Int.init), v >= 0 else { return fail("--poll takes a count of seconds\n\(usage)") }
                 churn = v
@@ -81,9 +91,14 @@ public enum RenderBench {
         guard rest.contains("--data") else { return fail("give the fixtures with --data\n\(usage)") }
         let options: RenderCommands.Options
         do { options = try RenderCommands.parse(rest) } catch { return fail("\(error)\n\(usage)") }
+        func prepare(pressing keys: [String] = []) -> Result<RenderCommands.Prepared, RenderCommands.Failure> {
+            var options = options
+            options.press = keys
+            return RenderCommands.prepare(options, local: true, platform: VestalApp.sourcePlatform,
+                                          client: { try IPCClient.send($0) })
+        }
         let prepared: RenderCommands.Prepared
-        switch RenderCommands.prepare(options, local: true, platform: VestalApp.sourcePlatform,
-                                      client: { try IPCClient.send($0) }) {
+        switch prepare() {
         case .failure(let failure):
             FileHandle.standardError.write(Data(failure.output.stderr.utf8))
             return failure.output.status
@@ -91,6 +106,14 @@ public enum RenderBench {
             prepared = p
         }
         guard let session = prepared.session, let data = prepared.data else { return fail("no local session") }
+        if steps {
+            guard let help = try? prepare(pressing: ["?"]).get().snapshot, help.popup != nil,
+                  let next = try? prepare(pressing: ["right"]).get().snapshot, next.view != prepared.snapshot.view else {
+                return fail("--steps needs a view with a page to its right")
+            }
+            MainActor.assumeIsolated { timeSteps(prepared.snapshot, help: help, next: next, width: width, height: height) }
+            return 0
+        }
 
         return MainActor.assumeIsolated {
             let store = RenderStore { _ in }
@@ -158,9 +181,7 @@ public enum RenderBench {
             for tick in 1...seconds {
                 if realtime {
                     let due = wallStart + Double(tick)
-                    while CACurrentMediaTime() < due {
-                        RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: due - CACurrentMediaTime()))
-                    }
+                    idle(until: due)
                 }
                 let moment = prepared.now.addingTimeInterval(Double(tick))
                 // Half a second before the tick, a poll of every source that
@@ -202,6 +223,52 @@ public enum RenderBench {
             }
             print("verify: \(fresh.count) frames identical to a fresh render")
             return 0
+        }
+    }
+
+    @MainActor
+    private static func timeSteps(_ snapshot: RenderSnapshot, help: RenderSnapshot, next: RenderSnapshot,
+                                  width: Double, height: Double) {
+        let store = RenderStore { _ in }
+        store.apply(snapshot)
+        let hosting = host(store, collector: nil, width: width, height: height)
+        store.pagesLive = true
+        guard let popup = RenderEngine.patch(from: snapshot, to: help).1,
+              let picture = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return }
+        let changes: [(name: String, apply: () -> Void)] = [
+            ("nothing", {}),
+            ("whole model", { store.apply(snapshot) }),
+            ("popup", { store.apply(popup) }),
+            ("popup closed", { store.apply(snapshot) }),
+            ("next page", { store.apply(next) }),
+            ("page back", { store.apply(snapshot) }),
+        ]
+        let rounds = 5
+        var layout = [[Double]](repeating: [], count: changes.count), drawn = layout
+        for _ in 1...rounds {
+            for (i, change) in changes.enumerated() {
+                // The last change's animation is over.
+                idle(until: CACurrentMediaTime() + 0.4)
+                let start = CACurrentMediaTime()
+                change.apply()
+                flush(hosting)
+                layout[i].append((CACurrentMediaTime() - start) * 1000)
+                hosting.cacheDisplay(in: hosting.bounds, to: picture)
+                drawn[i].append((CACurrentMediaTime() - start) * 1000)
+            }
+        }
+        func line(_ ms: [Double]) -> String {
+            String(format: "%.1f ms (%.1f to %.1f)", ms.sorted()[rounds / 2], ms.min()!, ms.max()!)
+        }
+        for (i, change) in changes.enumerated() {
+            print("\(change.name): layout \(line(layout[i])), with the picture \(line(drawn[i]))")
+        }
+    }
+
+    /// Runs the run loop, with its timers and animations, until `due`.
+    private static func idle(until due: Double) {
+        while CACurrentMediaTime() < due {
+            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: due - CACurrentMediaTime()))
         }
     }
 
