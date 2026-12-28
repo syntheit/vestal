@@ -200,10 +200,10 @@ final class BackgroundTests: XCTestCase {
     func testEmbeddedShadersAreTheFiles() throws {
         let directory = Fixture.repository("Resources/shaders")
         let names = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".glsl") }
-        XCTAssertEqual(Set(EmbeddedShaders.sources.keys), Set(names.map { String($0.dropLast(5)) }), "run `python3 nix/gen-shaders.py`")
+        XCTAssertEqual(Set(EmbeddedShaders.sources.keys), Set(names.map { String($0.dropLast(5)) }), "run `python3 nix/gen.py`")
         for name in names {
             let text = try String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8)
-            XCTAssertEqual(EmbeddedShaders.sources[String(name.dropLast(5))], text, "\(name) drifted: run `python3 nix/gen-shaders.py`")
+            XCTAssertEqual(EmbeddedShaders.sources[String(name.dropLast(5))], text, "\(name) drifted: run `python3 nix/gen.py`")
         }
     }
 

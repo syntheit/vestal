@@ -30,7 +30,7 @@ What it does:
 
 `llms.txt` follows the llms.txt convention (a title, a summary, then sections of links to the pages as Markdown); `llms-full.txt` is `AGENTS.md` (which has the recipes), the other reference topics and the guides in one file.
 
-The guides are also `vestal docs first-dashboard` and `vestal docs config-syntax`: `nix/gen-docs.py` embeds `docs/guide/*.md` as topics, and the tests check their JSON examples like the reference's.
+The guides are also `vestal docs first-dashboard` and `vestal docs config-syntax`: `nix/gen.py` embeds `docs/guide/*.md` as topics, and the tests check their JSON examples like the reference's.
 
 ## Asking an agent
 
@@ -95,7 +95,7 @@ Point any static server at `result/` (nginx: `root = inputs.vestal.packages.${pk
 - **A widget preset is added**: give it a sample (as every preset must) and it appears in the gallery, in the category of its first tag that `content.json` `categories` lists (else under "More"). Its JSON comes from its section in `docs/reference/presets.md`. If its data source reads badly, add the preset to `presetSources`.
 - **A background is added**: it appears when it has a row in the table under "Backgrounds" in `docs/reference/styling.md` and a `.glsl` file in `Resources/shaders/`.
 - **Commands or install steps change**: the install, hero and "For agents" text is in `src/index.html`.
-- **A doc is added**: a new `docs/reference/<topic>.md` shows up under Reference; a new `docs/guide/<name>.md` under Guides (run `python3 nix/gen-docs.py` so `vestal docs <name>` has it, and add its summary to `DocsCommand.summaries`).
+- **A doc is added**: a new `docs/reference/<topic>.md` shows up under Reference; a new `docs/guide/<name>.md` under Guides (run `python3 nix/gen.py` so `vestal docs <name>` has it, and add its summary to `DocsCommand.summaries`).
 
 ## Checking it
 

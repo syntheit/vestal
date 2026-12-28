@@ -14,12 +14,8 @@ sha256 `QOMJYJnKgYwEeXnOzmo3ZJRNUgDGe2QJL3vNi80dKwg=` in SRI base64):
 | `regular.css`, `fill.css` | `src/regular/style.css`, `src/fill/style.css`: each icon's name and code point |
 | `LICENSE` | `LICENSE` |
 
-`nix/gen-iconmap.py` reads the two CSS files and writes
-`Sources/VestalCore/Generated/IconMap.swift` (committed):
-
-```sh
-python3 nix/gen-iconmap.py
-```
+`python3 nix/gen.py` reads the two CSS files and writes
+`Sources/VestalCore/Generated/IconMapData.swift` (committed).
 
 The Linux package installs the fonts to `$out/share/vestal/icons/`, where the
 GTK UI looks for them. To update the set, replace these files from a newer

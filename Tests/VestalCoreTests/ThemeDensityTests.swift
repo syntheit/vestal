@@ -177,7 +177,7 @@ final class ThemeDensityTests: XCTestCase {
         XCTAssertNil(sizes["CURRENCIES"])
         XCTAssertNil(sizes["WEATHER"])
         XCTAssertEqual(dividers, 0, "no rules")
-        for name in icons { XCTAssertTrue(IconMap.presetIcons.contains(name), "\(name) is a preset icon") }
+        for name in icons { XCTAssertTrue(IconMap.contains(name), name) }
 
         // The date and the world clocks share a row.
         let clock = try XCTUnwrap(snapshot.root.node(withId: "main/clock"))

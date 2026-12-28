@@ -38,9 +38,6 @@ final class RenderGoldenTests: XCTestCase {
     }
 
     func testEveryIconInTheGoldensExists() throws {
-        for name in IconMap.presetIcons {
-            XCTAssertTrue(IconMap.contains(name), name)
-        }
         for file in ["full.golden.json", "full-popup.golden.json"] {
             guard case .success(let json) = AnyJSON.parse(try Fixture.data("render/\(file)")) else { return XCTFail(file) }
             var names: Set<String> = []
