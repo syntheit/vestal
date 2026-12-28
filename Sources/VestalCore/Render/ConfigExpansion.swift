@@ -23,8 +23,6 @@ public struct ExpandedConfig: Equatable, Sendable {
     public var registry: TemplateRegistry
     /// Template and adapter problems (errors and warnings).
     public var warnings: [ConfigWarning]
-    /// Those of them about a source written in a widget, a view or a key.
-    var sourceWarnings: [ConfigWarning] = []
     /// Where each source written in a widget was first met, as a path in
     /// `tree`; for one of a popup, that starts with the widget or key that
     /// opens it.
@@ -71,7 +69,6 @@ public enum ConfigExpansion {
         // Inline sources the user wrote are named first, so that a template
         // parameter holds the name.
         expander.nameWrittenSources(&top)
-        let sourceWarnings = Array(expander.warnings.dropFirst(registry.problems.count))
 
         // Sources: source templates.
         if case .object(var sources) = top["sources"] {
@@ -127,7 +124,6 @@ public enum ConfigExpansion {
         registerSparklineHistories(drawn, in: &sources)
         if !sources.isEmpty { top["sources"] = .object(sources) }
         var expanded = ExpandedConfig(tree: .object(top), registry: registry, warnings: warnings, notes: notes + expander.notes)
-        expanded.sourceWarnings = sourceWarnings
         expanded.inlineSourcePaths = expander.sourcePaths
         expanded.inlineSourceTemplates = expander.sourceTemplates
         return expanded
@@ -375,6 +371,7 @@ struct Expander {
         switch value {
         case .object(var members):
             guard ComputedValue.value(of: value) == nil else { return value }
+            members["$path"] = nil
             for key in members.keys.sorted() {
                 let member = members[key]!, memberPath = "\(path).\(key)"
                 if key == "source", member.objectValue?["type"]?.stringValue != nil {
@@ -424,11 +421,12 @@ struct Expander {
     /// `widgets.<key>`, expanded (once).
     mutating func named(_ key: String) -> AnyJSON {
         if let cached = done[key] { return cached }
-        guard let value = raw[key] else {
+        // (The validator reports an entry that is neither.)
+        guard let value = raw[key], value.objectValue != nil || value.stringValue != nil else {
             return errorNode("no widget named \"\(key)\"")
         }
         if inProgress.contains(key) {
-            return error("widgets.\(key)", "widget \"\(key)\" refers to itself", code: "template-cycle")
+            return error("widgets.\(key)", "widget \"\(key)\" refers to itself")
         }
         inProgress.insert(key)
         var result = widget(value, path: "widgets.\(key)", depth: 0, chain: [])
@@ -447,13 +445,13 @@ struct Expander {
         switch value {
         case .string(let key):
             guard raw[key] != nil else {
-                return error(path, "no widget named \"\(key)\"", code: "unknown-widget",
-                             suggestions: DidYouMean.suggestions(for: key, among: Array(raw.keys)))
+                return errorNode("no widget named \"\(key)\"")
             }
             return named(key)
         case .object(var members):
+            let path = members.removeValue(forKey: "$path")?.stringValue ?? path
             guard let written = members["type"]?.stringValue else {
-                return error(path, "a widget needs a \"type\"", code: "missing-type")
+                return errorNode("a widget needs a \"type\"")
             }
             if written == "$error" { return value }
             let type = OriginalWidgets.canonicalType(written)
@@ -468,21 +466,29 @@ struct Expander {
             if let template = registry.lookup(type), !template.isSource {
                 // (Not when the user put one inside another.)
                 if chain.contains(type), registry.usesItself(type) {
-                    return error(path, "template \"\(type)\" uses itself: \((chain + [type]).joined(separator: " → "))",
-                                 code: "template-cycle")
+                    return error(path, "template \"\(type)\" uses itself: \((chain + [type]).joined(separator: " → "))")
                 }
                 if depth >= ConfigExpansion.maxDepth {
-                    return error(path, "templates nest deeper than \(ConfigExpansion.maxDepth)", code: "template-cycle")
+                    return error(path, "templates nest deeper than \(ConfigExpansion.maxDepth)")
                 }
                 if written == "spotify", template.builtin, members["player"] == nil { members["player"] = .string("Spotify") }
                 let expanded = instance(members, template, path: path)
                 return widget(expanded, path: path, depth: depth + 1, chain: chain + [type])
             }
-            return error(path + ".type", "unknown widget type \"\(written)\"", code: "unknown-type",
-                         suggestions: DidYouMean.suggestions(for: written, among: registry.widgetTypeNames))
+            return errorNode("unknown widget type \"\(written)\"")
         default:
-            return error(path, "expected a widget (an object or a widget key), found \(value.kindDescription)",
-                         code: "type-mismatch")
+            return error(path, "expected a widget (an object or a widget key), found \(value.kindDescription)", code: "type-mismatch")
+        }
+    }
+
+    /// A widget given to a template at `path`. What is wrong in it is reported
+    /// there, not where the template's body puts it.
+    private mutating func given(_ widget: AnyJSON, path: String) -> AnyJSON {
+        switch widget {
+        case .string: return widget
+        case .object(let members):
+            return ComputedValue.value(of: widget) != nil ? widget : .object(["$path": .string(path)].merging(members) { $1 })
+        default: return self.widget(widget, path: path, depth: 0, chain: [])
         }
     }
 
@@ -516,9 +522,6 @@ struct Expander {
     /// fields applied to its root.
     private mutating func instance(_ members: [String: AnyJSON], _ template: TemplateDefinition, path: String) -> AnyJSON {
         guard let body = template.widget else { return errorNode("template \"\(template.name)\" has no widget") }
-        // A legacy widget type keeps the original rules: a value of the wrong
-        // type counts as absent. The validator reports those of its own keys.
-        let ownKeys = template.builtin ? OriginalWidgets.keysByType[template.name] : nil, legacy = ownKeys != nil
         var values: [String: AnyJSON] = [:]
         var common: [String: AnyJSON] = [:]
         var style: [String: AnyJSON] = [:]
@@ -527,26 +530,22 @@ struct Expander {
             if WidgetTypes.internalKeys.contains(key) {
                 carried[key] = value
             } else if let param = template.params[key] {
-                // `null` counts as absent, and on a legacy type or as a header a wrong value too.
+                // `null` counts as absent.
                 if value == .null { continue }
-                guard legacy || template.takesTitle && key == "title", var problem = param.problem(value) else {
+                let problem = param.problem(value)
+                if problem == nil, param.type == "widget" {
+                    values[key] = given(value, path: "\(path).\(key)")
+                } else if problem == nil, param.type == "widgets", let widgets = value.arrayValue {
+                    values[key] = .array(widgets.enumerated().map { given($1, path: "\(path).\(key)[\($0)]") })
+                } else if !template.isLenient(key) || problem == nil {
                     values[key] = value
-                    continue
+                } else if let problem = template.problem(key, value, path) {
+                    warnings.append(problem)
                 }
-                if let ownKeys, key == "title" || ownKeys.contains(key) { continue }
-                problem.path = "\(path).\(key)"
-                problem.message += key == "title" ? "; no header is drawn" : "; the default is used"
-                warnings.append(problem)
             } else if WidgetTypes.commonFields.contains(key) {
                 common[key] = value
             } else if WidgetTypes.styleShorthands.contains(key) {
                 style[key] = value
-            } else if !legacy {
-                let known = Array(template.params.keys) + Array(WidgetTypes.commonFields)
-                warnings.append(ConfigWarning(
-                    kind: .unknownKey, path: "\(path).\(key)",
-                    message: "unknown key \"\(key)\" for a \(template.name) (parameters: \(template.params.keys.sorted().joined(separator: ", ")))",
-                    suggestions: DidYouMean.suggestions(for: key, among: known)))
             }
         }
         if values["source"] != nil, let fallback = template.params["source"]?.defaultValue?.objectValue {
@@ -559,18 +558,12 @@ struct Expander {
         if template.name == "systemHealth" { values["hosts"] = remoteHosts(values, path: path) }
         var resolved: [String: AnyJSON] = [:]
         for name in template.params.keys.sorted() {
-            let param = template.params[name]!
-            guard let value = values[name] ?? template.defaultValue(name, values) else {
-                if param.required {
-                    if legacy { return errorNode("\(template.name) needs \"\(name)\"") }
-                    return error(path, "\(template.name) needs \"\(name)\"", code: "missing-required")
-                }
-                continue
+            let value = values[name] ?? template.defaultValue(name, values)
+            if let problem = template.problem(name, value, path) {
+                warnings.append(problem)
+                return errorNode(problem.message)
             }
-            if let problem = param.problem(value) {
-                return error("\(path).\(name)", problem.message, code: problem.code, suggestions: problem.suggestions,
-                             expected: problem.expected, found: problem.found)
-            }
+            if value == nil, template.params[name]!.required { return errorNode("\(template.name) needs \"\(name)\"") }
             resolved[name] = value
         }
         var chosen: AnyJSON = body
@@ -820,19 +813,13 @@ struct Expander {
         return .object(b)
     }
 
-    /// Problems check-config's validator reports itself (a widget's type,
-    /// references to `widgets`); the expansion only draws nothing for them.
-    static let validatorCodes: Set<String> = ["missing-type", "unknown-type", "unknown-widget"]
-
-    private mutating func error(_ path: String, _ message: String, code: String,
-                                suggestions: [String] = [], expected: String? = nil, found: String? = nil) -> AnyJSON {
-        if Self.validatorCodes.contains(code) { return errorNode(message) }
-        warnings.append(ConfigWarning(kind: .invalidValue, path: path,
-                                      message: message + "; the widget is not shown", code: code, severity: .error,
-                                      suggestions: suggestions, expected: expected, found: found))
+    private mutating func error(_ path: String, _ message: String, code: String = "template-cycle") -> AnyJSON {
+        warnings.append(ConfigWarning(kind: .invalidValue, path: path, message: message + "; the widget is not shown",
+                                      code: code, severity: .error))
         return errorNode(message)
     }
 
+    /// Drawn as nothing. The validator reports most of them.
     private func errorNode(_ message: String) -> AnyJSON {
         .object(["type": .string("$error"), "message": .string(message)])
     }

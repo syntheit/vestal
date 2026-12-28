@@ -361,28 +361,15 @@ public enum ConfigLoader {
         expanded.userViews = userViews
         expanded.removedWidgets = removedWidgets(of: user, platform: platform)
         let config = decode(expanded)
-        // A top-level widget of a legacy type is checked by the validator, with
-        // the original messages and severities; the expansion's errors about the
-        // same instance would repeat them, except those about its source.
-        let v03 = Set(SchemaRegistry.widgetTypes.flatMap { [$0.name] + $0.aliases })
-        // So is one without a type (the validator reports the missing type).
-        let legacyWidgets = (merged.objectValue?["widgets"]?.objectValue ?? [:]).compactMap { key, value -> String? in
-            guard let type = value.objectValue?["type"]?.stringValue else { return key }
-            return v03.contains(type) ? key : nil
-        }
-        let expansionWarnings = expanded.warnings.filter { warning in
-            warning.severity != .error || expanded.sourceWarnings.contains(warning) || !legacyWidgets.contains { key in
-                let base = "widgets.\(key)"
-                return warning.path == base || warning.path.hasPrefix(base + ".") || warning.path.hasPrefix(base + "[")
-            }
-        }
-        // Info findings (a hotkey on Linux) are notes, never warnings.
+        // The validator has already reported most of what the expansion finds,
+        // and what is wrong in a template's body there, not at each use.
         var all = warnings
-        for warning in expansionWarnings.map({ asWritten($0, merged, user: user, platform: platform) })
-        where !all.contains(where: { $0.platform == nil && $0.path == warning.path && $0.severity == warning.severity
-            && warning.message.hasPrefix($0.message) }) {
+        for warning in expanded.warnings.map({ asWritten($0, merged, user: user, platform: platform) })
+        where !warnings.contains(where: { $0.platform == nil && $0.severity == warning.severity && warning.message.hasPrefix($0.message)
+            && ($0.path == warning.path || $0.path.hasPrefix("templates.")) }) {
             all.append(warning)
         }
+        // Info findings (a hotkey on Linux) are notes, never warnings.
         return LoadedConfig(path: path, config: config, merged: merged, warnings: all.filter { $0.severity != .info },
                             notes: expanded.notes + all.filter { $0.severity == .info }, expanded: expanded)
     }

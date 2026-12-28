@@ -140,7 +140,7 @@ final class PresetOptionsTests: XCTestCase {
     func testATitleThatIsNotTextIsLeftOut() {
         for title in ["false", #"{ "expr": "1" }"#] {
             let loaded = load(#"{ "type": "headlines", "title": \#(title) }"#)
-            XCTAssertEqual(loaded.warnings.map(\.path), ["widgets.w.title", "views.main.children[1].title"])
+            XCTAssertEqual(loaded.warnings.map(\.path), ["views.main.children[1].title", "widgets.w.title"])
             XCTAssertEqual(loaded.expanded.top["widgets"]?.objectValue?["w"], load(#"{ "type": "headlines" }"#).expanded.top["widgets"]?.objectValue?["w"])
         }
     }

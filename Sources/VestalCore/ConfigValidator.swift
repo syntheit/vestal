@@ -69,15 +69,9 @@ enum ConfigValidator {
 private struct Walker: ConfigFindings {
     var warnings: [ConfigWarning] = []
     private let top: [String: AnyJSON]
-    /// Sources and widgets the decoder keeps (objects with a string `type`),
-    /// for the reference checks. Sources map to their canonical type.
-    private var sourceTypes: [String: String] = [:]
-    var sourceNames: Set<String> { Set(sourceTypes.keys) }
+    var sourceNames: Set<String> { v04.sourceNames }
     var platform: ConfigPlatform { v04.platform }
     var palette: RenderPalette { v04.palette }
-    /// Explicit host shortcut letters → where they were set. One keyboard
-    /// serves every systemHealth widget.
-    private var hostKeys: [String: String] = [:]
     /// The engine-widget checks (ConfigValidatorV04.swift).
     private var v04: V04Checker
 
@@ -88,11 +82,6 @@ private struct Walker: ConfigFindings {
         self.top = top
         v04 = V04Checker(top: top, platform: platform)
         v04.removedWidgets = removedWidgets
-        for (name, value) in top["sources"]?.objectValue ?? [:] {
-            if let type = value.objectValue?["type"]?.stringValue {
-                sourceTypes[name] = SourceConfig.canonicalType(type)
-            }
-        }
     }
 
     mutating func run() {
@@ -111,7 +100,7 @@ private struct Walker: ConfigFindings {
             case "gesture": gesture(value)
             case "theme": theme(value)
             case "sources": sources(value)
-            case "widgets": widgets(value)
+            case "widgets": v04.widgets(value)
             case "views": views(value)
             case "secrets": secrets(value)
             case "defaultView":
@@ -136,7 +125,6 @@ private struct Walker: ConfigFindings {
         }
         // Inline sources inside the engine's widgets get the source checks.
         for inline in v04.inlineSources { source(inline.definition, inline.path, params: inline.params) }
-        // A legacy widget's source name is looked up by both walkers.
         for warning in v04.warnings where !warnings.contains(warning) { warnings.append(warning) }
         // A default widget that nothing shows may read a source the user deleted.
         for (name, widget) in DefaultConfig.tree.objectValue?["widgets"]?.objectValue ?? [:]
@@ -349,159 +337,6 @@ private struct Walker: ConfigFindings {
         v04.templates()
     }
 
-    // MARK: Widgets
-
-    private mutating func widgets(_ value: AnyJSON) {
-        guard let entries = object(value, "widgets") else { return }
-        for (name, entry) in entries.sorted(by: { $0.key < $1.key }) {
-            let path = "widgets.\(name)"
-            guard let widget = object(entry, path, "widget ignored"),
-                  let type = entryType(widget, path, what: "widget")
-            else { continue }
-            let canonical = OriginalWidgets.canonicalType(type)
-            guard let preset = SchemaRegistry.presetWidgetTypes.first(where: { $0.name == canonical }) else {
-                // The engine's own types, templates, and unknown types.
-                v04.widget(entry, path: path, scope: V04Checker.baseScope)
-                continue
-            }
-            // A legacy type: its keys, the preset's extra parameters and the
-            // common fields, which the engine-widget checks look at.
-            presetKeys(widget, preset, path)
-            let params = TemplateRegistry.standard.lookup(canonical)?.params ?? [:]
-            let scope = v04.common(widget.filter { WidgetTypes.commonFields.contains($0.key) && $0.key != "source" && params[$0.key] == nil },
-                                   path: path, scope: V04Checker.baseScope.adding(params.keys), inTemplate: false)
-            // The expansion reports the preset's extra parameters of a wrong type.
-            for (key, value) in widget.sorted(by: { $0.key < $1.key }) {
-                guard let param = params[key] else { continue }
-                if ComputedValue.isExpression(value) {
-                    v04.literal(value, path: "\(path).\(key)", scope: scope)
-                } else if let type = SchemaRegistry.parameterTypes["\(canonical).\(key)"], param.accepts(value) {
-                    check(value, type, "\(path).\(key)")
-                }
-            }
-
-            switch canonical {
-            case "systemBar":
-                systemBar(widget, path)
-            case "agendaList":
-                widgetSource(widget, path, required: true, calendar: true)
-            case "systemHealth":
-                if let provider = widget["provider"]?.stringValue,
-                   v04.registry.lookup(provider)?.source == nil || v04.registry.lookup(provider)?.params["url"] == nil {
-                    let providers = v04.registry.names.filter { v04.registry.lookup($0)?.params["url"] != nil && v04.registry.lookup($0)?.isSource == true }
-                    add(.invalidValue, "\(path).provider",
-                        "unknown value \"\(provider)\" (expected a source template with a url parameter: \(ConfigValidator.alternatives(providers)))",
-                        suggestions: DidYouMean.suggestions(for: provider, among: providers),
-                        expected: "one of " + providers.joined(separator: ", "), found: provider)
-                }
-                hosts(widget["hosts"], "\(path).hosts")
-            case "keyValueList":
-                widgetSource(widget, path, required: false, calendar: false)
-                items(widget["items"], "\(path).items",
-                      widgetSource: widget["source"]?.stringValue ?? (widget["source"]?.objectValue == nil ? nil : "inline"))
-            case "weatherCard":
-                widgetSource(widget, path, required: true, calendar: false)
-            case "claudeUsage":
-                ignoredClaudeOptions(widget, path)
-            default:
-                break
-            }
-        }
-    }
-
-    /// A widget's `source`: it must exist. A widget that shows events reads a
-    /// calendar source, or a command or http source that returns the same
-    /// JSON (on Linux, which has no calendar backend yet); the others read
-    /// JSON, never a calendar source.
-    private mutating func widgetSource(_ widget: [String: AnyJSON], _ path: String, required: Bool, calendar: Bool) {
-        // An inline source: checked like a named one.
-        if case .object(let definition)? = widget["source"] {
-            v04.inlineSources.append((widget["source"]!, "\(path).source", []))
-            guard let written = definition["type"]?.stringValue else { return }
-            let type = SourceConfig.canonicalType(v04.registry.lookup(written)?.source?.objectValue?["type"]?.stringValue ?? written)
-            if SourceConfig.keysByType[type] != nil {
-                checkReads(type, "\(path).source", calendar: calendar, what: "the inline source")
-            }
-            return
-        }
-        check(widget["source"], .sourceName, "\(path).source")
-        guard let source = widget["source"]?.stringValue else {
-            if required && isAbsent(widget["source"]) { add(.missingKey, path, "missing \"source\"") }
-            return
-        }
-        guard let type = sourceTypes[source] else { return }
-        checkReads(type, "\(path).source", calendar: calendar, what: "\"\(source)\"")
-    }
-
-    /// A widget that shows events reads a calendar source, or a command,
-    /// http or file source that returns the same JSON; the others never read
-    /// a calendar source.
-    private mutating func checkReads(_ type: String, _ path: String, calendar: Bool, what: String) {
-        if calendar && !["calendar", "command", "http", "file"].contains(type) {
-            add(.invalidValue, path, "\(what) is not a calendar, command, http or file source")
-        } else if !calendar && type == "calendar" {
-            add(.invalidValue, path, "\(what) is a calendar source; this widget reads JSON")
-        }
-    }
-
-    private mutating func systemBar(_ widget: [String: AnyJSON], _ path: String) {
-        guard widget["show"]?.arrayValue?.contains(.string("privacy")) == true, !LegacyAdapter.privacyShows(widget) else { return }
-        add(.missingKey, "\(path).privacy",
-            "\"privacy\" is in show, but privacy.command and privacy.stateFile are not both set; the item stays hidden")
-    }
-
-    private mutating func hosts(_ value: AnyJSON?, _ path: String) {
-        for (i, entry) in (value?.arrayValue ?? []).enumerated() {
-            let hostPath = "\(path)[\(i)]"
-            guard let host = entry.objectValue else { continue }
-            let source = host["source"]?.stringValue, url = host["url"]?.stringValue
-            if source != OriginalWidgets.localHost {
-                if isAbsent(host["name"]) {
-                    add(.missingKey, hostPath, "missing \"name\" (only a local host may omit it); host ignored")
-                    continue
-                }
-                if let source { unknownName(source, "source", among: sourceNames.union([OriginalWidgets.localHost]), "\(hostPath).source") }
-            }
-            if let url, !ConfigValidator.isHTTPURL(url) { add(.invalidValue, "\(hostPath).url", "not an http(s) URL") }
-            if isAbsent(host["url"]) && isAbsent(host["source"]) { add(.missingKey, hostPath, "needs \"url\" or \"source\"") }
-            if let key = host["key"]?.stringValue { hostKey(key, "\(hostPath).key") }
-        }
-    }
-
-    private mutating func hostKey(_ key: String, _ path: String) {
-        v04.keyName(key, path: path, allowAuto: true, severity: .warning)
-        guard key != "auto" else { return }
-        let name = RenderKeyMap.normalize(key)
-        if let other = hostKeys[name] {
-            add(.invalidValue, path, "\"\(name)\" is already the key of \(other)", code: "key-conflict", found: key)
-        } else {
-            hostKeys[name] = String(path.dropLast(".key".count))
-        }
-        let privacyTakesP = (top["widgets"]?.objectValue ?? [:]).values.contains { value in
-            guard let bar = value.objectValue, bar["type"]?.stringValue == "systemBar", LegacyAdapter.privacyShows(bar) else { return false }
-            return bar["privacyKey"].map { $0.stringValue == "p" } ?? true
-        }
-        if name == "p", privacyTakesP {
-            add(.invalidValue, path, "\"p\" is the system bar's privacy key: it works for whichever of the two is drawn first",
-                code: "key-conflict", found: key)
-        }
-    }
-
-    private mutating func items(_ value: AnyJSON?, _ path: String, widgetSource: String?) {
-        for (i, entry) in (value?.arrayValue ?? []).enumerated() {
-            let itemPath = "\(path)[\(i)]"
-            guard let item = entry.objectValue else { continue }
-            if let source = item["source"]?.stringValue {
-                unknownName(source, "source", among: sourceNames, "\(itemPath).source")
-            } else if widgetSource == nil && isAbsent(item["source"]) {
-                add(.missingKey, itemPath, "no \"source\" here or on the widget")
-            }
-            if isAbsent(item["pick"]) && isAbsent(item["picks"]) {
-                add(.missingKey, itemPath, "needs \"pick\" or \"picks\"; item ignored")
-            }
-        }
-    }
-
     // MARK: Views
 
     private mutating func views(_ value: AnyJSON) {
@@ -512,39 +347,6 @@ private struct Walker: ConfigFindings {
             check(entry, .shape("view"), path)
             v04.view(name, view)
         }
-    }
-
-    // MARK: Helpers
-
-    /// The legacy token-estimate options of a claude source or claudeUsage
-    /// widget: accepted, ignored, and said so once each.
-    private mutating func ignoredClaudeOptions(_ object: [String: AnyJSON], _ path: String) {
-        for key in ["path", "fiveHourLimit", "weeklyLimit"] where object[key] != nil && object[key] != .null {
-            warnings.append(ConfigWarning(
-                kind: .invalidValue, path: "\(path).\(key)",
-                message: "ignored: Claude usage now comes from Claude's usage endpoint or `claude -p /usage` (vestal docs ai-usage)",
-                code: "ignored", severity: .info))
-        }
-    }
-
-    private func isAbsent(_ value: AnyJSON?) -> Bool {
-        value == nil || value == .null
-    }
-
-    /// A source's or widget's `type`; nil (warned) when missing or not a string.
-    private mutating func entryType(_ entry: [String: AnyJSON], _ path: String, what: String) -> String? {
-        guard let value = entry["type"], value != .null else {
-            add(.missingKey, path, "missing \"type\"; \(what) ignored")
-            return nil
-        }
-        check(value, .string, "\(path).type", "\(what) ignored")
-        return value.stringValue
-    }
-
-    /// An object, or nil (warned, unless it is null).
-    private mutating func object(_ value: AnyJSON, _ path: String, _ consequence: String = Walker.treatedAsAbsent) -> [String: AnyJSON]? {
-        check(value, .map(.any), path, consequence)
-        return value.objectValue
     }
 }
 
@@ -614,6 +416,37 @@ extension ConfigFindings {
         }
     }
 
+    /// The legacy token-estimate options of a claude source or claudeUsage
+    /// widget: accepted, ignored, and said so once each.
+    mutating func ignoredClaudeOptions(_ object: [String: AnyJSON], _ path: String) {
+        for key in ["path", "fiveHourLimit", "weeklyLimit"] where object[key] != nil && object[key] != .null {
+            warnings.append(ConfigWarning(
+                kind: .invalidValue, path: "\(path).\(key)",
+                message: "ignored: Claude usage now comes from Claude's usage endpoint or `claude -p /usage` (vestal docs ai-usage)",
+                code: "ignored", severity: .info))
+        }
+    }
+
+    func isAbsent(_ value: AnyJSON?) -> Bool {
+        value == nil || value == .null
+    }
+
+    /// A source's or widget's `type`; nil (warned) when missing or not a string.
+    mutating func entryType(_ entry: [String: AnyJSON], _ path: String, what: String) -> String? {
+        guard let value = entry["type"], value != .null else {
+            add(.missingKey, path, "missing \"type\"; \(what) ignored")
+            return nil
+        }
+        check(value, .string, "\(path).type", "\(what) ignored")
+        return value.stringValue
+    }
+
+    /// An object, or nil (warned, unless it is null).
+    mutating func object(_ value: AnyJSON, _ path: String, _ consequence: String = Self.treatedAsAbsent) -> [String: AnyJSON]? {
+        check(value, .map(.any), path, consequence)
+        return value.objectValue
+    }
+
     /// The members of `object` by their `keys`: unknown ones, required ones
     /// that are missing (`otherwise`: what happens then), and wrong values.
     mutating func check(_ object: [String: AnyJSON], _ keys: [SchemaKey], _ path: String, for what: String, otherwise: String) {
@@ -632,7 +465,7 @@ extension ConfigFindings {
     /// computed. The parameters it has besides are checked as a template's.
     mutating func presetKeys(_ widget: [String: AnyJSON], _ preset: SchemaEntityType, _ path: String) {
         let known = SchemaRegistry.widgetKeys(preset).map(\.name)
-        unknownKeys(widget.filter { $0.key != "type" }, known, path, for: "\(preset.name) widgets")
+        unknownKeys(widget.filter { $0.key != "type" && !WidgetTypes.styleShorthands.contains($0.key) }, known, path, for: "\(preset.name) widgets")
         let own = SchemaRegistry.widgetTypes.first { $0.name == preset.name }!.keys.filter { key in
             !["source", "title"].contains(key.name) && !(widget[key.name].map { $0 == .null || ComputedValue.isExpression($0) } ?? false)
         }

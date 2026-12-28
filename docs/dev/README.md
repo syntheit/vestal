@@ -24,6 +24,8 @@ The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal 
 
 Every sample has such a golden, the text tree. It leaves out paddings, backgrounds, click targets and popups, so a refactor of presets or the render engine also runs `scripts/render-snapshots.sh write DIR` before the change and `scripts/render-snapshots.sh compare DIR` after it. For every page of the samples, starters, recipes, examples and frozen 0.5.0 configs that compares the whole render model, what each click and key does, and the popups they open (all but the built-in `alt+i` one).
 
+A change to the checks of `check-config` shows its effects in `Fixtures/check-config.golden.txt`: `CheckConfigCorpusTests` records there what is found, on both platforms, in every sample, starter, recipe, example and frozen config and in about 300 of the frozen ones with a mistake put in.
+
 Configs written for 0.5.0 keep their meaning. `CompatibilityTests` compares what vestal makes of the configs of that version with what 0.5.0 made of them; [its README](../../Tests/VestalCoreTests/Fixtures/compat-0.5.0/README.md) says what may change there. `scripts/compat-0.5.0.sh VESTAL` (Linux) runs a new binary against the 0.5.0 one, headless: the commands of each with the daemon of the other, and each daemon taking over from the other. Run it at the end of each milestone, on a binary built by Nix.
 
 `nix flake check` runs all of these, builds the package and the website, and smoke-tests the CLI.

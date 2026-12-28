@@ -8,8 +8,8 @@ import Foundation
 // compiled, and each text field's `{{ }}` holes, with the variables in scope
 // at that place (the reserved names, the enclosing `vars`, a
 // template's data parameters; `$item`, `$index`, `$parent` only in rows).
-// Template parameters and keys of template instances are checked by the
-// expansion (ConfigExpansion), not here.
+// The expansion (ConfigExpansion) checks the parameters that a template's body
+// passes on.
 //
 // Walks the merged tree next to the legacy walker in ConfigValidator.swift,
 // which calls it; paths are validator paths (`widgets.cpu.value`).
@@ -33,6 +33,10 @@ struct V04Checker: ConfigFindings {
     private let viewNames: Set<String>
     /// Top-level keys and the keys of views that are always on, and where each is bound.
     private var boundKeys: [String: String] = [:]
+    /// Where each host's key is set, by its place and name.
+    private var hostKeys: [String: String] = [:]
+    /// The view or popup being checked, which has its own keys.
+    private var place = ""
     /// See `ExpandedConfig`.
     var removedWidgets: Set<String> = []
 
@@ -167,6 +171,8 @@ struct V04Checker: ConfigFindings {
             add(.invalidValue, "\(path).order", "both children and order are set; children wins")
         }
         var seen = Set<String>()
+        place = path
+        defer { place = "" }
         for (i, child) in (view["children"]?.arrayValue ?? []).enumerated() {
             let childPath = "\(path).children[\(i)]"
             if let key = child.stringValue {
@@ -194,6 +200,20 @@ struct V04Checker: ConfigFindings {
 
     // MARK: Widgets
 
+    /// The entries of `widgets`.
+    mutating func widgets(_ value: AnyJSON) {
+        for (name, entry) in (object(value, "widgets") ?? [:]).sorted(by: { $0.key < $1.key }) {
+            let path = "widgets.\(name)", first = warnings.count
+            guard let members = object(entry, path, "widget ignored"), let type = entryType(members, path, what: "widget") else { continue }
+            widget(entry, path: path, scope: Self.baseScope)
+            // An original preset without its source has always been a warning here.
+            guard registry.lookup(OriginalWidgets.canonicalType(type))?.isOriginal == true else { continue }
+            for i in first..<warnings.count where warnings[i].path == "\(path).source" && warnings[i].code == "unknown-source" {
+                warnings[i].severity = nil
+            }
+        }
+    }
+
     /// A widget (object or widget key) anywhere a widget goes.
     mutating func widget(_ value: AnyJSON, path: String, scope: Scope, inTemplate: Bool = false) {
         switch value {
@@ -217,7 +237,6 @@ struct V04Checker: ConfigFindings {
                     suggestions: DidYouMean.suggestions(for: written, among: registry.widgetTypeNames), found: written)
             }
         default:
-            if inTemplate { return }
             add(.wrongType, path, "expected a widget (an object or a widget key), found \(value.kindDescription)",
                 severity: .error, expected: "object", found: value.jsonTypeName)
         }
@@ -305,7 +324,7 @@ struct V04Checker: ConfigFindings {
 
     /// A field by its kind and type in the registry.
     private mutating func field(_ value: AnyJSON?, _ key: SchemaKey, path: String, scope: Scope, inTemplate: Bool) {
-        guard let value, value != .null, !(inTemplate && Expander.parameterReference(value) != nil) else { return }
+        guard let value, value != .null || key.type == .widget, !(inTemplate && Expander.parameterReference(value) != nil) else { return }
         var key = key
         switch (key.type, value) {
         case _ where ComputedValue.isExpression(value) && (key.computed || key.type == .any):
@@ -368,8 +387,7 @@ struct V04Checker: ConfigFindings {
         return s
     }
 
-    /// A template instance: its common fields and its code parameters (the
-    /// expansion checks the parameters' names, types and required ones).
+    /// A template instance: its parameters and its common fields.
     private mutating func instance(_ w: [String: AnyJSON], _ template: TemplateDefinition, path: String, scope outer: Scope,
                                    inTemplate: Bool) {
         // Code parameters are substituted into the body, where the
@@ -380,17 +398,31 @@ struct V04Checker: ConfigFindings {
         // The instance's own vars land on the body's root.
         let ownVars = w["vars"]?.objectValue?.keys.map { $0 } ?? []
         let inner = outer.adding(data).adding(bodyVars).adding(ownVars).adding(["value"])
-        if !inTemplate, template.builtin, let preset = SchemaRegistry.presetWidgetTypes.first(where: { $0.name == template.name }) {
-            presetKeys(w, preset, path)
+        if !template.isOriginal {
+            let known = Array(template.params.keys) + WidgetTypes.commonFields
+            for key in w.keys.sorted() where !WidgetTypes.styleShorthands.union(WidgetTypes.internalKeys).union(known).contains(key) {
+                add(.unknownKey, "\(path).\(key)",
+                    "unknown key \"\(key)\" for a \(template.name) (parameters: \(template.params.keys.sorted().joined(separator: ", ")))",
+                    suggestions: DidYouMean.suggestions(for: key, among: known))
+            }
+        } else if !inTemplate {
+            presetKeys(w, SchemaRegistry.presetWidgetTypes.first { $0.name == template.name }!, path)
+            presetRules(w, template.name, path)
+        }
+        if !inTemplate {
+            // (A text with holes may become any value, in a popup.)
+            for key in template.params.keys.sorted() where w[key] != .null && w[key]?.stringValue.map(TextTemplate.hasHoles) != true {
+                if let problem = template.problem(key, w[key], path) { warnings.append(problem) }
+            }
         }
         var commons: [String: AnyJSON] = [:]
-        for (key, value) in w where key != "type" {
+        for (key, value) in w.sorted(by: { $0.key < $1.key }) where key != "type" {
             if let param = template.params[key] {
                 let fieldPath = "\(path).\(key)"
-                switch param.type {
+                switch template.isOriginal && key == "source" ? "source" : param.type {
                 case "expr": expr(value, path: fieldPath, scope: rowScope(inner))
                 case "text": text(value, path: fieldPath, scope: rowScope(inner))
-                case "widget": widget(value, path: fieldPath, scope: inner, inTemplate: inTemplate)
+                case "widget" where param.accepts(value): widget(value, path: fieldPath, scope: inner, inTemplate: inTemplate)
                 case "widgets":
                     if case .array(let children) = value {
                         for (i, child) in children.enumerated() {
@@ -402,9 +434,13 @@ struct V04Checker: ConfigFindings {
                     if let name = value.stringValue { icon(name, fieldPath, severity: .error) } else { literal(value, path: fieldPath, scope: inner) }
                 case "source":
                     if case .string(let name) = value, !inTemplate {
+                        // A popup's own is worked out when it opens.
+                        if path == place, TextTemplate.hasHoles(name) { text(value, path: fieldPath, scope: rowScope(inner)); continue }
                         unknownName(name, "source", among: sourceNames, fieldPath, severity: .error)
                     } else if case .object = value {
                         inlineSource(value, path: fieldPath, scope: inner, inTemplate: inTemplate)
+                    } else if template.isOriginal, key == "source" {
+                        check(value, .sourceName, fieldPath)
                     }
                 default:
                     literal(value, path: fieldPath, scope: rowScope(inner))
@@ -434,6 +470,109 @@ struct V04Checker: ConfigFindings {
         }
         for key in SchemaRegistry.shape("style").keys where WidgetTypes.styleShorthands.contains(key.name) && template.params[key.name] == nil {
             field(w[key.name], key, path: "\(path).\(key.name)", scope: outer, inTemplate: inTemplate)
+        }
+    }
+
+    // MARK: Original presets
+
+    /// What the keys of an original preset need of each other and of their
+    /// source. `presetKeys` checks each by itself.
+    private mutating func presetRules(_ widget: [String: AnyJSON], _ preset: String, _ path: String) {
+        switch preset {
+        case "systemBar":
+            guard widget["show"]?.arrayValue?.contains(.string("privacy")) == true, !LegacyAdapter.privacyShows(widget) else { return }
+            add(.missingKey, "\(path).privacy",
+                "\"privacy\" is in show, but privacy.command and privacy.stateFile are not both set; the item stays hidden")
+        case "agendaList":
+            presetSource(widget["source"], path, calendar: true)
+        case "weatherCard":
+            presetSource(widget["source"], path, calendar: false)
+        case "keyValueList":
+            let hasSource = !isAbsent(widget["source"])
+            if hasSource { presetSource(widget["source"], path, calendar: false) }
+            items(widget["items"], "\(path).items", hasSource: hasSource)
+        case "systemHealth":
+            let providers = registry.names.filter { registry.lookup($0)?.isSource == true && registry.lookup($0)?.params["url"] != nil }
+            if let provider = widget["provider"]?.stringValue, !providers.contains(provider) {
+                add(.invalidValue, "\(path).provider",
+                    "unknown value \"\(provider)\" (expected a source template with a url parameter: \(ConfigValidator.alternatives(providers)))",
+                    suggestions: DidYouMean.suggestions(for: provider, among: providers),
+                    expected: "one of " + providers.joined(separator: ", "), found: provider)
+            }
+            hosts(widget["hosts"], "\(path).hosts")
+        case "claudeUsage":
+            ignoredClaudeOptions(widget, path)
+        default:
+            break
+        }
+    }
+
+    /// A widget that shows events reads a calendar source, or a command, http
+    /// or file source that returns the same JSON; the others never read a
+    /// calendar source.
+    private mutating func presetSource(_ source: AnyJSON?, _ path: String, calendar: Bool) {
+        guard let source, source != .null else { return add(.missingKey, path, "missing \"source\"") }
+        let name = source.stringValue
+        guard let written = (name.map { top["sources"]?.objectValue?[$0] } ?? source)?.objectValue?["type"]?.stringValue else { return }
+        let type = SourceConfig.canonicalType(registry.lookup(written)?.source?.objectValue?["type"]?.stringValue ?? written)
+        guard SourceConfig.keysByType[type] != nil else { return }
+        let what = name.map { "\"\($0)\"" } ?? "the inline source"
+        if calendar && !["calendar", "command", "http", "file"].contains(type) {
+            add(.invalidValue, "\(path).source", "\(what) is not a calendar, command, http or file source")
+        } else if !calendar && type == "calendar" {
+            add(.invalidValue, "\(path).source", "\(what) is a calendar source; this widget reads JSON")
+        }
+    }
+
+    private mutating func hosts(_ value: AnyJSON?, _ path: String) {
+        for (i, entry) in (value?.arrayValue ?? []).enumerated() {
+            let hostPath = "\(path)[\(i)]"
+            guard let host = entry.objectValue else { continue }
+            let source = host["source"]?.stringValue, url = host["url"]?.stringValue
+            if source != OriginalWidgets.localHost {
+                if isAbsent(host["name"]) {
+                    add(.missingKey, hostPath, "missing \"name\" (only a local host may omit it); host ignored")
+                    continue
+                }
+                if let source { unknownName(source, "source", among: sourceNames.union([OriginalWidgets.localHost]), "\(hostPath).source") }
+            }
+            if let url, !ConfigValidator.isHTTPURL(url) { add(.invalidValue, "\(hostPath).url", "not an http(s) URL") }
+            if isAbsent(host["url"]) && isAbsent(host["source"]) { add(.missingKey, hostPath, "needs \"url\" or \"source\"") }
+            if let key = host["key"]?.stringValue { hostKey(key, "\(hostPath).key") }
+        }
+    }
+
+    private mutating func hostKey(_ key: String, _ path: String) {
+        keyName(key, path: path, allowAuto: true, severity: .warning)
+        guard key != "auto" else { return }
+        let name = RenderKeyMap.normalize(key)
+        if let other = hostKeys["\(place) \(name)"] {
+            add(.invalidValue, path, "\"\(name)\" is already the key of \(other)", code: "key-conflict", found: key)
+        } else {
+            hostKeys["\(place) \(name)"] = String(path.dropLast(".key".count))
+        }
+        let privacyTakesP = (top["widgets"]?.objectValue ?? [:]).values.contains { value in
+            guard let bar = value.objectValue, bar["type"]?.stringValue == "systemBar", LegacyAdapter.privacyShows(bar) else { return false }
+            return bar["privacyKey"].map { $0.stringValue == "p" } ?? true
+        }
+        if name == "p", !place.hasSuffix(".popup"), privacyTakesP {
+            add(.invalidValue, path, "\"p\" is the system bar's privacy key: it works for whichever of the two is drawn first",
+                code: "key-conflict", found: key)
+        }
+    }
+
+    private mutating func items(_ value: AnyJSON?, _ path: String, hasSource: Bool) {
+        for (i, entry) in (value?.arrayValue ?? []).enumerated() {
+            let itemPath = "\(path)[\(i)]"
+            guard let item = entry.objectValue else { continue }
+            if let source = item["source"]?.stringValue {
+                unknownName(source, "source", among: sourceNames, "\(itemPath).source")
+            } else if !hasSource && isAbsent(item["source"]) {
+                add(.missingKey, itemPath, "no \"source\" here or on the widget")
+            }
+            if isAbsent(item["pick"]) && isAbsent(item["picks"]) {
+                add(.missingKey, itemPath, "needs \"pick\" or \"picks\"; item ignored")
+            }
         }
     }
 
@@ -536,7 +675,10 @@ struct V04Checker: ConfigFindings {
                         }
                     }
                 }
-                widget(.object(fields), path: "\(path).popup", scope: scope.adding(Self.rowVariables), inTemplate: inTemplate)
+                let outer = place
+                place = "\(path).popup"
+                widget(.object(fields), path: place, scope: scope.adding(Self.rowVariables), inTemplate: inTemplate)
+                place = outer
             }
         default:
             if inTemplate { return }
