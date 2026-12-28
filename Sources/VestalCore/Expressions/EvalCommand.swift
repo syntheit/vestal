@@ -132,11 +132,13 @@ public enum EvalCommand {
     /// in the middle of an edit.
     private static func follow(_ options: Options, every: TimeInterval, note: String, client: SourceCommands.Client,
                                write: (Output) -> Void, pause: (TimeInterval) -> Bool) -> Output {
+        // systemd starts services with SIGPIPE ignored: a reader that is gone would crash the write.
+        signal(SIGPIPE, SIG_DFL)
         var note = note, last = Output(status: 0)
         // A source without data is fetched once, not at every turn.
         var complete = true
         repeat {
-            var next = Output(status: 1, stderr: "vestal: not running; waiting for it\n")
+            var next = Output(status: 1, stderr: "vestal: no answer from vestal; waiting for it\n")
             if let result = remote(options, fetching: complete && !options.render.noNetwork, client: client) {
                 next = present(result, expression: options.expression, options: options)
                 let kind = result.objectValue?["error"]?.objectValue?["kind"]?.stringValue

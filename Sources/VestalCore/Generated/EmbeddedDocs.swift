@@ -1170,9 +1170,11 @@ Evaluates a jq expression exactly as a widget would: the vestal functions, the c
 { "sources": { "stats": { "type": "system", "when": "always", "refresh": "5s" } } }
 ```
 
-A Waybar module with the CPU from that source, and a `class` for its color in Waybar's `style.css`:
+A built-in source that no view uses, such as `weather` after you took its widget out, isn't refreshed either, and there is no note about that: define a copy of it too.
 
-```json
+A Waybar module with the CPU from `stats`, and a `class` for its color in Waybar's `style.css`:
+
+```jsonc
 "custom/cpu": {
   "exec": "vestal eval '.cpu.percent | {text: \"CPU \\(round)%\", class: step([[0, \"good\"], [70, \"warn\"], [90, \"bad\"]])}' --source stats --follow",
   "return-type": "json",
@@ -1180,7 +1182,7 @@ A Waybar module with the CPU from that source, and a `class` for its color in Wa
 }
 ```
 
-With `--template` instead of an object, and without `return-type`, the module is only a text. An error while the value is computed goes to stderr and the last line stays; a mistake in the expression or an unknown source ends the command at the start, as without `--follow`. `--input`, `--var`, `--config`, `--at` and the data options don't go with it.
+With `--template` instead of an object, and without `return-type`, the module is only a text. An error while the value is computed goes to stderr and the last line stays (with `--json` it is printed as a line, like any other answer); a mistake in the expression or an unknown source ends the command at the start, as without `--follow`. `--input`, `--var`, `--config`, `--at` and the data options don't go with it.
 
 ## Seeing the result
 

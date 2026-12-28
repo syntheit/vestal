@@ -320,7 +320,7 @@ final class EvalCommandTests: XCTestCase {
     func testFollowPrintsEachChange() {
         func value(_ outputs: String) -> String { #"{"ok": true, "outputs": \#(outputs)}"# }
         let failed = #"{"ok": false, "error": {"kind": "runtime", "code": "expr-type", "message": "no number"}}"#
-        let waiting = "vestal: not running; waiting for it\n"
+        let waiting = "vestal: no answer from vestal; waiting for it\n"
         let (turns, end, _) = follow([".temp", "--source", "weather"], [
             nil, nil, value("[1]"), value("[1]"), value("[2, 3]"), nil, nil, value("[2, 3]"), nil, failed, failed, value("[2, 3]"), value("[]"), value("[4]"),
         ])
