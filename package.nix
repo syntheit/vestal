@@ -205,11 +205,9 @@ in
         cp -r Resources/starters "$out/share/vestal/starters"
         # The background shaders (GLSL), embedded in the binary too.
         cp -r Resources/shaders "$out/share/vestal/shaders"
-        # The draft preview, which runs on the user's own node, with the two
-        # typefaces under the names that the web renderer asks for.
-        mkdir -p "$out/share/vestal/web/fonts" "$out/bin"
+        # The draft preview, which runs on the user's own node.
+        mkdir -p "$out/share/vestal/web" "$out/bin"
         cp -r web/. "$out/share/vestal/web/"
-        cp -r Resources/fonts/geist Resources/fonts/geist-mono "$out/share/vestal/web/fonts/"
         ln -s ../share/vestal/web/preview.mjs "$out/bin/vestal-preview"
         makeBinaryWrapper "$out/libexec/vestal/vestal" "$out/bin/vestal" \
           --suffix PATH : ${
