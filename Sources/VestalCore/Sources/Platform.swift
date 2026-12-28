@@ -4,7 +4,7 @@ import Foundation
 //
 // What the dashboard needs from the operating system, as protocols. VestalMac
 // implements them with Mach, SMC/IOKit, CoreAudio, AppleScript and EventKit;
-// VestalCore's Linux/ directory with /proc, /sys, wpctl (PipeWire) and
+// VestalCore's Sources/Linux directory with /proc, /sys, wpctl (PipeWire) and
 // playerctl (MPRIS). The value types they return are plain data, so they are
 // portable and testable.
 //
