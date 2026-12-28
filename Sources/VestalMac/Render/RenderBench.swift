@@ -156,9 +156,7 @@ public enum RenderBench {
                 LayoutCounters.reset()
                 snapshot = model
                 if let patch {
-                    let applied = store.changesRows(patch)
-                        ? withAnimation(.easeInOut(duration: 0.3)) { store.apply(patch) } : store.apply(patch)
-                    if !applied {
+                    if !store.apply(patch) {
                         // As the app does: the whole model again.
                         resyncs += 1
                         var whole = session.render(data: data, now: moment)

@@ -336,15 +336,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
             case .snapshot(let snapshot):
                 store.apply(snapshot)
             case .patch(let patch):
-                // The original eased rows in and out (hosts, list entries, a
-                // section) after the first frame; other changes are instant.
-                let applied: Bool
-                if store.changesRows(patch) {
-                    applied = withAnimation(.easeInOut(duration: 0.3)) { store.apply(patch) }
-                } else {
-                    applied = store.apply(patch)
-                }
-                if !applied { engine?.handle(.snapshot) }
+                if !store.apply(patch) { engine?.handle(.snapshot) }
             case .visibility(let visible, _):
                 // From the first frame on, a change of page is animated.
                 store.pagesLive = visible
