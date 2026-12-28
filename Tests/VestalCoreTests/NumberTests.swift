@@ -148,7 +148,7 @@ final class NumberTests: XCTestCase {
             let now = VestalFunctionsTests.now
             let meta = SourceMeta(name: "s", snapshot: entry.snapshot, refresh: 60, now: now)
             XCTAssertEqual(meta.json.objectValue?["fetchedAt"], .null)
-            _ = CLI.age(now.timeIntervalSince(try XCTUnwrap(entry.snapshot.fetchedAt)))
+            _ = Format.age(now.timeIntervalSince(try XCTUnwrap(entry.snapshot.fetchedAt)))
         }
     }
 

@@ -18,7 +18,7 @@ import Foundation
 // (the fuzzy matches: Damerau-Levenshtein distance 2 or a shared prefix).
 
 public enum IconsCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     /// Lines shown for a query when `--limit` isn't given.
     public static let defaultLimit = 50

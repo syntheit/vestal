@@ -10,7 +10,7 @@ func withTimeout<T: Sendable>(
         group.addTask(operation: body)
         group.addTask {
             try await Task.sleep(nanoseconds: UInt64(max(seconds, 0.001) * 1_000_000_000))
-            throw SourceError(message ?? "timed out after \(CLI.age(seconds))")
+            throw SourceError(message ?? "timed out after \(Format.age(seconds))")
         }
         defer { group.cancelAll() }
         return try await group.next()!

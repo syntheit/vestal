@@ -18,6 +18,15 @@ public enum Format {
     nonisolated(unsafe) private static let cNumeric: locale_t? = newlocale(Int32(1) << LC_NUMERIC, "C", nil)
     #endif
 
+    /// "42s", "5m", "3h 12m", "2d 4h".
+    public static func age(_ seconds: TimeInterval) -> String {
+        let s = seconds.isFinite ? Int(clamping: seconds, to: 0...1_000_000_000_000) : 0
+        if s < 60 { return "\(s)s" }
+        if s < 3600 { return "\(s / 60)m" }
+        if s < 86400 { return "\(s / 3600)h \(s % 3600 / 60)m" }
+        return "\(s / 86400)d \(s % 86400 / 3600)h"
+    }
+
     /// `String(format:)` in the C locale. On Linux, `String(format:)` follows
     /// the process's LC_NUMERIC, which GTK's `setlocale(LC_ALL, "")` sets
     /// from the environment (es_AR writes "5,19", and "0,620" breaks CSS);

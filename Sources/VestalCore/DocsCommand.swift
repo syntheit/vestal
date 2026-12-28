@@ -30,7 +30,7 @@ import Foundation
 // An unknown topic exits 4 with a did-you-mean on stderr.
 
 public enum DocsCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     /// One line per topic, for the index and `--list`.
     public static let summaries: [String: String] = [

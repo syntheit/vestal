@@ -11,7 +11,7 @@ import Foundation
 // source).
 
 public enum CLI {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     public enum Command: Equatable, Sendable {
         /// Start the resident app: shown (bare `vestal`) or hidden (`daemon`);
@@ -457,7 +457,7 @@ public enum CLI {
             let typeWidth = status.sources.map(\.type.count).max() ?? 0
             for source in status.sources {
                 var line = "  " + padRight(source.name, nameWidth) + "  " + padRight(source.type, typeWidth) + "  "
-                line += source.age(at: now).map { "fetched \(age($0)) ago" } ?? "not fetched yet"
+                line += source.age(at: now).map { "fetched \(Format.age($0)) ago" } ?? "not fetched yet"
                 if let error = source.lastError { line += ", failed: \(error)" }
                 lines.append(line)
             }
@@ -509,15 +509,6 @@ public enum CLI {
         encoder.dateEncodingStrategy = .secondsSince1970
         guard let data = try? encoder.encode(status) else { return "{}\n" }
         return String(decoding: data, as: UTF8.self) + "\n"
-    }
-
-    /// "42s", "5m", "3h 12m", "2d 4h".
-    public static func age(_ seconds: TimeInterval) -> String {
-        let s = seconds.isFinite ? Int(clamping: seconds, to: 0...1_000_000_000_000) : 0
-        if s < 60 { return "\(s)s" }
-        if s < 3600 { return "\(s / 60)m" }
-        if s < 86400 { return "\(s / 3600)h \(s % 3600 / 60)m" }
-        return "\(s / 86400)d \(s % 86400 / 3600)h"
     }
 
     // MARK: Starting an instance

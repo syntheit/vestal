@@ -101,7 +101,7 @@ public enum StarterLibrary {
 // MARK: - vestal init
 
 public enum InitCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     static let syntax = CommandSyntax(
         usage: "usage: vestal init [--starter <id>] [--list] [--print] [--force] [--path <file>] [--starters <dir>]",

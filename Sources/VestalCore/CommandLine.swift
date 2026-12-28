@@ -21,7 +21,18 @@ public struct CLIError: Error, CustomStringConvertible {
     }
 }
 
-extension ConfigCommands.Output {
+/// What a command prints, and its exit status.
+public struct CommandOutput: Equatable, Sendable {
+    public var status: Int32
+    public var stdout: String
+    public var stderr: String
+
+    public init(status: Int32, stdout: String = "", stderr: String = "") {
+        self.status = status; self.stdout = stdout; self.stderr = stderr
+    }
+}
+
+extension CommandOutput {
     /// `error` on stderr, as the command reference promises: prose, or with
     /// `--json` one object, `{"error": {"code", "message", "suggestion"}}`.
     static func failure(_ error: CLIError, code: String = "usage", status: Int32 = 2, json: Bool) -> Self {
@@ -90,7 +101,7 @@ struct CommandSyntax: Sendable {
     }
 
     /// Exit 2 with what is wrong with `arguments`, and the usage.
-    func failure(_ error: CLIError, _ arguments: [String]) -> ConfigCommands.Output {
+    func failure(_ error: CLIError, _ arguments: [String]) -> CommandOutput {
         .failure(CLIError(error.message, suggestions: error.suggestions, more: "\n" + usage),
                  json: arguments.prefix { $0 != "--" }.contains("--json"))
     }

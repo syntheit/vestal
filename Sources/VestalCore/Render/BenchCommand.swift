@@ -15,7 +15,7 @@ import Glibc
 // and counts that thread's CPU only.
 
 public enum BenchCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     static let usage = "usage: vestal bench-tick --data <dir> [--ticks <n>] [--config <path>] [--view <name>] [--at <time>]"
 

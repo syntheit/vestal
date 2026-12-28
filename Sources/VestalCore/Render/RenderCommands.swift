@@ -14,7 +14,7 @@ import Foundation
 // --strict and diagnostics; 4 unknown view.
 
 public enum RenderCommands {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
     public typealias Client = SourceCommands.Client
 
     public enum DataMode: Equatable, Sendable {

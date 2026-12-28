@@ -23,7 +23,7 @@ import Glibc
 // config errors (the PNG is written all the same); 4 unknown view; 5 no renderer here.
 
 public enum ScreenshotCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     /// Draws a model offscreen as the options say, and writes `png`.
     /// `run` writes the frames.

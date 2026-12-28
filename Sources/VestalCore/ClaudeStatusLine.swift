@@ -15,7 +15,7 @@ public enum ClaudeStatusLine {
     static let notice =
         "vestal claude-statusline is retired; take it out of the statusLine in Claude Code's settings.json (vestal docs ai-usage)\n"
 
-    public static func run(_ arguments: [String]) -> ConfigCommands.Output {
+    public static func run(_ arguments: [String]) -> CommandOutput {
         guard let first = arguments.first else { return .init(status: 0, stdout: notice) }
         guard first == "--then", arguments.count > 1 else {
             return syntax.failure(CLIError(first == "--then" ? "--then needs a value" : "unknown argument '\(first)'"), arguments)

@@ -15,7 +15,7 @@ import Foundation
 // Exit 0 (1 when the config can't be read, 2 for usage).
 
 public enum CapabilitiesCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     /// What main.swift knows about this build.
     public struct Host: Sendable {

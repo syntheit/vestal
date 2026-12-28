@@ -13,7 +13,7 @@ import Foundation
 // view.
 
 public enum SubscribeCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     public struct Options: Equatable, Sendable {
         public var view: String?

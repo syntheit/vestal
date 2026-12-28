@@ -12,7 +12,7 @@ import Foundation
 // unknown view.
 
 public enum PressCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     static let syntax = CommandSyntax(
         usage: """

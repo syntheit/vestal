@@ -15,7 +15,7 @@ import Foundation
 // 2 usage; 4 unknown sample or no samples directory.
 
 public enum GalleryCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     /// Draws one screenshot: `vestal screenshot` arguments and environment in,
     /// the exit status and output out.

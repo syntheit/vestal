@@ -12,7 +12,7 @@ import Foundation
 // running instance again and again, and prints the outputs when they change.
 
 public enum EvalCommand {
-    public typealias Output = ConfigCommands.Output
+    public typealias Output = CommandOutput
 
     struct Options {
         var expression: String

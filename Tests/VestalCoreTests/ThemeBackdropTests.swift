@@ -57,8 +57,7 @@ final class ThemeBackdropTests: XCTestCase {
     func testWindowCSSIsClearOverTheSelfBackdrop() {
         let t = RenderTheme(background: "aurora", dim: 0.8)
         XCTAssertEqual(t.linuxWindowCSS(selfBackdrop: true), "window.vestal { background-color: rgba(26, 28, 38, 0.000); }")
-        XCTAssertEqual(t.linuxWindowCSS(selfBackdrop: false), t.linuxWindowCSS)
-        XCTAssertEqual(t.linuxWindowCSS, "window.vestal { background-color: rgba(26, 28, 38, 0.800); }")
+        XCTAssertEqual(t.linuxWindowCSS(), "window.vestal { background-color: rgba(26, 28, 38, 0.800); }")
     }
 
     func testCheckConfig() throws {

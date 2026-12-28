@@ -124,16 +124,13 @@ public enum Astro {
         public var nextNew: Double
     }
 
-    public static let phaseNames = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous",
-                                    "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"]
-
     public static func moon(epoch: Double) -> Moon {
         let days = julianDay(epoch) - referenceNewMoon
         var age = days.truncatingRemainder(dividingBy: synodicMonth)
         if age < 0 { age += synodicMonth }
         let phase = age / synodicMonth
         let illumination = (1 - cos(2 * .pi * phase)) / 2 * 100
-        let name = phaseNames[Int((phase * 8).rounded()) % 8]
+        let name = MoonGeometry.phaseNames[Int((phase * 8).rounded()) % 8]
         let toFull = ((0.5 - phase) + 1).truncatingRemainder(dividingBy: 1) * synodicMonth
         let toNew = (1 - phase) * synodicMonth
         return Moon(phase: phase, age: age, illumination: illumination, name: name,
