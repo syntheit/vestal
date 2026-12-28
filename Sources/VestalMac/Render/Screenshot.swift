@@ -23,9 +23,9 @@ public enum MacScreenshot {
         let size = options.size.map { CGSize(width: $0.0, height: $0.1) }
             ?? NSScreen.screens.first?.frame.size ?? CGSize(width: 1512, height: 982)
         let scale = CGFloat(options.scale ?? 2)
-        // ImageRenderer allocates the bitmap.
-        guard max(size.width, size.height) * scale <= 16_384 else {
-            throw ScreenshotCommand.Failure("at most 16384 pixels a side (size × scale)", status: 2)
+        // ImageRenderer allocates the bitmap. `run` has checked a given size, not the screen's.
+        guard max(size.width, size.height) * scale <= ScreenshotCommand.maxPixels else {
+            throw ScreenshotCommand.Failure("the screen at this --scale has more than \(Int(ScreenshotCommand.maxPixels)) pixels a side", status: 2)
         }
         // Drawn clock faces show the moment asked for.
         if let at = options.render.at { RenderClock.override = at }

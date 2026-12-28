@@ -109,6 +109,7 @@ final class AgentCommandsTests: XCTestCase {
                                                    "--background", "transparent", "--background-time", "3.5", "--frames", "f.json", "--data", "/d",
                                                    "--at", "0", "--press", "h", "--json"])
         XCTAssertEqual(options.png, FileManager.default.currentDirectoryPath + "/out.png")
+        XCTAssertEqual(options.frames, FileManager.default.currentDirectoryPath + "/f.json")
         XCTAssertEqual(options.render.view, "main")
         XCTAssertEqual(options.render.mode, .fixtures("/d"))
         XCTAssertEqual(options.render.press, ["h"])
@@ -141,12 +142,37 @@ final class AgentCommandsTests: XCTestCase {
 
     func testAFailedScreenshotSaysWhyWithTheRenderersStatus() throws {
         let config = try makeTemporaryDirectory().appendingPathComponent("config.json")
-        try Data("{}".utf8).write(to: config)
+        try Data(#"{"sources": {"gone": {"type": "file", "path": "/missing.json"}}, "widgets": {"w": {"type": "text", "source": "gone", "text": "x"}}, "views": {"main": {"children": ["w"]}}}"#.utf8).write(to: config)
         let output = ScreenshotCommand.run(["a.png", "--config", config.path], platform: SourcePlatform(),
                                            client: { _ in throw IPCError.notRunning(path: "/x") },
                                            renderer: { _, _ in throw ScreenshotCommand.Failure("needs a Wayland session", status: 5) })
         XCTAssertEqual(output.status, 5)
         XCTAssertTrue(output.stderr.hasSuffix("vestal: screenshot: needs a Wayland session\n"), output.stderr)
+        XCTAssertTrue(output.stderr.contains("gone"), "the source without data too: " + output.stderr)
+    }
+
+    func testFramesThatCannotBeWrittenNameTheirPath() throws {
+        let directory = try makeTemporaryDirectory()
+        let config = directory.appendingPathComponent("config.json"), frames = directory.path + "/missing/f.json"
+        try Data(#"{"views": {"main": {"children": []}}}"#.utf8).write(to: config)
+        let output = ScreenshotCommand.run(["-", "--frames", frames, "--config", config.path], platform: SourcePlatform(),
+                                           client: { _ in throw IPCError.notRunning(path: "/x") }, renderer: drawsNothing)
+        XCTAssertEqual(output.status, 1)
+        XCTAssertTrue(output.stderr.contains("vestal: screenshot: could not write \(frames): "), output.stderr)
+    }
+
+    func testATooLargePictureIsAUsageError() {
+        for (arguments, tooLarge) in [(["--size", "8193x10"], true), (["--size", "8192x10"], false), (["--size", "8192x10", "--scale", "3"], true)] {
+            // The config is missing, which it says once it reads anything.
+            let output = ScreenshotCommand.run(["a.png", "--json", "--config", "/missing.json"] + arguments, platform: SourcePlatform(),
+                                               client: { _ in throw IPCError.notRunning(path: "/x") }, renderer: drawsNothing)
+            XCTAssertEqual(output.stderr.contains("at most 16384 pixels"), tooLarge, output.stderr)
+            XCTAssertEqual(output.stderr.contains("missing.json"), !tooLarge, output.stderr)
+            if tooLarge {
+                XCTAssertEqual(output.status, 2)
+                XCTAssertNotNil(try? AnyJSON.parse(Data(output.stderr.utf8)).get().objectValue?["error"], output.stderr)
+            }
+        }
     }
 
     func testStrictScreenshotExitsThreeOnAnyProblem() throws {
@@ -189,6 +215,7 @@ final class AgentCommandsTests: XCTestCase {
         }
         XCTAssertEqual(top["path"], .string(directory + "/a.png"))
         XCTAssertEqual(top["width"], .int(100))
+        XCTAssertEqual(top["scale"], .int(2))
         XCTAssertEqual(top["clipped"], .int(1))
         XCTAssertEqual(top["truncated"], .int(0))
         XCTAssertTrue(output.stderr.contains("1 clipped"), output.stderr)

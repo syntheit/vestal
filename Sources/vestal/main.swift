@@ -110,8 +110,9 @@ let screenshotRenderer: ScreenshotCommand.Renderer? = { snapshot, options in
         guard hasWayland else {
             throw ScreenshotCommand.Failure("no running dashboard draws it, and the GTK renderer needs a Wayland session (WAYLAND_DISPLAY is not set)", status: 5)
         }
-        guard let ui = try? Process.run(uiProgram, arguments: ["render-file"] + arguments) else {
-            throw ScreenshotCommand.Failure("can't start \(uiProgram.path)")
+        let ui: Process
+        do { ui = try Process.run(uiProgram, arguments: ["render-file"] + arguments) } catch {
+            throw ScreenshotCommand.Failure("can't start \(uiProgram.path): \(error.localizedDescription)")
         }
         ui.waitUntilExit()
         if ui.terminationStatus != 0 { throw ScreenshotCommand.Failure("the renderer failed (status \(ui.terminationStatus))") }

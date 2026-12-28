@@ -426,15 +426,23 @@ final class ScreenshotInstanceTests: XCTestCase {
 
     func testTheDashboardDraws() throws {
         let path = try makeTemporaryDirectory().path + "/a.png"
+        func mode(_ path: String) throws -> Int? {
+            (try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber)?.intValue
+        }
         var sent: IPCRequest?
         let options = try ScreenshotCommand.parse([path, "--at", "1790517802.5", "--background-time", "3"])
         let drawing = try ScreenshotCommand.drawWithInstance(model, options, client: { [model, frames, png] request in
             sent = request
             XCTAssertEqual(try RenderFile.loadModel(request.model!), model)
+            XCTAssertEqual(try mode((request.model! as NSString).deletingLastPathComponent), 0o700, "the model is private")
             try png.write(to: URL(fileURLWithPath: request.path!))
+            chmod(request.path!, 0o600)
             try RenderFile.writeFrames(frames, to: request.frames!)
             return .ok
         }, renderFile: { XCTFail("\($0)") })
+        let mask = umask(0)
+        umask(mask)
+        XCTAssertEqual(try mode(path), Int(0o666 & ~mask), "the caller's umask, not the dashboard's")
         XCTAssertEqual(sent?.command, .screenshot)
         XCTAssertEqual(sent?.path, path)
         XCTAssertEqual(sent?.at, 1_790_517_802.5)

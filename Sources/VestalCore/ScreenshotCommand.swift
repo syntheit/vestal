@@ -76,6 +76,9 @@ public enum ScreenshotCommand {
         operands: 1, flags: RenderCommands.dataFlags.union(["json", "strict"]),
         values: RenderCommands.dataValues.union(["size", "scale", "background", "background-time", "frames"]))
 
+    /// The longest side of a picture, in pixels.
+    public static let maxPixels = 16_384.0
+
     /// `--background-time`'s value: seconds, 0 to a million.
     public static func backgroundTime(_ text: String) -> Double? {
         Double(text).flatMap { $0 >= 0 && $0 < 1_000_000 ? $0 : nil }
@@ -120,6 +123,9 @@ public enum ScreenshotCommand {
             return syntax.failure(CLIError("--size, --scale and --background are macOS-only: "
                                                + "on Linux the screenshot is the screen as the GTK UI draws it"), arguments)
         }
+        if let size = options.size, max(size.0, size.1) * (options.scale ?? 2) > maxPixels {
+            return syntax.failure(CLIError("at most \(Int(maxPixels)) pixels a side (--size times --scale)"), arguments)
+        }
         guard let renderer else {
             return Output(status: 5, stderr: "vestal: screenshot is not supported here: this build has no renderer\n")
         }
@@ -132,7 +138,11 @@ public enum ScreenshotCommand {
         let drawing: Drawing
         do {
             drawing = try renderer(built.snapshot, options)
-            if let frames = options.frames { try RenderFile.writeFrames(drawing.frames, to: frames) }
+            if let frames = options.frames {
+                do { try RenderFile.writeFrames(drawing.frames, to: frames) } catch {
+                    throw Failure("could not write \(frames): \(error.localizedDescription)")
+                }
+            }
         } catch {
             return Output(status: (error as? Failure)?.status ?? 1,
                           stderr: built.notes + "vestal: screenshot: \(error.localizedDescription)\n")
