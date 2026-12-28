@@ -243,9 +243,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
     }
 
     private func fadeIn(_ hosting: NSView) {
-        // Drawn clock faces run from here to the hide. Not before: a flip clock
-        // would fold from the time it had when it was hidden.
-        RenderPulse.shared.running = true
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
@@ -344,10 +341,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
             case .visibility(let visible, _):
                 // From the first frame on, a change of page is animated.
                 store.pagesLive = visible
-                if visible, self.fadeInPending, let hosting = self.hosting {
+                guard visible else { break }
+                // One turn later, so SwiftUI has drawn the snapshot.
+                DispatchQueue.main.async {
+                    // Drawn clock faces run from here to the hide. Not before: a flip
+                    // clock would fold from the time it had when it was hidden.
+                    if !self.isHiding { RenderPulse.shared.running = true }
+                    guard self.fadeInPending, let hosting = self.hosting else { return }
                     self.fadeInPending = false
-                    // One turn later, so SwiftUI has drawn the snapshot.
-                    DispatchQueue.main.async { self.fadeIn(hosting) }
+                    self.fadeIn(hosting)
                 }
             case .effect(.copy(let text)):
                 NSPasteboard.general.clearContents()
