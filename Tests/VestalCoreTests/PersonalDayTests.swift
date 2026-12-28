@@ -189,6 +189,10 @@ final class TimerStoreTests: XCTestCase {
         XCTAssertEqual(text(store, at: 1901), "focus idle", "a fetch may be the first to see it")
         store.settle(at: t0 + 1901)
         XCTAssertEqual(notes.all.dropFirst(), ["The break is over. Round 2 of 2 is ready to start."])
+        store.apply("start", settings: settings, at: t0 + 2000)
+        store.apply("start", settings: settings, at: t0 + 3501)
+        XCTAssertEqual(text(store, at: 3501), "longBreak running", "a key press may be the first to see it")
+        XCTAssertEqual(notes.all.dropFirst(2), ["Focus round 2 of 2 is over. The break is ready to start."])
     }
 
     func testASkippedAPausedAndASilentPhaseAreNot() throws {
