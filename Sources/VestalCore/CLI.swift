@@ -15,8 +15,9 @@ public enum CLI {
 
     public enum Command: Equatable, Sendable {
         /// Start the resident app: shown (bare `vestal`) or hidden (`daemon`);
-        /// `headless` (`--headless`) without a UI even where there is one.
-        case start(hidden: Bool, headless: Bool = false)
+        /// `headless` (`--headless`) without a UI even where there is one,
+        /// and `draft` (`--draft`) without what a draft may not do.
+        case start(hidden: Bool, headless: Bool = false, draft: Bool = false)
         /// A request for the running instance; `json` prints a status as JSON.
         case send(IPCRequest, json: Bool = false)
         case version
@@ -66,7 +67,7 @@ public enum CLI {
 
     /// Every command with the arguments it takes.
     static let commands: [String: CommandSyntax] = [
-        "daemon": CommandSyntax(usage: "usage: vestal daemon [--headless]", flags: ["headless"]),
+        "daemon": CommandSyntax(usage: "usage: vestal daemon [--headless] [--draft]", flags: ["headless", "draft"]),
         "toggle": CommandSyntax(usage: "usage: vestal toggle [view]", operands: 1),
         "show": CommandSyntax(usage: "usage: vestal show [view]", operands: 1),
         "hide": CommandSyntax(usage: "usage: vestal hide"),
@@ -137,7 +138,7 @@ public enum CLI {
         do throws(CLIError) {
             let given = try syntax.read(rest), operand = given.operands.first
             switch name {
-            case "daemon": return .command(.start(hidden: true, headless: given.has("headless")))
+            case "daemon": return .command(.start(hidden: true, headless: given.has("headless") || given.has("draft"), draft: given.has("draft")))
             case "version": return .command(.version)
             case "help":
                 guard let operand else { return .command(.help()) }

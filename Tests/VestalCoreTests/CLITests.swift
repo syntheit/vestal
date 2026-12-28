@@ -34,6 +34,7 @@ final class CLITests: XCTestCase {
         XCTAssertEqual(CLI.parse(["-psn_0_12345"]), .command(.start(hidden: false)))
         XCTAssertEqual(CLI.parse(["--headless"]), .command(.start(hidden: false, headless: true)))
         XCTAssertEqual(CLI.parse(["daemon", "--headless"]), .command(.start(hidden: true, headless: true)))
+        XCTAssertEqual(CLI.parse(["daemon", "--draft"]), .command(.start(hidden: true, headless: true, draft: true)))
         XCTAssertEqual(CLI.parse(["screenshot", "a.png", "--json"]), .command(.screenshot(["a.png", "--json"])))
     }
 
@@ -48,7 +49,7 @@ final class CLITests: XCTestCase {
         check(["toggle", "a", "b"], "unexpected argument 'b'\nusage: vestal toggle [view]")
         check(["show", "--view"], "unknown option '--view'\nusage: vestal show [view]")
         check(["hide", "main"], "unexpected argument 'main'\nusage: vestal hide")
-        check(["daemon", "-x"], "unknown option '-x'\nusage: vestal daemon [--headless]")
+        check(["daemon", "-x"], "unknown option '-x'\nusage: vestal daemon [--headless] [--draft]")
         check(["--headless", "daemon"], "unexpected argument 'daemon'\nusage: vestal [--headless]")
         check(["status", "--yaml"], "unknown option '--yaml'\nusage: vestal status [--json]")
     }

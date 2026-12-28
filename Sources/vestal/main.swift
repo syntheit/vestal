@@ -227,7 +227,7 @@ case .command(.capabilities(let arguments)):
 case .command(.send(let request, let json)):
     emit(CLI.send(request, json: json, client: { try IPCClient.send($0) }, startService: startService, launch: launchInstance))
 
-case .command(.start(let hidden, let headlessFlag)):
+case .command(.start(let hidden, let headlessFlag, let draft)):
     let headless = headlessFlag || ["1", "true", "yes"].contains(ProcessInfo.processInfo.environment["VESTAL_HEADLESS"]?.lowercased() ?? "")
     #if os(Linux)
     if !headless {
@@ -250,11 +250,11 @@ case .command(.start(let hidden, let headlessFlag)):
     #endif
     let server = ResidentInbox.takeSocket(hidden: hidden)
     #if os(macOS)
-    if headless { HeadlessApp.run(hidden: hidden, server: server, platform: HeadlessPlatform(sources: VestalApp.sourcePlatform)) }
+    if headless { HeadlessApp.run(hidden: hidden, draft: draft, server: server, platform: HeadlessPlatform(sources: VestalApp.sourcePlatform)) }
     VestalApp.run(hidden: hidden, server: server)
     #elseif os(Linux)
-    HeadlessApp.run(hidden: hidden, server: server, platform: LinuxPlatform.headless())
+    HeadlessApp.run(hidden: hidden, draft: draft, server: server, platform: LinuxPlatform.headless())
     #else
-    HeadlessApp.run(hidden: hidden, server: server, platform: HeadlessPlatform())
+    HeadlessApp.run(hidden: hidden, draft: draft, server: server, platform: HeadlessPlatform())
     #endif
 }

@@ -70,6 +70,49 @@ final class HeadlessTests: XCTestCase {
         XCTAssertEqual(try IPCResponse(jsonLine: Data(#"{"ok":true}"#.utf8)), .ok)
     }
 
+    // MARK: A draft
+
+    /// `--draft`: nothing the config starts runs, and clicks reach nothing outside.
+    @MainActor
+    func testADraftRunsAndSendsNothing() async throws {
+        let directory = try makeSocketDirectory(), touched = directory + "/ran"
+        let loaded = ConfigLoader.load(data: Data("""
+            {"sources": {"cmd": {"type": "command", "argv": ["touch", "\(touched)"]},
+                         "claude": {"type": "claude", "when": "always"}, "codex": {"type": "codex", "when": "always"},
+                         "players": {"type": "media", "when": "always"}, "timer": {"type": "timer"},
+                         "secret": {"type": "http", "url": "http://127.0.0.1:9/{{ $secrets.s }}"}},
+             "secrets": {"s": {"command": ["touch", "\(touched)"]}},
+             "keys": {"r": {"run": ["touch", "\(touched)"]}, "t": {"timer": "start", "source": "timer"},
+                      "p": {"popup": {"type": "text", "text": "open"}}, "2": {"view": "two"}},
+             "views": {"main": {"children": []}, "two": {"children": []}}}
+            """.utf8))
+        XCTAssertEqual(loaded.warnings.map(\.description), [])
+        let media = ViewsKeysActionsTests.FakeMedia()
+        let app = ResidentApp(loaded: loaded, server: IPCServer(paths: [directory + "/s.sock"], queue: .main) { _, _ in },
+                              platform: HeadlessPlatform(sources: SourcePlatform(media: media), notify: { title, _ in XCTFail(title) }),
+                              surface: HeadlessSurface(), draft: true)
+        let engine = app.resident.engine, runtime = app.runtime
+        app.resident.start(hidden: false)
+        defer { app.shutdown() }
+        for (name, error) in ["cmd": "not loaded", "claude": "not loaded", "codex": "not loaded", "secret": "secret \"s\" not read"] {
+            await waitUntil(name) { runtime.snapshot(name)?.lastError != nil }
+            XCTAssertEqual(runtime.snapshot(name)?.lastError, error + " (draft: pass --allow-commands)")
+        }
+        for key in ["r", "t"] {
+            engine.key(key)
+            await waitUntil(key) { engine.click > (key == "r" ? 0 : 1) }
+        }
+        await waitUntil("the notice") { engine.snapshot?.diagnostics.contains { $0.code == "action-failed" } == true }
+        XCTAssertEqual(TimerStore.shared.data(settings: TimerSettings(), at: Date()).objectValue?["state"], .string("idle"))
+        XCTAssertEqual(media.calls, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: touched))
+        engine.key("p")
+        await waitUntil("the popup") { engine.snapshot?.popup != nil }
+        engine.key("escape")
+        engine.key("2")
+        await waitUntil("the view") { engine.view == "two" }
+    }
+
     // MARK: CLI
 
     func testParseStatusJSON() {

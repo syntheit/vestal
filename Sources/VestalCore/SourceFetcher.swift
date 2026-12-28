@@ -159,6 +159,8 @@ public struct LiveFetcher: SourceFetcher {
     /// False for a draft config: `command` sources
     /// fail with "not loaded (draft: pass --allow-commands)".
     public var allowCommands: Bool = true
+    /// False: `claude` and `codex` fail the same way.
+    var allowUsage = true
     /// False skips HTTP (`--no-network`).
     public var allowNetwork: Bool = true
     public var home: String = CommandRunner.homeDirectory()
@@ -203,6 +205,7 @@ public struct LiveFetcher: SourceFetcher {
 
     public func fetchResult(_ source: SourceConfig, name: String = "") async throws -> FetchResult {
         if let problem = problem(with: source) { throw SourceError(problem) }
+        if !allowUsage, ["claude", "codex"].contains(source.type) { throw SourceError("not loaded (draft: pass --allow-commands)") }
         switch source.type {
         case "http": return FetchResult(data: try await fetchHTTP(source))
         case "command": return FetchResult(data: try await runCommand(source))
