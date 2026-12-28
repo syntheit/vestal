@@ -253,3 +253,4 @@
 - Screen readers: on macOS and in the web renderer everything clickable is a button with a name, and gauges, charts and clocks are read as a sentence (`CPU 42%`, `sparkline: last 41, lowest 3, highest 90`, `clock 17:03`). A widget's `alt` sets its own. Not on Linux, where nothing in the dashboard takes the focus yet.
 - macOS: the pointer is a hand over everything clickable, as on Linux.
 - `vestal schema` and `vestal docs` no longer give the version that a key or type came with (`x-vestal-since`, `Since 0.4`). Those were all versions before 0.5.0, but for one key.
+- `vestal schema` prints less than half as much: the keys that widget and source types share are written once and referred to with `$ref`. It accepts the same configs.

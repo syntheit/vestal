@@ -365,16 +365,20 @@ extension SchemaRegistry {
                                     keys: templateKeys($0)) }
     }
 
+    /// The keys every source takes, `timeout` too, without the defaults, which differ by type.
+    static let commonSourceKeys = sourceTypes.first!.keys.filter { Expander.commonSourceKeys.contains($0.name) }
+        .map { key in
+            var key = key
+            key.defaultValue = nil
+            return key
+        }
+
     /// Source templates (foyer) as source types.
     public static var templateSourceTypes: [SchemaEntityType] {
         TemplateRegistry.standard.builtins.values
             .filter(\.isSource)
             .sorted { $0.name < $1.name }
-            .map { template in
-                let common = sourceTypes.first!.keys.filter { Expander.commonSourceKeys.contains($0.name) }
-                return SchemaEntityType(template.name, template.description ?? "A source template.",
-                                        keys: templateKeys(template) + common.map { var k = $0; k.defaultValue = nil; return k })
-            }
+            .map { SchemaEntityType($0.name, $0.description ?? "A source template.", keys: templateKeys($0) + commonSourceKeys) }
     }
 
     /// What a built-in template takes where its parameter's type says too little.

@@ -128,7 +128,8 @@ final class SchemaTests: XCTestCase {
             XCTAssertNotNil(defs["widget.\(type)"], type)
         }
         // Common fields on every type, v0.3 presets included; computed literals take {"expr"}.
-        XCTAssertNotNil(defs["widget.clock"]?.objectValue?["properties"]?.objectValue?["when"])
+        XCTAssertEqual(defs["widget.clock"]?.objectValue?["properties"]?.objectValue?["when"],
+                       .object(["$ref": .string("#/$defs/widgetCommon/properties/when")]))
         XCTAssertEqual(defs["widget.text"]?.objectValue?["properties"]?.objectValue?["value"]?.objectValue?["x-vestal-kind"], .string("expr"))
         XCTAssertEqual(defs["widget.text"]?.objectValue?["properties"]?.objectValue?["text"]?.objectValue?["x-vestal-kind"], .string("text"))
         XCTAssertNotNil(defs["computed"])
@@ -154,10 +155,14 @@ final class SchemaTests: XCTestCase {
         XCTAssertEqual(version["minimum"], .int(1))
         XCTAssertEqual(version["maximum"], .int(1))
 
-        // Every property is annotated.
+        // Every property is annotated, there or where it refers to.
         func check(_ properties: AnyJSON?, _ place: String) {
             for (name, property) in properties?.objectValue ?? [:] {
-                let p = property.objectValue ?? [:]
+                var p = property.objectValue ?? [:]
+                if p.count == 1, case .string(let ref)? = p["$ref"] {
+                    let path = ref.split(separator: "/").map(String.init)
+                    p = defs[path[2]]?.objectValue?["properties"]?.objectValue?[path[4]]?.objectValue ?? [:]
+                }
                 XCTAssertNotNil(p["description"], "\(place).\(name)")
                 XCTAssertNotNil(p["examples"], "\(place).\(name)")
                 XCTAssertNotNil(p["x-vestal-kind"], "\(place).\(name)")
