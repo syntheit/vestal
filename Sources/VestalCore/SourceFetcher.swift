@@ -337,7 +337,9 @@ public struct LiveFetcher: SourceFetcher {
 
     static func httpURL(_ text: String?) -> URL? {
         guard let text, ConfigValidator.isHTTPURL(text) else { return nil }
-        return URL(string: text)
+        // Foundation on Linux doesn't fetch from "HTTP://".
+        let scheme = text.prefix { $0 != ":" }
+        return URL(string: scheme.lowercased() + text.dropFirst(scheme.count))
     }
 
     // MARK: Command

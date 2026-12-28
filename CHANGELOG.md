@@ -265,5 +265,6 @@
 - macOS: opening and closing the dashboard or a popup, going to another page and swiping do much less work, so they are smoother. A list row keeps its place on screen when others come or go: only the new row fades in, not the whole list.
 - `"watch": true` on a `file` source reads the file, or the folder, again as soon as it changes or is first written. `refresh` stays as the fallback. The privacy item of `systemBar` uses it instead of looking every second.
 - Starters: `agentops` shows a change of `agents.json` at once.
+- A source whose `url` starts with `HTTP://` or `HTTPS://` in capitals is fetched on Linux too. It used to fail with "unsupported URL".
 - A new action, `request`, sends an HTTP request: `{"request": "https://host/api/items/{{ .id }}/close", "headers": {"Authorization": "Bearer {{ $secrets.token }}"}, "body": {…}}`. Its headers and body can hold secrets, so its scheme, host and port have to be written in the config, and it follows no redirect to another one. `check-config --commands` lists it.
 - `homeAssistant`: `"toggle": true` on an entity turns a light, switch, fan or `input_boolean` on or off with a click; a lock or a cover asks first. The ids of the tiles in `vestal render` and `explain` end in `/=*` now.
