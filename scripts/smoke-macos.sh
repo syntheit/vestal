@@ -106,17 +106,23 @@ done
 
 echo "== the starters on a small screen"
 # Nothing is cut off at the bottom, and shrinking a view cuts no more texts.
-frames() { # FILTER SAMPLE SIZE
-  "$vestal" screenshot - --frames "$TMPDIR/frames.json" --size "$3" --scale 1 --config "$2/config.json" --data "$2/data" \
-    --at "$(jq -r .at "$2/sample.json")" > /dev/null
-  jq -c "map(select($1).id)" "$TMPDIR/frames.json"
+samples="${vestal%/*}/../Resources/samples"
+frames() { # SAMPLE SIZE FILTER
+  # `&&`, because `set -e` is off inside $(...).
+  "$vestal" screenshot - --frames "$TMPDIR/frames.json" --size "$2" --scale 1 --config "$1/config.json" --data "$1/data" \
+    --at "$(jq -r .at "$1/sample.json")" > /dev/null &&
+    jq -c "$3" "$TMPDIR/frames.json"
 }
-for sample in "${vestal%/*}"/../Resources/samples/starter-*; do
-  clipped=$(frames .clipped "$sample" 1280x720)
+for sample in "$samples"/starter-*; do
+  clipped=$(frames "$sample" 1280x720 'map(select(.clipped).id)')
   [ "$clipped" = '[]' ] || fail "${sample##*/} is cut off: $clipped"
-  [ "$(frames .truncated "$sample" 1280x720)" = "$(frames .truncated "$sample" 1280x1600)" ] ||
-    fail "${sample##*/} has other texts cut when it is shrunk"
+  small=$(frames "$sample" 1280x720 'map(select(.truncated).id)')
+  tall=$(frames "$sample" 1280x1600 'map(select(.truncated).id)')
+  [ "$small" = "$tall" ] || fail "${sample##*/} has other texts cut when it is shrunk"
 done
+# Too tall only by its padding: that gives way, and the view keeps its size.
+root=$(frames "$samples/dashboard-full" 1280x720 '.[0] | [.width, .height] | map(round)')
+[ "$root" = '[680,720]' ] || fail "dashboard-full is shrunk before its padding is used up: $root"
 
 echo "== start"
 start one
