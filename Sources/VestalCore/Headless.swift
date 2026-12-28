@@ -45,7 +45,7 @@ public struct HeadlessPlatform {
     public var stats: (@MainActor () -> SystemStatsSample)?
     /// The default output, for `audio` actions; nil ignores them.
     public var audio: AudioProvider?
-    /// Says that a phase of the timer is over.
+    /// Says that a phase of the timer is over, or that an event starts soon.
     public var notify: Notifier
 
     public init(

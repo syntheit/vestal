@@ -38,7 +38,7 @@ enum MacPlatform {
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "timer", content: content, trigger: nil))
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: title, content: content, trigger: nil))
         }
     }
 }

@@ -14,6 +14,7 @@ public final class ResidentApp {
     private let server: IPCServer
     /// The resident keeps its surface weakly.
     private let surface: ResidentSurface
+    private let reminder: CalendarReminder
     private var signals: [SignalWatch] = []
 
     /// The config, with what `vestal check-config` says about it in the log.
@@ -35,6 +36,7 @@ public final class ResidentApp {
         runtime = AppRuntime(config: loaded.config, fetcher: LiveFetcher(platform: platform.sources), cache: cache)
         cache.removeLeftovers(of: loaded)
         TimerStore.shared.keep(in: cache.directory + "/state/timer.json", notify: platform.notify)
+        reminder = CalendarReminder(runtime: runtime, file: cache.directory + "/state/reminders.json", notify: platform.notify)
         resident = Resident(loaded: loaded, runtime: runtime, surface: surface,
                             hotkeys: hotkeys, gestures: gestures, watcher: platform.watcher?(), stats: platform.stats,
                             actions: RenderActionRunner(media: platform.sources.media, audio: platform.audio))
