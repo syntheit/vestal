@@ -261,3 +261,4 @@
 - `focusTimer`: a desktop notification says when a focus round or a break is over, also while the dashboard is hidden, through `notify-send` (libnotify) on Linux and the system's own on macOS, which asks for permission the first time. `"notify": false` on the `timer` source turns it off. The Home Manager module puts `notify-send` on the daemon's `PATH`.
 - A running or paused timer goes on after vestal restarts, for example when a rebuild changes the package. It used to start over.
 - `"remind": "5m"` on a `calendar` source sends a desktop notification that long before each timed event, once per event and start time, also while the dashboard is hidden. Off by default.
+- An action takes `confirm`, a question: `{"run": ["docker", "restart", "{{ .Names }}"], "confirm": "Restart {{ .Names }}?"}` shows it with what will run, and `enter` or a click on Yes does exactly that. The docker recipe asks before it restarts a container.

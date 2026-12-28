@@ -18,7 +18,8 @@ final class ViewsKeysActionsTests: XCTestCase {
             "f": { "type": "http", "url": "https://f.example", "refresh": "1h", "when": "visible" }
           },
           "keys": { "c": { "copy": "hello {{ $view }}" }, "o": { "open": "https://example.com/{{ $view }}" },
-                    "g": { "refresh": "*" }, "d": { "open": "-x" } },
+                    "g": { "refresh": "*" }, "d": { "open": "-x" },
+                    "r": { "run": ["toggle", "{{ $sources.t.on }}"], "confirm": "Sure?" } },
           "widgets": {
             "play": { "type": "text", "source": "m", "text": "{{ .state }}", "key": "x", "action": { "media": "playPause" } },
             "mute": { "type": "text", "source": "sys", "text": "{{ .audio.muted }}", "key": "u", "action": { "audio": "toggleMute" } },
@@ -687,6 +688,9 @@ final class ViewsKeysActionsTests: XCTestCase {
         await waitUntil("the containers") { texts().contains("Up 3 days") }
         XCTAssertEqual(texts(), ["CONTAINERS (2 RUNNING)", "db", "postgres", "Up 2 days", "web", "caddy", "Up 3 days"])
         h.engine.invoke(id: "main/docker/1/@b2")
+        await waitUntil("the question") { h.engine.snapshot?.popup?.node.allTexts.first == "Restart web?" }
+        XCTAssertEqual(h.commands, [])
+        h.engine.key("enter")
         await waitUntil("restarting") { texts().contains("Restarting") }
         XCTAssertEqual(h.commands, [["docker", "restart", "web"]])
         XCTAssertEqual(texts(), ["CONTAINERS (1 RUNNING)", "db", "postgres", "Up 2 days", "web", "caddy", "Restarting"])
@@ -929,6 +933,8 @@ final class ViewsKeysActionsTests: XCTestCase {
         XCTAssertEqual(out.status, 0)
         XCTAssertTrue(out.stdout.contains("binding: widget main/flag"), out.stdout)
         XCTAssertTrue(out.stdout.contains(#"does: run ["toggle","true"], timeout 30s, optimistic update of t, then refresh t"#), out.stdout)
+        out = press(["r"])
+        XCTAssertTrue(out.stdout.contains(#"does: ask "Sure?", and on enter run toggle true"#), out.stdout)
         out = press(["2"])
         XCTAssertTrue(out.stdout.contains("binding: view-key"), out.stdout)
         XCTAssertTrue(out.stdout.contains("does: show view focus"), out.stdout)

@@ -291,7 +291,7 @@ Color by threshold: `"color": {"steps": [[0, "good"], [70, "warn"], [90, "bad"]]
 
 Icons: Phosphor names (`vestal icons battery`), `"weight": "fill"` for solid.
 
-Actions (`vestal docs actions`): `{"open": "{{ .url }}"}`, `{"run": ["cmd", "arg"]}`, `{"copy": "…"}`, `{"refresh": "prs"}`, `{"view": "focus"}`, `{"popup": {…}}`, `{"media": "playPause"}`, `{"audio": "toggleMute"}`.
+Actions (`vestal docs actions`): `{"open": "{{ .url }}"}`, `{"run": ["cmd", "arg"]}`, `{"copy": "…"}`, `{"refresh": "prs"}`, `{"view": "focus"}`, `{"popup": {…}}`, `{"media": "playPause"}`, `{"audio": "toggleMute"}`. With `"confirm": "Restart {{ .Names }}?"` beside it, an action asks first.
 
 Common mistakes:
 
@@ -779,7 +779,7 @@ User: *"Make CPU, RAM and disk bars with their own warning levels and a note und
 
 ### Recipe `docker`: containers from a command, restarted by a click
 
-User: *"List my Docker containers; clicking one restarts it."*
+User: *"List my Docker containers; clicking one restarts it, but ask first."*
 
 ```json
 {
@@ -814,6 +814,7 @@ User: *"List my Docker containers; clicking one restarts it."*
             "width": "fill",
             "action": {
               "run": ["docker", "restart", "{{ .Names }}"],
+              "confirm": "Restart {{ .Names }}?",
               "timeout": "60s",
               "optimistic": "$data | map(if .ID == $item.ID then . + {State: \"restarting\", Status: \"Restarting\"} else . end)"
             },
@@ -834,7 +835,8 @@ User: *"List my Docker containers; clicking one restarts it."*
 
 - `docker ps --format json` prints one JSON object per line: `parse: "lines"` then `transform: "map(fromjson)"`. The source is `visible`: docker is only asked while the dashboard is shown.
 - The row's `run` action restarts the container without a shell. `optimistic` shows it as restarting at once (it replaces the source's data until the next fetch), and the source is fetched again when `docker restart` exits.
-- Tell the user: a click restarts a container (there is no confirmation); `docker` must be on the daemon's PATH.
+- `confirm` asks first, with the command under the question; `enter` or a click on Yes runs it, `escape` drops it.
+- Tell the user: a click on a container asks whether to restart it; `docker` must be on the daemon's PATH.
 - To only watch them, with state, CPU and memory, use the `containers` preset (`vestal docs presets`): `{"type": "containers"}`.
 
 ### Recipe `ai-usage`: Claude and Codex plan usage

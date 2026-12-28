@@ -53,6 +53,18 @@ Every action also takes `hide` (a boolean) to override that default: `{"open": "
 }
 ```
 
+Give an action that is hard to undo a `confirm`, a text, and it asks first:
+
+```json
+{
+  "type": "text",
+  "text": "{{ .Names }}",
+  "action": { "run": ["docker", "restart", "{{ .Names }}"], "confirm": "Restart {{ .Names }}?" }
+}
+```
+
+The question opens as a popup, in place of an open one, with what will run under it: `run docker restart web`. `enter` or a click on Yes does exactly that, also when the row has changed or gone since; only `optimistic` works on the source's data as it is by then. `escape` drops it, and so does whatever closes a popup: another popup, a change of page, the dashboard hiding, a reload of the config. In a list of actions, those before the one with `confirm` run at once, and those after it wait for the answer too. A held key never answers. Use it for one action at a time: a second `confirm` further on in the list asks again.
+
 A `run` that toggles something and shows it at once (the privacy toggle of the `systemBar` preset works this way):
 
 ```json
@@ -86,7 +98,7 @@ A key that is held down runs its action once. Only moving through the pages, `vi
 }
 ```
 
-Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).
+Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and questions, and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).
 
 """#,
         "agents": #"""
@@ -383,7 +395,7 @@ Color by threshold: `"color": {"steps": [[0, "good"], [70, "warn"], [90, "bad"]]
 
 Icons: Phosphor names (`vestal icons battery`), `"weight": "fill"` for solid.
 
-Actions (`vestal docs actions`): `{"open": "{{ .url }}"}`, `{"run": ["cmd", "arg"]}`, `{"copy": "…"}`, `{"refresh": "prs"}`, `{"view": "focus"}`, `{"popup": {…}}`, `{"media": "playPause"}`, `{"audio": "toggleMute"}`.
+Actions (`vestal docs actions`): `{"open": "{{ .url }}"}`, `{"run": ["cmd", "arg"]}`, `{"copy": "…"}`, `{"refresh": "prs"}`, `{"view": "focus"}`, `{"popup": {…}}`, `{"media": "playPause"}`, `{"audio": "toggleMute"}`. With `"confirm": "Restart {{ .Names }}?"` beside it, an action asks first.
 
 Common mistakes:
 
@@ -871,7 +883,7 @@ User: *"Make CPU, RAM and disk bars with their own warning levels and a note und
 
 ### Recipe `docker`: containers from a command, restarted by a click
 
-User: *"List my Docker containers; clicking one restarts it."*
+User: *"List my Docker containers; clicking one restarts it, but ask first."*
 
 ```json
 {
@@ -906,6 +918,7 @@ User: *"List my Docker containers; clicking one restarts it."*
             "width": "fill",
             "action": {
               "run": ["docker", "restart", "{{ .Names }}"],
+              "confirm": "Restart {{ .Names }}?",
               "timeout": "60s",
               "optimistic": "$data | map(if .ID == $item.ID then . + {State: \"restarting\", Status: \"Restarting\"} else . end)"
             },
@@ -926,7 +939,8 @@ User: *"List my Docker containers; clicking one restarts it."*
 
 - `docker ps --format json` prints one JSON object per line: `parse: "lines"` then `transform: "map(fromjson)"`. The source is `visible`: docker is only asked while the dashboard is shown.
 - The row's `run` action restarts the container without a shell. `optimistic` shows it as restarting at once (it replaces the source's data until the next fetch), and the source is fetched again when `docker restart` exits.
-- Tell the user: a click restarts a container (there is no confirmation); `docker` must be on the daemon's PATH.
+- `confirm` asks first, with the command under the question; `enter` or a click on Yes runs it, `escape` drops it.
+- Tell the user: a click on a container asks whether to restart it; `docker` must be on the daemon's PATH.
 - To only watch them, with state, CPU and memory, use the `containers` preset (`vestal docs presets`): `{"type": "containers"}`.
 
 ### Recipe `ai-usage`: Claude and Codex plan usage
