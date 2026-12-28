@@ -92,14 +92,47 @@
           "examples": [
             ".cpu.percent"
           ],
-          "type": [
-            "string",
-            "null"
-          ],
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         }
       },
+      "type": "object"
+    },
+    "city": {
+      "additionalProperties": false,
+      "description": "A city of worldClocks.",
+      "properties": {
+        "label": {
+          "description": "Shown over the time.",
+          "examples": [
+            "London"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "tz": {
+          "description": "An IANA time zone; one that isn't known is skipped.",
+          "examples": [
+            "Europe/London"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "zone": {
+          "description": "The older name of tz.",
+          "examples": [
+            "Europe/London"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        }
+      },
+      "required": [
+        "label"
+      ],
       "type": "object"
     },
     "computed": {
@@ -121,6 +154,53 @@
       ],
       "type": "object"
     },
+    "countdown": {
+      "additionalProperties": false,
+      "description": "A date of countdowns.",
+      "properties": {
+        "color": {
+          "description": "Default: warn within 14 days, accent within 60, else subtle.",
+          "examples": [
+            "accent"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "date": {
+          "description": "The day.",
+          "examples": [
+            "2026-12-24"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "since": {
+          "description": "A bar shows how much of the time from this day has passed.",
+          "examples": [
+            "2026-09-01"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "title": {
+          "description": "What happens then.",
+          "examples": [
+            "Launch"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        }
+      },
+      "required": [
+        "title",
+        "date"
+      ],
+      "type": "object"
+    },
     "duration": {
       "description": "A whole number above zero and a unit: s, m, h or d.",
       "examples": [
@@ -131,6 +211,146 @@
       ],
       "pattern": "^[ \\t]*\\+?0*[1-9][0-9]*[smhd][ \\t]*$",
       "type": "string"
+    },
+    "entity": {
+      "additionalProperties": false,
+      "description": "An entity of homeAssistant.",
+      "properties": {
+        "attribute": {
+          "description": "An attribute to show on the second line.",
+          "examples": [
+            "current_temperature"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "attributeLabel": {
+          "description": "After the attribute and its unit.",
+          "examples": [
+            "inside"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "attributeUnit": {
+          "description": "After the attribute.",
+          "examples": [
+            "°"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "color": {
+          "description": "The state's color, whatever it is.",
+          "examples": [
+            "accent"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "colors": {
+          "additionalProperties": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": "State or word to color, before stateColors.",
+          "examples": [
+            {
+              "on": "warn"
+            }
+          ],
+          "type": "object",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "icon": {
+          "description": "Default: by its device class.",
+          "examples": [
+            "lightning"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "id": {
+          "description": "The entity's id.",
+          "examples": [
+            "sensor.power"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "label": {
+          "description": "Default: its friendly name.",
+          "examples": [
+            "Power"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "precision": {
+          "default": 1,
+          "description": "Decimals of a number.",
+          "examples": [
+            0
+          ],
+          "type": "number",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "since": {
+          "description": "The second line says since when it has this state.",
+          "examples": [
+            true
+          ],
+          "type": "boolean",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "thresholds": {
+          "description": "[threshold, color] pairs for a number.",
+          "examples": [
+            [
+              [
+                0,
+                "good"
+              ],
+              [
+                26,
+                "warn"
+              ]
+            ]
+          ],
+          "items": {
+            "items": {},
+            "type": "array"
+          },
+          "type": "array",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        },
+        "unit": {
+          "description": "Default: its unit of measurement.",
+          "examples": [
+            "W"
+          ],
+          "type": "string",
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.4"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
     },
     "fonts": {
       "additionalProperties": false,
@@ -466,7 +686,10 @@
           "examples": [
             "$q != null"
           ],
-          "type": "string",
+          "type": [
+            "boolean",
+            "string"
+          ],
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
         }
@@ -480,6 +703,18 @@
       "additionalProperties": false,
       "description": "A platform block: any top-level key except platform.",
       "properties": {
+        "$schema": {
+          "description": "For editors: the JSON Schema of this file, such as one that `vestal schema --out` wrote. vestal ignores it.",
+          "examples": [
+            "./vestal.schema.json"
+          ],
+          "type": [
+            "string",
+            "null"
+          ],
+          "x-vestal-kind": "literal",
+          "x-vestal-since": "0.6"
+        },
         "defaultView": {
           "default": "main",
           "description": "The view show and toggle open.",
@@ -1449,6 +1684,8 @@
           "examples": [
             38.72
           ],
+          "maximum": 90,
+          "minimum": -90,
           "type": [
             "number",
             "null"
@@ -1461,6 +1698,8 @@
           "examples": [
             -9.14
           ],
+          "maximum": 180,
+          "minimum": -180,
           "type": [
             "number",
             "null"
@@ -1568,6 +1807,20 @@
           "x-vestal-since": "0.4"
         },
         "caldav": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are discovered (RFC 4791, /.well-known/caldav). user:password@ in the URL is sent as Basic authentication. Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name.",
           "examples": [
             [
@@ -1638,6 +1891,20 @@
           "x-vestal-since": "0.4"
         },
         "ics": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out.",
           "examples": [
             [
@@ -1698,6 +1965,11 @@
           "description": "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, and adds to ics and caldav when set.",
           "examples": [
             true
+          ],
+          "type": [
+            "boolean",
+            "string",
+            "null"
           ],
           "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
@@ -1829,11 +2101,6 @@
           "examples": [
             8000000
           ],
-          "minimum": 1,
-          "type": [
-            "integer",
-            "null"
-          ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
@@ -1886,10 +2153,6 @@
           "examples": [
             "~/.claude/projects"
           ],
-          "type": [
-            "string",
-            "null"
-          ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
@@ -1938,11 +2201,6 @@
           "description": "Ignored (it was a guessed weekly token limit).",
           "examples": [
             95000000
-          ],
-          "minimum": 1,
-          "type": [
-            "integer",
-            "null"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
@@ -4163,6 +4421,20 @@
       "description": "Fetches a URL.",
       "properties": {
         "also": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "More http(s) URLs fetched together with url, with the same method, headers and body. The data is then a list of the answers, url's first, in order; if any fails, the fetch fails. For APIs that spread what one widget needs over two endpoints (join them with transform).",
           "examples": [
             [
@@ -4595,6 +4867,20 @@
           "x-vestal-since": "0.4"
         },
         "player": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "default": [
             "auto"
           ],
@@ -4862,6 +5148,20 @@
       },
       "properties": {
         "also": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "More http(s) URLs fetched together with url, with the same method, headers and body. The data is then a list of the answers, url's first, in order; if any fails, the fetch fails. For APIs that spread what one widget needs over two endpoints (join them with transform).",
           "examples": [
             [
@@ -4970,6 +5270,20 @@
           "x-vestal-since": "0.4"
         },
         "caldav": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are discovered (RFC 4791, /.well-known/caldav). user:password@ in the URL is sent as Basic authentication. Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name.",
           "examples": [
             [
@@ -5107,11 +5421,6 @@
           "examples": [
             8000000
           ],
-          "minimum": 1,
-          "type": [
-            "integer",
-            "null"
-          ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
@@ -5192,6 +5501,20 @@
           "x-vestal-since": "0.4"
         },
         "ics": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out.",
           "examples": [
             [
@@ -5260,6 +5583,8 @@
           "examples": [
             38.72
           ],
+          "maximum": 90,
+          "minimum": -90,
           "type": [
             "number",
             "null"
@@ -5288,6 +5613,8 @@
           "examples": [
             -9.14
           ],
+          "maximum": 180,
+          "minimum": -180,
           "type": [
             "number",
             "null"
@@ -5364,10 +5691,6 @@
           "examples": [
             "~/.claude/projects"
           ],
-          "type": [
-            "string",
-            "null"
-          ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
@@ -5385,6 +5708,20 @@
           "x-vestal-since": "0.4"
         },
         "player": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "A player name, or a list (the first running one wins), or auto: an AppleScript application on macOS (auto: Spotify, then Music), an MPRIS player through playerctl on Linux (auto: the first playing one).",
           "examples": [
             "Spotify",
@@ -5527,6 +5864,11 @@
           "examples": [
             true
           ],
+          "type": [
+            "boolean",
+            "string",
+            "null"
+          ],
           "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
         },
@@ -5594,11 +5936,6 @@
           "description": "Ignored (it was a guessed weekly token limit).",
           "examples": [
             95000000
-          ],
-          "minimum": 1,
-          "type": [
-            "integer",
-            "null"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
@@ -7207,6 +7544,8 @@
           "examples": [
             0.5
           ],
+          "maximum": 1,
+          "minimum": 0.1,
           "type": [
             "number",
             "null"
@@ -7219,6 +7558,8 @@
           "examples": [
             64
           ],
+          "maximum": 200,
+          "minimum": 0,
           "type": [
             "number",
             "null"
@@ -7269,6 +7610,8 @@
           "examples": [
             0.8
           ],
+          "maximum": 1,
+          "minimum": 0,
           "type": [
             "number",
             "null"
@@ -8394,7 +8737,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -8831,7 +9174,13 @@
               "codex"
             ]
           ],
-          "items": {},
+          "items": {
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
           "type": [
             "array",
             "null"
@@ -8955,7 +9304,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -9473,7 +9822,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -9965,7 +10314,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -10350,7 +10699,13 @@
               "codex"
             ]
           ],
-          "items": {},
+          "items": {
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
           "type": [
             "array",
             "null"
@@ -10474,7 +10829,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -10966,7 +11321,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -11639,7 +11994,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -12178,7 +12533,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -12683,7 +13038,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -13338,7 +13693,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -13818,7 +14173,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -14332,7 +14687,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -14816,7 +15171,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -14953,11 +15308,6 @@
           "description": "Ignored (it was a guessed 5-hour token limit).",
           "examples": [
             8000000
-          ],
-          "minimum": 1,
-          "type": [
-            "integer",
-            "null"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
@@ -15169,10 +15519,6 @@
           "examples": [
             "~/.claude/projects"
           ],
-          "type": [
-            "string",
-            "null"
-          ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
@@ -15316,16 +15662,11 @@
           "examples": [
             95000000
           ],
-          "minimum": 1,
-          "type": [
-            "integer",
-            "null"
-          ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -15934,7 +16275,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -16525,7 +16866,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -17066,7 +17407,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -17603,7 +17944,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -18084,7 +18425,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -18661,7 +19002,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -19201,7 +19542,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -19383,7 +19724,9 @@
           "examples": [
             []
           ],
-          "items": {},
+          "items": {
+            "$ref": "#/$defs/countdown"
+          },
           "type": [
             "array",
             "null"
@@ -19699,7 +20042,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -20179,7 +20522,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -20705,7 +21048,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -21242,7 +21585,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -21722,7 +22065,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -22243,7 +22586,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -22821,7 +23164,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -23398,7 +23741,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -23939,7 +24282,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -24432,7 +24775,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -25174,7 +25517,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -25709,7 +26052,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -26264,7 +26607,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -26342,7 +26685,9 @@
           "examples": [
             []
           ],
-          "items": {},
+          "items": {
+            "type": "string"
+          },
           "type": [
             "array",
             "null"
@@ -26791,7 +27136,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -27430,7 +27775,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -27581,7 +27926,16 @@
           "examples": [
             []
           ],
-          "items": {},
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/entity"
+              }
+            ]
+          },
           "type": [
             "array",
             "null"
@@ -27994,7 +28348,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -28486,7 +28840,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -29025,7 +29379,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -29520,7 +29874,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -30083,7 +30437,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -30574,7 +30928,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -31236,7 +31590,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -31786,7 +32140,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -32300,7 +32654,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -32767,7 +33121,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -33289,7 +33643,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -33777,7 +34131,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -34296,7 +34650,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -34822,7 +35176,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -34928,7 +35282,9 @@
           "examples": [
             []
           ],
-          "items": {},
+          "items": {
+            "type": "string"
+          },
           "type": [
             "array",
             "null"
@@ -35204,7 +35560,9 @@
               }
             ]
           ],
-          "items": {},
+          "items": {
+            "$ref": "#/$defs/city"
+          },
           "type": [
             "array",
             "null"
@@ -35567,7 +35925,16 @@
           "examples": [
             []
           ],
-          "items": {},
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/entity"
+              }
+            ]
+          },
           "type": [
             "array",
             "null"
@@ -35690,11 +36057,6 @@
           "description": "Ignored (it was a guessed 5-hour token limit).",
           "examples": [
             8000000
-          ],
-          "minimum": 1,
-          "type": [
-            "integer",
-            "null"
           ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
@@ -36031,7 +36393,9 @@
           "examples": [
             []
           ],
-          "items": {},
+          "items": {
+            "$ref": "#/$defs/countdown"
+          },
           "type": [
             "array",
             "null"
@@ -36672,10 +37036,6 @@
           "examples": [
             "~/.claude/projects"
           ],
-          "type": [
-            "string",
-            "null"
-          ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
@@ -37103,7 +37463,13 @@
               "codex"
             ]
           ],
-          "items": {},
+          "items": {
+            "enum": [
+              "claude",
+              "codex"
+            ],
+            "type": "string"
+          },
           "type": [
             "array",
             "null"
@@ -37833,11 +38199,6 @@
           "examples": [
             95000000
           ],
-          "minimum": 1,
-          "type": [
-            "integer",
-            "null"
-          ],
           "x-vestal-kind": "literal",
           "x-vestal-since": "0.3"
         },
@@ -37877,7 +38238,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -38428,7 +38789,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -39189,7 +39550,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -39716,7 +40077,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -40266,7 +40627,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -40767,7 +41128,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -41246,7 +41607,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -41863,7 +42224,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -42432,7 +42793,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -42992,7 +43353,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -43600,7 +43961,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -44080,7 +44441,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -44597,7 +44958,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -45174,7 +45535,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -45682,7 +46043,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -46323,7 +46684,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -46850,7 +47211,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -47685,7 +48046,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -48236,7 +48597,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -48789,7 +49150,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -49315,7 +49676,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -49799,7 +50160,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -50296,7 +50657,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -50822,7 +51183,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -51337,7 +51698,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -51490,7 +51851,9 @@
               }
             ]
           ],
-          "items": {},
+          "items": {
+            "$ref": "#/$defs/city"
+          },
           "type": [
             "array",
             "null"
@@ -51882,7 +52245,7 @@
           "x-vestal-since": "0.4"
         },
         "when": {
-          "description": "Hidden when it yields false or null. A hidden widget takes no space.",
+          "description": "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space.",
           "examples": [
             ".battery != null"
           ],
@@ -51970,6 +52333,18 @@
   "additionalProperties": false,
   "description": "A vestal config file. Every key is optional: the file is merged over the built-in defaults.",
   "properties": {
+    "$schema": {
+      "description": "For editors: the JSON Schema of this file, such as one that `vestal schema --out` wrote. vestal ignores it.",
+      "examples": [
+        "./vestal.schema.json"
+      ],
+      "type": [
+        "string",
+        "null"
+      ],
+      "x-vestal-kind": "literal",
+      "x-vestal-since": "0.6"
+    },
     "defaultView": {
       "default": "main",
       "description": "The view show and toggle open.",

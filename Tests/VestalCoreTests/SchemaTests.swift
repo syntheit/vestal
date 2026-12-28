@@ -35,7 +35,7 @@ final class SchemaTests: XCTestCase {
             "claudeUsage": ["path", "fiveHourLimit", "weeklyLimit"],
         ])
         XCTAssertEqual(OriginalWidgets.aliases, ["spotify": "media"])
-        XCTAssertEqual(SchemaRegistry.topLevel.keyNames, ["version", "hotkey", "gesture", "theme", "sources", "widgets", "views", "secrets",
+        XCTAssertEqual(SchemaRegistry.topLevel.keyNames, ["$schema", "version", "hotkey", "gesture", "theme", "sources", "widgets", "views", "secrets",
                                                          "defaultView", "pages", "keys", "templates", "functions", "platform"])
         XCTAssertEqual(SchemaRegistry.shape("history").keyNames, ["value", "size", "every"])
         XCTAssertEqual(SchemaRegistry.shape("secret").keyNames, ["file", "env", "command"])
@@ -95,7 +95,7 @@ final class SchemaTests: XCTestCase {
         for (name, key) in all {
             XCTAssertFalse(key.description.isEmpty, name)
             XCTAssertFalse(key.examples.isEmpty, name)
-            XCTAssertTrue(["0.3", "0.4"].contains(key.since), name)
+            XCTAssertTrue(["0.3", "0.4", "0.6"].contains(key.since), name)
             if case .map(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
             if case .shape(let shape) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
             if case .list(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
@@ -165,7 +165,7 @@ final class SchemaTests: XCTestCase {
                 XCTAssertNotNil(p["examples"], "\(place).\(name)")
                 XCTAssertNotNil(p["x-vestal-kind"], "\(place).\(name)")
                 // v0.3 keys, and the v0.4 ones of the data layer.
-                XCTAssertTrue([.string("0.3"), .string("0.4")].contains(p["x-vestal-since"]), "\(place).\(name)")
+                XCTAssertTrue([.string("0.3"), .string("0.4"), .string("0.6")].contains(p["x-vestal-since"]), "\(place).\(name)")
             }
         }
         check(schema["properties"], "top")

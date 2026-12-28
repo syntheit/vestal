@@ -22,7 +22,7 @@ extension SchemaRegistry {
         SchemaKey("vars", .map(.string), kind: .expr, since: "0.4", examples: [.object(["b": .string("find({casa: \"blue\"})")])],
                   "Binds $name for this subtree; a var may use the others it names."),
         SchemaKey("when", .any, kind: .expr, since: "0.4", examples: [.string(".battery != null")],
-                  "Hidden when it yields false or null. A hidden widget takes no space."),
+                  "Hidden when it yields false or null, or is a plain false. A hidden widget takes no space."),
         SchemaKey("loading", .any, default: .string("hide"), since: "0.4", examples: [.string("show")],
                   "While this widget's own source has never produced data: hide, show (with . = null), or a widget to draw instead."),
         SchemaKey("style", .shape("style"), since: "0.4", examples: [.object(["size": .int(12), "color": .string("subtle")])],
@@ -377,6 +377,17 @@ extension SchemaRegistry {
             }
     }
 
+    /// What a built-in template takes where its parameter's type says too little.
+    static let parameterTypes: [String: SchemaType] = [
+        "aiPlan.show": .list(.oneOf(["claude", "codex"])),
+        "aiUsage.show": .list(.oneOf(["claude", "codex"])),
+        "countdowns.items": .list(.shape("countdown")),
+        "diskBreakdown.usage": .sourceName,
+        "headlines.also": .list(.sourceName),
+        "homeAssistant.entities": .list(.nameOrShape([], "entity")),
+        "worldClocks.cities": .list(.shape("city")),
+    ]
+
     /// A template's parameters as schema keys.
     public static func templateKeys(_ template: TemplateDefinition) -> [SchemaKey] {
         template.params.keys.sorted().map { name in
@@ -384,6 +395,8 @@ extension SchemaRegistry {
             let type: SchemaType
             var kind = SchemaKind.literal
             switch param.type {
+            case _ where template.builtin && parameterTypes["\(template.name).\(name)"] != nil:
+                type = parameterTypes["\(template.name).\(name)"]!
             case "string": type = .string
             case "number": type = .number
             case "integer": type = .integer(minimum: nil)
@@ -485,9 +498,35 @@ extension SchemaRegistry {
             colorKey("color", nil, "The value's color."),
             key("source", .string, .string("rates"), "A source for this item."),
             key("vars", .map(.string), kind: .expr, .object(["q": .string("find({casa: \"blue\"})")]), "Bindings for this item."),
-            key("when", .string, kind: .expr, .string("$q != null"), "Skips the item when false or null."),
+            key("when", .booleanOrString, kind: .expr, .string("$q != null"), "Skips the item when false or null."),
             key("action", .any, .object(["copy": .string("{{ .rates.BRL }}")]), "An action on click."),
             key("key", .string, .string("b"), "A key that runs action."),
+        ]),
+        SchemaShape("city", "A city of worldClocks.", keys: [
+            key("label", .string, required: true, .string("London"), "Shown over the time."),
+            key("tz", .string, .string("Europe/London"), "An IANA time zone; one that isn't known is skipped."),
+            key("zone", .string, .string("Europe/London"), "The older name of tz."),
+        ]),
+        SchemaShape("countdown", "A date of countdowns.", keys: [
+            key("title", .string, required: true, .string("Launch"), "What happens then."),
+            key("date", .string, required: true, .string("2026-12-24"), "The day."),
+            key("since", .string, .string("2026-09-01"), "A bar shows how much of the time from this day has passed."),
+            key("color", .string, .string("accent"), "Default: warn within 14 days, accent within 60, else subtle."),
+        ]),
+        SchemaShape("entity", "An entity of homeAssistant.", keys: [
+            key("id", .string, required: true, .string("sensor.power"), "The entity's id."),
+            key("label", .string, .string("Power"), "Default: its friendly name."),
+            key("icon", .string, .string("lightning"), "Default: by its device class."),
+            key("attribute", .string, .string("current_temperature"), "An attribute to show on the second line."),
+            key("attributeUnit", .string, .string("°"), "After the attribute."),
+            key("attributeLabel", .string, .string("inside"), "After the attribute and its unit."),
+            key("since", .boolean, .bool(true), "The second line says since when it has this state."),
+            key("precision", .number, default: .int(1), .int(0), "Decimals of a number."),
+            key("unit", .string, .string("W"), "Default: its unit of measurement."),
+            key("thresholds", .list(.list(.any)), .array([.array([.int(0), .string("good")]), .array([.int(26), .string("warn")])]),
+                "[threshold, color] pairs for a number."),
+            key("colors", .map(.string), .object(["on": .string("warn")]), "State or word to color, before stateColors."),
+            key("color", .string, .string("accent"), "The state's color, whatever it is."),
         ]),
         SchemaShape("sparkHistory", "A sparkline's own history on its source.", keys: [
             key("size", .integer(minimum: 1, maximum: HistorySpec.maxSize), default: .int(HistorySpec.defaultSize), .int(288), "Samples kept."),

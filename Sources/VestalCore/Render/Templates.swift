@@ -316,12 +316,6 @@ public struct TemplateRegistry: Equatable, Sendable {
                                               severity: .error))
                 continue
             }
-            for (param, spec) in definition.params where !TemplateParam.types.contains(spec.type) {
-                problems.append(ConfigWarning(kind: .invalidValue, path: "\(path).params.\(param).type",
-                                              message: "unknown parameter type \"\(spec.type)\"",
-                                              severity: .error,
-                                              suggestions: DidYouMean.suggestions(for: spec.type, among: Array(TemplateParam.types))))
-            }
             // Only data parameters are bound as variables.
             for param in definition.params.keys.sorted()
             where ExprEnvironment.reservedVariables.contains(param) && definition.params[param]!.isData {
