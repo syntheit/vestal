@@ -10,16 +10,14 @@ import Foundation
 // from data, and nothing is sent.
 //
 // Each hole is evaluated once. At the click those that read data are, and
-// their values stay literal text beside the holes over `$secrets` and `$env`,
-// which wait until it is sent (`SecretStore.send`).
+// their values become holes over a constant beside those over `$secrets` and
+// `$env`, which wait until it is sent (`SecretStore.send`).
 
 public struct RequestAction: Equatable, Sendable {
     static let methods = ["POST", "PUT", "PATCH", "DELETE", "GET"]
 
-    /// The request, its texts as written and its address filled in.
+    /// The request with the data in it, each value as a hole over a constant.
     let source: SourceConfig
-    /// Each of those texts with the data in it.
-    let texts: [String: TextTemplate]
 
     /// `value` evaluates a hole in the scope of the click; nil for one that
     /// waits for the secrets.
@@ -30,23 +28,24 @@ public struct RequestAction: Equatable, Sendable {
         }
         let address = try Self.address(source.url ?? "", value: value)
         source.url = nil
-        var texts: [String: TextTemplate] = [:]
-        _ = try source.mapLoadTimeText { text in
-            texts[text] = TextTemplate(parts: try Self.template(text).parts.map { part in
-                guard case .hole(let expression, _) = part, let value = try value(expression) else { return part }
-                return .literal(value)
-            })
-            return text
+        source = try source.mapLoadTimeText { text in
+            try Self.template(text).parts.map { part in
+                let filled: String
+                switch part {
+                case .literal(let literal): filled = literal
+                case .hole(let expression, _):
+                    guard let value = try value(expression) else { return "{{ \(expression) }}" }
+                    filled = value
+                }
+                return "{{ \(ComputedValue.constant(.string(filled))) }}"
+            }.joined()
         }
-        for part in (source.headers ?? [:]).values.flatMap({ texts[$0]?.parts ?? [] }) {
-            if case .literal(let text) = part, text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) {
-                throw SourceError("a header can't hold a line break or another control character")
-            }
+        let headers = (source.headers ?? [:]).values.map { Self.shown($0) { _ in "" } }.joined()
+        if headers.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) {
+            throw SourceError("a header can't hold a line break or another control character")
         }
-        source.url = address
-        texts[address] = TextTemplate(parts: [.literal(address)])
+        source.url = TextTemplate.escape(address)
         self.source = source
-        self.texts = texts
     }
 
     /// The action as the source that would send the same request.
@@ -59,17 +58,19 @@ public struct RequestAction: Equatable, Sendable {
             body: members["body"].map(ComputedValue.raw))
     }
 
+    /// A text of `source` with its constants read back, and `hole` for the rest.
+    private static func shown(_ text: String, hole: (String) -> String) -> String {
+        ((try? template(text).parts) ?? []).map { part in
+            guard case .hole(let expression, _) = part else { return "" }
+            guard case .success(.string(let value)) = AnyJSON.parse(Data(expression.utf8)) else { return hole(expression) }
+            return value
+        }.joined()
+    }
+
     /// What is sent where, with the names of the headers and, for a secret,
     /// its hole.
     var summary: String {
-        func text(_ written: String) -> String {
-            (texts[written]?.parts ?? []).map { part in
-                switch part {
-                case .literal(let literal): return literal
-                case .hole(let expression, _): return "{{ \(expression) }}"
-                }
-            }.joined()
-        }
+        func text(_ written: String) -> String { Self.shown(written) { "{{ \($0) }}" } }
         var summary = "\(source.method) \(source.url ?? "")"
         if let body = source.body { summary += " " + (body.stringValue.map(text) ?? body.mapStrings(text).canonicalText()) }
         if let headers = source.headers, !headers.isEmpty { summary += " with headers \(headers.keys.sorted().joined(separator: ", "))" }
@@ -101,7 +102,7 @@ public struct RequestAction: Equatable, Sendable {
             }
             rest.removeFirst()
         }
-        guard let end = originEnd(start), rest.isEmpty || end < start.endIndex else { return nil }
+        guard originEnd(start) != nil else { return nil }
         return rest.reduce(TextTemplate.escape(start)) { text, part in
             switch part {
             case .literal(let literal): return text + TextTemplate.escape(literal)

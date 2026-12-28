@@ -3,14 +3,15 @@ import Foundation
 // MARK: - Secrets and load-time text
 //
 // A source definition's text fields (`url`, `argv[]`, `env.*`, `headers.*`,
-// `path`, `ics[]`, `caldav[]`, `also[]`, and the strings of an http `body`) are evaluated once before the source is fetched, with
-// `$secrets` and `$env` in scope. A secret is
-// read from a file, an environment variable or a command the first time a
-// source asks for it after a (re)load, and again when a server answers HTTP
-// 401 or 403, trimmed of surrounding whitespace, and
-// kept in memory only. Every error a fetch reports is scrubbed of every
-// secret value before it reaches `vestal status`, `vestal sources` or the
-// log.
+// `path`, `ics[]`, `caldav[]`, `also[]`, and the strings of an http `body`)
+// are evaluated once before the source is fetched, with `$secrets` and `$env`
+// in scope. So are the `headers` and the `body` of a `request` action before
+// it is sent. A secret is read from a file, an environment variable or a
+// command the first time a source or an action asks for it after a (re)load,
+// and again when a server answers HTTP 401 or 403, trimmed of surrounding
+// whitespace, and kept in memory only. Every error a fetch or a request
+// reports is scrubbed of every secret value before it reaches `vestal
+// status`, `vestal sources` or the log.
 //
 // A `{{ … }}` hole is any jq expression over `$secrets` and `$env`; a
 // template's parameters were written into the text when the config was
@@ -27,12 +28,11 @@ public enum LoadTimeText {
         text.contains("{{")
     }
 
-    /// The names of the secrets that `source` reads. `texts` has those of its
-    /// texts that are parsed already (`RequestAction`).
-    public static func secretNames(in source: SourceConfig, texts: [String: TextTemplate] = [:]) throws -> Set<String> {
+    /// The names of the secrets that `source` reads.
+    public static func secretNames(in source: SourceConfig) throws -> Set<String> {
         var names = Set<String>()
         _ = try source.mapLoadTimeText { text in
-            for case .hole(_, let compiled) in try parts(of: text, texts) {
+            for case .hole(_, let compiled) in try parts(of: text) {
                 names.formUnion(compiled.references.variables.filter { $0.name == "secrets" }.compactMap(\.path.first))
             }
             return text
@@ -64,10 +64,9 @@ public enum LoadTimeText {
     /// `{{{{` writes a literal `{{`. A hole is any jq expression
     /// over `$secrets` and `$env` (template parameters were filled in when
     /// the config was expanded). A secret missing from `secrets` is an error.
-    public static func evaluate(_ text: String, texts: [String: TextTemplate] = [:], secrets: [String: String],
-                                environment: [String: String]) throws -> String {
+    public static func evaluate(_ text: String, secrets: [String: String], environment: [String: String]) throws -> String {
         var out = ""
-        for part in try parts(of: text, texts) {
+        for part in try parts(of: text) {
             switch part {
             case .literal(let literal):
                 out += literal
@@ -101,16 +100,12 @@ public enum LoadTimeText {
 
     /// `text` split at its holes. Fails on one that reads anything but named
     /// secrets and environment variables.
-    private static func parts(of text: String, _ texts: [String: TextTemplate]) throws -> [Part] {
+    private static func parts(of text: String) throws -> [Part] {
+        guard hasHoles(text) else { return [.literal(text)] }
         let template: TextTemplate
-        if let parsed = texts[text] {
-            template = parsed
-        } else {
-            guard hasHoles(text) else { return [.literal(text)] }
-            switch TextTemplate.parse(text) {
-            case .failure(let error): throw SourceError("\(quoted(text)): \(error.message)")
-            case .success(let parsed): template = parsed
-            }
+        switch TextTemplate.parse(text) {
+        case .failure(let error): throw SourceError("\(quoted(text)): \(error.message)")
+        case .success(let parsed): template = parsed
         }
         return try template.parts.map { part in
             switch part {
@@ -363,12 +358,10 @@ public final class SecretStore: @unchecked Sendable {
         try await send(source) { try await fetcher.fetchResult($0, name: name) }
     }
 
-    /// The same for any `send`. `texts` has those of the source's texts that
-    /// are parsed already.
-    func send(_ source: SourceConfig, texts: [String: TextTemplate] = [:],
-              with send: (SourceConfig) async throws -> FetchResult) async throws -> FetchResult {
+    /// The same for any `send`.
+    func send(_ source: SourceConfig, with send: (SourceConfig) async throws -> FetchResult) async throws -> FetchResult {
         do {
-            var result = try await trying(source, texts, send)
+            var result = try await trying(source, send)
             result.info = result.info.map(scrub)
             return result
         } catch {
@@ -378,12 +371,11 @@ public final class SecretStore: @unchecked Sendable {
         }
     }
 
-    private func trying(_ source: SourceConfig, _ texts: [String: TextTemplate],
-                        _ send: (SourceConfig) async throws -> FetchResult) async throws -> FetchResult {
+    private func trying(_ source: SourceConfig, _ send: (SourceConfig) async throws -> FetchResult) async throws -> FetchResult {
         var sent: [String: String] = [:]
-        for name in try LoadTimeText.secretNames(in: source, texts: texts).sorted() { sent[name] = try await value(name) }
+        for name in try LoadTimeText.secretNames(in: source).sorted() { sent[name] = try await value(name) }
         func filled(with secrets: [String: String]) throws -> SourceConfig {
-            try source.mapLoadTimeText { try LoadTimeText.evaluate($0, texts: texts, secrets: secrets, environment: environment) }
+            try source.mapLoadTimeText { try LoadTimeText.evaluate($0, secrets: secrets, environment: environment) }
         }
         let first: Result<FetchResult, Error>
         do {

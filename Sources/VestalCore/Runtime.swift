@@ -193,7 +193,7 @@ public final class AppRuntime {
 
     /// Sends a `request` action, with the secrets it names. The error holds none.
     func send(_ request: RequestAction) async throws {
-        _ = try await secrets.send(request.source, texts: request.texts) { try await LiveFetcher.send($0) }
+        _ = try await secrets.send(request.source) { try await LiveFetcher.send($0) }
     }
 
     /// Makes `view`'s widgets the readers (the dashboard switched views):

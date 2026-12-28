@@ -49,11 +49,11 @@ final class RequestActionTests: XCTestCase {
         XCTAssertEqual(request.source.method, "PUT")
         XCTAssertEqual(request.source.timeoutSeconds, 5)
         let filled = try request.source.mapLoadTimeText {
-            try LoadTimeText.evaluate($0, texts: request.texts, secrets: ["ha": "S3CRET"], environment: [:])
+            try LoadTimeText.evaluate($0, secrets: ["ha": "S3CRET"], environment: [:])
         }
         XCTAssertEqual(filled.headers, ["X-Name": "{{ $secrets.ha }}", "Authorization": "Bearer S3CRET"])
         XCTAssertEqual(filled.body?.canonicalText(), #"{"list":["{{ $secrets.ha }} S3CRET",7,true],"n":"{{ $secrets.ha }}","text":"{{ .name }}"}"#)
-        XCTAssertEqual(try LoadTimeText.secretNames(in: request.source, texts: request.texts), ["ha"])
+        XCTAssertEqual(try LoadTimeText.secretNames(in: request.source), ["ha"])
     }
 
     func testAValueStaysInItsPlaceInTheAddress() throws {
@@ -169,8 +169,8 @@ final class RequestActionTests: XCTestCase {
             """
         let request = try sent(click(#"{ "popup": { "type": "go", "x": { "expr": "." }, "note": "{{ .t }}" } }"#,
                                      rows: #"[{"t": "{{ $secrets.ha }}", "n": 5, "l": ["{{ 1 }}"]}]"#, extra: extra, press: ["g"]))
-        XCTAssertEqual(try LoadTimeText.secretNames(in: request.source, texts: request.texts), [])
-        let filled = try request.source.mapLoadTimeText { try LoadTimeText.evaluate($0, texts: request.texts, secrets: [:], environment: [:]) }
+        XCTAssertEqual(try LoadTimeText.secretNames(in: request.source), [])
+        let filled = try request.source.mapLoadTimeText { try LoadTimeText.evaluate($0, secrets: [:], environment: [:]) }
         XCTAssertEqual(filled.headers, ["X": "{{ $secrets.ha }}"])
         XCTAssertEqual(filled.body?.canonicalText(), #"{"a":{"l":["{{ 1 }}"],"n":5,"t":"{{ $secrets.ha }}"}}"#)
     }
