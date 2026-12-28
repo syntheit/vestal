@@ -65,7 +65,7 @@
         },
         {
           "type": "text",
-          "text": "{{ $e.start | fmt_time(\"HH:mm\") }}",
+          "text": "{{ $e.start | fmt_clock }}",
           "style": {
             "size": 12,
             "font": "mono",
