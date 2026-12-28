@@ -271,17 +271,17 @@ public enum RenderBench {
         if ProcessInfo.processInfo.environment["PROFILE"] != nil {
             print("profiling"); fflush(stdout)
             let end = CACurrentMediaTime() + 14
-            var n = 0
             while CACurrentMediaTime() < end {
-                store.pagesLive = false
-                store.apply(n % 2 == 0 ? next : snapshot)
+                store.apply(help)
                 flush(window)
-                n += 1
+                idle(until: CACurrentMediaTime() + 0.05)
+                store.apply(snapshot)
+                flush(window)
+                idle(until: CACurrentMediaTime() + 0.35)
             }
-            print("pages: \(n)")
             return
         }
-        let rounds = 5
+        let rounds = 11
         var notes = [String](repeating: "", count: changes.count)
         var times = [[Double]](repeating: [], count: changes.count)
         for _ in 1...rounds {
