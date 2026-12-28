@@ -71,7 +71,7 @@ extension DefaultPresets {
           "type": "stack", "gap": { "density": [18, 10] }, "align": "center",
           "vars": {
             "h12": "$hour12 == true or ($hour12 == \"auto\" and uses_12h)",
-            "secs": "$seconds != false",
+            "secs": "$seconds != false and $seconds != \"none\"",
             "hh": "now | fmt_time(if ($hour12 == true or ($hour12 == \"auto\" and uses_12h)) then \"h\" else \"HH\" end) | if length < 2 then \" \" + . else . end"
           },
           "children": [
