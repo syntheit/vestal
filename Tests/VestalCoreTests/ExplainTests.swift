@@ -122,6 +122,8 @@ final class ExplainTests: XCTestCase {
         let text = RenderCommands.explain(["ok", "--config", config, "--data", dir.path], environment: [:], home: dir.path,
                                           platform: SourcePlatform(), client: notRunning).stdout
         XCTAssertTrue(text.contains("\nvars.longNameOfAVar 41\n"), text)
+        XCTAssertFalse(text.contains("\nwritten"), text)
+        XCTAssertTrue(text.hasSuffix("\n(--json adds the widget as written, its templates expanded.)\n"), text)
     }
 
     func testWhyAWidgetIsNotReached() throws {

@@ -5,7 +5,7 @@
       "description": "A library background with parameters; theme.background takes this or just a name.",
       "properties": {
         "artwork": {
-          "description": "artmesh: an expression over the source giving a picture's path or URL, whose colors the mesh takes. Default .artwork. Without a picture the mesh keeps its default colors.",
+          "description": "artmesh: an expression over the source giving a picture's path or URL, whose colors the mesh takes. Without a picture the mesh keeps its default colors. Default: `.artwork`.",
           "examples": [
             ".artwork"
           ],
@@ -36,7 +36,7 @@
           "x-vestal-kind": "literal"
         },
         "condition": {
-          "description": "weather: clear, rain, snow or storm written as is, or an expression over the source giving one of those, a description in words, or a WMO or wttr.in weather code. Default .current_condition[0].weatherCode.",
+          "description": "weather: clear, rain, snow or storm written as is, or an expression over the source giving one of those, a description in words, or a WMO or wttr.in weather code. Default: `.current_condition[0].weatherCode`.",
           "examples": [
             ".current_condition[0].weatherCode"
           ],
@@ -86,7 +86,7 @@
           "x-vestal-kind": "literal"
         },
         "value": {
-          "description": "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default .cpu.percent.",
+          "description": "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default: `.cpu.percent`.",
           "examples": [
             ".cpu.percent"
           ],
@@ -1233,7 +1233,7 @@
           "x-vestal-kind": "literal"
         },
         "order": {
-          "description": "The views to page through, in order. Default: the views in key order, then by name. A view not listed stays reachable by its key and vestal show, but is not paged to.",
+          "description": "The views to page through, in order. A view not listed stays reachable by its key and vestal show, but is not paged to. Default: the views in key order, then by name.",
           "examples": [
             [
               "main",
@@ -6373,7 +6373,7 @@
       "description": "Palette and background.",
       "properties": {
         "backdrop": {
-          "description": "Linux: self (vestal captures the screen before it shows and blurs it), compositor (a translucent window over the compositor's blur) or none (translucent, no blur). Default: self where the compositor can capture the screen, else compositor. macOS ignores it.",
+          "description": "Linux: self (vestal captures the screen before it shows and blurs it), compositor (a translucent window over the compositor's blur) or none (translucent, no blur). macOS ignores it. Default: self where the compositor can capture the screen, else compositor.",
           "enum": [
             "self",
             "compositor",
@@ -6455,7 +6455,7 @@
           "x-vestal-kind": "literal"
         },
         "blur": {
-          "description": "Linux, backdrop self: the blur's radius in points, 0 to 200. Default 48.",
+          "description": "Linux, backdrop self: the blur's radius in points, 0 to 200. Default: 48.",
           "examples": [
             64
           ],
@@ -6504,7 +6504,7 @@
           "x-vestal-kind": "literal"
         },
         "dim": {
-          "description": "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. Default: 0.5 on Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind.",
+          "description": "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. About 0.75 to 0.85 hides busy windows behind. Default: 0.5 on Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint).",
           "examples": [
             0.8
           ],

@@ -221,14 +221,14 @@ public enum SchemaRegistry {
                       + "solid background. Or a background of the library: mesh, topo, stars, flow, rain, plasma, grain, sky, "
                       + "weather, load, artmesh (`vestal docs styling`), written as a name or as an object with `type` and its parameters."),
             SchemaKey("dim", .numeric(minimum: 0, maximum: 1), examples: [.double(0.8)],
-                      "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. Default: 0.5 on "
-                      + "Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind."),
+                      "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. About 0.75 to 0.85 "
+                      + "hides busy windows behind. Default: 0.5 on Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint)."),
             SchemaKey("backdrop", .oneOf(ThemeConfig.backdrops), examples: [.string("compositor")],
                       "Linux: self (vestal captures the screen before it shows and blurs it), compositor (a translucent "
-                      + "window over the compositor's blur) or none (translucent, no blur). Default: self where the "
-                      + "compositor can capture the screen, else compositor. macOS ignores it."),
+                      + "window over the compositor's blur) or none (translucent, no blur). macOS ignores it. "
+                      + "Default: self where the compositor can capture the screen, else compositor."),
             SchemaKey("blur", .numeric(minimum: 0, maximum: 200), examples: [.int(64)],
-                      "Linux, backdrop self: the blur's radius in points, 0 to 200. Default 48."),
+                      "Linux, backdrop self: the blur's radius in points, 0 to 200. Default: 48."),
             SchemaKey("backgroundFPS", .integer(minimum: 1, maximum: 60), default: .int(Backgrounds.defaultFPS),
                       examples: [.int(20)],
                       "Frames a second of the aurora or a library background. Lower is cheaper."),
@@ -269,18 +269,18 @@ public enum SchemaRegistry {
             SchemaKey("source", .sourceName, examples: [.string("system")],
                       "load, weather, artmesh: the source value, condition and artwork read. Default: system, weather, media."),
             SchemaKey("value", .any, kind: .expr, examples: [.string(".cpu.percent")],
-                      "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default .cpu.percent."),
+                      "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default: `.cpu.percent`."),
             SchemaKey("condition", .string, kind: .expr, examples: [.string(".current_condition[0].weatherCode")],
                       "weather: clear, rain, snow or storm written as is, or an expression over the source giving one of those, "
-                      + "a description in words, or a WMO or wttr.in weather code. Default .current_condition[0].weatherCode."),
+                      + "a description in words, or a WMO or wttr.in weather code. Default: `.current_condition[0].weatherCode`."),
             SchemaKey("artwork", .string, kind: .expr, examples: [.string(".artwork")],
                       "artmesh: an expression over the source giving a picture's path or URL, whose colors the mesh takes. "
-                      + "Default .artwork. Without a picture the mesh keeps its default colors."),
+                      + "Without a picture the mesh keeps its default colors. Default: `.artwork`."),
         ]),
         SchemaShape("pages", "Paging between views. A page is an enabled view; the dots show when there are two or more.", keys: [
             SchemaKey("order", .list(.string), examples: [.array([.string("main"), .string("focus")])],
-                      "The views to page through, in order. Default: the views in key order, then by name. A view not "
-                      + "listed stays reachable by its key and vestal show, but is not paged to."),
+                      "The views to page through, in order. A view not listed stays reachable by its key and vestal show, "
+                      + "but is not paged to. Default: the views in key order, then by name."),
             SchemaKey("transition", .oneOf(PagesConfig.transitions), default: .string("slide"),
                       examples: [.string("fade")],
                       "How a change of page is drawn. With reduced motion on, slide is a short fade."),

@@ -171,6 +171,10 @@ final class DocsTests: XCTestCase {
         XCTAssertTrue(config.contains("\n### Source `hackerNews`\n"), config)
         XCTAssertTrue(config.contains("| `maxEvents` | integer ≥ 1 | `5` | literal |"), config)
         XCTAssertTrue(config.contains("`refresh` (`30m`), `when` (`always`)"), config)
+        XCTAssertTrue(DocsCommand.run(["source/dockerPs"]).stdout.contains("`refresh` (`15s`), `when` (`visible`)"), "a data pack's own")
+        XCTAssertTrue(DocsCommand.run(["source/timer"]).stdout.contains("`cache` (`false`)"))
+        XCTAssertTrue(config.contains("| `blur` | number | 48 | literal |"), config)
+        XCTAssertTrue(config.contains("| `value` | any | `.cpu.percent` | expr |"), config)
         // Every row has the five cells of its header.
         let reference = config.components(separatedBy: "\n## Keys\n").last ?? ""
         for row in reference.split(separator: "\n") where row.hasPrefix("|") {

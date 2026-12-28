@@ -300,7 +300,7 @@ public enum DocsCommand {
         let own = type.keys.filter { !common.contains($0.name) }
         return (own.isEmpty ? "" : keyTable(own) + "\n") + "Also the keys every source takes (`vestal docs sources`): "
             + type.keys.filter { common.contains($0.name) }
-                .map { key in "`\(key.name)`" + (key.defaultValue?.stringValue.map { " (`\($0)`)" } ?? "") }
+                .map { key in "`\(key.name)`" + (key.defaultValue.map { " (`\($0.stringValue ?? $0.canonicalText())`)" } ?? "") }
                 .joined(separator: ", ") + ".\n"
     }
 
@@ -344,16 +344,11 @@ public enum DocsCommand {
     // MARK: Presets
 
     static func presetIndex() -> String {
-        var out = "## Every built-in template\n\n| Name | Kind | Parameters | |\n|---|---|---|---|\n"
+        var out = "## Every built-in template\n\n| Name | Kind | |\n|---|---|---|\n"
         for template in TemplateRegistry.standard.builtins.values.sorted(by: { $0.name < $1.name }) {
-            let params = template.params.keys.sorted().map { name -> String in
-                template.params[name]!.required ? "`\(name)`*" : "`\(name)`"
-            }
-            out += "| `\(template.name)` | \(template.isSource ? "source" : "widget") | "
-                + (params.isEmpty ? "none" : params.joined(separator: ", "))
-                + " | \(template.description ?? "") |\n"
+            out += "| `\(template.name)` | \(template.isSource ? "source" : "widget") | \(template.description ?? "") |\n"
         }
-        return out + "\n`*` required.\n"
+        return out
     }
 
     /// The samples found on this machine (`SampleLibrary.locate`), one line each.
