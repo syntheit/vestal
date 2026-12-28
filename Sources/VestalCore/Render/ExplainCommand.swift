@@ -45,7 +45,7 @@ extension RenderCommands {
         let prepared: Prepared
         switch prepare(options, local: true, environment: environment, home: home, platform: platform, client: client,
                        cache: cache, then: { session, _, _ in
-                           // What `trace` evaluates, wherever the widget is.
+                           // What the widget itself reads, also when the view doesn't have it.
                            let widget = session.model.widgets[target]?.objectValue ?? [:]
                            return TreeReaders.reads(widget.filter { ["source", "input", "vars", "when", "$params", "$template"].contains($0.key) },
                                                     model: session.model)
@@ -74,7 +74,7 @@ extension RenderCommands {
             trace = places.first { drawn($0.id) != nil } ?? places.first
             id = trace?.id
             if places.count > 1 { report["places"] = .int(places.count) }
-            if trace == nil { stopped = tracer.whyNotReached(in: view, model: model) }
+            if trace == nil { stopped = tracer.whyNotReached(in: view, session: session) }
             if tracer.traces.isEmpty {
                 // Its steps all the same, with nothing around it.
                 let pass = RenderPass(model: model, data: data, now: now, view: view, locale: session.locale)
@@ -90,7 +90,8 @@ extension RenderCommands {
         let node = id.flatMap(drawn)
         var steps = trace?.steps ?? [:]
         if node == nil, stopped != nil || steps["stoppedAt"] == nil {
-            steps["stoppedAt"] = .string(stopped ?? "nothing to draw: no rows, no matching case, or a widget around it that hides when empty")
+            steps["stoppedAt"] = .string(stopped ?? prepared.hidden.first { $0.id == id }?.why
+                ?? "nothing to draw: no rows, no matching case, or everything in it (or around it) is hidden")
         }
         report["id"] = id.map(AnyJSON.string)
         report["view"] = .string(view)
@@ -178,7 +179,8 @@ final class WidgetTracer {
     }
 
     /// Why the render didn't come to the widget `target`.
-    func whyNotReached(in view: String, model: RenderConfigModel) -> String {
+    func whyNotReached(in view: String, session: RenderSession) -> String {
+        let model = session.model
         if let hidden = traces.first(where: { $0.steps["stoppedAt"] != nil }) {
             return "it is in \(hidden.id), hidden: \(hidden.steps["stoppedAt"]?.stringValue ?? "")"
         }
@@ -188,9 +190,12 @@ final class WidgetTracer {
         }
         let views = model.views.values.filter { spec in
             spec.children.contains { $0 == .string(target) || Self.holds($0.stringValue.flatMap { model.widgets[$0] } ?? $0, target) }
-        }
-        return views.isEmpty ? "it is in no view; if a popup has it, open that with --press"
-            : "it is not in view \"\(view)\" but in \(views.map { "\"\($0.name)\"" }.sorted().joined(separator: ", ")): give that with --view"
+        }.map(\.name).sorted()
+        func quoted(_ names: [String]) -> String { names.map { "\"\($0)\"" }.joined(separator: ", ") }
+        let on = views.filter(session.isActive)
+        if !on.isEmpty { return "it is not in view \"\(view)\" but in \(quoted(on)): give that with --view" }
+        return views.isEmpty ? "it is in no view that is on; if a popup has it, open that with --press"
+            : "it is only in view \(quoted(views)), not enabled now"
     }
 
     /// Whether `value` is the widget `key` or has it inside.

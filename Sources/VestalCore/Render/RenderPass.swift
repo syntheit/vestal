@@ -67,6 +67,8 @@ public struct HiddenWidget: Equatable, Sendable, Codable {
     public var source: String
     /// Why, when it is known.
     public var reason: String?
+
+    var why: String { "source \(source): \(reason ?? "no data yet")" }
 }
 
 final class RenderPass {

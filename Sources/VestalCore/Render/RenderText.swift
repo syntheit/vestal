@@ -24,7 +24,7 @@ public enum RenderText {
 
     /// What isn't drawn for lack of data, then the diagnostics.
     static func problems(_ snapshot: RenderSnapshot, hidden: [HiddenWidget]) -> String {
-        var out = hidden.map { "hidden: \($0.id), source \($0.source): \($0.reason ?? "no data yet")\n" }.joined()
+        var out = hidden.map { "hidden: \($0.id), \($0.why)\n" }.joined()
         out += "diagnostics: \(snapshot.diagnostics.count)\n"
         for d in snapshot.diagnostics { out += line(d) }
         return out

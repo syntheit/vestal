@@ -49,6 +49,7 @@ final class ExplainTests: XCTestCase {
                 let report = try explain(key, "--at", String(at.timeIntervalSince1970), data: sample.dataPath)
                 guard let id = report["id"]?.stringValue else {
                     XCTAssertEqual(report["shown"], .bool(false), label)
+                    XCTAssertFalse(real.session.actions.values.contains { $0.variables["widget"] == .string(key) }, label)
                     continue
                 }
                 let root = snapshot.root
@@ -70,20 +71,27 @@ final class ExplainTests: XCTestCase {
         XCTAssertGreaterThan(compared, 50)
     }
 
-    /// A stack, a list, a switch and a hidden stack with named widgets inside.
+    /// Named widgets inside a stack, a list, a switch, a hidden stack and a popup.
     private let nested = """
         { "sources": { "prs": { "type": "command", "argv": ["gh"] }, "nas": { "type": "file", "path": "/n.json" } },
           "widgets": {
             "today": { "type": "section", "title": "T", "children": ["ok", "bad", { "type": "list", "source": "prs", "items": ".", "row": "ok" }] },
             "ok": { "type": "text", "text": "{{ $a }}", "vars": { "a": "$longNameOfAVar + 1", "longNameOfAVar": "41" }, "key": "o", "action": { "open": "https://x" } },
             "bad": { "type": "text", "text": "{{ \\"n\\" | tonumber }}" },
-            "rows": { "type": "list", "items": [1, 2, 3], "row": "each" }, "each": { "type": "text", "text": "{{ . }}" },
+            "rows": { "type": "list", "items": [1, 2, 3], "row": "each" }, "each": { "type": "text", "when": ". != 1", "text": "{{ . }}" },
             "choice": { "type": "switch", "on": "1", "cases": { "1": "one", "2": "two" } },
             "one": { "type": "text", "text": "1" }, "two": { "type": "text", "text": "2" },
             "gone": { "type": "stack", "when": "1 > 2", "children": ["inner"] }, "inner": { "type": "text", "text": "i" },
-            "late": { "type": "text", "source": "nas", "input": ".x", "text": "x" }, "loose": { "type": "text", "text": "l" } },
+            "late": { "type": "text", "source": "nas", "input": ".x", "text": "x" }, "loose": { "type": "text", "text": "l" },
+            "slow": { "type": "text", "source": "prs", "text": "x", "loading": { "type": "text", "text": "wait" } },
+            "facts": { "type": "keyValue", "items": [{ "label": "a", "value": "1" }, { "label": "b", "source": "prs", "value": "." }] },
+            "empty": { "type": "section", "title": "E", "children": [{ "type": "text", "source": "prs", "text": "x" }] },
+            "seasonal": { "type": "text", "text": "s" } },
+          "keys": { "p": { "popup": { "type": "stack", "children": [{ "type": "text", "text": "P" }, "late"] } } },
           "views": { "main": { "children": ["today", "rows", "choice", "gone"] },
-                     "other": { "children": [{ "type": "row", "children": ["late"] }] } } }
+                     "other": { "children": [{ "type": "row", "children": ["late"] }] },
+                     "more": { "children": ["slow", "facts", "empty"] },
+                     "off": { "enabled": "1 > 2", "children": ["seasonal"] } } }
         """
 
     func testAWidgetInsideAnother() throws {
@@ -97,12 +105,19 @@ final class ExplainTests: XCTestCase {
         XCTAssertNotNil(ok["action"])
         XCTAssertEqual(ok["dependencies"], .object(["sources": .array([.string("prs")]), "now": .bool(false)]))
         XCTAssertEqual(try explain("bad")["diagnostics"]?.arrayValue?.count, 1)
+        XCTAssertEqual(try explain("today")["diagnostics"]?.arrayValue?.count, 1)
         let each = try explain("each")
-        XCTAssertEqual(each["id"], .string("main/rows/@0"))
+        // The first that is drawn.
+        XCTAssertEqual(each["id"], .string("main/rows/@1"))
         XCTAssertEqual(each["places"], .int(3))
         let choice = try explain("choice")
         XCTAssertEqual(choice["shown"], .bool(true))
         XCTAssertEqual(choice["resolved"]?.objectValue?["id"], .string("main/choice/=1"))
+
+        // Not the text drawn in its place while it has no data.
+        let slow = try explain("more/slow", "--view", "more")
+        XCTAssertEqual(slow["shown"], .bool(true))
+        XCTAssertEqual(slow["trace"]?.objectValue?["source"], .string("prs"))
 
         let text = RenderCommands.explain(["ok", "--config", config, "--data", dir.path], environment: [:], home: dir.path,
                                           platform: SourcePlatform(), client: notRunning).stdout
@@ -111,18 +126,29 @@ final class ExplainTests: XCTestCase {
 
     func testWhyAWidgetIsNotReached() throws {
         try write(nested)
-        func reason(_ target: String) throws -> String? {
-            let report = try explain(target)
+        func reason(_ target: String, view: String = "main") throws -> String? {
+            let report = try explain(target, "--view", view)
             XCTAssertEqual(report["shown"], .bool(false), target)
             return report["trace"]?.objectValue?["stoppedAt"]?.stringValue
         }
         XCTAssertEqual(try reason("inner"), "it is in main/gone, hidden: when is false")
         XCTAssertEqual(try reason("two"), "it is in main/choice, which doesn't draw it now")
         XCTAssertEqual(try reason("late"), #"it is not in view "main" but in "other": give that with --view"#)
-        XCTAssertEqual(try reason("loose"), "it is in no view; if a popup has it, open that with --press")
+        XCTAssertEqual(try reason("loose"), "it is in no view that is on; if a popup has it, open that with --press")
+        XCTAssertEqual(try reason("seasonal", view: "off"), #"it is only in view "off", not enabled now"#)
+        XCTAssertEqual(try reason("more/facts/1", view: "more"), "source prs: no fixture (prs.json)")
+        XCTAssertEqual(try reason("empty", view: "more"),
+                       "nothing to draw: no rows, no matching case, or everything in it (or around it) is hidden")
         XCTAssertEqual(try reason("main/today/3"), #"source "prs" has no data yet (loading: hide)"#)
         XCTAssertNil(try explain("inner")["id"])
         XCTAssertEqual(try explain("late", "--view", "other")["id"], .string("other/0/0"))
+
+        try write(#"""
+            { "widgets": { "one": { "type": "text", "text": "1" }, "wrong": { "type": "txt" } },
+              "views": { "main": { "enabled": "1 > 2", "children": ["one", "wrong"] } } }
+            """#)
+        XCTAssertEqual(try reason("one"), #"it is only in view "main", not enabled now"#)
+        XCTAssertEqual(try reason("wrong"), #"unknown widget type "txt""#)
     }
 
     func testRenderNamesWhatHasNoData() throws {
@@ -135,11 +161,15 @@ final class ExplainTests: XCTestCase {
 
             """), draft.stdout)
         XCTAssertFalse(draft.stdout.contains("main/gone"))
+        let more = render("--config", config, "--view", "more").stdout
+        XCTAssertTrue(more.contains("\nhidden: more/facts/1, source prs: not loaded (draft: pass --allow-commands)\n"), more)
 
         try Data("offline\n".utf8).write(to: dir.appendingPathComponent("nas.error"))
         let failed = render("--data", dir.path, "--view", "other")
         XCTAssertTrue(failed.stdout.hasSuffix("hidden: other/0/0, source nas: offline\ndiagnostics: 0\n"), failed.stdout)
         XCTAssertEqual(render("--data", dir.path, "--view", "other", "--strict").status, 0)
+        let popup = render("--data", dir.path, "--press", "p").stdout
+        XCTAssertTrue(popup.contains("\nhidden: popup/0/1, source nas: offline\n"), popup)
 
         let json = try AnyJSON.parse(Data(render("--data", dir.path, "--view", "other", "--json").stdout.utf8)).get()
         XCTAssertEqual(json.objectValue?["hidden"],
