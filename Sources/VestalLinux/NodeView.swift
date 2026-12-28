@@ -199,6 +199,7 @@ class NodeView {
         } else {
             unhint(used)
         }
+        if on != hinted { faceState?.dropFace() }
         // GTK doesn't draw a widget again that only moves.
         if on != hinted { gtk_widget_queue_draw(drawn) }
         hinted = on
