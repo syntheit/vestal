@@ -193,21 +193,17 @@ class NodeView {
 
     func setHinting(_ on: Bool) {
         if on, hinted { return }
-        if let label, let used = gtk_widget_get_pango_context(label) {
-            if on {
-                let fresh = gtk_widget_create_pango_context(label)!
-                pango_cairo_context_set_font_options(used, pango_cairo_context_get_font_options(fresh))
-                g_object_unref(UnsafeMutableRawPointer(fresh))
-            } else {
-                unhint(used)
-            }
-        }
-        if on != hinted, let iconLayout {
-            g_object_unref(UnsafeMutableRawPointer(iconLayout))
-            self.iconLayout = nil
+        let drawn = label ?? widget
+        let used = gtk_widget_get_pango_context(drawn)!
+        if on {
+            let fresh = gtk_widget_create_pango_context(drawn)!
+            pango_cairo_context_set_font_options(used, pango_cairo_context_get_font_options(fresh))
+            g_object_unref(UnsafeMutableRawPointer(fresh))
+        } else {
+            unhint(used)
         }
         // GTK doesn't draw a widget again that only moves.
-        if on != hinted { gtk_widget_queue_draw(label ?? widget) }
+        if on != hinted { gtk_widget_queue_draw(drawn) }
         hinted = on
         for child in children { child.setHinting(on) }
     }
