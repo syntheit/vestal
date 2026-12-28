@@ -394,25 +394,16 @@ class Mount {
     }
     if (message.type === "patch" || message.ops) {
       const prevView = this.snapshot.view;
-      const prevPages = this.snapshot.pages;
       const result = applyPatch(this.snapshot, message);
       if (!result.ok) {
         if (this.opts.onInput) this.opts.onInput({ cmd: "snapshot" });
         return false;
       }
       const viewChanged = prevView !== this.snapshot.view;
-      if (viewChanged && prevPages) this.inferPages(prevView, prevPages);
       this.afterChange(viewChanged ? { view: prevView } : null);
       return true;
     }
     return true; // hello, visibility, effect: nothing to draw
-  }
-
-  // A patch carries no `pages`; keep the model's and move its index.
-  inferPages(prevView, pages) {
-    const names = pages.items.map((p) => p.name);
-    const from = names.indexOf(prevView), to = names.indexOf(this.snapshot.view);
-    this.snapshot.pages = { ...pages, index: to >= 0 ? to : undefined, direction: from >= 0 && to >= 0 ? Math.sign(to - from) : undefined };
   }
 
   afterChange(viewChange) {
