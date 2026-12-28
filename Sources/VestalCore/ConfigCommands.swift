@@ -173,7 +173,7 @@ public enum ConfigCommands {
                                platform: .current, otherPlatforms: true)
         let loaded = input.loaded
         let label = input.label ?? "config"
-        let warnings = loaded.warnings.map { "vestal: \(label): \($0)\n" }.joined()
+        let warnings = loaded.warnings.map { "vestal: \(label): \($0.withSuggestions)\n" }.joined()
         if loaded.hasErrors {
             return Output(status: 1, stderr: warnings)
         }

@@ -463,12 +463,13 @@ final class JQCompiler {
         }
         let close = DidYouMean.suggestions(for: name, among: Array(arities.keys)).first
         let end = offset + name.unicodeScalars.count
-        let isPath = end < source.count && (source[end] == "." || source[end] == "[")
+        let next = end < source.count ? source[end] : nil
+        let isPath = next == "." || next == "["
         if arity == 0, isPath || close == nil {
             error.suggestion = "." + name
         } else {
             error.suggestion = close
-            if arity == 0, let close, DidYouMean.distance(close, name) > 1 {
+            if arity == 0, next != "-", let close, DidYouMean.distance(close, name) > 1 {
                 error.message += " (to read a field, write .\(name))"
             }
         }

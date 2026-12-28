@@ -119,6 +119,11 @@ public struct ConfigWarning: Equatable, Sendable, CustomStringConvertible {
         if let platform { text = "[\(platform.rawValue)] " + text }
         return text
     }
+
+    /// `description` with the did-you-mean, which `check-config` prints apart.
+    var withSuggestions: String {
+        description + (DidYouMean.phrase(suggestions).map { "; \($0)" } ?? "")
+    }
 }
 
 public struct LoadedConfig: Equatable, Sendable {
@@ -151,7 +156,7 @@ public struct LoadedConfig: Equatable, Sendable {
 
     /// The warnings as a running vestal reports them (its log, `status`).
     public var runtimeWarnings: [String] {
-        warnings.map { $0.isError ? "\($0); using the built-in defaults" : $0.description }
+        warnings.map { $0.isError ? "\($0); using the built-in defaults" : $0.withSuggestions }
     }
 }
 
