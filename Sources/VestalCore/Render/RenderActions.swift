@@ -7,7 +7,7 @@ import Foundation
 // session carries out what only changes the model (`popup`, `close`,
 // `view`); everything else comes back as effects for the host to run
 // (`run`, `request`, `open`, `copy`, `refresh`, `media`, `audio`, `timer`,
-// `toggleTodo`, `hide`). `vestal render --press` runs only the model's part:
+// `toggleTodo`, `toggleHabit`, `hide`). `vestal render --press` runs only the model's part:
 // rendering never runs a command.
 
 /// What an `open` action may open when its target is built from data.
@@ -46,9 +46,12 @@ public enum RenderActionEffect: Equatable, Sendable {
     /// `start`, `pause`, `toggle`, `reset` or `skip` on the process's timer;
     /// `source` is the `timer` source whose settings apply.
     case timer(String, source: String?)
-    /// Ticks one open item off a markdown checklist (`TodoChecklist.toggle`);
-    /// `source` is refreshed afterwards.
-    case toggleTodo(path: String, line: Int, match: String, hash: String, source: String?)
+    /// Makes one item of a markdown checklist done, or open again
+    /// (`TodoChecklist.toggle`); `source` is refreshed afterwards.
+    case toggleTodo(path: String, line: Int, match: String, hash: String, done: Bool, source: String?)
+    /// Marks a day of a habit done, or clears it (`HabitsFile.mark`), in the
+    /// file that `source` reads (nil: it isn't a `file` source).
+    case toggleHabit(name: String, date: String, done: Bool, path: String?, source: String?)
     case hide
     /// The popup opened, closed, or the view changed: re-render.
     case changed
@@ -283,6 +286,8 @@ extension RenderSession {
             guard case .string(let t)? = value else { return nil }
             return pass.renderText(t, id: "action", field: "action", scope: scope)
         }
+        /// The direction of a tick.
+        var done: Bool { members["done"] != .bool(false) && text(members["done"]) != "false" }
         var effects: [RenderActionEffect] = []
         var hides = false
         if case .object(let widget)? = members["popup"] {
@@ -348,7 +353,11 @@ extension RenderSession {
         } else if let path = text(members["toggleTodo"]) {
             let line = text(members["line"]).flatMap { Int($0.trimmingCharacters(in: .whitespaces)) } ?? 0
             effects.append(.toggleTodo(path: path, line: line, match: text(members["match"]) ?? "",
-                                       hash: text(members["hash"]) ?? "", source: scope.source))
+                                       hash: text(members["hash"]) ?? "", done: done, source: scope.source))
+        } else if let name = text(members["toggleHabit"]) {
+            let source = members["source"]?.stringValue ?? scope.source
+            let file = source.flatMap { model.sources[$0] }.flatMap { $0.type == "file" ? $0.path : nil }
+            effects.append(.toggleHabit(name: name, date: text(members["date"]) ?? "", done: done, path: file, source: source))
         } else if members["hide"] == .bool(true) && members.count == 1 {
             return [.hide]
         }

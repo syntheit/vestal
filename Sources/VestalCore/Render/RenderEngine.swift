@@ -708,8 +708,8 @@ public protocol RenderActionHandler: AnyObject {
 /// - `audio`: the default output through `audio` (CoreAudio or wpctl).
 /// - `timer`: the process's pomodoro timer (`TimerStore`), then the source
 ///   is fetched.
-/// - `toggleTodo`: `TodoChecklist.toggle`, off the main actor, then the
-///   source is fetched.
+/// - `toggleTodo`, `toggleHabit`: `TodoChecklist.toggle` or `HabitsFile.mark`,
+///   off the main actor, then the source is fetched.
 @MainActor
 public final class RenderActionRunner: RenderActionHandler {
     public nonisolated static let defaultTimeout: TimeInterval = 30
@@ -732,6 +732,14 @@ public final class RenderActionRunner: RenderActionHandler {
         let click = engine.click
         let finished: @MainActor (String?) -> Void = { [weak engine] in
             engine?.actionFinished(effect, click: click, error: $0)
+        }
+        /// Runs `edit`, of a file, off the main actor; then `source` reads the file again, changed or not.
+        func write(_ source: String?, _ edit: @escaping @Sendable () throws -> Void) {
+            Task { @MainActor [weak engine] in
+                let result = await Task.detached { Result(catching: edit) }.value
+                if case .failure(let error) = result { finished("\(error)") } else { finished(nil) }
+                if let source { engine?.refresh([source]) }
+            }
         }
         switch effect {
         case .run(let argv, let env, let timeout, let refreshAfter, _, _):
@@ -820,21 +828,14 @@ public final class RenderActionRunner: RenderActionHandler {
             }
             TimerStore.shared.apply(command, settings: engine.timerSettings(source: source), at: engine.now())
             if let source { engine.refresh([source]) }
-        case .toggleTodo(let path, let line, let match, let hash, let source):
-            // Reads and writes a file: off the main actor.
-            Task { @MainActor [weak engine] in
-                let failure: String? = await Task.detached {
-                    do {
-                        try TodoChecklist.toggle(path: path, line: line, match: match, hash: hash)
-                        return nil
-                    } catch {
-                        return "\(error)"
-                    }
-                }.value
-                finished(failure)
-                // The list reads the file again, ticked or not.
-                if let source { engine?.refresh([source]) }
+        case .toggleTodo(let path, let line, let match, let hash, let done, let source):
+            write(source) { try TodoChecklist.toggle(path: path, line: line, match: match, hash: hash, done: done) }
+        case .toggleHabit(let name, let date, let done, let path, let source):
+            guard let path else {
+                finished("toggleHabit: \(source.map { "\"\($0)\" is not a file source" } ?? "it needs a source")")
+                return
             }
+            write(source) { try HabitsFile.mark(name, on: date, done: done, path: path) }
         case .hide, .changed, .selected:
             break
         }

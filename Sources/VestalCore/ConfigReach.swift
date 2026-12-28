@@ -450,6 +450,14 @@ public struct ConfigReach {
                     add(.file(path), at: found, "an action of \(name)", click + ", which ticks a task off in it")
                 }
             }
+            if let habit = members["toggleHabit"] {
+                for source in members["source"]?.stringValue.map({ [$0] }) ?? reads(["."], scopes) {
+                    guard let path = model.sources[source]?.path else { continue }
+                    for found in places(habit, "toggleHabit") {
+                        add(.file(path), at: found, "an action of \(name)", click + ", which marks a habit in it")
+                    }
+                }
+            }
             if members["type"]?.stringValue == "image", let picture = members["src"] {
                 add(link: picture, at: places(picture, "src"), "a picture of \(name)", "", scopes: scopes)
             }

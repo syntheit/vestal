@@ -633,9 +633,9 @@ struct V04Checker: ConfigFindings {
 
     // MARK: Actions
 
-    static let actionKeys = ["run", "request", "open", "copy", "refresh", "view", "popup", "close", "media", "audio", "timer", "toggleTodo", "hide"]
+    static let actionKeys = ["run", "request", "open", "copy", "refresh", "view", "popup", "close", "media", "audio", "timer", "toggleTodo", "toggleHabit", "hide"]
     private static let actionSiblings = ["timeout", "env", "method", "headers", "body", "optimistic", "refreshAfter", "width", "source", "repeat", "line",
-                                          "match", "hash", "confirm"]
+                                          "match", "hash", "date", "done", "confirm"]
 
     mutating func action(_ value: AnyJSON, path: String, scope: Scope, inTemplate: Bool = false) {
         switch value {
@@ -661,7 +661,7 @@ struct V04Checker: ConfigFindings {
                     severity: .error, expected: "array", found: run.jsonTypeName)
             }
             // The expansion checks where a `request` goes.
-            for key in ["request", "open", "copy", "view", "toggleTodo", "match", "hash", "confirm"] {
+            for key in ["request", "open", "copy", "view", "toggleTodo", "match", "hash", "toggleHabit", "date", "done", "confirm"] {
                 text(members[key], path: "\(path).\(key)", scope: scope)
             }
             actionTargets(members, path: path, inTemplate: inTemplate)
@@ -709,7 +709,7 @@ struct V04Checker: ConfigFindings {
     private mutating func actionTargets(_ members: [String: AnyJSON], path: String, inTemplate: Bool) {
         let types: [String: SchemaType] = [
             "request": .string, "method": .oneOf(RequestAction.methods),
-            "open": .string, "copy": .string, "view": .string, "toggleTodo": .string, "confirm": .string, "source": .sourceName,
+            "open": .string, "copy": .string, "view": .string, "toggleTodo": .string, "toggleHabit": .string, "date": .string, "confirm": .string, "source": .sourceName,
             "refresh": .listOrOne(.sourceName), "refreshAfter": .listOrOne(.sourceName),
             "media": .oneOf(["playPause", "next", "previous"]), "audio": .oneOf(["toggleMute", "volumeUp", "volumeDown"]),
         ]

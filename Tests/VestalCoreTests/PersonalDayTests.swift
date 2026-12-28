@@ -840,7 +840,7 @@ final class PersonalDayPresetTests: XCTestCase {
         XCTAssertEqual(result.texts.filter { $0.count == 1 }, ["A", "S", "D"], "keys go to the open tasks, in order")
 
         let effects = result.session.key("s", data: result.data, now: at)
-        guard case .toggleTodo(let path, let line, let match, let hash, let source)? = effects.first else {
+        guard case .toggleTodo(let path, let line, let match, let hash, let done, let source)? = effects.first else {
             return XCTFail("\(effects)")
         }
         XCTAssertEqual(effects.count, 1, "ticking does not hide the dashboard")
@@ -848,6 +848,7 @@ final class PersonalDayPresetTests: XCTestCase {
         XCTAssertEqual(line, 6)
         XCTAssertEqual(match, "Review the export endpoint PR")
         XCTAssertEqual(hash.count, 64)
+        XCTAssertTrue(done)
         XCTAssertEqual(source, "todo")
         XCTAssertEqual(result.session.key("f", data: result.data, now: at), [], "ticked tasks have no key")
     }

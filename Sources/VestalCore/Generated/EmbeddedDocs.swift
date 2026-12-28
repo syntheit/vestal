@@ -22,10 +22,13 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 | `media` | `playPause`, `next` or `previous`; `source` (default: the widget's source) | Controls the player of a `media` source: AppleScript on macOS, `playerctl` on Linux. | no |
 | `audio` | `toggleMute`, `volumeUp` or `volumeDown` | The default output, in steps of 5: CoreAudio on macOS, `wpctl` on Linux. | no |
 | `timer` | `start`, `pause`, `toggle`, `reset` or `skip`; `source` (default: the widget's) | Controls the process's pomodoro timer (the `timer` source), then fetches that source. Without one, as in the global `keys`, the lengths and `notify` are those of the `timer` source last shown or acted on. `reset` puts the phase back to its full length, and when it already is, starts the whole cycle over; `skip` moves to the next phase, running if this one was. | no |
-| `toggleTodo` | text: the markdown file. Siblings `line` (from 1), `match` (the task's text) and `hash` (the file's hash as it was read: `{{ $data.hash }}` of a `parse: "checklist"` file source) | Ticks the open task on that line off, `[ ]` to `[x]`, and fetches the source. It writes the file, narrowly (below). | no |
+| `toggleTodo` | text: the markdown file. Siblings `line` (from 1), `match` (the task's text) and `hash` (the file's hash as it was read: `{{ $data.hash }}` of a `parse: "checklist"` file source) | Ticks the task on that line off, `[ ]` to `[x]`, or with `"done": "false"` unticks it, and fetches the source. It writes the file, narrowly (below). | no |
+| `toggleHabit` | text: a habit's name. Siblings `date` (`YYYY-MM-DD`), `done` (text: `false` clears the day, anything else marks it), `source` (default: the widget's) | Adds that date to the habit's `days`, or takes it out, in the JSON file that the `file` source reads, and fetches the source (below). | no |
 | `hide` | `true` | Hides the dashboard. | |
 
-`toggleTodo` writes a file of yours, the only action that does, and only in this one way: the byte between `[` and `]` of one line changes from a space to `x`. Every other byte stays as it was. Nothing is written unless the file still has the size and SHA-256 `hash` said it had when it was read, and the line is still the open task named by `match`; otherwise the action stops, writes nothing and says why (`todo.md changed since it was read`). The new content is written to a temporary file in the same directory with the original's permissions, the original is compared once more, and the temporary file is renamed over it: a reader sees the old file or the new one, never half of one. A symbolic link is followed, the file it points to is replaced. The `todoFile` preset uses it (`vestal docs preset/todoFile`):
+`toggleTodo` and `toggleHabit` write a file of yours, the only actions that do.
+
+`toggleTodo` does it only in this one way: the byte between `[` and `]` of one line changes from a space to `x`, or back. Every other byte stays as it was. Which way comes from `done` (text), not from the file: `{{ .done | not }}` is the opposite of what the row showed, so a second press doesn't undo the first. Nothing is written unless the file still has the size and SHA-256 `hash` said it had when it was read, and the line is still the task named by `match` and not yet as `done` says; otherwise the action stops, writes nothing and says why (`todo.md changed since it was read`). The new content is written to a temporary file in the same directory with the original's permissions, the original is compared once more, and the temporary file is renamed over it: a reader sees the old file or the new one, never half of one. A symbolic link is followed, the file it points to is replaced. The `todoFile` preset uses it (`vestal docs preset/todoFile`):
 
 ```json
 {
@@ -78,6 +81,16 @@ A `request` that finishes a task by its id, with a token from `secrets`:
 - A hole gives text: `"level": "{{ .n }}"` sends `"5"`. For a number write the body as text, `"body": "{\"level\": {{ .n | tojson }}}"`, with a `Content-Type` header. `tojson` keeps the value a single one: without it, data could add members of its own to the body. An `{"expr"}` in `headers` or `body` is not computed.
 - No secret is shown: `check-config --commands` lists the host and the names of the secrets it gets, `press --dry-run` and a `confirm` show the holes as written.
 
+`toggleHabit` changes the file as it is at that moment, so an edit made since it was read is kept. It adds or removes one date in the `days` of the one habit with that name, in the text, and every other byte stays as it was; a day that is already as `done` says writes nothing. The file is replaced in one step, as above. Its path is that of the source, never the action's; a source that isn't a `file` can't be written. The `habits` preset uses it (`vestal docs preset/habits`). A key that marks today:
+
+```json
+{
+  "version": 1,
+  "sources": { "habits": { "type": "file", "path": "~/.local/share/vestal/habits.json" } },
+  "keys": { "r": { "toggleHabit": "Run", "date": "{{ now | fmt_time(\"yyyy-MM-dd\") }}", "source": "habits" } }
+}
+```
+
 Every action also takes `hide` (a boolean) to override that default: `{"open": "…", "hide": false}`. Use a list for several effects:
 
 ```json
@@ -119,7 +132,7 @@ A `run` that toggles something and shows it at once (the privacy toggle of the `
 }
 ```
 
-An action that fails says why in a line at the top of the view, in `diagnostics` and in the log. The line goes when the dashboard hides, or when an action of a later click or key succeeds. One that fails after the dashboard has hidden, such as a link that would not open, is there the next time it shows. Only `run`, `request`, `open` and `toggleTodo` say whether they worked.
+An action that fails says why in a line at the top of the view, in `diagnostics` and in the log. The line goes when the dashboard hides, or when an action of a later click or key succeeds. One that fails after the dashboard has hidden, such as a link that would not open, is there the next time it shows. Only `run`, `request`, `open`, `toggleTodo` and `toggleHabit` say whether they worked.
 
 A key that is held down runs its action once. Only moving through the pages, `view` and the volume steps of `audio` go on. `"repeat": true` makes any action go on, and `"repeat": false` stops one that would:
 
@@ -1192,7 +1205,7 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
 - `--commands`: list what the config can run, read and contact, wherever it is written: in a source, widget, view, key, template, preset or popup. Nothing is run, read or asked for it, text is given as written (holes are never evaluated), and no secret's value is shown. Exit 0. Three lists, each entry with where it is defined (`pointer`, `layer`) and what triggers it. A source runs `shown or hidden`, `while the dashboard is shown`, `when an action refreshes it` (no widget reads it, a `refresh` or `refreshAfter` names it), or only `when something reads it` (nothing in the config does now):
   - Programs (`commands` in the JSON): `command` and `flake` sources, `command` secrets, `run` actions, what `systemHealth` runs for its hosts, and what the built-in sources start when something can show them: `claude` and `codex`, on Linux `wpctl` (`system`), `playerctl` (`media`) and `notify-send` (`timer`, and `calendar` with `remind`), on macOS `security` (Claude Code's login) and `osascript` (the same notifications, where Vestal can't show notifications of its own). With the environment keys it adds, the argv, and whether the program is on this machine's `PATH`.
-  - Files (`files`): what `file` and `calendar` sources, `file` secrets and pictures read, what a link opens, and the file `toggleTodo` changes.
+  - Files (`files`): what `file` and `calendar` sources, `file` secrets and pictures read, what a link opens, and the files `toggleTodo` and `toggleHabit` change.
   - Addresses (`addresses`): what `http`, `calendar`, `claude` and `flake` sources and `request` actions ask, and the addresses of pictures, of the `artmesh` background and of links. With the host (`null` when the config's own text does not settle it: a hole may hold it, or programs read the address differently, as with a `\` before the first `/`), the secrets and environment variables that are sent there (`secrets`, `env`), and the sources whose data the address can hold (`dataFrom`, printed as `can send data from source notes`).
 
   A template can make a new popup at every click, without end. When there are too many to follow, the output starts with `INCOMPLETE`, and `incomplete` in the JSON (else empty) has the pointers of the widgets, views or keys that open them.
@@ -3035,11 +3048,11 @@ programs.vestal.settings = {
 
 ### `todoFile`
 
-The tasks of a markdown checklist: `- [ ] task` and `- [x] task` lines (also `*`, `+` and `1.` markers, and indented ones; lines inside code fences are skipped), with the file's path and the `## section` above them. Each open task gets a key (`asdfqwetyuzxvbm`, in order) shown as a chip; pressing it, or clicking the row, ticks the task off in the file. Ticked tasks follow, dimmed (`showDone: false` leaves them out). Under the list: `3 open · press a letter to tick it off`. A missing file shows the error under the path.
+The tasks of a markdown checklist: `- [ ] task` and `- [x] task` lines (also `*`, `+` and `1.` markers, and indented ones; lines inside code fences are skipped), with the file's path and the `## section` above them. Each open task gets a key (`asdfqwetyuzxvbm`, in order) shown as a chip; pressing it, or clicking the row, ticks the task off in the file. Ticked tasks follow, dimmed (`showDone: false` leaves them out); a click on one unticks it. Under the list: `3 open · press a letter to tick it off`. A missing file shows the error under the path.
 
 `section` limits the list to the tasks under that heading, at any depth (`## Today` includes the tasks under `### Calls` within it). The file is read every `refresh` (10s) while the dashboard is shown, and again after a tick.
 
-Ticking writes your file. It is the one place vestal changes a file of yours, and does it narrowly: only `[ ]` becomes `[x]`, on the line pressed, and every other byte stays as it was (line endings, spacing, the rest of the line). It refuses, writing nothing and showing the reason, unless the file is still exactly what was read (size and SHA-256 compared) and the line is still that open task; so an edit made in between is never overwritten, and the list simply catches up. The new content goes to a temporary file in the same directory (permissions copied), the original is checked once more, and the temporary file is renamed over it, so a reader sees the old file or the new one. A symbolic link is followed: the file it points to is replaced, the link stays. The action is `toggleTodo` (`vestal docs actions`).
+Ticking writes your file. Besides `habits` it is the one place vestal changes a file of yours, and does it narrowly: only `[ ]` becomes `[x]`, or back, on the line pressed, and every other byte stays as it was (line endings, spacing, the rest of the line). It refuses, writing nothing and showing the reason, unless the file is still exactly what was read (size and SHA-256 compared) and the line is still that task; so an edit made in between is never overwritten, and the list simply catches up. The new content goes to a temporary file in the same directory (permissions copied), the original is checked once more, and the temporary file is renamed over it, so a reader sees the old file or the new one. A symbolic link is followed: the file it points to is replaced, the link stays. The action is `toggleTodo` (`vestal docs actions`).
 
 | Parameter | Default | |
 |---|---|---|
@@ -3062,6 +3075,8 @@ programs.vestal.settings.widgets.todo = { type = "todoFile"; path = "~/notes/tod
 
 One strip per habit: `weeks` (5) of days, ending today, a cell each, with the current streak after it (`4d`). A done day is filled in the habit's color; today is outlined until it is done. The streak counts the days in a row up to today, or up to yesterday while today is still open. Colors: the habit's `color`, else `colors` in order. Hidden when the file is missing or has no habits.
 
+A click on a habit (or the arrow keys and `enter`) marks today, and another clears it. That writes your file: today's date goes into the habit's `days` or out of it, and everything else stays as it was (`toggleHabit`, `vestal docs actions`). With a `source` of your own, it is that source's file, which must be a `file` source; `path` is then not used.
+
 The file is JSON, written by anything that can write JSON, such as a phone shortcut:
 
 ```jsonc
@@ -3071,7 +3086,7 @@ The file is JSON, written by anything that can write JSON, such as a phone short
 ] }
 ```
 
-`days` are local dates, `YYYY-MM-DD`. To mark a day done from a shell or a shortcut, append today's date to the habit (the file is read again every 30s while the dashboard is shown):
+`days` are local dates, `YYYY-MM-DD`; a habit without `days` hasn't been done yet. To mark a day done from a shell or a shortcut, append today's date to the habit (the file is read again every 30s while the dashboard is shown):
 
 ```sh
 f=~/.local/share/vestal/habits.json
@@ -4134,7 +4149,7 @@ Pages: Focus (key 1), Main (key 2).
 You provide:
 
 - A markdown checklist at `~/notes/todo.md` with a `## Today` heading (`- [ ] task`); ticking writes that file
-- Optional: `~/.local/share/vestal/habits.json` (`vestal docs preset/habits`)
+- Optional: `~/.local/share/vestal/habits.json` (`vestal docs preset/habits`); a click on a habit writes that file
 - Calendar access for the next-event line (macOS asks the first time)
 - Linux: Wayland has no global hotkeys, so bind `vestal toggle` in your compositor (Hyprland: bind = SUPER SHIFT, space, exec, vestal toggle; Home Manager: programs.vestal.hyprland.enable)
 

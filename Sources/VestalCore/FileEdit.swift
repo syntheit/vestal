@@ -1,6 +1,6 @@
 import Foundation
 
-/// Changes a file of the user's (`toggleTodo`) in one step: the
+/// Changes a file of the user's (`toggleTodo`, `toggleHabit`) in one step: the
 /// new content goes to a temporary file in the same directory, with the
 /// original's permissions, and is renamed over the original, so a reader sees
 /// the old file or the new one. A symbolic link stays: the file it points to

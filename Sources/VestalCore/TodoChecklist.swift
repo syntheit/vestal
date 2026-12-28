@@ -5,11 +5,11 @@ import Foundation
 // The `checklist` parse mode of the `file` source and the `toggleTodo`
 // action. The parser reads task-list items (`- [ ] text`, `- [x] text`;
 // also `*`, `+` and `1.` markers) with the headings above them; the action
-// ticks one item off by changing one byte of the file.
+// ticks or unticks one item by changing one byte of the file.
 //
 // Writing a file is the one thing here that changes the user's data, so
 // `toggle` is deliberately narrow:
-//   - it only turns `[ ]` into `[x]`, on the line it was given;
+//   - it only turns `[ ]` into `[x]` or back, on the line it was given;
 //   - it refuses unless the file still has the bytes the dashboard read
 //     (size and SHA-256 compared), and the line still holds the same item;
 //   - every other byte of the file stays as it was, line endings and the
@@ -151,14 +151,14 @@ public enum TodoChecklist {
         SHA256.hex(data)
     }
 
-    // MARK: Ticking an item off
+    // MARK: Ticking an item
 
-    /// Turns the open item on `line` of the file at `path` into a done one.
+    /// Makes the item on `line` of the file at `path` done, or open again.
     /// `hash` is the file's hash as the dashboard read it, `match` the item's
     /// text. Throws `FileEdit.Failure` (and writes nothing) when the file is
-    /// not what was read, the line is not that open item, or
+    /// not what was read, the line is not that item or needs no change, or
     /// the file can't be replaced.
-    public static func toggle(path: String, line: Int, match: String, hash expected: String) throws {
+    public static func toggle(path: String, line: Int, match: String, hash expected: String, done: Bool = true) throws {
         try FileEdit.edit(path) { original in
             guard hash(original) == expected else {
                 throw FileEdit.Failure("\((path as NSString).lastPathComponent) changed since it was read; nothing was ticked")
@@ -168,12 +168,12 @@ public enum TodoChecklist {
             guard line >= 1, line <= ranges.count else { throw FileEdit.Failure("the file has no line \(line)") }
             let range = ranges[line - 1]
             guard let found = item(in: bytes[range]) else { throw FileEdit.Failure("line \(line) is not a task") }
-            guard !found.done else { throw FileEdit.Failure("line \(line) is already ticked") }
+            guard found.done != done else { throw FileEdit.Failure("line \(line) is \(done ? "already" : "not") ticked") }
             guard found.text == match.trimmingCharacters(in: .whitespaces) else {
                 throw FileEdit.Failure("line \(line) is not \"\(match)\" any more; nothing was ticked")
             }
             var changed = original
-            changed[changed.startIndex + range.lowerBound + found.mark] = 0x78
+            changed[changed.startIndex + range.lowerBound + found.mark] = done ? 0x78 : 0x20
             return changed
         }
     }

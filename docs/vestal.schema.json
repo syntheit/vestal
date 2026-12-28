@@ -12260,7 +12260,7 @@
     },
     "widget.habits": {
       "additionalProperties": false,
-      "description": "Weeks of days per habit as a strip, with the current streak; today's cell is outlined until the habit is done",
+      "description": "Weeks of days per habit as a strip, with the current streak; today's cell is outlined until the habit is done, and a click on the habit marks or clears it",
       "properties": {
         "action": {
           "$ref": "#/$defs/widgetCommon/properties/action"
@@ -17431,7 +17431,7 @@
           "x-vestal-kind": "literal"
         },
         "showDone": {
-          "description": "Also list ticked tasks (dimmed, without a key)",
+          "description": "Also list ticked tasks (dimmed, without a key); a click unticks one",
           "examples": [
             true
           ],
@@ -22044,7 +22044,7 @@
     },
     "widget.todoFile": {
       "additionalProperties": false,
-      "description": "The tasks of a markdown checklist, each open one with a key that ticks it off in the file",
+      "description": "The tasks of a markdown checklist, each open one with a key that ticks it off in the file; a click ticks or unticks any",
       "properties": {
         "action": {
           "$ref": "#/$defs/widgetCommon/properties/action"
@@ -22169,7 +22169,7 @@
         },
         "showDone": {
           "default": true,
-          "description": "Also list ticked tasks (dimmed, without a key)",
+          "description": "Also list ticked tasks (dimmed, without a key); a click unticks one",
           "examples": [
             true
           ],
@@ -23176,7 +23176,7 @@
       "description": "Keys that widget types share.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, request, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held. \"confirm\": \"Restart it?\" asks first.",
+          "description": "An action or a list of actions, run on click and on key: run, request, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, toggleHabit, hide. \"repeat\": true runs it again while its key is held. \"confirm\": \"Restart it?\" asks first.",
           "examples": [
             {
               "open": "{{ .url }}"

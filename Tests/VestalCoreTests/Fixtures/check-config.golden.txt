@@ -318,8 +318,8 @@ macos {"code":"missing-required","column":855,"layer":"user","line":1,"message":
 {"code":"unknown-source","column":572,"layer":"user","line":1,"message":"no source named \"prs\"","pointer":"/widgets/reviews/source","severity":"error"}
 # config-md-actions: /widgets/reviews/children/0/items = ".x"
 # config-md-actions, inline: /views/main/children/2/children/0/row/action/1/copy is "coy"
-{"code":"missing-required","column":303,"layer":"user","line":1,"message":"an action needs one of run, request, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide","pointer":"/views/main/children/2/children/0/row/action/1","severity":"error"}
-{"code":"unknown-key","column":304,"layer":"user","line":1,"message":"unknown key for actions (known: audio, body, close, confirm, copy, env, hash, headers, hide, line, match, media, method, open, optimistic, popup, refresh, refreshAfter, repeat, request, run, source, timeout, timer, toggleTodo, view, width)","pointer":"/views/main/children/2/children/0/row/action/1/coy","severity":"warning","suggestion":"copy","suggestions":["copy","body"]}
+{"code":"missing-required","column":303,"layer":"user","line":1,"message":"an action needs one of run, request, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, toggleHabit, hide","pointer":"/views/main/children/2/children/0/row/action/1","severity":"error"}
+{"code":"unknown-key","column":304,"layer":"user","line":1,"message":"unknown key for actions (known: audio, body, close, confirm, copy, date, done, env, hash, headers, hide, line, match, media, method, open, optimistic, popup, refresh, refreshAfter, repeat, request, run, source, timeout, timer, toggleHabit, toggleTodo, view, width)","pointer":"/views/main/children/2/children/0/row/action/1/coy","severity":"warning","suggestion":"copy","suggestions":["copy","body"]}
 # config-md-actions: /views/main/children/2 = "reviewsx"
 {"code":"unknown-widget","column":200,"layer":"user","line":1,"message":"no widget named \"reviewsx\"","pointer":"/views/main/children/2","severity":"error","suggestion":"reviews","suggestions":["reviews"]}
 # config-md-actions, inline: /views/main/children/0 = true
@@ -357,12 +357,12 @@ macos {"code":"missing-required","column":855,"layer":"user","line":1,"message":
 # config-md-keys: /keys/r = true
 {"code":"type-mismatch","column":110,"expected":"object","found":"boolean","layer":"user","line":1,"message":"expected an action (an object) or a list of them","pointer":"/keys/r","severity":"error"}
 # config-md-keys, inline: /keys/m/source is "soure"
-{"code":"unknown-key","column":92,"layer":"user","line":1,"message":"unknown key for actions (known: audio, body, close, confirm, copy, env, hash, headers, hide, line, match, media, method, open, optimistic, popup, refresh, refreshAfter, repeat, request, run, source, timeout, timer, toggleTodo, view, width)","pointer":"/keys/m/soure","severity":"warning","suggestion":"source","suggestions":["source"]}
+{"code":"unknown-key","column":92,"layer":"user","line":1,"message":"unknown key for actions (known: audio, body, close, confirm, copy, date, done, env, hash, headers, hide, line, match, media, method, open, optimistic, popup, refresh, refreshAfter, repeat, request, run, source, timeout, timer, toggleHabit, toggleTodo, view, width)","pointer":"/keys/m/soure","severity":"warning","suggestion":"source","suggestions":["source"]}
 # config-md-keys: /keys/m = -1
 {"code":"type-mismatch","column":67,"expected":"object","found":"integer","layer":"user","line":1,"message":"expected an action (an object) or a list of them","pointer":"/keys/m","severity":"error"}
 # config-md-keys, inline: /keys/g/open is "opn"
-{"code":"missing-required","column":10,"layer":"user","line":1,"message":"an action needs one of run, request, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide","pointer":"/keys/g","severity":"error"}
-{"code":"unknown-key","column":15,"layer":"user","line":1,"message":"unknown key for actions (known: audio, body, close, confirm, copy, env, hash, headers, hide, line, match, media, method, open, optimistic, popup, refresh, refreshAfter, repeat, request, run, source, timeout, timer, toggleTodo, view, width)","pointer":"/keys/g/opn","severity":"warning","suggestion":"open","suggestions":["open","copy","run"]}
+{"code":"missing-required","column":10,"layer":"user","line":1,"message":"an action needs one of run, request, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, toggleHabit, hide","pointer":"/keys/g","severity":"error"}
+{"code":"unknown-key","column":15,"layer":"user","line":1,"message":"unknown key for actions (known: audio, body, close, confirm, copy, date, done, env, hash, headers, hide, line, match, media, method, open, optimistic, popup, refresh, refreshAfter, repeat, request, run, source, timeout, timer, toggleHabit, toggleTodo, view, width)","pointer":"/keys/g/opn","severity":"warning","suggestion":"open","suggestions":["open","copy","run"]}
 # config-md-keys: no /keys/m
 # config-md-keys, inline: no /keys/g
 # config-md-pages: /pages is "pags"

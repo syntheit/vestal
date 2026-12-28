@@ -15,10 +15,13 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 | `media` | `playPause`, `next` or `previous`; `source` (default: the widget's source) | Controls the player of a `media` source: AppleScript on macOS, `playerctl` on Linux. | no |
 | `audio` | `toggleMute`, `volumeUp` or `volumeDown` | The default output, in steps of 5: CoreAudio on macOS, `wpctl` on Linux. | no |
 | `timer` | `start`, `pause`, `toggle`, `reset` or `skip`; `source` (default: the widget's) | Controls the process's pomodoro timer (the `timer` source), then fetches that source. Without one, as in the global `keys`, the lengths and `notify` are those of the `timer` source last shown or acted on. `reset` puts the phase back to its full length, and when it already is, starts the whole cycle over; `skip` moves to the next phase, running if this one was. | no |
-| `toggleTodo` | text: the markdown file. Siblings `line` (from 1), `match` (the task's text) and `hash` (the file's hash as it was read: `{{ $data.hash }}` of a `parse: "checklist"` file source) | Ticks the open task on that line off, `[ ]` to `[x]`, and fetches the source. It writes the file, narrowly (below). | no |
+| `toggleTodo` | text: the markdown file. Siblings `line` (from 1), `match` (the task's text) and `hash` (the file's hash as it was read: `{{ $data.hash }}` of a `parse: "checklist"` file source) | Ticks the task on that line off, `[ ]` to `[x]`, or with `"done": "false"` unticks it, and fetches the source. It writes the file, narrowly (below). | no |
+| `toggleHabit` | text: a habit's name. Siblings `date` (`YYYY-MM-DD`), `done` (text: `false` clears the day, anything else marks it), `source` (default: the widget's) | Adds that date to the habit's `days`, or takes it out, in the JSON file that the `file` source reads, and fetches the source (below). | no |
 | `hide` | `true` | Hides the dashboard. | |
 
-`toggleTodo` writes a file of yours, the only action that does, and only in this one way: the byte between `[` and `]` of one line changes from a space to `x`. Every other byte stays as it was. Nothing is written unless the file still has the size and SHA-256 `hash` said it had when it was read, and the line is still the open task named by `match`; otherwise the action stops, writes nothing and says why (`todo.md changed since it was read`). The new content is written to a temporary file in the same directory with the original's permissions, the original is compared once more, and the temporary file is renamed over it: a reader sees the old file or the new one, never half of one. A symbolic link is followed, the file it points to is replaced. The `todoFile` preset uses it (`vestal docs preset/todoFile`):
+`toggleTodo` and `toggleHabit` write a file of yours, the only actions that do.
+
+`toggleTodo` does it only in this one way: the byte between `[` and `]` of one line changes from a space to `x`, or back. Every other byte stays as it was. Which way comes from `done` (text), not from the file: `{{ .done | not }}` is the opposite of what the row showed, so a second press doesn't undo the first. Nothing is written unless the file still has the size and SHA-256 `hash` said it had when it was read, and the line is still the task named by `match` and not yet as `done` says; otherwise the action stops, writes nothing and says why (`todo.md changed since it was read`). The new content is written to a temporary file in the same directory with the original's permissions, the original is compared once more, and the temporary file is renamed over it: a reader sees the old file or the new one, never half of one. A symbolic link is followed, the file it points to is replaced. The `todoFile` preset uses it (`vestal docs preset/todoFile`):
 
 ```json
 {
@@ -71,6 +74,16 @@ A `request` that finishes a task by its id, with a token from `secrets`:
 - A hole gives text: `"level": "{{ .n }}"` sends `"5"`. For a number write the body as text, `"body": "{\"level\": {{ .n | tojson }}}"`, with a `Content-Type` header. `tojson` keeps the value a single one: without it, data could add members of its own to the body. An `{"expr"}` in `headers` or `body` is not computed.
 - No secret is shown: `check-config --commands` lists the host and the names of the secrets it gets, `press --dry-run` and a `confirm` show the holes as written.
 
+`toggleHabit` changes the file as it is at that moment, so an edit made since it was read is kept. It adds or removes one date in the `days` of the one habit with that name, in the text, and every other byte stays as it was; a day that is already as `done` says writes nothing. The file is replaced in one step, as above. Its path is that of the source, never the action's; a source that isn't a `file` can't be written. The `habits` preset uses it (`vestal docs preset/habits`). A key that marks today:
+
+```json
+{
+  "version": 1,
+  "sources": { "habits": { "type": "file", "path": "~/.local/share/vestal/habits.json" } },
+  "keys": { "r": { "toggleHabit": "Run", "date": "{{ now | fmt_time(\"yyyy-MM-dd\") }}", "source": "habits" } }
+}
+```
+
 Every action also takes `hide` (a boolean) to override that default: `{"open": "…", "hide": false}`. Use a list for several effects:
 
 ```json
@@ -112,7 +125,7 @@ A `run` that toggles something and shows it at once (the privacy toggle of the `
 }
 ```
 
-An action that fails says why in a line at the top of the view, in `diagnostics` and in the log. The line goes when the dashboard hides, or when an action of a later click or key succeeds. One that fails after the dashboard has hidden, such as a link that would not open, is there the next time it shows. Only `run`, `request`, `open` and `toggleTodo` say whether they worked.
+An action that fails says why in a line at the top of the view, in `diagnostics` and in the log. The line goes when the dashboard hides, or when an action of a later click or key succeeds. One that fails after the dashboard has hidden, such as a link that would not open, is there the next time it shows. Only `run`, `request`, `open`, `toggleTodo` and `toggleHabit` say whether they worked.
 
 A key that is held down runs its action once. Only moving through the pages, `view` and the volume steps of `audio` go on. `"repeat": true` makes any action go on, and `"repeat": false` stops one that would:
 
