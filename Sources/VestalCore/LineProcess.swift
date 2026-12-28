@@ -45,7 +45,7 @@ public final class LineProcess: LineStreamHandle, @unchecked Sendable {
     private let queue = DispatchQueue(label: "vestal.linestream")
     private let process: Process
     private let stdoutPipe = Pipe()
-    private var source: DispatchSourceRead?
+    private var source: DispatchSourceProtocol?
     private var pending = Data()
     private var skipping = false
     private var pid: Int32 = 0
@@ -80,12 +80,9 @@ public final class LineProcess: LineStreamHandle, @unchecked Sendable {
             let handle = stdoutPipe.fileHandleForReading
             let fd = handle.fileDescriptor
             _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
-            let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-            source.setEventHandler { self.drain(fd) }
             // The FileHandle owns the descriptor; keep it until the source is canceled.
-            source.setCancelHandler { withExtendedLifetime(handle) {} }
-            source.resume()
-            self.source = source
+            source = descriptorSource(fd, queue: queue, ready: { self.drain(fd) },
+                                      canceled: { withExtendedLifetime(handle) {} })
         }
     }
 

@@ -366,8 +366,8 @@ private final class CommandExecution {
 
     private var stdoutData = Data()
     private var stderrData = Data()
-    private var stdoutSource: DispatchSourceRead?
-    private var stderrSource: DispatchSourceRead?
+    private var stdoutSource: DispatchSourceProtocol?
+    private var stderrSource: DispatchSourceProtocol?
     private var timer: DispatchSourceTimer?
     private var stdoutOpen = true
     private var stderrOpen = true
@@ -459,16 +459,13 @@ private final class CommandExecution {
         }
     }
 
-    private func makeReader(_ handle: FileHandle, isStdout: Bool) -> DispatchSourceRead {
+    private func makeReader(_ handle: FileHandle, isStdout: Bool) -> DispatchSourceProtocol {
         let fd = handle.fileDescriptor
         _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
-        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
-        source.setEventHandler { self.drain(fd, isStdout: isStdout) }
         // The FileHandle owns the descriptor and closes it when released; keep
         // it alive until the source is fully canceled.
-        source.setCancelHandler { withExtendedLifetime(handle) {} }
-        source.resume()
-        return source
+        return descriptorSource(fd, queue: queue, ready: { self.drain(fd, isStdout: isStdout) },
+                                canceled: { withExtendedLifetime(handle) {} })
     }
 
     private func drain(_ fd: Int32, isStdout: Bool) {
