@@ -80,11 +80,12 @@ struct NodeSpecKey: LayoutValueKey {
 /// How often the layouts were asked, for `vestal bench-render` (main
 /// thread only).
 enum LayoutCounters {
+    static var bodies = 0
     static var sizes = 0
     static var places = 0
     static var alignments = 0
 
-    static func reset() { sizes = 0; places = 0; alignments = 0 }
+    static func reset() { bodies = 0; sizes = 0; places = 0; alignments = 0 }
 }
 
 /// A finite proposal, or nil (unspecified or infinite).

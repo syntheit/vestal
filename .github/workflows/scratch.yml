@@ -1,0 +1,32 @@
+name: Scratch M7-09
+on: { push: { branches: [scratch/m7-09] } }
+permissions: { contents: read }
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 40
+    env: { DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer, ARCHS: arm64 }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Patched, closure
+        run: scripts/release-macos.sh build && bash .github/scratch/steps.sh closure
+      - name: Patched, store in the environment
+        run: |
+          node .github/scratch/stable.mjs
+          scripts/release-macos.sh build > /dev/null
+          bash .github/scratch/steps.sh stable
+          for i in 1 2; do bash .github/scratch/verify.sh stable-$i || true; done
+      - name: Profile
+        run: |
+          (PROFILE=1 bash .github/scratch/steps.sh profile) &
+          sleep 4
+          sample "$(pgrep -f 'MacOS/vestal bench-render' | tail -1)" 6 -file "$RUNNER_TEMP/sample.txt" || true
+          wait
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: sample, path: "${{ runner.temp }}/sample.txt", retention-days: 3 }
+      - name: Base
+        run: |
+          cp .github/scratch/base/*.swift Sources/VestalMac/Render/
+          git checkout Sources/VestalMac/Render/RenderNodeView.swift Sources/VestalMac/Render/RenderStyle.swift
+          scripts/release-macos.sh build > /dev/null
+          bash .github/scratch/steps.sh base

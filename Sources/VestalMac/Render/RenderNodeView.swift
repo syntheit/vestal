@@ -26,6 +26,7 @@ struct RenderNodeView: View {
 
     var body: some View {
         let node = handle.node
+        let _ = (LayoutCounters.bodies += 1)
         NodeBoxLayout(spec: handle.spec, intrinsic: intrinsic(node), window: window) {
             content(node).accessibilityHidden(node.isDrawing)
         }

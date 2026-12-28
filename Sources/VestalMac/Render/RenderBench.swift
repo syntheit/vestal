@@ -257,23 +257,52 @@ public enum RenderBench {
             ("whole model", { store.apply(snapshot) }),
             ("popup", { store.apply(popup) }),
             ("popup closed", { store.apply(snapshot) }),
+            ("drag", { store.dragOffset = 10 }),
+            ("drag back", { store.dragOffset = 0 }),
+            ("background", {
+                var theme = snapshot.theme
+                theme.backgroundParams = try! JSONDecoder().decode(RenderBackground.self, from: Data(#"{"speed": 0.123}"#.utf8))
+                store.apply(RenderPatch(seq: store.snapshot!.seq + 1, base: store.snapshot!.seq, ops: [.theme(theme)]))
+            }),
+            ("background back", { store.apply(snapshot) }),
             ("next page", { store.apply(next) }),
             ("page back", { store.apply(snapshot) }),
         ]
+        if ProcessInfo.processInfo.environment["PROFILE"] != nil {
+            print("profiling"); fflush(stdout)
+            let end = CACurrentMediaTime() + 14
+            var n = 0
+            while CACurrentMediaTime() < end {
+                store.pagesLive = false
+                store.apply(n % 2 == 0 ? next : snapshot)
+                flush(window)
+                n += 1
+            }
+            print("pages: \(n)")
+            return
+        }
         let rounds = 5
+        var notes = [String](repeating: "", count: changes.count)
         var times = [[Double]](repeating: [], count: changes.count)
         for _ in 1...rounds {
             for (i, change) in changes.enumerated() {
                 // The last change's animation is over.
                 idle(until: CACurrentMediaTime() + 0.4)
                 let start = CACurrentMediaTime()
+                LayoutCounters.reset()
                 change.apply()
-                flush(window)
+                let a = CACurrentMediaTime()
+                CFRunLoopRunInMode(.defaultMode, 0, true)
+                let b = CACurrentMediaTime()
+                window.contentView!.layoutSubtreeIfNeeded()
+                let c = CACurrentMediaTime()
+                notes[i] = String(format: " apply %.1f, loop %.1f, layout %.1f; ", (a - start) * 1000, (b - a) * 1000, (c - b) * 1000)
+                    + "bodies \(LayoutCounters.bodies), sizes \(LayoutCounters.sizes), places \(LayoutCounters.places), alignments \(LayoutCounters.alignments)"
                 times[i].append((CACurrentMediaTime() - start) * 1000)
             }
         }
-        for (change, ms) in zip(changes, times.map { $0.sorted() }) {
-            print(change.name + String(format: ": %.1f ms (%.1f to %.1f)", ms[rounds / 2], ms[0], ms[rounds - 1]))
+        for ((change, ms), note) in zip(zip(changes, times.map { $0.sorted() }), notes) {
+            print(change.name + String(format: ": %.1f ms (%.1f to %.1f)", ms[rounds / 2], ms[0], ms[rounds - 1]) + note)
         }
     }
 
