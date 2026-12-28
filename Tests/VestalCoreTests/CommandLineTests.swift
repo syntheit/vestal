@@ -77,7 +77,7 @@ final class CommandLineTests: XCTestCase {
         XCTAssertEqual(given["at"], "-5")
         XCTAssertTrue(given.has("all"))
         XCTAssertEqual(try syntax.read(["--only=x", "y", "--", "--all"]).operands, ["y", "--all"])
-        for bad in [["a", "b", "c"], ["-x"], ["-all"], ["--only"], ["--n"]] { XCTAssertThrowsError(try syntax.read(bad), "\(bad)") }
+        for bad in [["a", "b", "c"], ["-x"], ["-all"], ["--only"], ["--only", "--all"], ["--n"]] { XCTAssertThrowsError(try syntax.read(bad), "\(bad)") }
 
         // `-1` is an expression.
         XCTAssertEqual(run("eval", "-1", "-n").stdout, "-1\n")
@@ -85,6 +85,16 @@ final class CommandLineTests: XCTestCase {
         XCTAssertEqual(try RenderCommands.parse(["--fetch", "--data", "d", "--cached"]).mode, .cached)
         XCTAssertEqual(try RenderCommands.parse(["--cached", "--data=d"]).mode, .fixtures("d"))
         XCTAssertEqual(try RenderCommands.parse(["c.json"]).configPath, "c.json")
+    }
+
+    func testWhereHelpAndOptionsStop() throws {
+        // After `--then` and `--`, `--help` is not for vestal.
+        XCTAssertEqual(CLI.parse(["claude-statusline", "--then", "x", "--help"]),
+                       .command(.claudeStatusLine(["--then", "x", "--help"])))
+        XCTAssertEqual(CLI.parse(["eval", "--", "-h"]), .command(.eval(["--", "-h"])))
+        // Without --dry-run this would press the key on the running dashboard.
+        XCTAssertEqual(run("press", "k", "--view", "main").status, 2)
+        XCTAssertEqual(try error(run("vresion", "--json"))["suggestion"], "version")
     }
 
     func testLookupErrorsAsJSON() throws {
@@ -95,7 +105,7 @@ final class CommandLineTests: XCTestCase {
             (run("screenshot", "a.png", "--view", "focsu", "--json", "--config", config), "focus"),
             (run("press", "k", "--dry-run", "--view", "focsu", "--json", "--config", config), "focus"),
             (run("explain", "clokc", "--json", "--config", config), "clock"),
-            (run("gallery", "--only", "clokc", "--json"), "clock"),
+            (run("gallery", "--only", "clokc", "--samples", SampleTests.directory, "--json"), "clock"),
             (run("fetch", "wether", "--json", "--config", config), "weather"),
         ] {
             XCTAssertEqual(output.status, 4)
@@ -103,6 +113,9 @@ final class CommandLineTests: XCTestCase {
             XCTAssertEqual(error["code"], "not-found")
             XCTAssertEqual(error["suggestion"], suggestion)
         }
+        // The views are named, also when none is close.
+        XCTAssertEqual(try error(run("render", "--view", "nope", "--json", "--config", config))["message"],
+                       #"no view named "nope" (the config has: focus, main)"#)
         // eval has its own form, on stdout.
         let eval = run("eval", ".", "--source", "wether", "--json", "--config", config)
         XCTAssertEqual(eval.status, 4)
