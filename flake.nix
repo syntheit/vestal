@@ -51,10 +51,7 @@
               pkgs.sqlite
               (pkgs.callPackage ./nix/gtk-pkgconfig.nix { })
             ];
-          }
-          // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
-            # Where a dev build of the macOS UI finds the Phosphor icon fonts and the typefaces
-            # (the app bundle has them in Contents/Resources/Fonts).
+            # Where a dev build finds the Phosphor icon fonts and the typefaces.
             VESTAL_FONT_DIRS = "${./Resources/icons}:${./Resources/fonts}";
           }
           // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
@@ -67,14 +64,6 @@
             );
             # One test needs a comma-decimal locale.
             LOCALE_ARCHIVE = "${pkgs.glibcLocales}/lib/locale/locale-archive";
-            # Where a dev build of the Linux UI finds Geist, Geist Mono and
-            # the Phosphor icon fonts (the package installs them next to the
-            # binary instead).
-            VESTAL_FONT_DIRS = lib.concatStringsSep ":" [
-              "${pkgs.geist-font}/share/fonts"
-              "${./Resources/icons}"
-              "${./Resources/fonts}"
-            ];
           }
         );
       });

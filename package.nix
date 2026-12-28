@@ -24,7 +24,6 @@
   pkg-config,
   # libsqlite3 and its header, for reading Thunderbird's calendar caches.
   sqlite,
-  geist-font,
   # Linux runtime tools: `wpctl get-volume`, `playerctl` and `notify-send`.
   wireplumber,
   playerctl,
@@ -196,14 +195,9 @@ in
       ''
         # `vestal` looks for vestal-ui in its own directory.
         install -Dm755 -t "$out/libexec/vestal" "$(swiftpmBinPath)/vestal" "$(swiftpmBinPath)/vestal-ui"
-        mkdir -p "$out/share/vestal/fonts" "$out/share/vestal/icons"
-        ln -s ${geist-font}/share/fonts/opentype "$out/share/vestal/fonts/geist"
-        # The other typefaces (theme.typeface), a directory per family with its
-        # license. Geist and Geist Mono come from nixpkgs above.
-        for family in Resources/fonts/*/; do
-          case "$(basename "$family")" in geist|geist-mono) continue ;; esac
-          cp -r "$family" "$out/share/vestal/fonts/"
-        done
+        mkdir -p "$out/share/vestal/icons"
+        # The typefaces (theme.typeface), one directory per family with its license.
+        cp -r Resources/fonts "$out/share/vestal/fonts"
         install -m644 Resources/icons/Phosphor.ttf Resources/icons/Phosphor-Fill.ttf Resources/icons/LICENSE \
           "$out/share/vestal/icons/"
         # The sample of every preset, which `vestal gallery` draws.
