@@ -3,9 +3,9 @@
 #
 # Starts the built app (Vestal.app/Contents/MacOS/vestal) in the sandbox with a
 # config of its own and checks that it answers, shows its window, reloads an
-# edited config and quits, that the `system` source reads this Mac, and that
-# the bundle has every sample and starter. It
-# opens a window, so it is for CI rather than a Mac in use.
+# edited config and quits, that the `system` source reads this Mac, that the
+# bundle has every sample and starter, and that the starters fit a small
+# screen. It opens a window, so it is for CI rather than a Mac in use.
 set -euo pipefail
 
 if [ -z "${VESTAL_SANDBOX:-}" ]; then
@@ -102,6 +102,20 @@ broken=$(find -L "${vestal%/*}/../Resources/samples" -type l)
 for starter in $("$vestal" init --list | cut -d' ' -f1); do
   "$vestal" init --starter "$starter" --path "$TMPDIR/$starter.json" > /dev/null
   "$vestal" check-config "$TMPDIR/$starter.json" > /dev/null
+done
+
+echo "== the starters on a small screen"
+# Nothing is cut off at the bottom, and shrinking a view cuts no more texts.
+frames() { # FILTER SAMPLE SIZE
+  "$vestal" screenshot - --frames "$TMPDIR/frames.json" --size "$3" --scale 1 --config "$2/config.json" --data "$2/data" \
+    --at "$(jq -r .at "$2/sample.json")" > /dev/null
+  jq -c "map(select($1).id)" "$TMPDIR/frames.json"
+}
+for sample in "${vestal%/*}"/../Resources/samples/starter-*; do
+  clipped=$(frames .clipped "$sample" 1280x720)
+  [ "$clipped" = '[]' ] || fail "${sample##*/} is cut off: $clipped"
+  [ "$(frames .truncated "$sample" 1280x720)" = "$(frames .truncated "$sample" 1280x1600)" ] ||
+    fail "${sample##*/} has other texts cut when it is shrunk"
 done
 
 echo "== start"
