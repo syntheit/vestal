@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Metal)
+import Metal
+#endif
 @testable import VestalCore
 import XCTest
 
@@ -212,4 +215,20 @@ final class BackgroundTests: XCTestCase {
             XCTAssertTrue(body?.contains("vec4 background()") == true, name)
         }
     }
+
+    #if canImport(Metal)
+    /// Metal takes the GLSL as it is.
+    func testEveryBackgroundCompilesAsMetal() throws {
+        guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("no Metal device") }
+        for name in ["aurora"] + Backgrounds.library {
+            let source = try XCTUnwrap(MetalSource.background(name), name)
+            do {
+                let library = try device.makeLibrary(source: source, options: nil)
+                XCTAssertEqual(Set(library.functionNames), [MetalSource.vertexName, MetalSource.fragmentName], name)
+            } catch {
+                XCTFail("\(name): \(error)")
+            }
+        }
+    }
+    #endif
 }
