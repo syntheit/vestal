@@ -9,6 +9,8 @@
 #                key and a click during a patch included; a view that a patch
 #                makes too tall is drawn like one that always was; and the
 #                measure calls of one patch are counted
+#   steps        after random patches and snapshots every node and pixel is where a
+#                fresh render puts it (scripts/gtk-steps.mjs)
 { pkgs, vestal }:
 
 let
@@ -143,6 +145,19 @@ in
   frames = pkgs.runCommand "vestal-frames" { passthru.drawn = framesDrawn; } ''
     diff -U0 -r ${./frames} ${framesDrawn}
     touch $out
+  '';
+
+  steps = drawing "steps" [ pkgs.nodejs ] ''
+    node ${
+      lib.fileset.toSource {
+        root = ../..;
+        fileset = lib.fileset.unions [
+          ../../scripts/gtk-steps.mjs
+          ../../web/renderer/patch.js
+          ../../Resources
+        ];
+      }
+    }/scripts/gtk-steps.mjs "$TMPDIR/steps" | tee "$1"
   '';
 
   clicks =
