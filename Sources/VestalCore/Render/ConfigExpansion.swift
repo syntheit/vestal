@@ -371,6 +371,7 @@ struct Expander {
         switch value {
         case .object(var members):
             guard ComputedValue.value(of: value) == nil else { return value }
+            members["$path"] = nil
             for key in members.keys.sorted() {
                 let member = members[key]!, memberPath = "\(path).\(key)"
                 if key == "source", member.objectValue?["type"]?.stringValue != nil {
@@ -420,11 +421,12 @@ struct Expander {
     /// `widgets.<key>`, expanded (once).
     mutating func named(_ key: String) -> AnyJSON {
         if let cached = done[key] { return cached }
-        guard let value = raw[key] else {
+        // (The validator reports an entry that is neither.)
+        guard let value = raw[key], value.objectValue != nil || value.stringValue != nil else {
             return errorNode("no widget named \"\(key)\"")
         }
         if inProgress.contains(key) {
-            return cycle("widgets.\(key)", "widget \"\(key)\" refers to itself")
+            return error("widgets.\(key)", "widget \"\(key)\" refers to itself")
         }
         inProgress.insert(key)
         var result = widget(value, path: "widgets.\(key)", depth: 0, chain: [])
@@ -447,6 +449,7 @@ struct Expander {
             }
             return named(key)
         case .object(var members):
+            let path = members.removeValue(forKey: "$path")?.stringValue ?? path
             guard let written = members["type"]?.stringValue else {
                 return errorNode("a widget needs a \"type\"")
             }
@@ -463,10 +466,10 @@ struct Expander {
             if let template = registry.lookup(type), !template.isSource {
                 // (Not when the user put one inside another.)
                 if chain.contains(type), registry.usesItself(type) {
-                    return cycle(path, "template \"\(type)\" uses itself: \((chain + [type]).joined(separator: " → "))")
+                    return error(path, "template \"\(type)\" uses itself: \((chain + [type]).joined(separator: " → "))")
                 }
                 if depth >= ConfigExpansion.maxDepth {
-                    return cycle(path, "templates nest deeper than \(ConfigExpansion.maxDepth)")
+                    return error(path, "templates nest deeper than \(ConfigExpansion.maxDepth)")
                 }
                 if written == "spotify", template.builtin, members["player"] == nil { members["player"] = .string("Spotify") }
                 let expanded = instance(members, template, path: path)
@@ -474,7 +477,18 @@ struct Expander {
             }
             return errorNode("unknown widget type \"\(written)\"")
         default:
-            return errorNode("expected a widget (an object or a widget key), found \(value.kindDescription)")
+            return error(path, "expected a widget (an object or a widget key), found \(value.kindDescription)", code: "type-mismatch")
+        }
+    }
+
+    /// A widget given to a template at `path`. What is wrong in it is reported
+    /// there, not where the template's body puts it.
+    private mutating func given(_ widget: AnyJSON, path: String) -> AnyJSON {
+        switch widget {
+        case .string: return widget
+        case .object(let members):
+            return ComputedValue.value(of: widget) != nil ? widget : .object(["$path": .string(path)].merging(members) { $1 })
+        default: return self.widget(widget, path: path, depth: 0, chain: [])
         }
     }
 
@@ -518,7 +532,12 @@ struct Expander {
             } else if let param = template.params[key] {
                 // `null` counts as absent.
                 if value == .null { continue }
-                if !template.isLenient(key) || param.problem(value) == nil {
+                let problem = param.problem(value)
+                if problem == nil, param.type == "widget" {
+                    values[key] = given(value, path: "\(path).\(key)")
+                } else if problem == nil, param.type == "widgets", let widgets = value.arrayValue {
+                    values[key] = .array(widgets.enumerated().map { given($1, path: "\(path).\(key)[\($0)]") })
+                } else if !template.isLenient(key) || problem == nil {
                     values[key] = value
                 } else if let problem = template.problem(key, value, path) {
                     warnings.append(problem)
@@ -794,9 +813,9 @@ struct Expander {
         return .object(b)
     }
 
-    private mutating func cycle(_ path: String, _ message: String) -> AnyJSON {
+    private mutating func error(_ path: String, _ message: String, code: String = "template-cycle") -> AnyJSON {
         warnings.append(ConfigWarning(kind: .invalidValue, path: path, message: message + "; the widget is not shown",
-                                      code: "template-cycle", severity: .error))
+                                      code: code, severity: .error))
         return errorNode(message)
     }
 

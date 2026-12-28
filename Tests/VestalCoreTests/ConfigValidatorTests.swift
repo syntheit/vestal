@@ -469,6 +469,10 @@ final class ConfigValidatorTests: XCTestCase {
         XCTAssertEqual(found(#"{"type": "agendaList", "source": 3}"#), [".source type-mismatch warning"])
         XCTAssertEqual(found(#"{"type": "agendaList", "source": {"type": "system"}}"#), [".source invalid-value warning"])
         XCTAssertEqual(found(#"{"type": "keyValueList", "source": {"type": "file"}, "items": []}"#), [".source missing-required warning"])
+        XCTAssertEqual(found(#"{"type": "agendaList", "source": {"type": "nosuch"}}"#), [".source.type unknown-type warning"])
+        XCTAssertEqual(warnings(#"""
+        {"templates": {"mine": {"source": {"type": "system"}}}, "widgets": {"w": {"type": "agendaList", "source": {"type": "mine"}}}}
+        """#).map(\.path), ["widgets.w.source"])
         XCTAssertEqual(found(#"{"type": "weatherCard", "source": "weather", "size": "lg", "color": "blu"}"#), [".color unknown-color error"])
     }
 
@@ -487,6 +491,8 @@ final class ConfigValidatorTests: XCTestCase {
         }
         // What a popup computes may be anything.
         XCTAssertEqual(warnings(#"{"keys": {"x": {"popup": {"type": "clock", "face": "{{ .face }}", "size": {"expr": ".size"}}}}}"#), [])
+        XCTAssertEqual(warnings(#"{"keys": {"x": {"popup": {"type": "keyValueList", "source": "{{ .s }}", "items": [{"label": "a", "pick": ".a"}]}}}}"#), [])
+        XCTAssertEqual(found(#"{"keys": {"x": {"popup": {"type": "agendaList", "source": "{{ .s | }}"}}}}"#, at: "keys.x.popup"), [".source expr-syntax"])
     }
 
     /// A template of the user with the name of an original preset is theirs.
@@ -503,6 +509,54 @@ final class ConfigValidatorTests: XCTestCase {
         let systems = #"{"type": "systemHealth", "hosts": [{"name": "a", "url": "https://a.example", "key": "a"}]}"#
         XCTAssertEqual(warnings(#"{"views": {"x": {"children": [\#(systems)]}, "y": {"children": [\#(systems), \#(systems)]}}}"#).map(\.path),
                        ["views.y.children[1].hosts[0].key"])
+        // So has each popup, where the page's keys and its privacy key don't count.
+        let popup = systems.replacingOccurrences(of: #""key": "a""#, with: #""key": "p""#)
+        let bar = #"{"type": "systemBar", "privacy": {"command": ["x"], "stateFile": "y"}}"#
+        XCTAssertEqual(warnings(#"{"widgets": {"b": \#(bar)}, "keys": {"x": {"popup": \#(popup)}, "y": {"popup": \#(popup)}}}"#), [])
+        XCTAssertEqual(warnings(#"""
+        {"widgets": {"s": \#(systems), "t": {"type": "text", "text": "x", "action": {"popup": \#(systems)}}},
+         "views": {"x": {"children": ["s", \#(systems), {"type": "text", "text": "x", "action": {"popup": \#(systems)}}]}}}
+        """#), [])
+        XCTAssertEqual(warnings(#"{"keys": {"x": {"popup": {"type": "stack", "children": [\#(systems), \#(systems)]}}}}"#).map(\.path),
+                       ["keys.x.popup.children[1].hosts[0].key"])
+    }
+
+    /// A key that both a widget and its type have, and a variable used twice.
+    func testAnExpressionIsReportedOnce() {
+        XCTAssertEqual(warnings(#"{"widgets": {"w": {"type": "stack", "children": [{"type": "image", "src": "x", "radius": {"expr": "1 |"}}]}}}"#)
+            .map(\.path), ["widgets.w.children[0].radius.expr"])
+        XCTAssertEqual(warnings(#"{"widgets": {"w": {"type": "text", "text": "{{ $e.a + $e.b }}"}}}"#).map(\.path), ["widgets.w.text"])
+    }
+
+    /// What isn't a widget is an error in every container, once, where it is written.
+    func testWhatIsNoWidget() {
+        for type in ["stack", "row", "grid", "section"] {
+            XCTAssertEqual(warnings(#"{"widgets": {"w": {"type": "\#(type)", "children": [null, {"type": "clock"}, 3]}}}"#).map(\.path),
+                           ["widgets.w.children[0]", "widgets.w.children[2]"], type)
+        }
+        XCTAssertEqual(warnings(#"{"keys": {"x": {"popup": {"type": "stack", "children": [null]}}}}"#).map(\.path), ["keys.x.popup.children[0]"])
+        func found(_ params: String, _ child: String, _ values: String) -> [String] {
+            warnings(#"""
+            {"templates": {"t": {"params": {\#(params)}, "widget": {"type": "stack", "children": [{"type": "clock"}, {"type": "row", "children": [\#(child)]}]}}},
+             "widgets": {"w": {"type": "t", \#(values)}, "v": {"type": "t", \#(values)}}}
+            """#).map { "\($0.path) \($0.code)" }
+        }
+        XCTAssertEqual(found(#""x": {}"#, "null", #""x": 1"#), ["templates.t.widget.children[1].children[0] type-mismatch"])
+        XCTAssertEqual(found(#""x": {}"#, #"{"param": "x"}"#, #""x": 3"#),
+                       ["widgets.v.children[1].children[0] type-mismatch", "widgets.w.children[1].children[0] type-mismatch"])
+        XCTAssertEqual(found(#""x": {"type": "widget"}"#, #"{"param": "x"}"#, #""x": 3"#), ["widgets.v.x type-mismatch", "widgets.w.x type-mismatch"])
+        XCTAssertEqual(found(#""c": {"type": "widgets"}"#, #"{"param": "c"}"#, #""c": [3, {"type": "stat"}]"#),
+                       ["widgets.v.c[0] type-mismatch", "widgets.v.c[1] missing-required",
+                        "widgets.w.c[0] type-mismatch", "widgets.w.c[1] missing-required"])
+    }
+
+    /// The same mistake made by a template is found next to one that is written.
+    func testAMistakeOfATemplateNextToAWrittenOne() {
+        XCTAssertEqual(warnings(#"""
+        {"templates": {"t": {"widget": {"type": "stat"}}},
+         "widgets": {"w": {"type": "stack", "children": [{"type": "stat"}, {"type": "t"}]},
+                     "x": {"type": "section", "children": [{"type": "stat"}, {"type": "t"}]}}}
+        """#).map { "\($0.path) \($0.code)" }.sorted(), ["w", "x"].flatMap { w in (0...1).map { "widgets.\(w).children[\($0)] missing-required" } })
     }
 
     /// The mistake of a section's child is named where the file has it, once.

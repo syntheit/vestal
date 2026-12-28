@@ -33,8 +33,10 @@ struct V04Checker: ConfigFindings {
     private let viewNames: Set<String>
     /// Top-level keys and the keys of views that are always on, and where each is bound.
     private var boundKeys: [String: String] = [:]
-    /// Where each host's key is set.
+    /// Where each host's key is set, by its place and name.
     private var hostKeys: [String: String] = [:]
+    /// The view or popup being checked, which has its own keys.
+    private var place = ""
     /// See `ExpandedConfig`.
     var removedWidgets: Set<String> = []
 
@@ -169,6 +171,8 @@ struct V04Checker: ConfigFindings {
             add(.invalidValue, "\(path).order", "both children and order are set; children wins")
         }
         var seen = Set<String>()
+        place = path
+        defer { place = "" }
         for (i, child) in (view["children"]?.arrayValue ?? []).enumerated() {
             let childPath = "\(path).children[\(i)]"
             if let key = child.stringValue {
@@ -320,7 +324,7 @@ struct V04Checker: ConfigFindings {
 
     /// A field by its kind and type in the registry.
     private mutating func field(_ value: AnyJSON?, _ key: SchemaKey, path: String, scope: Scope, inTemplate: Bool) {
-        guard let value, value != .null, !(inTemplate && Expander.parameterReference(value) != nil) else { return }
+        guard let value, value != .null || key.type == .widget, !(inTemplate && Expander.parameterReference(value) != nil) else { return }
         var key = key
         switch (key.type, value) {
         case _ where ComputedValue.isExpression(value) && (key.computed || key.type == .any):
@@ -430,6 +434,8 @@ struct V04Checker: ConfigFindings {
                     if let name = value.stringValue { icon(name, fieldPath, severity: .error) } else { literal(value, path: fieldPath, scope: inner) }
                 case "source":
                     if case .string(let name) = value, !inTemplate {
+                        // A popup's own is worked out when it opens.
+                        if path == place, TextTemplate.hasHoles(name) { text(value, path: fieldPath, scope: rowScope(inner)); continue }
                         unknownName(name, "source", among: sourceNames, fieldPath, severity: .error)
                     } else if case .object = value {
                         inlineSource(value, path: fieldPath, scope: inner, inTemplate: inTemplate)
@@ -540,18 +546,16 @@ struct V04Checker: ConfigFindings {
         keyName(key, path: path, allowAuto: true, severity: .warning)
         guard key != "auto" else { return }
         let name = RenderKeyMap.normalize(key)
-        // A host written in a view has its key there alone.
-        let place = path.hasPrefix("views.") ? path.components(separatedBy: ".children[")[0] + " " : ""
-        if let other = hostKeys[place + name] {
+        if let other = hostKeys["\(place) \(name)"] {
             add(.invalidValue, path, "\"\(name)\" is already the key of \(other)", code: "key-conflict", found: key)
         } else {
-            hostKeys[place + name] = String(path.dropLast(".key".count))
+            hostKeys["\(place) \(name)"] = String(path.dropLast(".key".count))
         }
         let privacyTakesP = (top["widgets"]?.objectValue ?? [:]).values.contains { value in
             guard let bar = value.objectValue, bar["type"]?.stringValue == "systemBar", LegacyAdapter.privacyShows(bar) else { return false }
             return bar["privacyKey"].map { $0.stringValue == "p" } ?? true
         }
-        if name == "p", privacyTakesP {
+        if name == "p", !place.hasSuffix(".popup"), privacyTakesP {
             add(.invalidValue, path, "\"p\" is the system bar's privacy key: it works for whichever of the two is drawn first",
                 code: "key-conflict", found: key)
         }
@@ -671,7 +675,10 @@ struct V04Checker: ConfigFindings {
                         }
                     }
                 }
-                widget(.object(fields), path: "\(path).popup", scope: scope.adding(Self.rowVariables), inTemplate: inTemplate)
+                let outer = place
+                place = "\(path).popup"
+                widget(.object(fields), path: place, scope: scope.adding(Self.rowVariables), inTemplate: inTemplate)
+                place = outer
             }
         default:
             if inTemplate { return }

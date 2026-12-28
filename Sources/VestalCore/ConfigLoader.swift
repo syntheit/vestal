@@ -362,14 +362,11 @@ public enum ConfigLoader {
         expanded.removedWidgets = removedWidgets(of: user, platform: platform)
         let config = decode(expanded)
         // The validator has already reported most of what the expansion finds,
-        // which counts the header of a section among its children.
-        func place(_ warning: ConfigWarning) -> String {
-            warning.path.replacingOccurrences(of: #"\[\d+\]"#, with: "[]", options: .regularExpression)
-        }
+        // and what is wrong in a template's body there, not at each use.
         var all = warnings
         for warning in expanded.warnings.map({ asWritten($0, merged, user: user, platform: platform) })
         where !warnings.contains(where: { $0.platform == nil && $0.severity == warning.severity && warning.message.hasPrefix($0.message)
-            && place($0) == place(warning) }) {
+            && ($0.path == warning.path || $0.path.hasPrefix("templates.")) }) {
             all.append(warning)
         }
         // Info findings (a hotkey on Linux) are notes, never warnings.

@@ -125,7 +125,7 @@ private struct Walker: ConfigFindings {
         }
         // Inline sources inside the engine's widgets get the source checks.
         for inline in v04.inlineSources { source(inline.definition, inline.path, params: inline.params) }
-        warnings += v04.warnings
+        for warning in v04.warnings where !warnings.contains(warning) { warnings.append(warning) }
         // A default widget that nothing shows may read a source the user deleted.
         for (name, widget) in DefaultConfig.tree.objectValue?["widgets"]?.objectValue ?? [:]
         where top["widgets"]?.objectValue?[name] == widget && !v04.namedWidgets.contains(name) {

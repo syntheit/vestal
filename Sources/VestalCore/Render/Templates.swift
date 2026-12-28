@@ -29,9 +29,10 @@ public enum WidgetTypes {
 
     /// Keys the expansion adds to a widget: the data parameters in scope
     /// (`$params`; computed ones are in `$vars` until they join `vars`), the
-    /// template chain (`$template`) and the `widgets` key it came from
-    /// (`$widget`). Never written by users.
-    public static let internalKeys: Set<String> = ["$params", "$vars", "$template", "$widget"]
+    /// template chain (`$template`), the `widgets` key it came from
+    /// (`$widget`) and, until it is expanded, where a widget given to a
+    /// template is written (`$path`). Never written by users.
+    public static let internalKeys: Set<String> = ["$params", "$vars", "$template", "$widget", "$path"]
 }
 
 /// One parameter of a template.
