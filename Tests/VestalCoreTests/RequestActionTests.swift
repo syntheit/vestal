@@ -80,6 +80,12 @@ final class RequestActionTests: XCTestCase {
         guard case .requestRefused? = bad.last else { return XCTFail("\(bad)") }
     }
 
+    func testAGetHasNoBody() throws {
+        let request = try sent(click(#"{ "request": "http://h/a", "method": "GET", "body": "{{ $secrets.ha }}" }"#))
+        XCTAssertEqual(request.summary, "GET http://h/a")
+        XCTAssertEqual(try LoadTimeText.secretNames(in: request.source), [])
+    }
+
     // MARK: Where it may go
 
     func testTheOriginIsTheConfigsOwn() throws {
@@ -138,6 +144,7 @@ final class RequestActionTests: XCTestCase {
             XCTAssertEqual(try sent([XCTUnwrap(effect)]).source.url, "https://good/x/a", url)
         }
         for (url, body) in [(#""type": "go", "url": "{{ .url }}""#, #""type": "text", "text": "x""#), (#""type": "go", "url": { "expr": ".url" }"#, #""type": "text", "text": "x""#),
+                            (#""type": "go", "url": "https://good/items/{{ .id }}""#, #""type": "text", "text": "x""#),
                             (#""type": "text2", "at": "https://good""#, #""type": "text", "text": "x""#),
                             (#""type": "go", "url": "https://good", "vars": { "url": ".url" }"#, #""type": "text", "text": "x""#),
                             (#""type": "go", "url": "https://good""#, #""type": "text", "text": "x", "vars": { "url": ".url" }"#)] {
@@ -186,6 +193,8 @@ final class RequestActionTests: XCTestCase {
         XCTAssertEqual(findings(#"{ "request": "http://h/", "body": ["{{ $secrets.ha + $data.x }}"] }"#),
                        ["\(row).body[0]: \"{{ $secrets.ha + $data.x }}\" reads data too: write that in a hole of its own"])
         XCTAssertEqual(findings(#"{ "request": "http://h/{{ $secrets.ha }}" }"#).map { $0.hasPrefix("\(row).request: $secrets is only in scope") }, [true])
+        XCTAssertEqual(findings(#"{ "request": "http://h/", "headers": { "expr": ".h" }, "body": { "n": [{ "expr": ".n" }] } }"#).map { $0.prefix { $0 != ":" } },
+                       ["\(row).headers", "\(row).body"])
         XCTAssertEqual(findings(#"{ "request": "{{ .url }}" }"#), ["\(row).request: \(RequestAction.needsOrigin)"])
     }
 
@@ -275,7 +284,7 @@ final class RequestActionTests: XCTestCase {
         port.mutate { $0 = server.port }
         defer { server.stop() }
         func send(_ path: String, _ method: String) async throws {
-            let source = SourceConfig(type: "http", url: "http://127.0.0.1:\(server.port)\(path)", method: method, headers: ["X": "S3CRETS3CRET"], body: .string("S3CRETS3CRET"))
+            let source = SourceConfig(type: "http", url: "HTTP://127.0.0.1:\(server.port)\(path)", method: method, headers: ["X": "S3CRETS3CRET"], body: .string("S3CRETS3CRET"))
             _ = try await LiveFetcher.send(source)
         }
         for method in RequestAction.methods {
@@ -286,9 +295,11 @@ final class RequestActionTests: XCTestCase {
                 } catch { XCTAssertEqual("\(error)", method == "GET" ? "HTTP 302" : "HTTP 307", "\(method) \(path)") }
             }
             try await send("/same", method)
+            try await send("/ok", method)
+            XCTAssertEqual(server.requests.last?.body, method == "GET" ? "" : "S3CRETS3CRET", method)
         }
         XCTAssertEqual(other.requests.count, 0)
-        XCTAssertEqual(server.requests.filter { $0.path == "/ok" }.map(\.method), RequestAction.methods)
+        XCTAssertEqual(server.requests.filter { $0.path == "/ok" }.map(\.method), RequestAction.methods.flatMap { [$0, $0] })
 
         let h = try harness(#"{ "request": "http://127.0.0.1:\#(server.port)/S3CRETS3CRET", "body": "{{ $secrets.t }}" }"#)
         h.resident.start(hidden: false)
@@ -333,9 +344,29 @@ final class RequestActionTests: XCTestCase {
         XCTAssertEqual(try sent(Array(session.key("enter", data: data, now: now).dropFirst())).source.url, "http://ha:8123/api/services/lock/unlock")
     }
 
-    func testHomeAssistantToggleNeedsTheUrlBesideASource() throws {
-        let entities = #"[{ "id": "light.desk", "toggle": true }]"#
-        XCTAssertEqual(try homeAssistant(entities, states: "{}").2.warnings.map(\.path), ["widgets.home"])
-        XCTAssertEqual(try homeAssistant(#"["light.desk"]"#, states: "{}").2.warnings.map(\.path), [])
+    func testHomeAssistantChecksTheUrlOnlyForAToggle() throws {
+        let toggle = #"[{ "id": "light.desk", "toggle": true }]"#
+        func findings(_ entities: String, _ url: String?) throws -> [String] {
+            try homeAssistant(entities, states: "{}", extra: url.map { #", "url": "\#($0)""# } ?? "").2.warnings.map { $0.path + ($0.severity == .error ? " error" : "") }
+        }
+        XCTAssertEqual(try findings(toggle, nil), ["widgets.home error"])
+        XCTAssertEqual(try findings(toggle, "HTTP://ha:8123"), [])
+        for url in ["http://user:pw@ha:8123", "http://bücher.example:8123", "ha.local:8123"] {
+            XCTAssertEqual(try findings(toggle, url), ["widgets.home.url error"], url)
+            XCTAssertEqual(try findings(#"["light.desk"]"#, url), [], url)
+        }
+        XCTAssertEqual(try findings(#"["light.desk"]"#, nil), [])
+        XCTAssertEqual(try findings(#"["light.desk"]"#, "HTTP://ha:8123"), [])
+    }
+
+    func testHomeAssistantToggleNeedsItsSecretBesideASource() {
+        func findings(_ entity: String) -> [String] {
+            ConfigLoader.load(data: Data("""
+                { "secrets": { "ha": { "file": "/token" } }, "sources": { "ha": { "type": "http", "url": "http://ha:8123/x", "headers": { "Authorization": "{{ $secrets.ha }}" } } },
+                  "widgets": { "home": { "type": "homeAssistant", "source": "ha", "url": "http://ha:8123", "entities": [\(entity)] } }, "views": { "main": { "children": ["home"] } } }
+                """.utf8), path: "/test/config.json").warnings.map(\.message)
+        }
+        XCTAssertEqual(findings(#"{ "id": "light.desk", "toggle": true }"#).map { $0.contains("homeAssistant") }, [true])
+        XCTAssertEqual(findings(#"{ "id": "light.desk" }"#), [])
     }
 }

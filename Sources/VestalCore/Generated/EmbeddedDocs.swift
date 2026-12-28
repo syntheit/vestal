@@ -75,7 +75,7 @@ A `request` that finishes a task by its id, with a token from `secrets`:
 - A hole after that stays in its place: its value is escaped, `/` included, so `../x` is one segment of the path. A value that is empty or `..` there stops the request.
 - A redirect is followed only on the same scheme, host and port.
 - Each hole is evaluated once, when clicked: data that holds `{{ $secrets.x }}` is sent as that text. A hole with `$secrets` or `$env` can't read data too; put the data in a hole beside it. A hole that fails stops the request.
-- A hole gives text: `"level": "{{ .n }}"` sends `"5"`. For a number write the body as text, `"body": "{\"level\": {{ .n }}}"`, with a `Content-Type` header.
+- A hole gives text: `"level": "{{ .n }}"` sends `"5"`. For a number write the body as text, `"body": "{\"level\": {{ .n | tojson }}}"`, with a `Content-Type` header. `tojson` keeps the value a single one: without it, data could add members of its own to the body. An `{"expr"}` in `headers` or `body` is not computed.
 - No secret is shown: `check-config --commands` lists the host and the names of the secrets it gets, `press --dry-run` and a `confirm` show the holes as written.
 
 Every action also takes `hide` (a boolean) to override that default: `{"open": "…", "hide": false}`. Use a list for several effects:
@@ -2891,7 +2891,7 @@ A grid of tiles, one per entity: an icon and a label, the state with its unit (n
 
 An entity takes: `label` (default its friendly name), `icon` (a Phosphor name; default from the device class, else the domain: `light` is `lightbulb`, `lock` is `lock`, `sensor` is `gauge`, ...), `attribute` (an attribute shown on the second line, with `attributeUnit` right after it and `attributeLabel` after that: `48` `%` `humidity` is `48% humidity`), `since` (`true`: the second line is `since 18:02`, the time of the last change; `since Tue 18:02` after a day, `since 3 Oct` after six), `precision` (decimals, default 1), `unit` (replaces the entity's, and is also written after a word such as `Rinse`), `thresholds` (`[[0, "cyan"], [18, "text"], [26, "warn"]]`, as `step`), `colors` (as `stateColors`, for this entity and before it; Home Assistant's state comes first), `color` and `toggle`.
 
-`"toggle": true` makes the tile clickable: a `light`, `switch`, `fan` or `input_boolean` that is on is turned off, or the other way round, and the tile shows it at once. A `lock` or a `cover` asks first (`Unlock Front door?`). Other entities, and one that is `unavailable`, have no click. It is a `request` action (`vestal docs actions`) with the same token.
+`"toggle": true` makes the tile clickable: a `light`, `switch`, `fan` or `input_boolean` that is on is turned off, or the other way round, and the tile shows it at once. A `lock` or a `cover` asks first (`Unlock Front door?`). Other entities, and one that is `unavailable`, have no click. It is a `request` action (`vestal docs actions`) to `url` with the token in the secret `homeAssistant`, so define that one also beside a `source` of your own.
 
 ```json
 {

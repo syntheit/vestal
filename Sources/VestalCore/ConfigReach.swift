@@ -239,7 +239,8 @@ public struct ConfigReach {
         }
         /// `text` and the rest of a request to it.
         func request(_ text: String, _ field: String) {
-            let sent = SourceConfig(type: "http", url: text, method: source.method, headers: source.headers, body: source.body)
+            let sent = SourceConfig(type: "http", url: text, method: source.method, headers: source.headers,
+                                    body: source.method == "GET" ? nil : source.body)
             add(.address(address(sent)), at: at(field), owner, when)
         }
         switch source.type {
@@ -269,8 +270,6 @@ public struct ConfigReach {
 
     /// The address of `sent`, and the secrets that go there.
     private func address(_ sent: SourceConfig) -> Address {
-        var sent = sent
-        if sent.method == "GET" { sent.body = nil }
         var address = Address(sent.url ?? "")
         address.secrets = LoadTimeText.names(of: "secrets", in: sent).sorted()
         address.environment = LoadTimeText.names(of: "env", in: sent)

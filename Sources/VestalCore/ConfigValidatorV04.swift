@@ -468,9 +468,16 @@ struct V04Checker: ConfigFindings {
                     code: "unknown-source", severity: .error)
             }
         }
-        if template.builtin, template.name == "homeAssistant", !isAbsent(w["source"]), isAbsent(w["url"]),
+        if template.builtin, template.name == "homeAssistant",
            w["entities"]?.arrayValue?.contains(where: { $0.objectValue?["toggle"] == .bool(true) }) == true {
-            add(.missingKey, path, "toggle sends to \"url\", not to where \"source\" reads: give the widget the same \"url\"")
+            if w["source"] != nil { undefinedSecret("homeAssistant", path: path) }
+            if let url = w["url"]?.stringValue {
+                if RequestAction.originEnd(url) == nil || TextTemplate.hasHoles(url) {
+                    add(.invalidValue, "\(path).url", RequestAction.needsOrigin, code: "request-origin", severity: .error)
+                }
+            } else if !isAbsent(w["source"]), isAbsent(w["url"]) {
+                add(.missingKey, path, "toggle sends to \"url\", not to where \"source\" reads: give the widget the same \"url\"", severity: .error)
+            }
         }
         for key in SchemaRegistry.shape("style").keys where WidgetTypes.styleShorthands.contains(key.name) && template.params[key.name] == nil {
             field(w[key.name], key, path: "\(path).\(key.name)", scope: outer, inTemplate: inTemplate)
@@ -666,6 +673,9 @@ struct V04Checker: ConfigFindings {
                 for name in env.keys.sorted() { text(env[name], path: "\(path).env.\(name)", scope: scope) }
             }
             for field in ["headers", "body"] {
+                if let member = members[field], ComputedValue.hasExpression(member) {
+                    add(.invalidValue, "\(path).\(field)", "{\"expr\"} is not computed here, it is sent as written: use a {{ }} hole in a text")
+                }
                 loadTimeText(members[field], path: "\(path).\(field)", scope: scope.adding(Self.loadTimeScope.variables))
             }
             expr(members["optimistic"], path: "\(path).optimistic", scope: scope)

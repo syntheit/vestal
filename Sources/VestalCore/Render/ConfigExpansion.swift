@@ -413,7 +413,8 @@ struct Expander {
                 if let settled = request.stringValue.flatMap({ RequestAction.settled($0, parameters: parameters) }) {
                     members["request"] = .string(settled)
                     requestSecrets.formUnion(LoadTimeText.names(of: "secrets", in: RequestAction.written(members)))
-                } else {
+                // (The validator checks the `url` of a homeAssistant with a toggle.)
+                } else if request != .string(DefaultPresets.homeAssistantAddress) {
                     requestProblems.append(ConfigWarning(kind: .invalidValue, path: "\(path).request", message: RequestAction.needsOrigin,
                                                          code: "request-origin", severity: .error))
                 }

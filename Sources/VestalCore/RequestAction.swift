@@ -50,12 +50,13 @@ public struct RequestAction: Equatable, Sendable {
 
     /// The action as the source that would send the same request.
     static func written(_ members: [String: AnyJSON]) -> SourceConfig {
-        SourceConfig(
+        let method = members["method"]?.stringValue?.uppercased() ?? "POST"
+        return SourceConfig(
             type: "http", url: members["request"]?.stringValue,
             timeout: members["timeout"]?.stringValue ?? "\(Int(RenderActionRunner.defaultTimeout))s",
-            method: members["method"]?.stringValue?.uppercased() ?? "POST",
+            method: method,
             headers: members["headers"].map(ComputedValue.raw)?.objectValue?.mapValues { TextTemplate.stringify(JQValue($0)) },
-            body: members["body"].map(ComputedValue.raw))
+            body: method == "GET" ? nil : members["body"].map(ComputedValue.raw))
     }
 
     /// A text of `source` with its constants read back, and `hole` for the rest.
@@ -85,7 +86,7 @@ public struct RequestAction: Equatable, Sendable {
     /// The end of `text`'s scheme, host and port; nil when they are not all
     /// there, or are written in a way that programs read differently.
     static func originEnd(_ text: String) -> String.Index? {
-        text.range(of: #"\Ahttps?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?(?=[/?#]|\z)"#, options: .regularExpression)?.upperBound
+        text.range(of: #"\A(?i:https?)://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?(?=[/?#]|\z)"#, options: .regularExpression)?.upperBound
     }
 
     /// `text` with the template parameters that name its scheme, host and port
@@ -98,7 +99,9 @@ public struct RequestAction: Equatable, Sendable {
             case .literal(let literal): start += literal
             case .hole(let expression, _):
                 guard let value = ConfigExpansion.parameter(expression, in: parameters) else { return nil }
-                start += TextTemplate.stringify(JQValue(value))
+                let written = TextTemplate.stringify(JQValue(value))
+                guard !TextTemplate.hasHoles(written) else { return nil }
+                start += written
             }
             rest.removeFirst()
         }

@@ -327,6 +327,8 @@ extension DefaultPresets {
     }
     """#
 
+    static let homeAssistantAddress = "{{ $url }}/api/services/{{ $domain }}/{{ $service }}"
+
     /// The members of an entity's tile, and those of the action that turns it
     /// on or off.
     private static let homeAssistantTile = #"""
@@ -341,7 +343,7 @@ extension DefaultPresets {
     ]
     """#
     private static let homeAssistantRequest = #"""
-    "request": "{{ $url }}/api/services/{{ $domain }}/{{ $service }}",
+    "request": "\#(homeAssistantAddress)",
     "headers": { "Authorization": "Bearer {{ $secrets.homeAssistant }}" },
     "body": { "entity_id": "{{ .id }}" },
     "optimistic": "$data + {($item.id): ($data[$item.id] + {state: {turn_on: \"on\", turn_off: \"off\", lock: \"locking\", unlock: \"unlocking\", open_cover: \"opening\", close_cover: \"closing\"}[$service]})}"

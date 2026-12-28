@@ -711,7 +711,7 @@ A grid of tiles, one per entity: an icon and a label, the state with its unit (n
 
 An entity takes: `label` (default its friendly name), `icon` (a Phosphor name; default from the device class, else the domain: `light` is `lightbulb`, `lock` is `lock`, `sensor` is `gauge`, ...), `attribute` (an attribute shown on the second line, with `attributeUnit` right after it and `attributeLabel` after that: `48` `%` `humidity` is `48% humidity`), `since` (`true`: the second line is `since 18:02`, the time of the last change; `since Tue 18:02` after a day, `since 3 Oct` after six), `precision` (decimals, default 1), `unit` (replaces the entity's, and is also written after a word such as `Rinse`), `thresholds` (`[[0, "cyan"], [18, "text"], [26, "warn"]]`, as `step`), `colors` (as `stateColors`, for this entity and before it; Home Assistant's state comes first), `color` and `toggle`.
 
-`"toggle": true` makes the tile clickable: a `light`, `switch`, `fan` or `input_boolean` that is on is turned off, or the other way round, and the tile shows it at once. A `lock` or a `cover` asks first (`Unlock Front door?`). Other entities, and one that is `unavailable`, have no click. It is a `request` action (`vestal docs actions`) with the same token.
+`"toggle": true` makes the tile clickable: a `light`, `switch`, `fan` or `input_boolean` that is on is turned off, or the other way round, and the tile shows it at once. A `lock` or a `cover` asks first (`Unlock Front door?`). Other entities, and one that is `unavailable`, have no click. It is a `request` action (`vestal docs actions`) to `url` with the token in the secret `homeAssistant`, so define that one also beside a `source` of your own.
 
 ```json
 {
