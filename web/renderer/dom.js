@@ -18,6 +18,19 @@ function signature(node, frame) {
   return JSON.stringify(node, (k, v) => (SKIP.has(k) ? undefined : v)) + `|${frame.w}|${frame.h}`;
 }
 
+const clickable = (node) => node.action || childrenOf(node).some(clickable);
+
+/**
+ * What `node` is to a screen reader, null for nothing: a button, or, with an
+ * `alt`, one picture (a group when something in it can be clicked). An
+ * analog face names itself, with the time it shows.
+ */
+export function accessibility(node) {
+  const label = (isKnown(node.type) && node.type !== "analog" && node.alt) || null;
+  const role = node.action ? "button" : !label ? null : clickable(node) ? "group" : "img";
+  return { role, "aria-label": label };
+}
+
 /** The element for `node` inside its parent element, created or updated in place. */
 export function syncNode(node, rctx, el) {
   const frame = rctx.frames.get(node);
@@ -40,6 +53,10 @@ export function syncNode(node, rctx, el) {
   el.style.cssText = css;
   if (node.action) { el.dataset.invoke = node.id; el.classList.add("vr-action"); }
   else { delete el.dataset.invoke; el.classList.remove("vr-action"); }
+  for (const [name, value] of Object.entries(accessibility(node))) {
+    if (value) el.setAttribute(name, value);
+    else el.removeAttribute(name);
+  }
 
   const kids = childrenOf(node);
   if (!CONTAINERS.has(node.type) || kids.length === 0) syncLeaf(node, frame, rctx, el, type);
@@ -161,6 +178,7 @@ function iconLeaf(box, node, rctx) {
   const g = document.createElement("div");
   g.className = "vr-glyph";
   g.textContent = node.glyph;
+  g.setAttribute("aria-hidden", "true");
   g.style.cssText = `font-family:"${family}";font-size:${px(node.size)};color:${pal.css(node.color)};`;
   box.appendChild(g);
 }
@@ -171,7 +189,7 @@ function imageLeaf(box, node, rctx) {
   if (url) {
     const img = document.createElement("img");
     img.src = url;
-    img.alt = node.alt || "";
+    img.alt = ""; // the node's name has it
     img.draggable = false;
     img.style.cssText = `width:100%;height:100%;display:block;object-fit:${node.fit === "contain" ? "contain" : "cover"};border-radius:${radius};`;
     box.appendChild(img);
@@ -189,5 +207,6 @@ function drawingLeaf(box, node, type, iw, ih, rctx) {
   svg.setAttribute("viewBox", `0 0 ${iw} ${ih}`);
   svg.style.cssText = "display:block;overflow:visible;";
   svg.innerHTML = markup;
+  if (type !== "analog") svg.setAttribute("aria-hidden", "true");
   box.appendChild(svg);
 }

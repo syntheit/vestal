@@ -106,6 +106,9 @@ export function analogTicks(g) {
 
 const rotate = (deg, c) => `rotate(${f(deg)} ${f(c)} ${f(c)})`;
 
+/** What a screen reader says for a face: its `alt` and the time it shows. */
+const faceName = (alt, time) => `${alt} ${time.hour}:${String(time.minute).padStart(2, "0")}`;
+
 /**
  * The analog face as SVG markup. Its hands carry `data-hand`, and the wrapping
  * group `class="vr-analog"` with the zone and mode: a `ClockDriver` turns them.
@@ -123,7 +126,8 @@ export function analogSVG(n, w, h, env) {
   const time = analogTime(now, zone);
   const angles = handAngles(time, seconds);
   const sans = fontFamily("sans", theme), mono = fontFamily("mono", theme);
-  let out = `<g class="vr-analog" transform="translate(${f((w - size) / 2)} ${f((h - size) / 2)})" data-zone="${zone || ""}" data-mode="${seconds}" data-window="${g.window ? 1 : 0}" data-size="${f(size)}">`;
+  const alt = n.alt ?? "clock";
+  let out = `<g class="vr-analog" role="img" aria-label="${esc(faceName(alt, time))}" data-alt="${esc(alt)}" transform="translate(${f((w - size) / 2)} ${f((h - size) / 2)})" data-zone="${zone || ""}" data-mode="${seconds}" data-window="${g.window ? 1 : 0}" data-size="${f(size)}">`;
   const dayFace = pal.css(n.faceColor, "text@0.035");
   const face = n.nightFaceColor && !isDay(time.hour) ? pal.css(n.nightFaceColor) : dayFace;
   // The fill the driver swaps at 07:00 and 19:00 in the zone.
@@ -572,6 +576,8 @@ export class ClockDriver {
       if (this.coarse) time.second = 0; // the beat is the minute: a seconds hand rests at twelve
       const a = handAngles(time, face.mode === "sweep" && stepped ? "step" : face.mode);
       const set = (el, deg) => el && el.setAttribute("transform", rotate(deg, face.c));
+      const name = faceName(face.el.dataset.alt, time);
+      if (face.el.getAttribute("aria-label") !== name) face.el.setAttribute("aria-label", name);
       set(face.h, a.hour); set(face.m, a.minute); set(face.s, a.second);
       if (face.fill && face.fill.dataset.nightfill) {
         const fill = isDay(time.hour) ? face.fill.dataset.dayfill : face.fill.dataset.nightfill;

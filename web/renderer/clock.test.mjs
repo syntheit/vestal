@@ -27,6 +27,7 @@ test("analog markup carries the hands and the fixed time", () => {
   assert.match(svg, /data-hand="s"/);
   assert.match(svg, /data-mode="sweep"/);
   assert.match(svg, />27</);
+  assert.match(svg, /role="img" aria-label="clock 17:03"/);
   assert.equal((svg.match(/<line /g) || []).length, 60 + 3);
 });
 
