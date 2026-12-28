@@ -27,11 +27,12 @@ public enum LoadTimeText {
         text.contains("{{")
     }
 
-    /// The names of the secrets that `source` reads.
-    public static func secretNames(in source: SourceConfig) throws -> Set<String> {
+    /// The names of the secrets that `source` reads. `texts` has those of its
+    /// texts that are parsed already (`RequestAction`).
+    public static func secretNames(in source: SourceConfig, texts: [String: TextTemplate] = [:]) throws -> Set<String> {
         var names = Set<String>()
         _ = try source.mapLoadTimeText { text in
-            for case .hole(_, let compiled) in try parts(of: text) {
+            for case .hole(_, let compiled) in try parts(of: text, texts) {
                 names.formUnion(compiled.references.variables.filter { $0.name == "secrets" }.compactMap(\.path.first))
             }
             return text
@@ -63,9 +64,10 @@ public enum LoadTimeText {
     /// `{{{{` writes a literal `{{`. A hole is any jq expression
     /// over `$secrets` and `$env` (template parameters were filled in when
     /// the config was expanded). A secret missing from `secrets` is an error.
-    public static func evaluate(_ text: String, secrets: [String: String], environment: [String: String]) throws -> String {
+    public static func evaluate(_ text: String, texts: [String: TextTemplate] = [:], secrets: [String: String],
+                                environment: [String: String]) throws -> String {
         var out = ""
-        for part in try parts(of: text) {
+        for part in try parts(of: text, texts) {
             switch part {
             case .literal(let literal):
                 out += literal
@@ -99,12 +101,16 @@ public enum LoadTimeText {
 
     /// `text` split at its holes. Fails on one that reads anything but named
     /// secrets and environment variables.
-    private static func parts(of text: String) throws -> [Part] {
-        guard hasHoles(text) else { return [.literal(text)] }
+    private static func parts(of text: String, _ texts: [String: TextTemplate]) throws -> [Part] {
         let template: TextTemplate
-        switch TextTemplate.parse(text) {
-        case .failure(let error): throw SourceError("\(quoted(text)): \(error.message)")
-        case .success(let parsed): template = parsed
+        if let parsed = texts[text] {
+            template = parsed
+        } else {
+            guard hasHoles(text) else { return [.literal(text)] }
+            switch TextTemplate.parse(text) {
+            case .failure(let error): throw SourceError("\(quoted(text)): \(error.message)")
+            case .success(let parsed): template = parsed
+            }
         }
         return try template.parts.map { part in
             switch part {
@@ -354,8 +360,15 @@ public final class SecretStore: @unchecked Sendable {
     /// again, and when one has changed the fetch runs once more. Neither the
     /// result's `info` nor the error holds a secret.
     func fetch(_ source: SourceConfig, name: String = "", with fetcher: SourceFetcher) async throws -> FetchResult {
+        try await send(source) { try await fetcher.fetchResult($0, name: name) }
+    }
+
+    /// The same for any `send`. `texts` has those of the source's texts that
+    /// are parsed already.
+    func send(_ source: SourceConfig, texts: [String: TextTemplate] = [:],
+              with send: (SourceConfig) async throws -> FetchResult) async throws -> FetchResult {
         do {
-            var result = try await send(source, name: name, with: fetcher)
+            var result = try await trying(source, texts, send)
             result.info = result.info.map(scrub)
             return result
         } catch {
@@ -365,11 +378,16 @@ public final class SecretStore: @unchecked Sendable {
         }
     }
 
-    private func send(_ source: SourceConfig, name: String, with fetcher: SourceFetcher) async throws -> FetchResult {
-        let sent = try await values(for: source)
+    private func trying(_ source: SourceConfig, _ texts: [String: TextTemplate],
+                        _ send: (SourceConfig) async throws -> FetchResult) async throws -> FetchResult {
+        var sent: [String: String] = [:]
+        for name in try LoadTimeText.secretNames(in: source, texts: texts).sorted() { sent[name] = try await value(name) }
+        func filled(with secrets: [String: String]) throws -> SourceConfig {
+            try source.mapLoadTimeText { try LoadTimeText.evaluate($0, texts: texts, secrets: secrets, environment: environment) }
+        }
         let first: Result<FetchResult, Error>
         do {
-            let result = try await fetcher.fetchResult(try fill(source, with: sent), name: name)
+            let result = try await send(try filled(with: sent))
             guard result.refused else { return result }
             first = .success(result)
         } catch let error as SourceError where error.refused {
@@ -378,17 +396,7 @@ public final class SecretStore: @unchecked Sendable {
         var fresh = sent
         for (name, value) in sent { fresh[name] = (try? await self.value(name, refused: value)) ?? value }
         guard fresh != sent else { return try first.get() }
-        return try await fetcher.fetchResult(try fill(source, with: fresh), name: name)
-    }
-
-    private func values(for source: SourceConfig) async throws -> [String: String] {
-        var values: [String: String] = [:]
-        for name in try LoadTimeText.secretNames(in: source).sorted() { values[name] = try await value(name) }
-        return values
-    }
-
-    private func fill(_ source: SourceConfig, with secrets: [String: String]) throws -> SourceConfig {
-        try source.mapLoadTimeText { try LoadTimeText.evaluate($0, secrets: secrets, environment: environment) }
+        return try await send(try filled(with: fresh))
     }
 }
 
@@ -397,8 +405,8 @@ public final class SecretStore: @unchecked Sendable {
 /// Secrets a built-in source template reads that the config need not define:
 /// `github`, the token the GitHub presets send (`vestal docs templates`),
 /// is `gh auth token` until the config defines a secret of that name. It is
-/// added only when some source reads it, so a config that uses no GitHub
-/// preset gains no `gh` command.
+/// added only when some source or `request` action reads it, so a config that
+/// uses no GitHub preset gains no `gh` command.
 public enum DefaultSecrets {
     public static let github = "github"
 
@@ -406,9 +414,9 @@ public enum DefaultSecrets {
         github: SecretConfig(command: ["gh", "auth", "token"]),
     ]
 
-    /// The default secrets that `sources` read.
-    public static func needed(by sources: some Sequence<SourceConfig>) -> [String: SecretConfig] {
-        let names = Set(sources.flatMap { (try? LoadTimeText.secretNames(in: $0)) ?? [] })
+    /// The default secrets that `sources` read, and those of `names`.
+    static func needed(by sources: some Sequence<SourceConfig>, and names: Set<String>) -> [String: SecretConfig] {
+        let names = names.union(sources.flatMap { (try? LoadTimeText.secretNames(in: $0)) ?? [] })
         return definitions.filter { names.contains($0.key) }
     }
 }

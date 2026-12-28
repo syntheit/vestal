@@ -316,7 +316,7 @@ public struct ConfigReach {
             if let file = secret.file { add(.file(file), at: ["secrets", name, "file"], "secret \"\(name)\"", ", when the config loads") }
             if let argv = secret.command, !argv.isEmpty {
                 add(program(argv), at: ["secrets", name, "command"], "secret \"\(name)\"" + (isDefault ? " (built-in default)" : ""),
-                    ", when a source first needs it after a load, and after an HTTP 401 or 403")
+                    ", when a source or an action first needs it after a load, and after an HTTP 401 or 403")
             }
         }
     }
@@ -437,6 +437,14 @@ public struct ConfigReach {
             }
             if let target = members["open"] {
                 add(link: target, at: places(target, "open"), "a link of \(name)", click, scopes: scopes)
+            }
+            if let target = members["request"], let text = Self.text(target) {
+                var sent = RequestAction.written(members)
+                sent.url = text
+                var address = address(sent), expressions: [String] = []
+                _ = sent.mapLoadTimeText { expressions += Self.expressions(.string($0)); return $0 }
+                address.dataFrom = sourceNames(expressions, scopes)
+                for found in places(target, "request") { add(.address(address), at: found, "an action of \(name)", click) }
             }
             if let file = members["toggleTodo"], let path = Self.text(file) {
                 for found in places(file, "toggleTodo") {

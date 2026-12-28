@@ -272,7 +272,7 @@ func openPipesAndSockets() throws -> Int {
 /// request and writes the whole response; writing returns false once the
 /// client has hung up.
 final class LocalHTTPServer: @unchecked Sendable {
-    struct Request { var method: String; var path: String; var contentType: String?; var body: String }
+    struct Request { var method: String; var path: String; var contentType: String?; var headers: [String: String]; var body: String }
     typealias Answer = @Sendable (Request, _ write: (String) -> Bool) -> Void
 
     let port: UInt16
@@ -339,12 +339,12 @@ final class LocalHTTPServer: @unchecked Sendable {
         let start = lines[0].split(separator: " ").map(String.init)
         guard start.count >= 2 else { return }
         var length = 0
-        var contentType: String?
+        var headers: [String: String] = [:]
         for line in lines.dropFirst() {
             let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2 else { continue }
+            headers[parts[0].lowercased()] = parts[1]
             if parts[0].lowercased() == "content-length" { length = Int(parts[1]) ?? 0 }
-            if parts[0].lowercased() == "content-type" { contentType = parts[1] }
         }
         var body = Data(received[headEnd.upperBound...])
         while body.count < length {
@@ -352,7 +352,8 @@ final class LocalHTTPServer: @unchecked Sendable {
             guard count > 0 else { break }
             body.append(contentsOf: buffer[0..<count])
         }
-        let request = Request(method: start[0], path: start[1], contentType: contentType, body: String(decoding: body, as: UTF8.self))
+        let request = Request(method: start[0], path: start[1], contentType: headers["content-type"], headers: headers,
+                              body: String(decoding: body, as: UTF8.self))
         log.append(request)
         answer(request) { text in
             let bytes = Array(text.utf8)

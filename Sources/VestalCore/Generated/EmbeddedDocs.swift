@@ -12,6 +12,7 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 | Action | Fields | What happens | Hides the dashboard |
 |---|---|---|---|
 | `run` | The value **is** the argv, a list of text: `{"run": ["gh", "pr", "view", "--web", "{{ .url }}"]}`. Siblings: `timeout` (`"30s"`), `env` (object of text), `optimistic` (expr), `refreshAfter` | Runs the program without a shell, in the background, and kills it if it is still running after `timeout` (30 seconds by default). To start a program that stays open, let a shell put it in the background: `["sh", "-c", "kitty &"]`. A leading `~/` expands. When the program exits, the widget's source is fetched again (`refreshAfter`: `false`, a name, or a list of names instead). `optimistic` computes data that replaces the source's at once, until its next fetch: `. + {exists: (.exists \| not)}`. | no |
+| `request` | text: an `http` or `https` address. Siblings: `method` (`POST` by default, or `PUT`, `PATCH`, `DELETE`, `GET`), `headers` (object of text), `body` (text, or JSON sent as `application/json`), `timeout`, `optimistic`, `refreshAfter` | Sends an HTTP request, the way to switch a light or call any web service (below). `headers` and `body` can hold `{{ $secrets.<name> }}`. `timeout`, `optimistic` and `refreshAfter` are those of `run`. An answer other than 2xx is a failure; what a good one says is ignored. | no |
 | `open` | text: a URL or a path | `open` on macOS, `xdg-open` on Linux, with no time limit. When vestal runs as a systemd service, the program gets a scope of its own, so it stays open when vestal stops. A target written with a `{{ }}` hole may carry fetched data, so it opens only `http:`, `https:` and `mailto:` links (lowercase, no spaces); anything else is refused with an error. A literal target is not restricted. | yes |
 | `copy` | text | Puts the text on the clipboard (the UI does it). | no |
 | `refresh` | a source name, a list of names, `"*"` (all), or `true` (the widget's source) | Fetches now. | no |
@@ -42,6 +43,40 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
   "views": { "main": { "children": ["tasks"] } }
 }
 ```
+
+A `request` that finishes a task by its id, with a token from `secrets`:
+
+```json
+{
+  "version": 1,
+  "secrets": { "tasks": { "file": "~/.config/vestal/secrets/tasks.token" } },
+  "sources": {
+    "tasks": { "type": "http", "url": "https://tasks.example.com/api/open", "headers": { "Authorization": "Bearer {{ $secrets.tasks }}" } }
+  },
+  "widgets": {
+    "tasks": {
+      "type": "list", "source": "tasks", "items": ".", "rowId": ".id",
+      "row": {
+        "type": "text", "text": "{{ .title }}",
+        "action": {
+          "request": "https://tasks.example.com/api/tasks/{{ .id }}/close",
+          "headers": { "Authorization": "Bearer {{ $secrets.tasks }}" },
+          "body": { "closedFrom": "vestal" },
+          "optimistic": "$data | map(select(.id != $item.id))"
+        }
+      }
+    }
+  },
+  "views": { "main": { "children": ["tasks"] } }
+}
+```
+
+- Where it goes is the config's own text, so that data can't send a token elsewhere. Write out the scheme, host and port. In a template they can come from a parameter: `"{{ $url }}/api"`, when `url` has a value written in the config. A parameter whose value has a `{{ }}` hole or an `{"expr"}`, `vars`, a function, a row or the values a popup gets at a click don't count: `check-config` reports `request-origin`, and nothing is sent. Neither may the address have a user name in it.
+- A hole after that stays in its place: its value is escaped, `/` included, so `../x` is one segment of the path. A value that is empty or `..` there stops the request.
+- A redirect is followed only on the same scheme, host and port.
+- Each hole is evaluated once, when clicked: data that holds `{{ $secrets.x }}` is sent as that text. A hole with `$secrets` or `$env` can't read data too; put the data in a hole beside it. A hole that fails stops the request.
+- A hole gives text: `"level": "{{ .n }}"` sends `"5"`. For a number write the body as text, `"body": "{\"level\": {{ .n }}}"`, with a `Content-Type` header.
+- No secret is shown: `check-config --commands` lists the host and the names of the secrets it gets, `press --dry-run` and a `confirm` show the holes as written.
 
 Every action also takes `hide` (a boolean) to override that default: `{"open": "…", "hide": false}`. Use a list for several effects:
 
@@ -84,7 +119,7 @@ A `run` that toggles something and shows it at once (the privacy toggle of the `
 }
 ```
 
-An action that fails says why in a line at the top of the view, in `diagnostics` and in the log. The line goes when the dashboard hides, or when an action of a later click or key succeeds. One that fails after the dashboard has hidden, such as a link that would not open, is there the next time it shows. Only `run`, `open` and `toggleTodo` say whether they worked.
+An action that fails says why in a line at the top of the view, in `diagnostics` and in the log. The line goes when the dashboard hides, or when an action of a later click or key succeeds. One that fails after the dashboard has hidden, such as a link that would not open, is there the next time it shows. Only `run`, `request`, `open` and `toggleTodo` say whether they worked.
 
 A key that is held down runs its action once. Only moving through the pages, `view` and the volume steps of `audio` go on. `"repeat": true` makes any action go on, and `"repeat": false` stops one that would:
 
@@ -98,7 +133,7 @@ A key that is held down runs its action once. Only moving through the pages, `vi
 }
 ```
 
-Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and questions, and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).
+Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and questions, and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses that its links open and its `request` actions ask (`vestal docs cli`).
 
 """#,
         "agents": #"""
@@ -112,11 +147,11 @@ Vestal is a full-screen dashboard for macOS and Linux, opened with a key and dri
    - If `~/.config/vestal/config.json` is a symlink into `/nix/store`, Home Manager writes it from `programs.vestal.settings`. Edit the Nix source, never that file (section 3).
    - Otherwise edit the file itself: vestal reloads it on its own.
 2. Work on a draft. Copy the config to `/tmp/vestal-draft.json`, change that, and pass it to every command with `--config`. Only replace the real file once `check-config` is clean and the render looks right.
-3. Never put secrets in the config. Tokens live in a file (or an environment variable, or a command such as `gh auth token`), declared under `secrets` and used as `{{ $secrets.name }}` in a source's URL, headers, body or `env`. Not in `argv`, unless the program takes it no other way and nobody else uses the machine: other local users can read a running program's arguments. Under Nix the config is in the world-readable store.
+3. Never put secrets in the config. Tokens live in a file (or an environment variable, or a command such as `gh auth token`), declared under `secrets` and used as `{{ $secrets.name }}` in a source's URL, headers, body or `env`, or in the headers or body of a `request` action. Not in `argv`, unless the program takes it no other way and nobody else uses the machine: other local users can read a running program's arguments. Under Nix the config is in the world-readable store.
 4. One config serves macOS and Linux. Use the built-in sources (`system`, `media`, `calendar`, `claude`, `codex`) rather than OS commands. Put what is truly OS-specific (fonts, a command that exists on one OS, a player name) in `platform.macos` or `platform.linux`, and check both OSes: `vestal check-config --platform linux`.
 5. Validate before you claim success: `vestal check-config --json` must say `"error": 0` (exit 0, not 3), and `vestal render` must end with `diagnostics: 0`. Then look at it (`vestal screenshot`).
 6. Prefer what exists: presets (`vestal docs presets`; each ships a sample you can look at without any source: `vestal docs samples`, `vestal gallery --only <name>`), semantic colors (`good`, `warn`, `bad`, `accent`, `subtle`, `dim`), size tokens (`sm`, `lg`, `xl`). Keep changing values (rates, times) at the end of rows so the rest doesn't shift.
-7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell. `vestal check-config --commands` lists the programs the config can run, those of the built-in sources included, with what triggers it and whether it is on `PATH`; then the files it reads, and the addresses it asks or links to with the secrets and data each can carry. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: run that list before you render or install it, and read the file as well. The list is what vestal can see, no proof that a config is safe.
+7. Tell the user what runs. `command` sources and `run` actions execute programs, without a shell; `request` actions change things on a server. `vestal check-config --commands` lists the programs the config can run, those of the built-in sources included, with what triggers it and whether it is on `PATH`; then the files it reads, and the addresses it asks or links to with the secrets and data each can carry. Mention every new program, and that it must be on the daemon's PATH (`programs.vestal.extraPackages` under Nix). Treat a config from a stranger as a program: run that list before you render or install it, and read the file as well. The list is what vestal can see, no proof that a config is safe.
 8. Lists replace, objects merge. Your file is merged over the built-in defaults: objects merge key by key, but a list (such as `views.main.children`) replaces the default list whole, and `null` deletes a default. When you add a widget to a view, write the view's full list.
 
 ## 2. The loop
@@ -395,7 +430,7 @@ Color by threshold: `"color": {"steps": [[0, "good"], [70, "warn"], [90, "bad"]]
 
 Icons: Phosphor names (`vestal icons battery`), `"weight": "fill"` for solid.
 
-Actions (`vestal docs actions`): `{"open": "{{ .url }}"}`, `{"run": ["cmd", "arg"]}`, `{"copy": "…"}`, `{"refresh": "prs"}`, `{"view": "focus"}`, `{"popup": {…}}`, `{"media": "playPause"}`, `{"audio": "toggleMute"}`. With `"confirm": "Restart {{ .Names }}?"` beside it, an action asks first.
+Actions (`vestal docs actions`): `{"open": "{{ .url }}"}`, `{"run": ["cmd", "arg"]}`, `{"request": "https://host/api/{{ .id }}", "headers": {…}, "body": {…}}` (POST), `{"copy": "…"}`, `{"refresh": "prs"}`, `{"view": "focus"}`, `{"popup": {…}}`, `{"media": "playPause"}`, `{"audio": "toggleMute"}`. With `"confirm": "Restart {{ .Names }}?"` beside it, an action asks first.
 
 Common mistakes:
 
@@ -1158,11 +1193,11 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 - `--commands`: list what the config can run, read and contact, wherever it is written: in a source, widget, view, key, template, preset or popup. Nothing is run, read or asked for it, text is given as written (holes are never evaluated), and no secret's value is shown. Exit 0. Three lists, each entry with where it is defined (`pointer`, `layer`) and what triggers it. A source runs `shown or hidden`, `while the dashboard is shown`, `when an action refreshes it` (no widget reads it, a `refresh` or `refreshAfter` names it), or only `when something reads it` (nothing in the config does now):
   - Programs (`commands` in the JSON): `command` and `flake` sources, `command` secrets, `run` actions, what `systemHealth` runs for its hosts, and what the built-in sources start when something can show them: `claude` and `codex`, on Linux `wpctl` (`system`), `playerctl` (`media`) and `notify-send` (`timer`, and `calendar` with `remind`), on macOS `security` (Claude Code's login) and `osascript` (the same notifications, where Vestal can't show notifications of its own). With the environment keys it adds, the argv, and whether the program is on this machine's `PATH`.
   - Files (`files`): what `file` and `calendar` sources, `file` secrets and pictures read, what a link opens, and the file `toggleTodo` changes.
-  - Addresses (`addresses`): what `http`, `calendar`, `claude` and `flake` sources ask, and the addresses of pictures, of the `artmesh` background and of links. With the host (`null` when the config's own text does not settle it: a hole may hold it, or programs read the address differently, as with a `\` before the first `/`), the secrets and environment variables that are sent there (`secrets`, `env`), and the sources whose data the address can hold (`dataFrom`, printed as `can send data from source notes`).
+  - Addresses (`addresses`): what `http`, `calendar`, `claude` and `flake` sources and `request` actions ask, and the addresses of pictures, of the `artmesh` background and of links. With the host (`null` when the config's own text does not settle it: a hole may hold it, or programs read the address differently, as with a `\` before the first `/`), the secrets and environment variables that are sent there (`secrets`, `env`), and the sources whose data the address can hold (`dataFrom`, printed as `can send data from source notes`).
 
   A template can make a new popup at every click, without end. When there are too many to follow, the output starts with `INCOMPLETE`, and `incomplete` in the JSON (else empty) has the pointers of the widgets, views or keys that open them.
 
-  The lists show what vestal can see. They are no proof that a config is safe: they don't say what a listed program does, where a server redirects to, that a `run` action's `optimistic` can copy the data of one source into another, or which programs the actions `open`, `copy`, `media` and `audio` use (`xdg-open`, `wl-copy`, `playerctl` and `wpctl` on Linux). Read a config from a stranger too.
+  The lists show what vestal can see. They are no proof that a config is safe: they don't say what a listed program does, where a server redirects to, that the `optimistic` of a `run` or `request` action can copy the data of one source into another, or which programs the actions `open`, `copy`, `media` and `audio` use (`xdg-open`, `wl-copy`, `playerctl` and `wpctl` on Linux). Read a config from a stranger too.
 
 Severities: error (that part won't work; the rest still runs), warning (ignored or defaulted), info (advice, such as `legacy` notes about linked widgets).
 
@@ -1651,7 +1686,7 @@ Where each kind appears:
 | `$os` | `"macos"` or `"linux"`. Prefer a `platform` block. |
 | `now` | The current time in epoch seconds. A node that calls it is re-evaluated every second while shown. |
 
-`$secrets` and `$env` exist only in the text fields of source definitions, so a secret can never reach the screen or `vestal render` output.
+`$secrets` and `$env` exist only in the text fields of source definitions and in the `headers` and `body` of a `request` action, so a secret can never reach the screen or `vestal render` output.
 
 These names are reserved: a template parameter or a `vars` entry may not use `value`, `data`, `item`, `index`, `parent`, `sources`, `meta`, `history`, `params`, `widget`, `view`, `tz`, `os`, `env` or `secrets` (check-config error).
 

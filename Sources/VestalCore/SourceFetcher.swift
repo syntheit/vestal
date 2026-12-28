@@ -312,14 +312,16 @@ public struct LiveFetcher: SourceFetcher {
     /// One HTTP request with `source`'s method, headers, body and timeout.
     /// Returns the body (at most `maxBytes`) and the response.
     /// `authorization`, when given, is sent as the Authorization header
-    /// before the source's own `headers`, which can override it.
-    static func download(_ url: URL, source: SourceConfig, authorization: String? = nil) async throws -> (Data, HTTPURLResponse?) {
+    /// before the source's own `headers`, which can override it. `refusing` is
+    /// `URLSession.vestalData`'s.
+    static func download(_ url: URL, source: SourceConfig, authorization: String? = nil,
+                         refusing: (@Sendable (URL) async -> Bool)? = nil) async throws -> (Data, HTTPURLResponse?) {
         var request = URLRequest(url: url, timeoutInterval: source.timeoutSeconds)
         // wttr.in rejects an empty User-Agent. A stable one also helps with
         // upstream rate limits.
         request.setValue("vestal/\(BuildInfo.version)", forHTTPHeaderField: "User-Agent")
-        request.httpMethod = source.method == "POST" ? "POST" : "GET"
-        if source.method == "POST", let body = source.body {
+        request.httpMethod = source.method
+        if source.method != "GET", let body = source.body {
             if case .string(let text) = body {
                 request.httpBody = Data(text.utf8)
             } else {
@@ -329,7 +331,7 @@ public struct LiveFetcher: SourceFetcher {
         }
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
         for (name, value) in source.headers ?? [:] { request.setValue(value, forHTTPHeaderField: name) }
-        let (data, response) = try await URLSession.vestalData(for: request, limit: maxBytes)
+        let (data, response) = try await URLSession.vestalData(for: request, limit: maxBytes, refusing: refusing)
         return (data, response as? HTTPURLResponse)
     }
 

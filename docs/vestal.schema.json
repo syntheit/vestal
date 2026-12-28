@@ -23168,7 +23168,7 @@
       "description": "Keys that widget types share.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held. \"confirm\": \"Restart it?\" asks first.",
+          "description": "An action or a list of actions, run on click and on key: run, request, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held. \"confirm\": \"Restart it?\" asks first.",
           "examples": [
             {
               "open": "{{ .url }}"

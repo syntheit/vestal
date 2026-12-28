@@ -339,7 +339,7 @@ public final class RenderEngine {
             case .copy(let text):
                 // The UI owns the clipboard; without one, the handler's fallback.
                 if observers.isEmpty { actions?.perform(effect, engine: self) } else { send(.effect(.copy(text))) }
-            case .run(_, _, _, _, let optimistic, let source):
+            case .run(_, _, _, _, let optimistic, let source), .request(_, _, let optimistic, let source):
                 if let optimistic, let source {
                     replace(source, .transformed(optimistic))
                     self.optimistic[source]?.runs += 1
@@ -445,9 +445,11 @@ public final class RenderEngine {
     /// stays only until the next fetch. A failure is logged, shown (`notices`)
     /// and sent to the UI as a `notify` effect.
     public func actionFinished(_ effect: RenderActionEffect, click: Int, error: String?) {
-        if case .run(_, _, _, _, let optimistic, let source) = effect, optimistic != nil, let source {
-            self.optimistic[source]?.runs -= 1
-            self.optimistic[source]?.since = runtime.lastStart
+        switch effect {
+        case .run(_, _, _, _, .some, let source?), .request(_, _, .some, let source?):
+            optimistic[source]?.runs -= 1
+            optimistic[source]?.since = runtime.lastStart
+        default: break
         }
         guard let raw = error else {
             if failures.contains(where: { $0.click < click }) {
@@ -465,6 +467,9 @@ public final class RenderEngine {
         send(.effect(.notify(level: "error", text: error)))
         schedule()
     }
+
+    /// For action handlers: sends a `request`.
+    func send(_ request: RequestAction) async throws { try await runtime.send(request) }
 
     /// For action handlers: the player a `media` source reads now (the
     /// one `auto` resolved to), else the first one it names.
@@ -691,6 +696,8 @@ public protocol RenderActionHandler: AnyObject {
 ///   actor, killed after `timeout`, 30 s by default), then the sources in
 ///   `refreshAfter` are fetched. A launch failure or a non-zero exit goes
 ///   back to the engine (`actionFinished`), which reports it.
+/// - `request`: with the runtime's secrets, then as `run`. Anything but a
+///   2xx answer is a failure.
 /// - `open`: `open` on macOS, `xdg-open` elsewhere, detached and without a
 ///   time limit; it may have to start the browser itself.
 /// - `copy`, reached only when no UI observes the engine: `wl-copy` on
@@ -763,6 +770,15 @@ public final class RenderActionRunner: RenderActionHandler {
                     finished("\(argv[0]): \(error)")
                 }
             }
+        case .request(let request, let refreshAfter, _, _):
+            Task { @MainActor [weak engine] in
+                var failure: String?
+                do { try await engine?.send(request) } catch { failure = "request \(request.source.url ?? ""): \(error)" }
+                finished(failure)
+                engine?.refresh(refreshAfter)
+            }
+        case .requestRefused(let reason):
+            finished("request: not sent, \(reason)")
         case .openRefused(let target):
             let shown = target.count > 80 ? String(target.prefix(80)) + "..." : target
             finished("open: refused \(AnyJSON.string(shown).canonicalText()), data-derived targets may only be http, https or mailto links")
