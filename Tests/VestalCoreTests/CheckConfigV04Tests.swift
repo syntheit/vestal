@@ -98,6 +98,19 @@ final class CheckConfigV04Tests: XCTestCase {
         // dot path fields stay paths (full.json's picks are checked clean above).
     }
 
+    /// `vestal status` and the log print no second line for the did-you-mean.
+    func testRuntimeWarningsCarryTheSuggestion() {
+        for (value, warning) in [
+            ("rates.EUR", #"unknown function 'rates' in expression at 0; did you mean ".rates.EUR"?"#),
+            ("foo-bar.baz", #"unknown function 'foo' in expression at 0; did you mean "."foo-bar".baz"?"#),
+            ("rates.2x", #"unexpected number 0.2 in expression at 5; did you mean ".rates."2x""?"#),
+            (".cpu | rond", #"unknown function 'rond' in expression at 7; did you mean "round"?"#),
+        ] {
+            let config = #"{"widgets": {"r": {"type": "text", "value": "\#(value)"}}}"#
+            XCTAssertEqual(ConfigLoader.load(data: Data(config.utf8)).runtimeWarnings, ["widgets.r.value: " + warning])
+        }
+    }
+
     func testSourceExpressions() {
         let all = diagnose(#"""
         {"secrets": {"t": {"env": "T"}},

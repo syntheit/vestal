@@ -479,7 +479,7 @@ public final class Resident {
         let gestureChanged = fresh.config.gesture != loaded.config.gesture
         loaded = fresh
         vestalLog("config reloaded from \(fresh.path ?? "the built-in defaults"): \(fresh.warnings.count) warnings")
-        for warning in fresh.warnings { vestalLog("config warning: \(warning)") }
+        for warning in fresh.runtimeWarnings { vestalLog("config warning: \(warning)") }
         runtime.apply(fresh.config)
         engine.apply(fresh)
         if hotkeyChanged || hotkeyProblem != nil { registerHotkey() }

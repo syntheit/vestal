@@ -93,8 +93,7 @@ final class ExprEnvironmentTests: XCTestCase {
 
     func testVestalFunctionsAreRegistered() {
         XCTAssertEqual(try run("3.14159 | fmt_fixed(2)").get(), .string("3.14"))
-        XCTAssertTrue(ExprEnvironment.standard.functionNames.contains("fmt_uptime"))
-        XCTAssertTrue(ExprEnvironment.standard.functionNames.contains("round"))
+        XCTAssertTrue(ExprEnvironment.standard.functions.names.contains("fmt_uptime/0"))
     }
 
     func testUserFunctionsInAnyOrder() {
@@ -104,7 +103,8 @@ final class ExprEnvironmentTests: XCTestCase {
         XCTAssertEqual(try run("a", environment: environment).get(), .number(3))
         XCTAssertEqual(try run(".size | gib", environment: environment, input: ["size": 2147483648]).get(), .number(2))
         XCTAssertEqual(Set(environment.userFunctionNames), ["a", "b", "gib"])
-        XCTAssertTrue(environment.functionNames.contains("gib"))
+        guard case .failure(let typo) = run(".size | gbi", environment: environment) else { return XCTFail("compiled") }
+        XCTAssertEqual(typo.suggestion, "gib")
     }
 
     func testUserFunctionProblems() {
@@ -286,6 +286,34 @@ final class EvalCommandTests: XCTestCase {
         let template = eval(["--template", "x {{ .a | rond }}", "-n"])
         XCTAssertEqual(template.status, 3)
         XCTAssertTrue(template.stderr.hasPrefix("vestal: expression error at 1:11:"), template.stderr)
+    }
+
+    /// What a failed expression says, the same in eval, check-config and render.
+    func testUnknownFunctionHelp() throws {
+        for (expression, message, suggestion) in [
+            ("3.14 | fmt_fixed", "unknown function 'fmt_fixed' with 0 arguments (it takes 1)", nil),
+            (".foo-bar", "unknown function 'bar' (a key with a '-' needs quotes)", #"."foo-bar""#),
+            ("rates.EUR | round", "unknown function 'rates'", ".rates"),
+            (".cpu | rond", "unknown function 'rond'", "round"),
+        ] as [(String, String, String?)] {
+            let said = message + (suggestion.map { "; did you mean '\($0)'?" } ?? "")
+            let out = eval([expression, "-n"])
+            XCTAssertEqual(out.status, 3)
+            XCTAssertTrue(out.stderr.split(separator: "\n").first?.hasSuffix(": " + said) == true, out.stderr)
+
+            let config = try JSONSerialization.data(withJSONObject: [
+                "widgets": ["w": ["type": "text", "text": "x", "when": expression]], "views": ["main": ["children": ["w"]]],
+            ])
+            let checked = try XCTUnwrap(diagnose(String(decoding: config, as: UTF8.self)).first { $0.pointer == "/widgets/w/when" })
+            XCTAssertEqual(checked.code, "expr-unknown-function")
+            XCTAssertTrue(checked.message.hasPrefix(message + " in expression at "), checked.message)
+            XCTAssertEqual(checked.suggestions, suggestion.map { [$0] } ?? [])
+
+            let model = RenderConfigModel(loaded: ConfigLoader.load(data: config))
+            let rendered = RenderSession(model: model).render(data: RenderData(sources: [:]), now: Date()).diagnostics
+            XCTAssertEqual(rendered.map(\.code), ["expr-unknown-function"])
+            XCTAssertEqual(rendered.first?.message, said)
+        }
     }
 
     func testRuntimeErrorsAndExitCodes() {
