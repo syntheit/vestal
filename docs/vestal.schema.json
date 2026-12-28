@@ -7756,7 +7756,7 @@
           "x-vestal-since": "0.4"
         },
         "backgroundResolution": {
-          "description": "The share of the screen's pixels a library background, and on Linux the aurora, renders at, 0.1 to 1; it is scaled up to fit. Default: per background, from 0.25 (mesh, plasma) to 0.9 (grain).",
+          "description": "The share of the screen's pixels the aurora or a library background renders at, 0.1 to 1; it is scaled up to fit. Default: per background, from 0.25 (mesh, plasma) to 0.9 (grain).",
           "examples": [
             0.5
           ],

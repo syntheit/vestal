@@ -1,5 +1,5 @@
 // aurora: two ribbons at the top and two at the bottom edge, blue over
-// violet. No parameters. (The macOS renderer has its own copy of this.)
+// violet. No parameters.
 vec4 background() {
     // q.y is 0 at the top.
     vec2 q = vec2(uv.x, 1.0 - uv.y);
