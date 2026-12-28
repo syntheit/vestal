@@ -245,3 +245,4 @@
 - Every command takes `--name=value` besides `--name value`, ends its options at `--`, and suggests the option you probably meant. An unknown command gets a did-you-mean too, without the whole help after it.
 - With `--json`, a usage or lookup error of any command is the documented `{"error": {"code", "message", "suggestion"}}` on stderr; most printed text. `suggestion` is one name: `vestal fetch --json` could give two run together. `check-config --json` has its did-you-mean there instead of in `message`.
 - A second argument to `vestal explain` or `press --dry-run` is a usage error. It was read as the path of a config. A path or a name that starts with `-` goes after `--`.
+- `vestal eval <expr> --follow` stays running and prints a line each time the value changes, for Waybar and other status bars, and scripts. `--every` sets how often it asks the running vestal (5 s). `vestal docs cli` has a Waybar example.
