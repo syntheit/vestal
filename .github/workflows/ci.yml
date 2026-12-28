@@ -107,16 +107,18 @@ jobs:
           retention-days: 14
       # The frames after 20 patches are a fresh layout's.
       # In this window the first fits, the second gives up padding and the third
-      # is shrunk.
-      - name: Patch three dashboards
+      # is shrunk. The times of a whole model, a popup and a change of page are
+      # printed; there is no limit.
+      - name: Patch three dashboards, time the largest starters
         run: |
-          vestal() { scripts/sandbox.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal" "$@"; }
-          for name in dashboard-default dashboard-full starter-agentops; do
-            sample="$PWD/Resources/samples/$name"
-            args=(--config "$sample/config.json" --data "$sample/data" --at "$(jq -r .at "$sample/sample.json")"
-              --size 1280x720)
-            vestal bench-render "${args[@]}" --poll 5 --verify
-          done
+          bench() {
+            sample="$PWD/Resources/samples/$1"
+            scripts/sandbox.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal" bench-render \
+              --config "$sample/config.json" --data "$sample/data" --at "$(jq -r .at "$sample/sample.json")" \
+              --size "$(jq -r '.size | join("x")' "$sample/sample.json")" "${@:2}"
+          }
+          for name in dashboard-default dashboard-full starter-agentops; do bench "$name" --size 1280x720 --poll 5 --verify; done
+          for name in starter-homelab starter-focus starter-developer; do echo "$name"; bench "$name" --steps; done
       - run: scripts/smoke-macos.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal"
       # Print what the render engine and the backgrounds cost here; there is no
       # limit to meet.
