@@ -3,9 +3,8 @@ import Foundation
 // MARK: - Schema registry
 //
 // One declarative table of every config key: its type, default, kind,
-// description, examples, allowed values and the
-// version that introduced it. `vestal schema` (ConfigSchema.swift), the key
-// tables of `check-config` (ConfigValidator) and of `vestal docs`, and
+// description, examples and allowed values. `vestal schema` (ConfigSchema.swift),
+// the key tables of `check-config` (ConfigValidator) and of `vestal docs`, and
 // `Config.keysByType` all read from here, so they cannot drift.
 //
 // The decoder in Config.swift is still hand-written; a test checks that every
@@ -80,17 +79,16 @@ public struct SchemaKey: Sendable {
     public var nullable: Bool
     public var description: String
     public var examples: [AnyJSON]
-    public var since: String
     /// A literal field that may also be `{"expr": "<jq>"}`, computed at
     /// render.
     public var computed: Bool
 
     public init(_ name: String, _ type: SchemaType, kind: SchemaKind = .literal, default defaultValue: AnyJSON? = nil,
-                required: Bool = false, nullable: Bool = false, since: String = "0.3",
+                required: Bool = false, nullable: Bool = false,
                 examples: [AnyJSON] = [], computed: Bool = false, _ description: String) {
         self.name = name; self.type = type; self.kind = kind; self.defaultValue = defaultValue
         self.required = required; self.nullable = nullable; self.description = description
-        self.examples = examples; self.since = since; self.computed = computed
+        self.examples = examples; self.computed = computed
     }
 }
 
@@ -115,10 +113,9 @@ public struct SchemaEntityType: Sendable {
     public var aliases: [String]
     public var description: String
     public var keys: [SchemaKey]
-    public var since: String
 
-    public init(_ name: String, aliases: [String] = [], since: String = "0.3", _ description: String, keys: [SchemaKey]) {
-        self.name = name; self.aliases = aliases; self.description = description; self.keys = keys; self.since = since
+    public init(_ name: String, aliases: [String] = [], _ description: String, keys: [SchemaKey]) {
+        self.name = name; self.aliases = aliases; self.description = description; self.keys = keys
     }
 
     public var keyNames: [String] { keys.map(\.name) }
@@ -155,7 +152,7 @@ public enum SchemaRegistry {
 
     public static let shapes: [SchemaShape] = [
         SchemaShape("config", "A vestal config file. Every key is optional: the file is merged over the built-in defaults.", keys: [
-            SchemaKey("$schema", .string, since: "0.6", examples: [.string("./vestal.schema.json")],
+            SchemaKey("$schema", .string, examples: [.string("./vestal.schema.json")],
                       "For editors: the JSON Schema of this file, such as one that `vestal schema --out` wrote. vestal ignores it."),
             SchemaKey("version", .integer(minimum: 1, maximum: 1), default: .int(1), examples: [.int(1)],
                       "Schema version. Only 1 exists."),
@@ -163,7 +160,7 @@ public enum SchemaRegistry {
                       "Built-in toggle hotkey: f1-f20, letters, digits, space, escape, home or end, with cmd (super), ctrl, "
                       + "alt (opt) and shift, joined with +. Letters, digits, space and escape need cmd, ctrl or alt. null "
                       + "registers nothing; bind `vestal toggle` in the window manager instead."),
-            SchemaKey("gesture", .oneOf(["pinch"]), default: .null, nullable: true, since: "0.4", examples: [.string("pinch"), .null],
+            SchemaKey("gesture", .oneOf(["pinch"]), default: .null, nullable: true, examples: [.string("pinch"), .null],
                       "Trackpad gesture for the dashboard: pinch (thumb and three fingers, the old Launchpad gesture). "
                       + "Pinching in opens it, spreading closes it, and the fade follows the fingers. macOS only; "
                       + "ignored on Linux. null registers nothing."),
@@ -180,25 +177,25 @@ public enum SchemaRegistry {
             SchemaKey("views", .map(.shape("view")), default: defaults("views"),
                       examples: [.object(["main": .object(["children": .array([.string("clock"), .string("agenda")])])])],
                       "Named views. The dashboard opens on defaultView; pages and keys move to the others."),
-            SchemaKey("secrets", .map(.shape("secret")), since: "0.4",
+            SchemaKey("secrets", .map(.shape("secret")),
                       examples: [.object(["gh": .object(["command": .array([.string("gh"), .string("auth"), .string("token")])])])],
                       "Named secrets, usable in source definitions as {{ $secrets.name }}. Never write a secret's value into the config."),
-            SchemaKey("defaultView", .string, default: .string("main"), since: "0.4", examples: [.string("main")],
+            SchemaKey("defaultView", .string, default: .string("main"), examples: [.string("main")],
                       "The view show and toggle open."),
-            SchemaKey("pages", .shape("pages"), since: "0.4",
+            SchemaKey("pages", .shape("pages"),
                       examples: [.object(["order": .array([.string("main"), .string("focus")]), "transition": .string("fade")])],
                       "Paging between views, like home screens: their order, the transition, the dots and the swipe. "
                       + "left and right (and tab) page when the keys are unbound."),
-            SchemaKey("keys", .map(.any), default: .object([:]), since: "0.4",
+            SchemaKey("keys", .map(.any), default: .object([:]),
                       examples: [.object(["r": .object(["refresh": .string("*")])])],
                       "Global key bindings: a key (h, 2, tab, shift+tab, cmd+r, ...) → an action or a list of actions. "
                       + "escape and alt+i are reserved."),
-            SchemaKey("templates", .map(.shape("template")), default: .object([:]), since: "0.4",
+            SchemaKey("templates", .map(.shape("template")), default: .object([:]),
                       examples: [.object(["metric": .object(["params": .object(["label": .object(["type": .string("text")])]),
                                                              "widget": .object(["type": .string("text"), "text": .object(["param": .string("label")])])])])],
                       "Parameterized widgets and sources, used like a type. Built-in templates (the presets) are "
                       + "separate; a user template with a built-in's name needs \"override\": true."),
-            SchemaKey("functions", .map(.string), kind: .expr, default: .object([:]), since: "0.4",
+            SchemaKey("functions", .map(.string), kind: .expr, default: .object([:]),
                       examples: [.object(["gib": .string(". / 1073741824 | fmt_fixed(1)")])],
                       "jq functions with no arguments, name → body, callable from every expression. Names match "
                       + "^[a-z_][a-z0-9_]*$ and may not shadow a builtin."),
@@ -220,75 +217,75 @@ public enum SchemaRegistry {
                       "aurora: the animated aurora over the blurred desktop. blur: the blurred desktop only. none: the palette's "
                       + "solid background. Or a background of the library: mesh, topo, stars, flow, rain, plasma, grain, sky, "
                       + "weather, load, artmesh (`vestal docs styling`), written as a name or as an object with `type` and its parameters."),
-            SchemaKey("dim", .numeric(minimum: 0, maximum: 1), since: "0.4", examples: [.double(0.8)],
+            SchemaKey("dim", .numeric(minimum: 0, maximum: 1), examples: [.double(0.8)],
                       "0 to 1: the opacity of the palette's bg over the blurred desktop, for aurora and blur. Default: 0.5 on "
                       + "Linux, where a bright desktop is then also darkened; on macOS none (the material's own tint). About 0.75 to 0.85 hides busy windows behind."),
-            SchemaKey("backdrop", .oneOf(ThemeConfig.backdrops), since: "0.4", examples: [.string("compositor")],
+            SchemaKey("backdrop", .oneOf(ThemeConfig.backdrops), examples: [.string("compositor")],
                       "Linux: self (vestal captures the screen before it shows and blurs it), compositor (a translucent "
                       + "window over the compositor's blur) or none (translucent, no blur). Default: self where the "
                       + "compositor can capture the screen, else compositor. macOS ignores it."),
-            SchemaKey("blur", .numeric(minimum: 0, maximum: 200), since: "0.4", examples: [.int(64)],
+            SchemaKey("blur", .numeric(minimum: 0, maximum: 200), examples: [.int(64)],
                       "Linux, backdrop self: the blur's radius in points, 0 to 200. Default 48."),
-            SchemaKey("backgroundFPS", .integer(minimum: 1, maximum: 60), default: .int(Backgrounds.defaultFPS), since: "0.4",
+            SchemaKey("backgroundFPS", .integer(minimum: 1, maximum: 60), default: .int(Backgrounds.defaultFPS),
                       examples: [.int(20)],
                       "Frames a second of the aurora or a library background. Lower is cheaper."),
-            SchemaKey("backgroundResolution", .numeric(minimum: 0.1, maximum: 1), since: "0.4", examples: [.double(0.5)],
+            SchemaKey("backgroundResolution", .numeric(minimum: 0.1, maximum: 1), examples: [.double(0.5)],
                       "The share of the screen's pixels the aurora or a library background renders at, 0.1 to 1; it is "
                       + "scaled up to fit. Default: per background, from 0.25 (mesh, plasma) to 0.9 (grain)."),
-            SchemaKey("palettes", .map(.shape("palette")), since: "0.4",
+            SchemaKey("palettes", .map(.shape("palette")),
                       examples: [.object(["ember": .object(["extends": .string("tokyo-night"), "colors": .object(["accent": .string("#ff9e64")])])])],
                       "User palettes: name → extends and colors."),
-            SchemaKey("colors", .map(.string), since: "0.4", examples: [.object(["brand": .string("#e01e5a")])],
+            SchemaKey("colors", .map(.string), examples: [.object(["brand": .string("#e01e5a")])],
                       "Colors added to or overriding the chosen palette: name → color (hex, a palette name, or name@alpha)."),
-            SchemaKey("typeface", .oneOf(Typefaces.names), default: .string(Typefaces.defaultName), since: "0.4",
+            SchemaKey("typeface", .oneOf(Typefaces.names), default: .string(Typefaces.defaultName),
                       examples: [.string("inter")],
                       "A named set of fonts filling the roles at once (display, sans, mono, rounded). "
                       + Typefaces.all.map { "\($0.name): \($0.summary)" }.joined(separator: " ")
                       + " The families ship with vestal. theme.fonts entries override the set's roles."),
-            SchemaKey("fonts", .shape("fonts"), since: "0.4", examples: [.object(["sans": .string("Inter")])],
+            SchemaKey("fonts", .shape("fonts"), examples: [.object(["sans": .string("Inter")])],
                       "A font family per role (display, sans, mono, rounded); null means the typeface's family, else the "
                       + "platform default. A family that is not bundled or installed draws as the role's default."),
-            SchemaKey("font", .string, since: "0.4", examples: [.string("Inter")],
+            SchemaKey("font", .string, examples: [.string("Inter")],
                       "Shorthand for fonts.sans."),
-            SchemaKey("scale", .number, default: .int(1), since: "0.4", examples: [.double(1.25)],
+            SchemaKey("scale", .number, default: .int(1), examples: [.double(1.25)],
                       "Multiplies every text, icon and fixed size, corner radii and line widths included (not gaps, padding, borders or dividers)."),
-            SchemaKey("density", .oneOf(ThemeConfig.densities), default: .string("comfortable"), since: "0.4",
+            SchemaKey("density", .oneOf(ThemeConfig.densities), default: .string("comfortable"),
                       examples: [.string("compact")],
                       "How much room the built-in presets take. comfortable: the default look. compact: a smaller clock with the "
                       + "date and world clocks on one line, no section titles or rules, tighter rows and gaps, one-line "
                       + "currencies and weather. Views' default gap follows it."),
-            SchemaKey("icons", .oneOf(["native", "phosphor"]), since: "0.4", examples: [.string("phosphor")],
+            SchemaKey("icons", .oneOf(["native", "phosphor"]), examples: [.string("phosphor")],
                       "native: the macOS UI draws the presets' icons as SF Symbols (the default on macOS). phosphor: the bundled "
                       + "Phosphor font everywhere."),
         ]),
         SchemaShape("background", "A library background with parameters; theme.background takes this or just a name.", keys: [
-            SchemaKey("type", .oneOf(Backgrounds.names), required: true, since: "0.4", examples: [.string("mesh")],
+            SchemaKey("type", .oneOf(Backgrounds.names), required: true, examples: [.string("mesh")],
                       "Which background."),
-            SchemaKey("colors", .list(.color), since: "0.4", examples: [.array([.string("#1e2a62"), .string("purple")])],
+            SchemaKey("colors", .list(.color), examples: [.array([.string("#1e2a62"), .string("purple")])],
                       "mesh (and artmesh without artwork): up to four colors (hex or palette names); fewer repeat."),
-            SchemaKey("source", .sourceName, since: "0.4", examples: [.string("system")],
+            SchemaKey("source", .sourceName, examples: [.string("system")],
                       "load, weather, artmesh: the source value, condition and artwork read. Default: system, weather, media."),
-            SchemaKey("value", .any, kind: .expr, since: "0.4", examples: [.string(".cpu.percent")],
+            SchemaKey("value", .any, kind: .expr, examples: [.string(".cpu.percent")],
                       "load: an expression over the source giving 0 to 100 (shown as 0 to 1). Default .cpu.percent."),
-            SchemaKey("condition", .string, kind: .expr, since: "0.4", examples: [.string(".current_condition[0].weatherCode")],
+            SchemaKey("condition", .string, kind: .expr, examples: [.string(".current_condition[0].weatherCode")],
                       "weather: clear, rain, snow or storm written as is, or an expression over the source giving one of those, "
                       + "a description in words, or a WMO or wttr.in weather code. Default .current_condition[0].weatherCode."),
-            SchemaKey("artwork", .string, kind: .expr, since: "0.4", examples: [.string(".artwork")],
+            SchemaKey("artwork", .string, kind: .expr, examples: [.string(".artwork")],
                       "artmesh: an expression over the source giving a picture's path or URL, whose colors the mesh takes. "
                       + "Default .artwork. Without a picture the mesh keeps its default colors."),
         ]),
         SchemaShape("pages", "Paging between views. A page is an enabled view; the dots show when there are two or more.", keys: [
-            SchemaKey("order", .list(.string), since: "0.4", examples: [.array([.string("main"), .string("focus")])],
+            SchemaKey("order", .list(.string), examples: [.array([.string("main"), .string("focus")])],
                       "The views to page through, in order. Default: the views in key order, then by name. A view not "
                       + "listed stays reachable by its key and vestal show, but is not paged to."),
-            SchemaKey("transition", .oneOf(PagesConfig.transitions), default: .string("slide"), since: "0.4",
+            SchemaKey("transition", .oneOf(PagesConfig.transitions), default: .string("slide"),
                       examples: [.string("fade")],
                       "How a change of page is drawn. With reduced motion on, slide is a short fade."),
-            SchemaKey("indicator", .oneOf(PagesConfig.indicators), default: .string("dots"), since: "0.4",
+            SchemaKey("indicator", .oneOf(PagesConfig.indicators), default: .string("dots"),
                       examples: [.string("none")], "dots: one per page near the bottom, drawn only with two or more pages."),
-            SchemaKey("swipe", .boolean, default: .bool(true), since: "0.4", examples: [.bool(false)],
+            SchemaKey("swipe", .boolean, default: .bool(true), examples: [.bool(false)],
                       "Two-finger horizontal trackpad swipe between pages."),
-            SchemaKey("wrap", .boolean, default: .bool(false), since: "0.4", examples: [.bool(true)],
+            SchemaKey("wrap", .boolean, default: .bool(false), examples: [.bool(true)],
                       "Whether next on the last page goes to the first (and previous on the first to the last)."),
         ]),
         SchemaShape("view", "A view: the widgets it shows, top to bottom.", keys: [
@@ -297,29 +294,29 @@ public enum SchemaRegistry {
                       "The older name for children."),
             SchemaKey("layout", .oneOf(OriginalWidgets.viewLayouts), default: .string("stack"), examples: [.string("stack")],
                       "The root container: stack (top to bottom), row or grid."),
-            SchemaKey("children", .list(.any), default: .array([]), since: "0.4",
+            SchemaKey("children", .list(.any), default: .array([]),
                       examples: [.array([.string("clock"), .object(["type": .string("text"), "text": .string("Hi")])])],
                       "Widget keys or inline widgets. Wins over order when both are set."),
-            SchemaKey("title", .string, kind: .text, since: "0.4", examples: [.string("Work")],
+            SchemaKey("title", .string, kind: .text, examples: [.string("Work")],
                       "Shown by UIs that list views. Default: the name, capitalized."),
-            SchemaKey("key", .string, since: "0.4", examples: [.string("2")],
+            SchemaKey("key", .string, examples: [.string("2")],
                       "A key that switches to this view (a global binding)."),
-            SchemaKey("enabled", .booleanOrString, kind: .expr, default: .bool(true), since: "0.4", examples: [.bool(false), .string("$sources.calendar | length > 0")],
+            SchemaKey("enabled", .booleanOrString, kind: .expr, default: .bool(true), examples: [.bool(false), .string("$sources.calendar | length > 0")],
                       "false: the view does not exist as far as the dashboard goes. No key, no paging, vestal show "
                       + "refuses it, nothing in it is evaluated. An expression (true or false, like when) turns the view "
                       + "on and off with the data; false or null skips it, and a current view that turns off is left for "
                       + "the nearest enabled page."),
-            SchemaKey("columns", .integer(minimum: 1), default: .int(2), since: "0.4", examples: [.int(3)],
+            SchemaKey("columns", .integer(minimum: 1), default: .int(2), examples: [.int(3)],
                       "Columns, for layout grid."),
-            SchemaKey("gap", .number, default: .int(24), since: "0.4", examples: [.int(32)],
+            SchemaKey("gap", .number, default: .int(24), examples: [.int(32)],
                       "Space between root children (presets set their own spaceBefore)."),
-            SchemaKey("align", .oneOf(["start", "center", "end", "stretch"]), default: .string("center"), since: "0.4",
+            SchemaKey("align", .oneOf(["start", "center", "end", "stretch"]), default: .string("center"),
                       examples: [.string("stretch")], "Cross-axis alignment of root children."),
-            SchemaKey("padding", .padding, default: .int(48), since: "0.4", examples: [.int(32), .array([.int(24), .int(48), .int(24), .int(48)])],
+            SchemaKey("padding", .padding, default: .int(48), examples: [.int(32), .array([.int(24), .int(48), .int(24), .int(48)])],
                       "Inside maxWidth: a number, or [top, right, bottom, left]."),
-            SchemaKey("maxWidth", .number, default: .int(680), since: "0.4", examples: [.int(1100)],
+            SchemaKey("maxWidth", .number, default: .int(680), examples: [.int(1100)],
                       "The root is at most this wide, centered on screen."),
-            SchemaKey("keys", .map(.any), default: .object([:]), since: "0.4",
+            SchemaKey("keys", .map(.any), default: .object([:]),
                       examples: [.object(["n": .object(["open": .string("https://news.ycombinator.com")])])],
                       "Key bindings of this view: key → action."),
         ]),
@@ -360,18 +357,18 @@ public enum SchemaRegistry {
                       + "Absent, or a value it can't format: as is."),
         ]),
         SchemaShape("history", "A number history of a source: one sample per successful fetch, at most every `every`.", keys: [
-            SchemaKey("value", .string, kind: .expr, required: true, since: "0.4", examples: [.string(".bitcoin.usd")],
+            SchemaKey("value", .string, kind: .expr, required: true, examples: [.string(".bitcoin.usd")],
                       "A jq expression giving the number to record; a non-number is skipped."),
             SchemaKey("size", .integer(minimum: 1, maximum: HistorySpec.maxSize), default: .int(HistorySpec.defaultSize),
-                      since: "0.4", examples: [.int(288)], "How many samples to keep."),
-            SchemaKey("every", .duration, since: "0.4", examples: [.string("5m")],
+                      examples: [.int(288)], "How many samples to keep."),
+            SchemaKey("every", .duration, examples: [.string("5m")],
                       "The least time between samples. Default: the source's refresh."),
         ]),
         SchemaShape("secret", "A secret, read the first time a source needs it after the config loads. Give exactly one key.", keys: [
-            SchemaKey("file", .string, since: "0.4", examples: [.string("~/.config/vestal/secrets/token")],
+            SchemaKey("file", .string, examples: [.string("~/.config/vestal/secrets/token")],
                       "A file whose contents (trimmed) are the secret. A leading ~/ expands."),
-            SchemaKey("env", .string, since: "0.4", examples: [.string("OPENWEATHER_KEY")], "An environment variable."),
-            SchemaKey("command", .list(.string), since: "0.4", examples: [.array([.string("gh"), .string("auth"), .string("token")])],
+            SchemaKey("env", .string, examples: [.string("OPENWEATHER_KEY")], "An environment variable."),
+            SchemaKey("command", .list(.string), examples: [.array([.string("gh"), .string("auth"), .string("token")])],
                       "A program whose output (trimmed) is the secret, run with a 10 second timeout."),
         ]),
         SchemaShape("picks", "Paths of a buy and a sell value (legacy paths, never jq).", keys: [
@@ -389,17 +386,17 @@ public enum SchemaRegistry {
         SchemaEntityType("http", "Fetches a URL.", keys: [
             SchemaKey("url", .string, kind: .text, required: true, examples: [.string("https://wttr.in/?m&format=j1")],
                       "An http:// or https:// URL. The answer must have a 2xx status. May use {{ $secrets.name }} and {{ $env.NAME }}."),
-            SchemaKey("also", .listOrOne(.string), kind: .text, since: "0.4",
+            SchemaKey("also", .listOrOne(.string), kind: .text,
                       examples: [.array([.string("https://status.example.com/api/status-page/heartbeat/main")])],
                       "More http(s) URLs fetched together with url, with the same method, headers and body. The data is then a list "
                       + "of the answers, url's first, in order; if any fails, the fetch fails. For APIs that spread what one widget "
                       + "needs over two endpoints (join them with transform)."),
-            SchemaKey("method", .oneOf(SourceConfig.methods), default: .string("GET"), since: "0.4", examples: [.string("POST")],
+            SchemaKey("method", .oneOf(SourceConfig.methods), default: .string("GET"), examples: [.string("POST")],
                       "GET or POST."),
-            SchemaKey("headers", .map(.string), kind: .text, since: "0.4",
+            SchemaKey("headers", .map(.string), kind: .text,
                       examples: [.object(["Authorization": .string("Bearer {{ $secrets.token }}")])],
                       "Request headers."),
-            SchemaKey("body", .any, since: "0.4", examples: [.object(["query": .string("x")]), .string("a=1&b=2")],
+            SchemaKey("body", .any, examples: [.object(["query": .string("x")]), .string("a=1&b=2")],
                       "The POST body: text, or a JSON value sent as application/json. Text, and every string inside a JSON value, may use {{ $secrets.name }} and {{ $env.NAME }}."),
             timeout("The request fails after this long."),
         ] + common("30m", "always") + [parse("the body")]),
@@ -417,50 +414,50 @@ public enum SchemaRegistry {
                          "Events: EventKit on macOS, or .ics files, directories and URLs (ics), CalDAV servers (caldav) or Thunderbird's calendars (thunderbird) on both OSes.", keys: [
             SchemaKey("days", .integer(minimum: 1), default: .int(SourceConfig.defaultDays), examples: [.int(2)],
                       "How many days to read, today being the first."),
-            SchemaKey("includePast", .boolean, since: "0.4", examples: [.bool(true)],
+            SchemaKey("includePast", .boolean, examples: [.bool(true)],
                       "true: read from the start of today instead of from now, so events that already ended are in the data too "
                       + "(the dayTimeline preset dims them). Widgets that list what is coming filter on the end time. Default: false."),
             SchemaKey("calendars", .list(.string), examples: [.array([.string("Work"), .string("Home")])],
                       "Only calendars with these names. Default: all."),
-            SchemaKey("ics", .listOrOne(.string), kind: .text, since: "0.4",
+            SchemaKey("ics", .listOrOne(.string), kind: .text,
                       examples: [.array([.string("~/.calendars/work"), .string("https://example.com/cal.ics")])],
                       "A list (or one) of .ics files, directories of them, or http(s) URLs. Without it macOS reads EventKit and "
                       + "Linux yields no events. Recurrences with unsupported rules (BYWEEKNO, BYYEARDAY, ...) are left out."),
-            SchemaKey("caldav", .listOrOne(.string), kind: .text, since: "0.4",
+            SchemaKey("caldav", .listOrOne(.string), kind: .text,
                       examples: [.array([.string("https://me:{{ $secrets.dav }}@dav.example.com/")])],
                       "A list (or one) of CalDAV URLs: a calendar collection, or a server or principal URL whose calendars are "
                       + "discovered (RFC 4791, /.well-known/caldav). user:password@ in the URL is sent as Basic authentication. "
                       + "Like ics, it replaces the platform's calendar, and the two combine. `calendars` filters by display name."),
-            SchemaKey("thunderbird", .booleanOrString, kind: .text, since: "0.4",
+            SchemaKey("thunderbird", .booleanOrString, kind: .text,
                       examples: [.bool(true)],
                       "true for Thunderbird's default profile, or a profile directory such as ~/.thunderbird/abcd1234.default: its "
                       + "calendars with Offline support enabled, read from the profile's local databases. Replaces EventKit like ics, "
                       + "and adds to ics and caldav when set."),
             timeout("Reading a file, a directory, a Thunderbird profile or a URL fails after this long."),
         ] + common("30m", "always")),
-        SchemaEntityType("file", since: "0.4", "Reads a file.", keys: [
+        SchemaEntityType("file", "Reads a file.", keys: [
             SchemaKey("path", .string, kind: .text, required: true, examples: [.string("~/.local/state/notes.json")],
                       "The file, or a directory of .json files (the data is then a list of their contents, each object with _file and _modified added). A leading ~/ expands."),
             SchemaKey("parse", .oneOf(SourceConfig.fileParseModes), default: .string("json"), examples: [.string("exists")],
                       "As for http, plus exists: {exists, modified}, which never fails; and checklist: a markdown file's task list "
                       + "as {path, size, hash, items: [{line, text, done, section}]} (vestal docs source/file)."),
         ] + common("30s", "always")),
-        SchemaEntityType("timer", since: "0.4",
+        SchemaEntityType("timer",
                          "A pomodoro timer that keeps its state in the running vestal: focus and break lengths, rounds, a task label.", keys: [
-            SchemaKey("focus", .duration, since: "0.4", examples: [.string("50m")],
+            SchemaKey("focus", .duration, examples: [.string("50m")],
                       "The length of a focus phase. Default: \(TimerSettings.defaultFocus)."),
-            SchemaKey("shortBreak", .duration, since: "0.4", examples: [.string("10m")],
+            SchemaKey("shortBreak", .duration, examples: [.string("10m")],
                       "The break after a focus phase. Default: \(TimerSettings.defaultShortBreak)."),
-            SchemaKey("longBreak", .duration, since: "0.4", examples: [.string("20m")],
+            SchemaKey("longBreak", .duration, examples: [.string("20m")],
                       "The break after the last focus round. Default: \(TimerSettings.defaultLongBreak)."),
-            SchemaKey("rounds", .integer(minimum: 1), since: "0.4", examples: [.int(3)],
+            SchemaKey("rounds", .integer(minimum: 1), examples: [.int(3)],
                       "Focus rounds before the long break. Default: \(TimerSettings.defaultRounds)."),
-            SchemaKey("task", .string, since: "0.4", examples: [.string("Writing: onboarding copy")],
+            SchemaKey("task", .string, examples: [.string("Writing: onboarding copy")],
                       "The task label the focusTimer preset shows."),
-            SchemaKey("autoStart", .boolean, since: "0.4", examples: [.bool(true)],
+            SchemaKey("autoStart", .boolean, examples: [.bool(true)],
                       "true: start the next phase by itself when one ends. Default: false, the timer waits, ready, for the start key."),
         ] + common("1s", "visible", cache: false)),
-        SchemaEntityType("system", since: "0.4", "This machine's CPU, memory, temperature, battery, disks, network and volume.", keys: [
+        SchemaEntityType("system", "This machine's CPU, memory, temperature, battery, disks, network and volume.", keys: [
             SchemaKey("disks", .list(.string), default: .array(SourceConfig.defaultDisks.map(AnyJSON.string)),
                       examples: [.array([.string("/"), .string("/home")])], "Mount points to report."),
             SchemaKey("interfaces", .list(.string), examples: [.array([.string("en0")])],
@@ -469,43 +466,43 @@ public enum SchemaRegistry {
                       "Report the busiest processes by CPU as processes[] ({pid, name, cpu, memory}), at most 20. "
                       + "Absent: processes is an empty list and no process is read."),
         ] + common("3s", "visible")),
-        SchemaEntityType("media", since: "0.4", "One music player: state, track, album, position, duration and the players seen.", keys: [
+        SchemaEntityType("media", "One music player: state, track, album, position, duration and the players seen.", keys: [
             SchemaKey("player", .listOrOne(.string), default: .array([.string(SourceConfig.defaultPlayer)]), examples: [.string("Spotify"), .array([.string("Spotify"), .string("spotifyd")])],
                       "A player name, or a list (the first running one wins), or auto: an AppleScript application on macOS "
                       + "(auto: Spotify, then Music), an MPRIS player through playerctl on Linux (auto: the first playing one)."),
         ] + common("3s", "visible")),
-        SchemaEntityType("claude", since: "0.4",
+        SchemaEntityType("claude",
                          "Claude plan usage (session, weekly and per-model windows) from Claude's usage endpoint, or `claude -p /usage`.", keys: [
-            SchemaKey("backend", .oneOf(SourceConfig.claudeBackends), default: .string("auto"), since: "0.4", examples: [.string("cli")],
+            SchemaKey("backend", .oneOf(SourceConfig.claudeBackends), default: .string("auto"), examples: [.string("cli")],
                       "api: ask Anthropic's usage endpoint with the Claude Code login's access token (read, never refreshed or "
                       + "written); cli: run the command in argv; auto: the API when a token is found, else, or when the API "
                       + "fails, the CLI."),
-            SchemaKey("argv", .list(.string), since: "0.4",
+            SchemaKey("argv", .list(.string),
                       examples: [.array([.string("~/.local/bin/claude"), .string("-p"), .string(ClaudeUsage.noPersistence), .string("/usage")])],
                       "The command to run for backend cli (and for auto's fallback). Default: claude -p --no-session-persistence /usage, claude found on PATH; set it when it isn't."),
         ] + ignoredClaudeKeys + common("5m", "visible")),
-        SchemaEntityType("astro", since: "0.4", "Sunrise, sunset, day length, the sun's arc and the moon's phase for a place, computed offline.", keys: [
-            SchemaKey("latitude", .numeric(minimum: -90, maximum: 90), required: true, since: "0.4", examples: [.double(38.72)],
+        SchemaEntityType("astro", "Sunrise, sunset, day length, the sun's arc and the moon's phase for a place, computed offline.", keys: [
+            SchemaKey("latitude", .numeric(minimum: -90, maximum: 90), required: true, examples: [.double(38.72)],
                       "Degrees north, -90 to 90."),
-            SchemaKey("longitude", .numeric(minimum: -180, maximum: 180), required: true, since: "0.4", examples: [.double(-9.14)],
+            SchemaKey("longitude", .numeric(minimum: -180, maximum: 180), required: true, examples: [.double(-9.14)],
                       "Degrees east, -180 to 180 (west is negative)."),
         ] + common("10m", "visible")),
-        SchemaEntityType("codex", since: "0.4", "Codex plan usage (5-hour and weekly windows) from `codex app-server`.", keys: [
-            SchemaKey("argv", .list(.string), since: "0.4", examples: [.array([.string("~/.local/bin/codex"), .string("app-server")])],
+        SchemaEntityType("codex", "Codex plan usage (5-hour and weekly windows) from `codex app-server`.", keys: [
+            SchemaKey("argv", .list(.string), examples: [.array([.string("~/.local/bin/codex"), .string("app-server")])],
                       "The app server to ask. Default: codex app-server, codex found on PATH; set it when it isn't."),
         ] + common("5m", "visible")),
-        SchemaEntityType("flake", since: "0.4",
+        SchemaEntityType("flake",
                          "The inputs a Nix flake has locked (name, revision, lock time) from `nix flake metadata`, and optionally how far behind GitHub each one is.", keys: [
             SchemaKey("path", .string, kind: .text, required: true, examples: [.string("~/config")],
                       "The flake: a directory or a flake reference. A leading ~/ expands."),
-            SchemaKey("behind", .boolean, since: "0.4", examples: [.bool(true)],
+            SchemaKey("behind", .boolean, examples: [.bool(true)],
                       "Also ask GitHub (one GraphQL request) how many commits each GitHub input's branch has gained since "
                       + "its locked revision. Needs a token in headers.Authorization; without one, or when GitHub fails, "
                       + "`behind` stays null and the source says why."),
-            SchemaKey("headers", .map(.string), kind: .text, since: "0.4",
+            SchemaKey("headers", .map(.string), kind: .text,
                       examples: [.object(["Authorization": .string("Bearer {{ $secrets.github }}")])],
                       "Headers of the GitHub request (behind)."),
-            SchemaKey("argv", .list(.string), since: "0.4",
+            SchemaKey("argv", .list(.string),
                       examples: [.array([.string("nix"), .string("flake"), .string("metadata"), .string("--json")])],
                       "The command, before the flake's path. Default: nix --extra-experimental-features \"nix-command flakes\" flake metadata --json, nix found on PATH."),
             timeout("The nix command and the GitHub request fail after this long."),
@@ -529,16 +526,16 @@ public enum SchemaRegistry {
         [
             SchemaKey("refresh", .duration, default: .string(refresh), examples: [.string("5m"), .string("4h")],
                       "How often to fetch."),
-            SchemaKey("when", .oneOf(SourceConfig.whenValues), default: .string(when), since: "0.4", examples: [.string("visible")],
+            SchemaKey("when", .oneOf(SourceConfig.whenValues), default: .string(when), examples: [.string("visible")],
                       "always: fetched whether or not the dashboard is shown. visible: only while it is shown and a widget reads it."),
-            SchemaKey("transform", .string, kind: .expr, since: "0.4", examples: [.string(".items")],
+            SchemaKey("transform", .string, kind: .expr, examples: [.string(".items")],
                       "A jq expression applied to the data before widgets see it; the cache keeps the data untransformed."),
-            SchemaKey("history", .map(.shape("history")), since: "0.4",
+            SchemaKey("history", .map(.shape("history")),
                       examples: [.object(["price": .object(["value": .string(".usd"), "size": .int(288), "every": .string("5m")])])],
                       "Named number histories for sparklines, kept across restarts."),
-            SchemaKey("maxAge", .duration, since: "0.4", examples: [.string("1h")],
+            SchemaKey("maxAge", .duration, examples: [.string("1h")],
                       "Cached data older than this is not shown at startup."),
-            SchemaKey("cache", .boolean, default: .bool(cache), since: "0.4", examples: [.bool(!cache)],
+            SchemaKey("cache", .boolean, default: .bool(cache), examples: [.bool(!cache)],
                       "false: never written to disk."),
         ]
     }

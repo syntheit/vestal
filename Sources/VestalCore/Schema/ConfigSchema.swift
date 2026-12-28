@@ -17,8 +17,8 @@ import Foundation
 // - a widget `type` that isn't built in is taken as a template's,
 //   with free-form keys. check-config reports one that isn't defined.
 //
-// Every key has a description, its default where it has one, examples,
-// `x-vestal-kind` and `x-vestal-since`.
+// Every key has a description, its default where it has one, examples
+// and `x-vestal-kind`.
 
 public enum ConfigSchema {
     public static let id = "urn:vestal:config:1"
@@ -39,7 +39,7 @@ public enum ConfigSchema {
         var widgets = SchemaRegistry.allWidgetTypes
         var sources = SchemaRegistry.allSourceTypes
         for (name, template) in (templates?.user ?? [:]).sorted(by: { $0.key < $1.key }) {
-            let type = SchemaEntityType(name, since: "0.4", template.description ?? "A template of this config.",
+            let type = SchemaEntityType(name, template.description ?? "A template of this config.",
                                         keys: SchemaRegistry.templateKeys(template))
             if template.isSource {
                 let common = SchemaRegistry.sourceTypes.first!.keys.filter { Expander.commonSourceKeys.contains($0.name) }
@@ -90,7 +90,6 @@ public enum ConfigSchema {
                     "description": .string("The jq expression."),
                     "examples": .array([.string("if .ok then \"good\" else \"bad\" end")]),
                     "x-vestal-kind": .string(SchemaKind.expr.rawValue),
-                    "x-vestal-since": .string("0.4"),
                 ])]),
                 "required": .array([.string("expr")]),
                 "additionalProperties": .bool(false),
@@ -138,14 +137,12 @@ public enum ConfigSchema {
                 "description": .string("The \(what) type" + (type.aliases.isEmpty ? "." : "; " +
                     type.aliases.map { "\($0) is an alias" }.joined(separator: ", ") + ".")),
                 "x-vestal-kind": .string(SchemaKind.literal.rawValue),
-                "x-vestal-since": .string(type.since),
             ]
             var branch = object(type.description, type.keys).objectValue!
             var props = branch["properties"]!.objectValue!
             props["type"] = .object(typeKey)
             branch["properties"] = .object(props)
             branch["required"] = .array([.string("type")])
-            branch["x-vestal-since"] = .string(type.since)
             defs["\(what).\(type.name)"] = .object(branch)
             branches.append(.object(["$ref": .string("#/$defs/\(what).\(type.name)")]))
             for key in type.keys where !union.contains(where: { $0.name == key.name }) {
@@ -166,7 +163,6 @@ public enum ConfigSchema {
                     "description": .string("A template's name."),
                     "examples": .array([.string("metric")]),
                     "x-vestal-kind": .string(SchemaKind.literal.rawValue),
-                    "x-vestal-since": .string("0.4"),
                 ])]),
                 "required": .array([.string("type")]),
             ])
@@ -239,7 +235,6 @@ public enum ConfigSchema {
         if let value = key.defaultValue { schema["default"] = value }
         if !key.examples.isEmpty { schema["examples"] = .array(key.examples) }
         schema["x-vestal-kind"] = .string(key.kind.rawValue)
-        schema["x-vestal-since"] = .string(key.since)
         return .object(schema)
     }
 

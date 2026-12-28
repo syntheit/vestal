@@ -67,10 +67,8 @@ final class SchemaTests: XCTestCase {
         let sourceKeys = Set(SchemaRegistry.sourceTypes.flatMap(\.keyNames)).union(["type"])
             .subtracting(["fiveHourLimit", "weeklyLimit"])
         XCTAssertEqual(try keys(source), sourceKeys)
-        // The render engine reads the theme keys added in v0.4 from the
-        // expanded tree.
-        let theme = Set(SchemaRegistry.shape("theme").keys.filter { $0.since == "0.3" }.map(\.name))
-        XCTAssertEqual(try keys(ThemeConfig()), theme)
+        // The render engine reads the other theme keys from the expanded tree.
+        XCTAssertEqual(try keys(ThemeConfig()), ["palette", "background"])
     }
 
     /// A source of each type decodes with the registry's defaults.
@@ -95,7 +93,6 @@ final class SchemaTests: XCTestCase {
         for (name, key) in all {
             XCTAssertFalse(key.description.isEmpty, name)
             XCTAssertFalse(key.examples.isEmpty, name)
-            XCTAssertTrue(["0.3", "0.4", "0.6"].contains(key.since), name)
             if case .map(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
             if case .shape(let shape) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
             if case .list(.shape(let shape)) = key.type { XCTAssertNotNil(SchemaRegistry.shapes.first { $0.name == shape }, name) }
@@ -164,13 +161,9 @@ final class SchemaTests: XCTestCase {
                 XCTAssertNotNil(p["description"], "\(place).\(name)")
                 XCTAssertNotNil(p["examples"], "\(place).\(name)")
                 XCTAssertNotNil(p["x-vestal-kind"], "\(place).\(name)")
-                // v0.3 keys, and the v0.4 ones of the data layer.
-                XCTAssertTrue([.string("0.3"), .string("0.4"), .string("0.6")].contains(p["x-vestal-since"]), "\(place).\(name)")
             }
         }
         check(schema["properties"], "top")
-        XCTAssertEqual(schema["properties"]?.objectValue?["secrets"]?.objectValue?["x-vestal-since"], .string("0.4"))
-        XCTAssertEqual(schema["properties"]?.objectValue?["hotkey"]?.objectValue?["x-vestal-since"], .string("0.3"))
         for (name, def) in defs { check(def.objectValue?["properties"], name) }
     }
 
