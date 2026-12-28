@@ -213,15 +213,19 @@ final class BackgroundRenderer: NSObject, MTKViewDelegate {
     /// far less often than a frame.
     private var values: Backgrounds.Uniforms?
 
-    init?(view: MTKView) {
+    init?(view: BackgroundMTKView) {
         guard let dev = view.device, let q = dev.makeCommandQueue() else { return nil }
         device = dev
         queue = q
         super.init()
         motionObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            self?.reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        ) { [weak self, weak view] _ in
+            MainActor.assumeIsolated {
+                self?.reducedMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                // Turned off, the still frame moves again.
+                if let view, view.window?.isVisible == true { view.running = true }
+            }
         }
     }
 
@@ -286,7 +290,7 @@ final class BackgroundRenderer: NSObject, MTKViewDelegate {
         cmd.present(drawable)
         cmd.commit()
         // With reduced motion, the one frame is drawn: stop until the
-        // window is shown again or the parameters change.
+        // window is shown again, or the parameters or the setting change.
         if still { (view as? BackgroundMTKView)?.running = false }
     }
 
