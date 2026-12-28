@@ -297,4 +297,45 @@ final class RequestActionTests: XCTestCase {
         await waitUntil("failed") { h.engine.snapshot?.diagnostics.isEmpty == false }
         XCTAssertEqual(h.engine.snapshot?.diagnostics.map(\.message), ["request http://127.0.0.1:\(server.port)/<secret>: HTTP 500"])
     }
+
+    // MARK: Home Assistant
+
+    private func homeAssistant(_ entities: String, states: String, extra: String = "") throws -> (RenderSession, RenderData, LoadedConfig) {
+        let loaded = ConfigLoader.load(data: Data("""
+            { "secrets": { "homeAssistant": { "file": "/token" } }, "sources": { "ha": { "type": "haStates", "url": "http://ha:8123" } },
+              "widgets": { "home": { "type": "homeAssistant", "source": "ha"\(extra), "entities": \(entities) } }, "views": { "main": { "children": ["home"] } } }
+            """.utf8), path: "/test/config.json")
+        let session = RenderSession(model: RenderConfigModel(loaded: loaded))
+        let data = RenderData(sources: ["ha": try JQValue.parse(states)], names: ["ha"])
+        _ = session.render(data: data, now: now)
+        return (session, data, loaded)
+    }
+
+    func testHomeAssistantTogglesWhatItCanAndAsksForALock() throws {
+        let toggled = ["light.desk", "light.lost", "sensor.t", "lock.door", "cover.garage"].map { #"{ "id": "\#($0)", "toggle": true }"# }
+        let (session, data, loaded) = try homeAssistant("[\(toggled.joined(separator: ", ")), \"switch.plain\"]", states: """
+            { "light.desk": {"state": "on", "attributes": {"friendly_name": "Desk"}}, "light.lost": {"state": "unavailable"}, "sensor.t": {"state": "21"},
+              "lock.door": {"state": "locked"}, "cover.garage": {"state": "closed"}, "switch.plain": {"state": "off"} }
+            """, extra: #", "url": "http://ha:8123""#)
+        XCTAssertEqual(loaded.warnings.map(\.description), [])
+        XCTAssertEqual(session.actions.keys.sorted(), ["main/home/@cover.garage/=ask", "main/home/@light.desk/=act", "main/home/@lock.door/=ask"])
+
+        let effects = session.invoke("main/home/@light.desk/=act", data: data, now: now)
+        XCTAssertEqual(try sent(effects).summary, #"POST http://ha:8123/api/services/light/turn_off {"entity_id":"light.desk"} with headers Authorization"#)
+        guard case .request(_, ["ha"], let optimistic?, "ha")? = effects.first else { return XCTFail("\(effects)") }
+        XCTAssertEqual(optimistic.anyJSON.objectValue?["light.desk"]?.canonicalText(), #"{"attributes":{"friendly_name":"Desk"},"state":"off"}"#)
+        XCTAssertEqual(optimistic.anyJSON.objectValue?.count, 6)
+
+        XCTAssertEqual(session.invoke("main/home/@lock.door/=ask", data: data, now: now), [.changed])
+        XCTAssertEqual(session.render(data: data, now: now).popup?.node.allTexts.prefix(3), [
+            "Unlock lock.door?", "esc", #"request POST http://ha:8123/api/services/lock/unlock {"entity_id":"lock.door"} with headers Authorization"#,
+        ])
+        XCTAssertEqual(try sent(Array(session.key("enter", data: data, now: now).dropFirst())).source.url, "http://ha:8123/api/services/lock/unlock")
+    }
+
+    func testHomeAssistantToggleNeedsTheUrlBesideASource() throws {
+        let entities = #"[{ "id": "light.desk", "toggle": true }]"#
+        XCTAssertEqual(try homeAssistant(entities, states: "{}").2.warnings.map(\.path), ["widgets.home"])
+        XCTAssertEqual(try homeAssistant(#"["light.desk"]"#, states: "{}").2.warnings.map(\.path), [])
+    }
 }

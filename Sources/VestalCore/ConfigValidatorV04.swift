@@ -468,6 +468,10 @@ struct V04Checker: ConfigFindings {
                     code: "unknown-source", severity: .error)
             }
         }
+        if template.builtin, template.name == "homeAssistant", !isAbsent(w["source"]), isAbsent(w["url"]),
+           w["entities"]?.arrayValue?.contains(where: { $0.objectValue?["toggle"] == .bool(true) }) == true {
+            add(.missingKey, path, "toggle sends to \"url\", not to where \"source\" reads: give the widget the same \"url\"")
+        }
         for key in SchemaRegistry.shape("style").keys where WidgetTypes.styleShorthands.contains(key.name) && template.params[key.name] == nil {
             field(w[key.name], key, path: "\(path).\(key.name)", scope: outer, inTemplate: inTemplate)
         }

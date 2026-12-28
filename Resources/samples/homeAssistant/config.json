@@ -15,6 +15,7 @@
     "homeAssistant": {
       "type": "homeAssistant",
       "source": "ha",
+      "url": "http://homeassistant.local:8123",
       "entities": [
         {
           "id": "sensor.living_room_temperature",
@@ -37,7 +38,8 @@
           "id": "lock.front_door",
           "label": "Front door",
           "icon": "shield-check",
-          "since": true
+          "since": true,
+          "toggle": true
         },
         {
           "id": "sensor.washer_remaining",

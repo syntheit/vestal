@@ -2884,12 +2884,14 @@ A grid of tiles, one per entity: an icon and a label, the state with its unit (n
 
 | Parameter | Default | |
 |---|---|---|
-| `entities` | required | `[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color}]`; a plain string is an id. |
-| `url` | `http://homeassistant.local:8123` | Home Assistant's base URL. |
+| `entities` | required | `[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]`; a plain string is an id. |
+| `url` | `http://homeassistant.local:8123` | Home Assistant's base URL. `toggle` sends there, so give it beside a `source` of your own too, written out. |
 | `columns` | `3` | Tiles per row. |
 | `stateColors` | see above | Word to color: the word shown, in lower case (`open`), or else Home Assistant's state (`on`). |
 
-An entity takes: `label` (default its friendly name), `icon` (a Phosphor name; default from the device class, else the domain: `light` is `lightbulb`, `lock` is `lock`, `sensor` is `gauge`, ...), `attribute` (an attribute shown on the second line, with `attributeUnit` right after it and `attributeLabel` after that: `48` `%` `humidity` is `48% humidity`), `since` (`true`: the second line is `since 18:02`, the time of the last change; `since Tue 18:02` after a day, `since 3 Oct` after six), `precision` (decimals, default 1), `unit` (replaces the entity's, and is also written after a word such as `Rinse`), `thresholds` (`[[0, "cyan"], [18, "text"], [26, "warn"]]`, as `step`), `colors` (as `stateColors`, for this entity and before it; Home Assistant's state comes first) and `color`.
+An entity takes: `label` (default its friendly name), `icon` (a Phosphor name; default from the device class, else the domain: `light` is `lightbulb`, `lock` is `lock`, `sensor` is `gauge`, ...), `attribute` (an attribute shown on the second line, with `attributeUnit` right after it and `attributeLabel` after that: `48` `%` `humidity` is `48% humidity`), `since` (`true`: the second line is `since 18:02`, the time of the last change; `since Tue 18:02` after a day, `since 3 Oct` after six), `precision` (decimals, default 1), `unit` (replaces the entity's, and is also written after a word such as `Rinse`), `thresholds` (`[[0, "cyan"], [18, "text"], [26, "warn"]]`, as `step`), `colors` (as `stateColors`, for this entity and before it; Home Assistant's state comes first), `color` and `toggle`.
+
+`"toggle": true` makes the tile clickable: a `light`, `switch`, `fan` or `input_boolean` that is on is turned off, or the other way round, and the tile shows it at once. A `lock` or a `cover` asks first (`Unlock Front door?`). Other entities, and one that is `unavailable`, have no click. It is a `request` action (`vestal docs actions`) with the same token.
 
 ```json
 {
@@ -2902,6 +2904,7 @@ An entity takes: `label` (default its friendly name), `icon` (a Phosphor name; d
       "entities": [
         { "id": "sensor.living_room_temperature", "label": "Living room", "attribute": "humidity", "attributeUnit": "%", "attributeLabel": "humidity" },
         { "id": "lock.front_door", "label": "Front door", "since": true },
+        { "id": "light.kitchen", "label": "Kitchen", "toggle": true },
         { "id": "sensor.solar_power", "label": "Solar", "icon": "lightning", "color": "good" }
       ]
     }

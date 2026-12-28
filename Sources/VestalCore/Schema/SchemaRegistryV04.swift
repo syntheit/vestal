@@ -555,6 +555,7 @@ extension SchemaRegistry {
                 "[threshold, color] pairs for a number."),
             key("colors", .map(.color), .object(["on": .string("warn")]), "State or word to color, before stateColors."),
             key("color", .color, .string("accent"), "The state's color, whatever it is."),
+            key("toggle", .boolean, .bool(true), "A click turns a light, switch, fan or input_boolean on or off; a lock or cover asks first."),
         ]),
         SchemaShape("sparkHistory", "A sparkline's own history on its source.", keys: [
             key("size", .integer(minimum: 1, maximum: HistorySpec.maxSize), default: .int(HistorySpec.defaultSize), .int(288), "Samples kept."),

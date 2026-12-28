@@ -370,6 +370,14 @@
           "type": "array",
           "x-vestal-kind": "literal"
         },
+        "toggle": {
+          "description": "A click turns a light, switch, fan or input_boolean on or off; a lock or cover asks first.",
+          "examples": [
+            true
+          ],
+          "type": "boolean",
+          "x-vestal-kind": "literal"
+        },
         "unit": {
           "description": "Default: its unit of measurement.",
           "examples": [
@@ -12957,7 +12965,7 @@
           "x-vestal-kind": "literal"
         },
         "entities": {
-          "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color}]",
+          "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]",
           "examples": [
             []
           ],
@@ -13103,7 +13111,7 @@
         },
         "url": {
           "default": "http://homeassistant.local:8123",
-          "description": "Home Assistant's base URL",
+          "description": "Home Assistant's base URL, also for toggle",
           "examples": [
             "http://homeassistant.local:8123"
           ],
@@ -15954,7 +15962,7 @@
           "x-vestal-kind": "text"
         },
         "entities": {
-          "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color}]",
+          "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]",
           "examples": [
             []
           ],
@@ -17992,7 +18000,7 @@
           "x-vestal-kind": "literal"
         },
         "url": {
-          "description": "Home Assistant's base URL",
+          "description": "Home Assistant's base URL, also for toggle",
           "examples": [
             "http://homeassistant.local:8123"
           ],
