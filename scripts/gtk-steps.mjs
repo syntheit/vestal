@@ -121,39 +121,44 @@ function step(model) {
 }
 
 /** Draws a list of messages with a new UI; returns the frames and the picture. */
-function draw(name, messages, interval) {
+function draw(name, messages) {
   const files = messages.map((message, n) => {
     const file = `${dir}/${name}-${n}.json`;
     writeFileSync(file, JSON.stringify(message));
     return file;
   });
   const png = `${dir}/${name}.png`, frames = `${dir}/${name}-frames.json`;
-  execFileSync("vestal", ["render-file", files[0], ...files.slice(1).flatMap((file) => ["--patch", file]), "--interval", `${interval}`,
+  execFileSync("vestal", ["render-file", files[0], ...files.slice(1).flatMap((file) => ["--patch", file]), "--interval", "0.05",
     "--at", "2026-09-27T17:03:22Z", "--screenshot", png, "--frames", frames], { stdio: "pipe", encoding: "utf8" });
   return { frames: readFileSync(frames, "utf8"), png: readFileSync(png) };
 }
 
-/** What differs after `steps`; more time between them on a busy machine. */
+/**
+ * What differs after `steps`, which come fast enough to land in fades and page
+ * changes. Other pixels get four more tries at the same speed: now and then all
+ * icons are drawn with slightly different edges, and stay so. Nobody knows why.
+ */
 function difference(name, start, steps) {
-  const fresh = draw(`${name}-fresh`, [steps.at(-1).next], 0);
-  let what;
-  for (const interval of [0.05, 0.5, 3]) {
-    const drawn = draw(name, [start, ...steps.flatMap((step) => step.messages)], interval);
-    what = drawn.frames !== fresh.frames ? "frames" : !drawn.png.equals(fresh.png) ? "pixels" : null;
-    if (!what) break;
+  const fresh = draw(`${name}-fresh`, [steps.at(-1).next]);
+  for (let tries = 1; tries <= 5; tries++) {
+    const drawn = draw(name, [start, ...steps.flatMap((step) => step.messages)]);
+    if (drawn.frames !== fresh.frames) return "frames";
+    if (drawn.png.equals(fresh.png)) return null;
+    console.log(`seed ${seed}, ${name}: other pixels at try ${tries}`);
   }
-  return what;
+  return "pixels";
 }
 
 for (let run = 1; run <= RUNS; run++) {
   const start = { ...clone(pick(models)), seq: 1 };
   const steps = [];
   while (steps.length < STEPS) steps.push(step(steps.at(-1)?.next ?? start));
-  if (!difference(`run${run}`, start, steps)) continue;
+  const last = difference(`run${run}`, start, steps);
+  if (!last) continue;
   for (let n = 1; n <= STEPS; n++) {
-    const what = difference(`run${run}-step${n}`, start, steps.slice(0, n));
+    const what = n < STEPS ? difference(`run${run}-step${n}`, start, steps.slice(0, n)) : last;
     if (!what) continue;
-    console.error(`seed ${seed}, run ${run}, step ${n}: the ${what} differ from a fresh render (${dir}/run${run}-step${n}*)`);
+    console.error(`seed ${seed}, run ${run}, step ${n}: the ${what} differ from a fresh render (${dir}/run${run}${n < STEPS ? `-step${n}` : ""}*)`);
     for (const { name } of steps.slice(0, n)) console.error(`  ${name}`);
     break;
   }
