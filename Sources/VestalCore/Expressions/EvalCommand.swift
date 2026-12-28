@@ -8,7 +8,8 @@ import Foundation
 // its own line; `--template` reads the argument as a text field and prints
 // the string. A source without data is noted on stderr, as its null looks
 // like an answer. Exit: 0; 1 for a config that can't be read; 3 for a compile
-// or runtime error; 4 for an unknown source; 2 for usage.
+// or runtime error; 4 for an unknown source; 2 for usage. `--follow` asks the
+// running instance again and again, and prints the outputs when they change.
 
 public enum EvalCommand {
     public typealias Output = ConfigCommands.Output
@@ -19,6 +20,8 @@ public enum EvalCommand {
         var input: String?
         var template: Bool
         var variables: [String: JQValue]
+        /// The seconds between two answers with `--follow`.
+        var every: TimeInterval?
         /// `--config`, the data options, `--at` and `--json`.
         var render: RenderCommands.Options
     }
@@ -27,10 +30,10 @@ public enum EvalCommand {
         usage: """
             usage: vestal eval <expr> [--source <name> | --input <file|-> | --null-input | -n] [--template]
                               [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>]
-                              [--allow-commands] [--no-network] [--json]
+                              [--allow-commands] [--no-network] [--json] [--follow [--every <duration>]]
             """,
-        operands: 1, flags: ["null-input", "template", "cached", "fetch", "json", "allow-commands", "no-network"],
-        values: ["source", "input", "config", "var", "at", "data"], short: ["-n": "null-input"], dashedOperands: true)
+        operands: 1, flags: ["null-input", "template", "cached", "fetch", "json", "allow-commands", "no-network", "follow"],
+        values: ["source", "input", "config", "var", "at", "data", "every"], short: ["-n": "null-input"], dashedOperands: true)
 
     static func parse(_ arguments: [String]) throws(CLIError) -> Options {
         let given = try syntax.read(arguments)
@@ -44,8 +47,17 @@ public enum EvalCommand {
             let name = binding[..<equals], text = String(binding[binding.index(after: equals)...])
             variables[String(name.hasPrefix("$") ? name.dropFirst() : name)] = (try? JQValue.parse(text)) ?? .string(text)
         }
+        var every = try given.value("every", "a duration such as 5s", ConfigDuration.seconds)
+        if given.has("follow") {
+            if let other = ["input", "var", "config", "at", "cached", "fetch", "data"].first(where: given.has) {
+                throw CLIError("--follow asks the running vestal, so it can't go with --\(other)")
+            }
+            every = every ?? 5
+        } else if every != nil {
+            throw CLIError("--every goes with --follow")
+        }
         return Options(expression: expression, source: given["source"], input: given["input"], template: given.has("template"),
-                       variables: variables, render: try RenderCommands.Options(given))
+                       variables: variables, every: every, render: try RenderCommands.Options(given))
     }
 
     public static func run(
@@ -55,7 +67,9 @@ public enum EvalCommand {
         platform: SourcePlatform,
         client: SourceCommands.Client,
         cache: SnapshotCache = SnapshotCache(),
-        stdin: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() }
+        stdin: () -> Data = { FileHandle.standardInput.readDataToEndOfFile() },
+        write: (Output) -> Void = CLI.write,
+        pause: (TimeInterval) -> Bool = { Thread.sleep(forTimeInterval: $0); return true }
     ) -> Output {
         let options: Options
         do { options = try parse(arguments) } catch { return syntax.failure(error, arguments) }
@@ -75,10 +89,16 @@ public enum EvalCommand {
         }
         if let problem = options.render.mode.problem { return failure(problem, kind: "data", status: 1, options: options) }
         let names = Self.names(expression, source: options.source, model: model)
+        if let every = options.every {
+            let hidden = names.filter { loaded.config.sources[$0]?.when == "visible" }.sorted().joined(separator: ", ")
+            let note = hidden.isEmpty ? "" : "vestal: fetched only while the dashboard is shown: \(hidden). To follow it at all times, "
+                + "add a copy to `sources` with \"when\": \"always\" and name that (`vestal docs cli`)\n"
+            return follow(options, every: every, note: note, client: client, write: write, pause: pause)
+        }
         let target = SourceCommands.target(options.render.configPath, environment: environment, home: home, client: client)
         if target.instance, options.render.mode == .auto, options.input == nil, options.variables.isEmpty,
            environment["VESTAL_LOCALE", default: ""].isEmpty,
-           let result = remote(options, client: client) {
+           let result = remote(options, fetching: !options.render.noNetwork, client: client) {
             return present(result, expression: expression, options: options)
         }
         let loader = RenderLoader(model: model, mode: options.render.mode, platform: platform, cache: cache,
@@ -105,14 +125,40 @@ public enum EvalCommand {
                        expression: expression, options: options)
     }
 
-    /// Asks the running instance (its data, its permissions); nil when none
-    /// answers.
-    static func remote(_ options: Options, client: SourceCommands.Client) -> AnyJSON? {
+    /// Writes the outputs, and what is wrong, each time they differ from the
+    /// last ones, until `pause` returns false (or Ctrl-C). It waits for an
+    /// instance that isn't running. A mistake in the expression, or an unknown
+    /// source, ends it only before the first outputs: later the config may be
+    /// in the middle of an edit.
+    private static func follow(_ options: Options, every: TimeInterval, note: String, client: SourceCommands.Client,
+                               write: (Output) -> Void, pause: (TimeInterval) -> Bool) -> Output {
+        var note = note, last = Output(status: 0)
+        // A source without data is fetched once, not at every turn.
+        var complete = true
+        repeat {
+            var next = Output(status: 1, stderr: "vestal: not running; waiting for it\n")
+            if let result = remote(options, fetching: complete && !options.render.noNetwork, client: client) {
+                next = present(result, expression: options.expression, options: options)
+                let kind = result.objectValue?["error"]?.objectValue?["kind"]?.stringValue
+                if last.stdout.isEmpty, kind == "compile" || kind == "not-found" { return next }
+                complete = result.objectValue?["warnings"] == nil
+            }
+            if next.stdout.isEmpty { next.stdout = last.stdout }
+            write(Output(status: 0, stdout: next.stdout == last.stdout ? "" : next.stdout,
+                         stderr: note + (next.stderr == last.stderr ? "" : next.stderr)))
+            (note, last) = ("", next)
+        } while pause(every)
+        return Output(status: 0)
+    }
+
+    /// Asks the running instance (its data, its permissions), which may fetch
+    /// what it lacks; nil when none answers.
+    static func remote(_ options: Options, fetching: Bool, client: SourceCommands.Client) -> AnyJSON? {
         var request = IPCRequest(.eval, source: options.source)
         request.expression = options.expression
         request.template = options.template ? true : nil
         request.at = options.render.at?.timeIntervalSince1970
-        guard let (response, missing) = SourceCommands.ask(request, timeout: 10, fetching: !options.render.noNetwork, client: client) else { return nil }
+        guard let (response, missing) = SourceCommands.ask(request, timeout: 10, fetching: fetching, client: client) else { return nil }
         if response.ok, let data = response.data {
             guard case .object(var object) = data, let warnings = object["warnings"]?.arrayValue else { return data }
             // The instance doesn't know why the fetches made for it failed.

@@ -295,5 +295,56 @@ final class EvalCommandTests: XCTestCase {
         XCTAssertEqual(eval([]).status, 2)
         XCTAssertEqual(eval([".", "--frobnicate"]).status, 2)
         XCTAssertEqual(eval([".", "-n", "--input", "x.json"]).status, 2)
+        XCTAssertEqual(eval([".", "--every", "5s"]).status, 2)
+        XCTAssertEqual(eval([".", "--follow", "--every", "0s"]).status, 2)
+        XCTAssertEqual(eval([".", "--follow", "--input", "x.json"]).status, 2)
+    }
+
+    /// What `eval --follow` writes for each of `answers` (nil: nothing
+    /// runs), and its end.
+    private func follow(_ arguments: [String], _ answers: [String?]) -> (turns: [ConfigCommands.Output], end: ConfigCommands.Output, asked: [IPCCommand]) {
+        var turns: [ConfigCommands.Output] = [], asked: [IPCCommand] = []
+        let end = EvalCommand.run(arguments + ["--follow", "--every", "7s"], environment: [:], home: home.path, platform: SourcePlatform(), client: { request in
+            asked.append(request.command)
+            guard request.command == .eval else { return IPCResponse(ok: false, error: "exited with 1") }
+            guard let answer = answers[turns.count] else { throw IPCError.notRunning(path: "/nowhere") }
+            let data = json(answer)
+            return IPCResponse(ok: true, data: data, missing: data.objectValue?["warnings"] == nil ? nil : ["weather"])
+        }, write: { turns.append($0) }, pause: {
+            XCTAssertEqual($0, 7)
+            return turns.count < answers.count
+        })
+        return (turns, end, asked)
+    }
+
+    func testFollowPrintsEachChange() {
+        func value(_ outputs: String) -> String { #"{"ok": true, "outputs": \#(outputs)}"# }
+        let failed = #"{"ok": false, "error": {"kind": "runtime", "code": "expr-type", "message": "no number"}}"#
+        let waiting = "vestal: not running; waiting for it\n"
+        let (turns, end, _) = follow([".temp", "--source", "weather"], [
+            nil, nil, value("[1]"), value("[1]"), value("[2, 3]"), nil, nil, value("[2, 3]"), nil, failed, failed, value("[2, 3]"), value("[]"), value("[4]"),
+        ])
+        XCTAssertEqual(turns.map(\.stdout), ["", "", "1\n", "", "2\n3\n", "", "", "", "", "", "", "", "", "4\n"])
+        XCTAssertEqual(turns.map(\.stderr), [waiting, "", "", "", "", waiting, "", "", waiting, "vestal: no number\n", "", "", "", ""])
+        XCTAssertEqual(end.status, 0)
+
+        XCTAssertEqual(follow(["{{ .temp }}°", "--template", "--source", "weather"], [value(#"["3°"]"#)]).turns.map(\.stdout), ["3°\n"])
+        XCTAssertEqual(follow([".temp", "--json"], [value("[1]"), value("[1]")]).turns.map(\.stdout), [#"{"ok":true,"outputs":[1]}"# + "\n", ""])
+    }
+
+    func testFollowEndsOnAMistakeOnlyAtTheStart() {
+        let mistake = #"{"ok": false, "error": {"kind": "compile", "code": "expr-syntax", "message": "bad"}}"#
+        let (turns, end, _) = follow([".a |"], [nil, mistake])
+        XCTAssertEqual(turns.count, 1)
+        XCTAssertEqual(end, .init(status: 3, stderr: "vestal: expression error: bad\n"))
+        XCTAssertEqual(follow([".a |"], [#"{"ok": true, "outputs": [1]}"#, mistake, mistake]).turns.map(\.stderr), ["", "vestal: expression error: bad\n", ""])
+        XCTAssertEqual(follow([".", "--source", "nosuchsource"], []).end.status, 4)
+    }
+
+    func testFollowFetchesAMissingSourceOnce() {
+        let none = #"{"ok": true, "outputs": [null], "warnings": ["weather: no data yet"]}"#, some = #"{"ok": true, "outputs": [1]}"#
+        let (turns, _, asked) = follow([".", "--source", "weather"], [none, none, some, none, none])
+        XCTAssertEqual(turns.map(\.stdout), ["null\n", "", "1\n", "null\n", ""])
+        XCTAssertEqual(asked, [.eval, .fetch, .eval, .eval, .eval, .eval, .fetch, .eval, .eval])
     }
 }

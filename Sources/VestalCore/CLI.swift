@@ -315,9 +315,13 @@ public enum CLI {
 
     /// Prints `output` and exits with its status.
     public static func emit(_ output: Output) -> Never {
+        write(output)
+        exit(output.status)
+    }
+
+    public static func write(_ output: Output) {
         FileHandle.standardOutput.write(Data(output.stdout.utf8))
         FileHandle.standardError.write(Data(output.stderr.utf8))
-        exit(output.status)
     }
 
     // MARK: Starting

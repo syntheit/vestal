@@ -94,9 +94,27 @@ The effective config: all layers merged, as pretty JSON with sorted keys. `--ori
 
 The JSON Schema (draft 2020-12, `$id` `urn:vestal:config:1`) of the config. Every key has a description, its default, examples, `x-vestal-kind` (`expr`, `text` or `literal`) and `x-vestal-since`. Widgets and sources are a `oneOf` on `type`. `--config` adds that config's own templates as types. `--out` writes it to a file.
 
-`vestal eval <expr> [--source <name> | --input <file|-> | --null-input | -n] [--template] [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--allow-commands] [--no-network] [--json]`
+`vestal eval <expr> [--source <name> | --input <file|-> | --null-input | -n] [--template] [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--allow-commands] [--no-network] [--json] [--follow [--every <duration>]]`
 
 Evaluates a jq expression exactly as a widget would: the vestal functions, the config's `functions`, `$sources`, `$history`, `$meta`, `$tz`, `now`. `.` is the source's data (`--source`), a file (`--input`), or `null` (`--null-input`, `-n`). Prints each output as compact JSON on its own line. `--template` reads the argument as a text field with `{{ }}` holes and prints the string. `--var` binds `$name`. `--json`: `{"ok": true, "outputs": [...]}` or `{"ok": false, "error": {"kind", "code", "message", "offset", "suggestion"}}`. A source it reads that has no data gives `null`, with the reason on stderr (`vestal: zpool: not loaded (draft: pass --allow-commands)`), or with `--json` in a `warnings` list; the exit code stays the same. Exit 3 for a compile or runtime error (with a caret under the position), 4 for an unknown source.
+
+`--follow` stays running until Ctrl-C and prints the outputs again each time they change, for a status bar or a script. It asks the running vestal every 5 s, or `--every` (at least `1s`), waits for it when it isn't running, and goes on after a restart. It reads only the data that vestal has: how fresh a value is depends on the source's `refresh`. A source with `when: visible`, such as the built-in `system`, is fetched only while the dashboard is shown, and `--follow` says so on stderr. To follow it at all times, define a copy of your own with `"when": "always"`:
+
+```json
+{ "sources": { "stats": { "type": "system", "when": "always", "refresh": "5s" } } }
+```
+
+A Waybar module with the CPU from that source, and a `class` for its color in Waybar's `style.css`:
+
+```json
+"custom/cpu": {
+  "exec": "vestal eval '.cpu.percent | {text: \"CPU \\(round)%\", class: step([[0, \"good\"], [70, \"warn\"], [90, \"bad\"]])}' --source stats --follow",
+  "return-type": "json",
+  "restart-interval": 10
+}
+```
+
+With `--template` instead of an object, and without `return-type`, the module is only a text. An error while the value is computed goes to stderr and the last line stays; a mistake in the expression or an unknown source ends the command at the start, as without `--follow`. `--input`, `--var`, `--config`, `--at` and the data options don't go with it.
 
 ## Seeing the result
 
