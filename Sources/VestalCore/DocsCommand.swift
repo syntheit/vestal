@@ -265,7 +265,7 @@ public enum DocsCommand {
         }
         var out = "# Source `\(type.name)`\n\n\(sentence(type.description))"
         if !type.aliases.isEmpty { out += " Alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + "." }
-        out += " Since \(type.since).\n\n"
+        out += "\n\n"
         if let prose = section(type.name, of: "sources") { out += prose + "\n\n" }
         out += "## Keys\n\n" + keyTable(type.keys)
         out += "\n`vestal docs sources` covers what every source shares: secrets, history, inline sources, failures.\n"
@@ -275,10 +275,10 @@ public enum DocsCommand {
     // MARK: Widgets
 
     static func widgetIndex() -> String {
-        var out = "## Every widget type\n\n`vestal docs widget/<type>` gives its fields.\n\n| Type | Since | |\n|---|---|---|\n"
+        var out = "## Every widget type\n\n`vestal docs widget/<type>` gives its fields.\n\n| Type | |\n|---|---|\n"
         for type in SchemaRegistry.allWidgetTypes {
             let aliases = type.aliases.isEmpty ? "" : " (alias " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + ")"
-            out += "| `\(type.name)`\(aliases) | \(type.since) | \(type.description) |\n"
+            out += "| `\(type.name)`\(aliases) | \(type.description) |\n"
         }
         return out
     }
@@ -290,7 +290,6 @@ public enum DocsCommand {
         let template = TemplateRegistry.standard.lookup(type.name)
         var out = "# Widget `\(type.name)`\n\n\(sentence(type.description))"
         if !type.aliases.isEmpty { out += " Alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + "." }
-        out += " Since \(type.since)."
         if template != nil { out += " A built-in template: `vestal docs preset/\(type.name)` shows its JSON." }
         out += "\n\n"
         if let prose = section(type.name, of: "widgets") ?? section(type.name, of: "presets") { out += prose + "\n\n" }

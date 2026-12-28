@@ -17,8 +17,9 @@ import Foundation
 // - a widget `type` that isn't built in is taken as a template's,
 //   with free-form keys. check-config reports one that isn't defined.
 //
-// Every key has a description, its default where it has one, examples,
-// `x-vestal-kind` and `x-vestal-since`.
+// Every key has a description, its default where it has one, examples
+// and `x-vestal-kind`. A key that a type shares with the others is a `$ref` to
+// `sourceCommon` or `widgetCommon`.
 
 public enum ConfigSchema {
     public static let id = "urn:vestal:config:1"
@@ -39,12 +40,11 @@ public enum ConfigSchema {
         var widgets = SchemaRegistry.allWidgetTypes
         var sources = SchemaRegistry.allSourceTypes
         for (name, template) in (templates?.user ?? [:]).sorted(by: { $0.key < $1.key }) {
-            let type = SchemaEntityType(name, since: "0.4", template.description ?? "A template of this config.",
+            let type = SchemaEntityType(name, template.description ?? "A template of this config.",
                                         keys: SchemaRegistry.templateKeys(template))
             if template.isSource {
-                let common = SchemaRegistry.sourceTypes.first!.keys.filter { Expander.commonSourceKeys.contains($0.name) }
                 var t = type
-                t.keys += common.filter { key in !t.keys.contains { $0.name == key.name } }.map { var k = $0; k.defaultValue = nil; return k }
+                t.keys += SchemaRegistry.commonSourceKeys.filter { key in !t.keys.contains { $0.name == key.name } }
                 sources.removeAll { $0.name == name }
                 sources.append(t)
             } else {
@@ -90,7 +90,6 @@ public enum ConfigSchema {
                     "description": .string("The jq expression."),
                     "examples": .array([.string("if .ok then \"good\" else \"bad\" end")]),
                     "x-vestal-kind": .string(SchemaKind.expr.rawValue),
-                    "x-vestal-since": .string("0.4"),
                 ])]),
                 "required": .array([.string("expr")]),
                 "additionalProperties": .bool(false),
@@ -107,8 +106,8 @@ public enum ConfigSchema {
             defs[shape.name] = object(shape.description, shape.keys, inList: listed.contains(shape.name))
         }
         let (widgets, sources) = types(templates)
-        entities("source", sources, templates: false, into: &defs)
-        entities("widget", widgets, templates: true, into: &defs)
+        entities("source", sources, common: SchemaRegistry.commonSourceKeys, templates: false, into: &defs)
+        entities("widget", widgets, common: SchemaRegistry.commonWidgetKeys, templates: true, into: &defs)
 
         return .object([
             "$schema": .string("https://json-schema.org/draft/2020-12/schema"),
@@ -126,8 +125,16 @@ public enum ConfigSchema {
 
     /// `<what>` (a oneOf discriminated on `type`), `<what>.<type>` for each
     /// type, `<what>.override`, and with `templates`, `<what>.template`.
-    private static func entities(_ what: String, _ types: [SchemaEntityType], templates: Bool,
+    /// Their keys that are the same as in `common` refer to `<what>Common`.
+    private static func entities(_ what: String, _ types: [SchemaEntityType], common: [SchemaKey], templates: Bool,
                                  into defs: inout [String: AnyJSON]) {
+        defs["\(what)Common"] = object("Keys that \(what) types share.", common)
+        let shared = properties(common).objectValue!
+        func own(_ properties: [String: AnyJSON]) -> AnyJSON {
+            .object(Dictionary(uniqueKeysWithValues: properties.map { name, schema in
+                (name, schema == shared[name] ? .object(ref("\(what)Common/properties/\(name)")) : schema)
+            }))
+        }
         var branches: [AnyJSON] = []
         var union: [SchemaKey] = []
         for type in types.sorted(by: { $0.name < $1.name }) {
@@ -138,14 +145,12 @@ public enum ConfigSchema {
                 "description": .string("The \(what) type" + (type.aliases.isEmpty ? "." : "; " +
                     type.aliases.map { "\($0) is an alias" }.joined(separator: ", ") + ".")),
                 "x-vestal-kind": .string(SchemaKind.literal.rawValue),
-                "x-vestal-since": .string(type.since),
             ]
             var branch = object(type.description, type.keys).objectValue!
             var props = branch["properties"]!.objectValue!
             props["type"] = .object(typeKey)
-            branch["properties"] = .object(props)
+            branch["properties"] = own(props)
             branch["required"] = .array([.string("type")])
-            branch["x-vestal-since"] = .string(type.since)
             defs["\(what).\(type.name)"] = .object(branch)
             branches.append(.object(["$ref": .string("#/$defs/\(what).\(type.name)")]))
             for key in type.keys where !union.contains(where: { $0.name == key.name }) {
@@ -166,7 +171,6 @@ public enum ConfigSchema {
                     "description": .string("A template's name."),
                     "examples": .array([.string("metric")]),
                     "x-vestal-kind": .string(SchemaKind.literal.rawValue),
-                    "x-vestal-since": .string("0.4"),
                 ])]),
                 "required": .array([.string("type")]),
             ])
@@ -174,6 +178,7 @@ public enum ConfigSchema {
         }
         var override = object("Changes to a \(what) of the same name in a lower layer (the built-in defaults): "
                               + "any of its keys, without type.", union.sorted { $0.name < $1.name }).objectValue!
+        override["properties"] = own(override["properties"]!.objectValue!)
         override["not"] = .object(["required": .array([.string("type")])])
         defs["\(what).override"] = .object(override)
         branches.append(.object(["$ref": .string("#/$defs/\(what).override")]))
@@ -239,7 +244,6 @@ public enum ConfigSchema {
         if let value = key.defaultValue { schema["default"] = value }
         if !key.examples.isEmpty { schema["examples"] = .array(key.examples) }
         schema["x-vestal-kind"] = .string(key.kind.rawValue)
-        schema["x-vestal-since"] = .string(key.since)
         return .object(schema)
     }
 

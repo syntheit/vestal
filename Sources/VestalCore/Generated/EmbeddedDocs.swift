@@ -1158,7 +1158,7 @@ The effective config: all layers merged, as pretty JSON with sorted keys. `--ori
 
 `vestal schema [--config <path>] [--out <file>]`
 
-The JSON Schema (draft 2020-12, `$id` `urn:vestal:config:1`) of the config. Every key has a description, its default, examples, `x-vestal-kind` (`expr`, `text` or `literal`) and `x-vestal-since`. Widgets and sources are a `oneOf` on `type`. `--config` adds that config's own templates as types. `--out` writes it to a file.
+The JSON Schema (draft 2020-12, `$id` `urn:vestal:config:1`) of the config. Every key has a description, its default, examples and `x-vestal-kind` (`expr`, `text` or `literal`). Widgets and sources are a `oneOf` on `type`. The keys that types share are written once, in `widgetCommon` and `sourceCommon`, and each type refers to them with `$ref`. `--config` adds that config's own templates as types. `--out` writes it to a file.
 
 `vestal eval <expr> [--source <name> | --input <file|-> | --null-input | -n] [--template] [--config <path>] [--var <name>=<json>]... [--at <time>] [--cached|--fetch|--data <dir>] [--allow-commands] [--no-network] [--json] [--follow [--every <duration>]]`
 
