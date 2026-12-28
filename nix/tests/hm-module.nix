@@ -323,9 +323,9 @@ let
     };
   };
   hyprCompositorOpaque = hypr {
-    settings.theme = {
-      backdrop = "compositor";
-      background = "none";
+    settings = {
+      theme.background = "none";
+      platform.linux.theme.backdrop = "compositor";
     };
   };
   hyprTop = hypr { settings.hotkey = "super+d"; };
