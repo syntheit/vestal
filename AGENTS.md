@@ -5,7 +5,7 @@ Vestal is a full-screen dashboard for macOS and Linux, opened with a key and dri
 ## 1. Ground rules
 
 1. Find the real config first. `vestal status` prints the file the running instance loaded (`config:`).
-   - If `~/.config/vestal/config.json` is a symlink into `/nix/store`, Home Manager writes it from `programs.vestal.settings`. Edit the Nix source, never that file (section 3).
+   - If `~/.config/vestal/config.json` is a symlink into `/nix/store`, Home Manager writes it from `programs.vestal.settings`. Edit the Nix source, never that file (section 2, step 3).
    - Otherwise edit the file itself: vestal reloads it on its own.
 2. Work on a draft. Copy the config to `/tmp/vestal-draft.json`, change that, and pass it to every command with `--config`. Only replace the real file once `check-config` is clean and the render looks right.
 3. Never put secrets in the config. Tokens live in a file (or an environment variable, or a command such as `gh auth token`), declared under `secrets` and used as `{{ $secrets.name }}` in a source's URL, headers, body or `env`, or in the headers or body of a `request` action. Not in `argv`, unless the program takes it no other way and nobody else uses the machine: other local users can read a running program's arguments. Under Nix the config is in the world-readable store.
@@ -28,7 +28,7 @@ capabilities  fetch --shape   JSON or Nix     check-config  eval            rend
 $ vestal capabilities            # this machine: which built-in sources work, missing programs, screenshot support
 $ vestal status                  # the running instance: its config file, warnings, sources
 $ vestal sources                 # every source: type, refresh, when, age, status, what reads it, in every view
-$ vestal docs                    # the topics; `vestal docs widget/list`, `vestal docs source/system`, `vestal docs preset/stat`
+$ vestal docs                    # the topics; `vestal docs widget/list`, `vestal docs source/system`; a bare name works too: `vestal docs headlines`
 $ vestal print-config            # the effective config, defaults included (what your file merges over)
 ```
 
@@ -239,7 +239,7 @@ resolved
 …
 ```
 
-It shows the template chain, the source and its `$meta` (did the fetch work?), each `vars` value, the `when` result, and the fields as written and as resolved, for a widget anywhere in the view or a node id from `render`. `stopped at` says why it isn't drawn: no data, its `when`, the hidden widget it is in, or that it is only in another view. A widget whose source never loaded is hidden, not an error.
+It shows the template chain, the source and its `$meta` (did the fetch work?), each `vars` value, the `when` result, and the fields as resolved (`--json` has them as written too), for a widget anywhere in the view or a node id from `render`. `stopped at` says why it isn't drawn: no data, its `when`, the hidden widget it is in, or that it is only in another view. A widget whose source never loaded is hidden, not an error.
 
 ### Step 7: look at it
 
@@ -325,6 +325,39 @@ $ vestal render --config /tmp/vestal-draft.json --data /tmp/fx --at 2026-09-27T1
 
 Each recipe is a complete config file: it merges over the defaults, validates with `vestal check-config` (no errors, no warnings) and renders with `diagnostics: 0`, which vestal's own tests check for every recipe here. `vestal docs recipe/<name>` prints one. To use one, merge the parts you need into the user's config: keep their other widgets in `views.main.children`.
 
+### Start with a preset
+
+Many requests are one preset with a few parameters (`vestal docs preset/<name>`). Reviews, prices, headlines, Home Assistant and containers:
+
+```json
+{
+  "version": 1,
+  "secrets": { "homeAssistant": { "file": "~/.config/vestal/secrets/home-assistant.token" } },
+  "widgets": {
+    "reviews": { "type": "reviewQueue", "title": "Reviews" },
+    "crypto": { "type": "cryptoTicker", "title": "Crypto", "coins": ["bitcoin", "ethereum"] },
+    "news": { "type": "headlines", "title": "Headlines", "limit": 6 },
+    "home": { "type": "homeAssistant", "url": "http://homeassistant.local:8123", "entities": [
+      { "id": "sensor.living_room_temperature", "label": "Living room" },
+      { "id": "light.kitchen", "label": "Kitchen", "toggle": true }
+    ] },
+    "docker": { "type": "containers" }
+  },
+  "views": { "main": { "children": ["clock", "systemBar", "reviews", "crypto", "news", "home", "docker"] } }
+}
+```
+
+Build by hand what no preset does. These recipes are complete too, in `vestal docs recipe/<name>`:
+
+| Recipe | What it shows |
+|---|---|
+| `crypto` | A chart from an API's own series, and one that vestal records (`value` with `history`) |
+| `home-assistant` | A token from a file, a list turned into a map with `transform`, a helper in `functions` |
+| `headlines` | `parse: "feed"`, and a JSON API reshaped to match it |
+| `docker` | A `run` action on a click, with `confirm` and `optimistic` |
+| `quick-capture` | A key that asks for one line and adds it to a to-do file |
+| `tasks` | Tasks from a phone or a CalDAV server, through a to-do program |
+
 ### Recipe `github-reviews`: GitHub pull requests awaiting review
 
 User: *"Put my review queue on the dashboard; clicking opens the PR."*
@@ -383,114 +416,6 @@ User: *"Put my review queue on the dashboard; clicking opens the PR."*
 - The `children` list above is an example: keep the user's existing `main` children (read them with `vestal print-config`) and insert `reviews` where they want it.
 - Tell the user: `gh` runs every 5 minutes; a click opens the PR in the browser and hides the dashboard; `g` opens the review page.
 
-### Recipe `crypto`: a price with its 24 h change and sparklines
-
-User: *"Show BTC and ETH with the 24h change and a small chart."*
-
-```json
-{
-  "version": 1,
-  "sources": {
-    "prices": {
-      "type": "http",
-      "url": "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd&include_24hr_change=true",
-      "refresh": "5m"
-    },
-    "btcDay": {
-      "type": "http",
-      "url": "https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1",
-      "refresh": "30m",
-      "transform": ".prices | map(.[1])"
-    }
-  },
-  "widgets": {
-    "crypto": {
-      "type": "section",
-      "title": "Crypto",
-      "children": [
-        {
-          "type": "grid",
-          "columns": [ { "width": 170 }, { "width": "fill" } ],
-          "gap": 16,
-          "rowGap": 12,
-          "children": [
-            { "type": "stat", "source": "prices", "label": "BTC", "value": ".bitcoin.usd", "format": "thousands", "prefix": "$", "delta": ".bitcoin.usd_24h_change" },
-            { "type": "sparkline", "source": "btcDay", "values": ".", "height": 36, "fill": "accent@0.15", "dot": true, "color": { "expr": "if ($data | last) >= ($data | first) then \"good\" else \"bad\" end" } },
-            { "type": "stat", "source": "prices", "label": "ETH", "value": ".ethereum.usd", "format": "thousands", "prefix": "$", "delta": ".ethereum.usd_24h_change" },
-            { "type": "sparkline", "source": "prices", "value": ".ethereum.usd", "history": { "size": 288 }, "height": 36, "color": "purple" }
-          ]
-        }
-      ]
-    }
-  },
-  "views": { "main": { "children": ["clock", "systemBar", "crypto", "agenda"] } }
-}
-```
-
-- `stat` shows the value and a colored `▲`/`▼` delta. The BTC chart comes from the API's own series (`btcDay`, reshaped by `transform`), so it is full at once; the ETH chart is recorded by vestal (`value` + `history`) and fills in over the next fetches, kept across restarts.
-- Check: `vestal fetch prices --config /tmp/vestal-draft.json --shape` shows `.bitcoin.usd number  84726` and `.bitcoin.usd_24h_change number  0.576…`. The render has `text "$84,726" size=24` and `text "▲0.58%" size=11 color=good`.
-- Tell the user the ETH sparkline needs a few fetches (5 minutes apart) before it draws.
-
-### Recipe `home-assistant`: Home Assistant sensors, with the token kept out of the config
-
-User: *"Show living-room temperature, the front door, and all humidity sensors from Home Assistant."*
-
-```json
-{
-  "version": 1,
-  "secrets": { "ha": { "file": "~/.config/vestal/secrets/home-assistant.token" } },
-  "functions": { "num": ".state | tonumber? // null" },
-  "sources": {
-    "ha": {
-      "type": "http",
-      "url": "http://homeassistant.local:8123/api/states",
-      "headers": { "Authorization": "Bearer {{ $secrets.ha }}" },
-      "refresh": "1m",
-      "transform": "map({ key: .entity_id, value: { state: .state, name: .attributes.friendly_name, unit: (.attributes.unit_of_measurement // \"\") } }) | from_entries"
-    }
-  },
-  "widgets": {
-    "home": {
-      "type": "section",
-      "title": "Home",
-      "source": "ha",
-      "children": [
-        {
-          "type": "grid",
-          "columns": 3,
-          "gap": 16,
-          "rowGap": 14,
-          "children": [
-            { "type": "stat", "size": "sm", "label": "Living room", "input": ".[\"sensor.living_room_temperature\"]", "value": "num", "format": "fixed:1", "suffix": "°C", "color": { "steps": [[0, "cyan"], [18, "text"], [26, "warn"]] } },
-            { "type": "stat", "size": "sm", "label": "Bedroom", "input": ".[\"sensor.bedroom_temperature\"]", "value": "num", "format": "fixed:1", "suffix": "°C", "color": { "steps": [[0, "cyan"], [18, "text"], [26, "warn"]] } },
-            { "type": "stat", "size": "sm", "label": "Front door", "input": ".[\"binary_sensor.front_door\"]", "value": "if .state == \"on\" then \"Open\" else \"Closed\" end", "color": { "expr": "if .state == \"on\" then \"warn\" else \"good\" end" } },
-            { "type": "stat", "size": "sm", "label": "Solar", "input": ".[\"sensor.solar_power\"]", "value": "num", "format": "compact", "suffix": " W" },
-            { "type": "stat", "size": "sm", "label": "Grid", "input": ".[\"sensor.grid_power\"]", "value": "num", "format": "compact", "suffix": " W", "color": { "steps": [[-100000, "good"], [0, "text"], [3000, "bad"]] } },
-            { "type": "stat", "size": "sm", "label": "Washer", "input": ".[\"sensor.washer_status\"]", "value": ".state", "when": ".state != \"off\"" }
-          ]
-        },
-        {
-          "type": "list",
-          "direction": "grid",
-          "columns": 3,
-          "gap": 12,
-          "spaceBefore": 14,
-          "items": "to_entries | map(select(.key | startswith(\"sensor.\") and endswith(\"_humidity\"))) | map(.value)",
-          "sortBy": ".name",
-          "row": { "type": "stat", "size": "sm", "label": "{{ .name }}", "value": "num", "format": "percent" }
-        }
-      ]
-    }
-  },
-  "views": { "main": { "children": ["clock", "systemBar", "home", "agenda", "weather"] } }
-}
-```
-
-- First ask the user to create a long-lived token in Home Assistant (Profile → Security) and save it to `~/.config/vestal/secrets/home-assistant.token` (mode 600). Never paste it into the config.
-- The `transform` turns Home Assistant's array into a map by entity id, so widgets say `.["sensor.x"]`. Find the ids with `vestal eval 'keys | map(select(test("temperature|door|humidity")))' --source ha --config /tmp/vestal-draft.json`.
-- `functions.num` is a helper every widget can call. The second grid is data-driven: every `*_humidity` sensor, sorted by name.
-- `vestal fetch ha` fails with an HTTP error if the token is wrong; the error never contains the token.
-
 ### Recipe `cpu-gauges`: CPU, memory and disk rings that turn yellow, then red
 
 User: *"I want CPU/RAM/disk rings that go yellow then red, and a CPU chart."*
@@ -537,77 +462,6 @@ User: *"I want CPU/RAM/disk rings that go yellow then red, and a CPU chart."*
 - The built-in `system` source has the same shape on macOS and Linux (`vestal docs source/system`). The temperature ring hides where the machine has no sensor (`when`).
 - `stats` is a second, named `system` source with `when: "always"`, so its CPU history keeps sampling while the dashboard is hidden (the built-in one samples only while shown).
 - Check the red state without loading the machine: fixture data with `"cpu": {"percent": 95}` (section 4); the ring then has `color=bad`.
-
-### Recipe `headlines`: headlines from RSS and a JSON API
-
-User: *"Top Hacker News and Lobsters stories, click to open."*
-
-```json
-{
-  "version": 1,
-  "sources": {
-    "hn": { "type": "http", "url": "https://hnrss.org/frontpage?points=100", "parse": "feed", "refresh": "15m" },
-    "lobsters": {
-      "type": "http",
-      "url": "https://lobste.rs/hottest.json",
-      "refresh": "15m",
-      "transform": "map({ id: .short_id, title, url: (if .url == \"\" then .comments_url else .url end), date: (.created_at | to_epoch), tags })"
-    }
-  },
-  "widgets": {
-    "news": {
-      "type": "section",
-      "title": "Headlines",
-      "children": [
-        {
-          "type": "list",
-          "source": "hn",
-          "items": ".items",
-          "limit": 6,
-          "rowId": ".id",
-          "gap": 6,
-          "row": {
-            "type": "row",
-            "gap": 10,
-            "width": "fill",
-            "action": { "open": "{{ .url }}" },
-            "children": [
-              { "type": "badge", "text": "HN", "color": "orange" },
-              { "type": "text", "text": "{{ .title }}", "width": "fill", "lines": 1 },
-              { "type": "text", "text": "{{ .date | fmt_relative }}", "style": { "size": 11, "color": "dim" } }
-            ]
-          }
-        },
-        {
-          "type": "list",
-          "source": "lobsters",
-          "items": ".",
-          "filter": ".tags | any(. == \"meta\") | not",
-          "limit": 4,
-          "rowId": ".id",
-          "gap": 6,
-          "spaceBefore": 10,
-          "row": {
-            "type": "row",
-            "gap": 10,
-            "width": "fill",
-            "action": [ { "open": "{{ .url }}" } ],
-            "children": [
-              { "type": "badge", "text": "L", "color": "red" },
-              { "type": "text", "text": "{{ .title }}", "width": "fill", "lines": 1 },
-              { "type": "text", "text": "{{ .tags | join(\", \") }}", "lines": 1, "style": { "size": 11, "color": "dim" } }
-            ]
-          }
-        }
-      ]
-    }
-  },
-  "views": { "main": { "children": ["clock", "systemBar", "news", "agenda", "weather"] } }
-}
-```
-
-- `parse: "feed"` reads RSS, Atom or JSON Feed as one shape (`.items[]` with `title`, `url`, `date`, `id`). The Lobsters JSON API is reshaped into the same fields by `transform`.
-- Check: `vestal fetch hn --config /tmp/vestal-draft.json --shape` shows `.items[].title string` and `.items[].date number`.
 
 ### Recipe `focus-view`: a second view on a key, with a to-do file
 
@@ -777,68 +631,6 @@ User: *"Make CPU, RAM and disk bars with their own warning levels and a note und
 - A template is used like a type: `{"type": "metric", …}`. Data parameters (`warn`, `bad`) are also variables (`$warn`); code parameters (`value` of type `expr`, `label` and `note` of type `text`) are substituted where `{"param": …}` stands (`vestal docs templates`).
 - `vestal print-config --expanded --config /tmp/vestal-draft.json` shows what each instance becomes; `vestal schema --config /tmp/vestal-draft.json` adds `metric` to the schema.
 
-### Recipe `docker`: containers from a command, restarted by a click
-
-User: *"List my Docker containers; clicking one restarts it, but ask first."*
-
-```json
-{
-  "version": 1,
-  "sources": {
-    "containers": {
-      "type": "command",
-      "argv": ["docker", "ps", "--all", "--format", "json"],
-      "parse": "lines",
-      "transform": "map(fromjson)",
-      "refresh": "1m",
-      "when": "visible"
-    }
-  },
-  "widgets": {
-    "docker": {
-      "type": "section",
-      "title": "Containers ({{ map(select(.State == \"running\")) | length }} running)",
-      "source": "containers",
-      "children": [
-        {
-          "type": "list",
-          "items": ".",
-          "sortBy": ".Names",
-          "limit": 8,
-          "rowId": ".ID",
-          "gap": 6,
-          "empty": "No containers",
-          "row": {
-            "type": "row",
-            "gap": 10,
-            "width": "fill",
-            "action": {
-              "run": ["docker", "restart", "{{ .Names }}"],
-              "confirm": "Restart {{ .Names }}?",
-              "timeout": "60s",
-              "optimistic": "$data | map(if .ID == $item.ID then . + {State: \"restarting\", Status: \"Restarting\"} else . end)"
-            },
-            "children": [
-              { "type": "icon", "name": "circle", "weight": "fill", "size": 7, "color": { "expr": "{running: \"good\", restarting: \"warn\"}[.State] // \"bad\"" } },
-              { "type": "text", "text": "{{ .Names }}", "width": 160, "lines": 1, "style": { "font": "mono", "size": 12 } },
-              { "type": "text", "text": "{{ .Image }}", "width": "fill", "lines": 1, "style": { "size": 12, "color": "subtle" } },
-              { "type": "text", "text": "{{ .Status }}", "style": { "size": 11, "color": "dim" } }
-            ]
-          }
-        }
-      ]
-    }
-  },
-  "views": { "main": { "children": ["clock", "systemBar", "docker", "agenda"] } }
-}
-```
-
-- `docker ps --format json` prints one JSON object per line: `parse: "lines"` then `transform: "map(fromjson)"`. The source is `visible`: docker is only asked while the dashboard is shown.
-- The row's `run` action restarts the container without a shell. `optimistic` shows it as restarting at once (it replaces the source's data until the next fetch), and the source is fetched again when `docker restart` exits.
-- `confirm` asks first, with the command under the question; `enter` or a click on Yes runs it, `escape` drops it.
-- Tell the user: a click on a container asks whether to restart it; `docker` must be on the daemon's PATH.
-- To only watch them, with state, CPU and memory, use the `containers` preset (`vestal docs presets`): `{"type": "containers"}`.
-
 ### Recipe `ai-usage`: Claude and Codex plan usage
 
 User: *"Show how much of my Claude and Codex limits I've used."*
@@ -897,7 +689,7 @@ User: *"A table of my disks: used, free and size, red when nearly full."*
 ## 6. Going further
 
 - More widgets and fields: `vestal docs widgets`, then `vestal docs widget/<type>` for each field's kind and default.
-- A home server: `vestal docs presets` (the `containers`, `tailnet`, `uptimeMonitors`, `backups` and `transfers` presets, their data packs and the status-file formats; each needs a program or a server, and stays hidden without it).
+- A home server: `vestal docs presets` (the `containers`, `tailnet`, `uptimeMonitors`, `backups` and `transfers` presets, and the status-file formats; their data packs are in `vestal docs sources`; each needs a program or a server, and stays hidden without it).
 - Your own reusable widget or health agent: `vestal docs templates` (a source template that maps Glances or netdata to the `system` shape works in `systemHealth`).
 - Look: `vestal docs styling` (palettes, fonts, `theme.scale`), `vestal docs icons`.
 - Keys, views and popups: `vestal docs keys`, `vestal docs views`, `vestal docs actions`.

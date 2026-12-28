@@ -115,17 +115,19 @@ linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer
 # samples/weatherCard-compact
 # samples/worldClocks
 # recipes/github-reviews
-# recipes/crypto
-# recipes/home-assistant
 # recipes/cpu-gauges
-# recipes/headlines
 # recipes/focus-view
 # recipes/ics-calendar
 # recipes/per-os
 # recipes/metric-template
-# recipes/docker
 # recipes/ai-usage
 # recipes/disk-table
+# recipes/crypto
+# recipes/home-assistant
+# recipes/headlines
+# recipes/docker
+# recipes/quick-capture
+# recipes/tasks
 # examples/charts.json
 # examples/full-keyvalue.json
 {"code":"legacy","column":5,"layer":"user","line":43,"message":"systemBar 'systemBar' gets the privacy key p (first system bar with privacy in view 'main')","pointer":"/widgets/systemBar","severity":"info"}

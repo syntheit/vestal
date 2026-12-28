@@ -371,9 +371,9 @@ for (const file of readdirSync(join(here, "snippets")).filter((f) => f.endsWith(
 const fixtures = join(root, "Tests", "VestalCoreTests", "Fixtures");
 const FIXTURE_AT = "2026-09-27T17:03:22Z";
 
-// Each recipe of AGENTS.md drawn from the fixtures its test uses.
+// Each recipe of AGENTS.md and recipes.md drawn from the fixtures its test uses.
 console.log("site: recipes");
-const recipes = readFileSync(join(root, "AGENTS.md"), "utf8").split("\n### Recipe `").slice(1)
+const recipes = ["AGENTS.md", "docs/reference/recipes.md"].flatMap((f) => readFileSync(join(root, f), "utf8").split("\n### Recipe `").slice(1))
   .map((text) => ({ name: text.slice(0, text.indexOf("`")), config: text.match(/^```json\n([\s\S]*?)^```$/m)[1] }));
 const recipeRenders = Object.fromEntries(await Promise.all(recipes.map(async ({ name, config }) => {
   const data = join(cache, "recipes", name);
@@ -571,12 +571,12 @@ function buildDocs() {
   const guideFiles = readdirSync(join(root, "docs", "guide")).filter((f) => f.endsWith(".md")).sort();
   const read = (p) => readFileSync(join(root, p), "utf8");
 
-  // The recipes page: the reference's short text, then the recipes of AGENTS.md.
+  // The recipes page: the reference's, then those of AGENTS.md.
   const agents = read("AGENTS.md");
   const recipesStart = agents.indexOf("### Recipe ");
   const recipesEnd = agents.indexOf("\n## ", recipesStart);
   if (recipesStart < 0 || recipesEnd < 0) fail("AGENTS.md has no recipes section the docs can take");
-  const recipesText = `${read("docs/reference/recipes.md").trimEnd()}\n\n## Complete recipes\n\n${agents.slice(recipesStart, recipesEnd).trim()}\n`;
+  const recipesText = `${read("docs/reference/recipes.md").trimEnd()}\n\n${agents.slice(recipesStart, recipesEnd).trim()}\n`;
 
   const page = (slug, srcPath, extra = {}) => ({ slug, src: srcPath, text: topicTexts[extra.topic] ?? read(srcPath), ...extra });
   const reference = ["sources", "widgets", "presets", "starters", "templates", "expressions", "functions", "styling", "icons", "views", "keys", "actions", "cli", "install", "ai-usage", "samples"];
@@ -728,7 +728,7 @@ ${body}
   const blurb = {
     "first-dashboard": "Install, write a starter, then build a dashboard step by step with nothing but a text editor.",
     "config-syntax": "The file's shape, sources, widgets and views, {{ }} text, jq, colors, secrets, per-OS blocks and Nix.",
-    recipes: "Complete configs for common requests: GitHub reviews, prices, Home Assistant, Docker, calendars and more.",
+    recipes: "Complete configs for common requests: GitHub reviews, prices, Home Assistant, Docker, calendars, tasks and more.",
     configuration: "Every key with its type and default, and how the layers merge.",
     jq: "The subset of jq that expressions use.",
   };
@@ -752,10 +752,10 @@ ${groups.map((g) => `## ${g.name === "For agents and UIs" ? "For agents" : g.nam
 
 ## Optional
 
-- [llms-full.txt](${SITE}/llms-full.txt): AGENTS.md (which has the recipes), the other reference topics and the guides in one file
+- [llms-full.txt](${SITE}/llms-full.txt): AGENTS.md, the other reference topics and the guides in one file
 - [Source](${content.repo}): the repository
 `;
-  const full = [groups[2], groups[1], groups[0]].flatMap((g) => g.pages).filter((p) => p.topic && !p.recipes);
-  files["llms-full.txt"] = `# vestal: the full documentation\n\n${full.map((p) => `<!-- ${p.src} -->\n\n${p.text.trim()}\n`).join("\n---\n\n")}`;
+  const full = [groups[2], groups[1], groups[0]].flatMap((g) => g.pages).filter((p) => p.topic);
+  files["llms-full.txt"] = `# vestal: the full documentation\n\n${full.map((p) => `<!-- ${p.src} -->\n\n${(p.recipes ? read(p.src) : p.text).trim()}\n`).join("\n---\n\n")}`;
   return { files, pages: pages.length + 1 };
 }
