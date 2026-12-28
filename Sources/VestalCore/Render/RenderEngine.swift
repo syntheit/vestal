@@ -478,11 +478,9 @@ public final class RenderEngine {
     }
 
     /// For action handlers: the settings of the `timer` source named `source`
-    /// (the defaults for a name that isn't one).
-    public func timerSettings(source: String?) -> TimerSettings {
-        guard let source else { return TimerSettings() }
-        let config = runtime.source(source) ?? model.sources[source]
-        return config.map { TimerSettings($0) } ?? TimerSettings()
+    /// (nil for a name that isn't one).
+    public func timerSettings(source: String?) -> TimerSettings? {
+        source.flatMap { runtime.source($0) ?? model.sources[$0] }.map { TimerSettings($0) }
     }
 
     /// For action handlers: fetch these sources now (`*`: all).

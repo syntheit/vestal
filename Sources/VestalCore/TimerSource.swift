@@ -252,10 +252,12 @@ public final class TimerStore: @unchecked Sendable {
         return state.data(settings: settings, at: now)
     }
 
-    /// Applies `command`; false for a word that isn't one.
+    /// Applies `command` with `settings` (nil: those last used); false for a
+    /// word that isn't one.
     @discardableResult
-    public func apply(_ command: String, settings: TimerSettings, at now: Date) -> Bool {
+    public func apply(_ command: String, settings: TimerSettings?, at now: Date) -> Bool {
         lock.lock(); defer { lock.unlock() }
+        let settings = settings ?? self.settings
         self.settings = settings
         settle(at: now)
         guard let next = state.applying(command, settings: settings, at: now) else { return false }
@@ -306,7 +308,7 @@ public final class TimerStore: @unchecked Sendable {
 
     /// Back to the start (tests).
     public func reset() {
-        lock.withLock { state = TimerState() }
+        lock.withLock { (state, settings) = (TimerState(), TimerSettings()) }
     }
 
     public static let commands = ["start", "pause", "toggle", "reset", "skip"]
