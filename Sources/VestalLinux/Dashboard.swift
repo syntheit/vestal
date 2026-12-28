@@ -210,6 +210,7 @@ public final class LinuxDashboard {
     @discardableResult
     public func apply(_ patch: RenderPatch) -> Bool {
         guard var model = snapshot, patch.base == model.seq else { return false }
+        snapshot = nil // until every op is in: half a patch leaves nothing to compare the next snapshot with
         for op in patch.ops {
             do { try model.apply(op) } catch { return false }
             switch op {
@@ -222,7 +223,7 @@ public final class LinuxDashboard {
             case .theme(let theme):
                 // A background that follows data (the load, the weather):
                 // only the background changes, not the look of the nodes.
-                if let before = snapshot?.theme, backgroundOnly(before, theme) {
+                if backgroundOnly(context.theme.theme, theme) {
                     background.settings = BackgroundSettings(theme, still: Self.reducedMotion)
                     continue
                 }
