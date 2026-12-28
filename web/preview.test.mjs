@@ -1,24 +1,29 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { applyPatch } from "./renderer/patch.js";
 
-// A vestal of one text, which every key press changes.
+// A vestal of one text, which every key press changes. Without --draft it ends.
 const STUB = `#!${process.execPath}
 const { createServer } = require("node:net");
 const [command, ...flags] = process.argv.slice(2);
 if (command === "check-config") {
   console.log(JSON.stringify(flags.includes("--commands")
-    ? { commands: [{ argv: ["gh", "api"], program: "gh", trigger: 'source "prs", every 5m' }], files: [], incomplete: [],
-        addresses: [{ address: "https://a.test/x", host: "a.test", secrets: ["key"], env: [], trigger: 'source "a", every 5m' }] }
+    ? { commands: [{ argv: ["gh", "api"], env: ["PATH"], trigger: 'source "prs", every 5m' },
+                   { argv: ["wpctl", "set-volume"], env: [], trigger: 'source "loud", every 5m' },
+                   { argv: ["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], env: [], trigger: 'source "system", every 5s' }],
+        files: [], incomplete: ["/widgets/deep"],
+        addresses: [{ address: "https://a.test/x", host: "a.test", secrets: ["key"], env: [], dataFrom: [], trigger: 'source "a", every 5m' },
+                    { address: "https://api.anthropic.com/api/oauth/usage", host: "api.anthropic.com", secrets: [], env: [], dataFrom: [], trigger: 'source "claude", every 5m' },
+                    { address: "https://click.test/{{ . }}", host: "click.test", secrets: [], env: ["TOKEN"], dataFrom: ["a"], trigger: 'an action of key "c" (a click or its key)' }] }
     : { status: "errors", diagnostics: [{ severity: "error", pointer: "/widgets/a", message: "bad \\u001b[2J" }] }));
 } else {
+  console.error("config warning: \u001b[2J");
   if (!flags.includes("--draft")) process.exit(9);
   createServer((socket) => {
     const send = (message) => socket.write(JSON.stringify(message) + "\\n");
@@ -26,7 +31,7 @@ if (command === "check-config") {
       for (const message of lines.trim().split("\\n").map(JSON.parse)) {
         if (message.cmd === "subscribe") {
           send({ type: "hello", protocol: 1 });
-          send({ type: "snapshot", seq: 1, view: "main", root: { id: "main", type: "stack", children: [{ id: "main/a", type: "text", text: "before" }] } });
+          send({ type: "snapshot", seq: 1, view: "main", root: { id: "main", type: "stack", children: [{ id: "main/a", type: "text", text: "one\\u2028two" }] } });
         } else if (message.cmd === "key") {
           send({ type: "patch", base: 1, seq: 2, ops: [{ op: "replace", id: "main/a", node: { id: "main/a", type: "text", text: message.key } }] });
         }
@@ -36,12 +41,45 @@ if (command === "check-config") {
 }
 `;
 
-test("the preview asks for its token and its own name, and passes a key on and a patch back", { skip: process.platform === "darwin" }, async (t) => {
+/** The arguments for node that show a draft with the stub, in a folder of their own. */
+function setUp() {
   const folder = mkdtempSync(join(tmpdir(), "preview-test-"));
   writeFileSync(join(folder, "vestal"), STUB);
   chmodSync(join(folder, "vestal"), 0o755);
   writeFileSync(join(folder, "draft.json"), "{}");
-  const preview = spawn(process.execPath, [fileURLToPath(new URL("preview.mjs", import.meta.url)), join(folder, "draft.json"), "--vestal", join(folder, "vestal")]);
+  return { folder, argv: [fileURLToPath(new URL("preview.mjs", import.meta.url)), join(folder, "draft.json"), "--vestal", join(folder, "vestal")] };
+}
+
+/** The lines of a stream, which only \n ends (readline's also end at U+2028). */
+async function* lines(stream) {
+  let rest = "";
+  for await (const chunk of stream.setEncoding("utf8")) {
+    const parts = (rest + chunk).split("\n");
+    rest = parts.pop();
+    yield* parts;
+  }
+}
+
+test("with --allow-commands the preview lists what clicks contact and every program, and escapes the instance's log", { skip: process.platform === "darwin" }, (t) => {
+  const { folder, argv } = setUp();
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const { stdout, stderr, status } = spawnSync(process.execPath, [...argv, "--allow-commands"], { encoding: "utf8" });
+  assert.deepEqual(stdout.split("\n").slice(1, 8), [
+    "  error: /widgets/a: bad \\u{1b}[2J",
+    '  runs gh api (source "prs", every 5m), sets PATH',
+    '  runs wpctl set-volume (source "loud", every 5m)',
+    '  contacts a.test (source "a", every 5m), sends the secret key',
+    '  contacts api.anthropic.com (source "claude", every 5m)',
+    '  contacts click.test (an action of key "c" (a click or its key)), sends the variable TOKEN, can send data from a',
+    "  /widgets/deep: opens too many popups to list all that they run and contact",
+  ]);
+  assert.equal(stderr, "config warning: \\u{1b}[2J\nvestal-preview: vestal has ended (9)\n");
+  assert.equal(status, 1);
+});
+
+test("the preview asks for its token and its own name, and passes a key on and a patch back", { skip: process.platform === "darwin" }, async (t) => {
+  const { folder, argv } = setUp();
+  const preview = spawn(process.execPath, argv);
   t.after(async () => {
     const ended = new Promise((done) => preview.on("exit", done));
     preview.kill();
@@ -49,12 +87,12 @@ test("the preview asks for its token and its own name, and passes a key on and a
     rmSync(folder, { recursive: true, force: true });
   });
   let printed = "", address;
-  for await (const line of createInterface({ input: preview.stdout })) {
+  for await (const line of lines(preview.stdout)) {
     printed += `${line}\n`;
     if (line.startsWith("http:")) { address = new URL(line); break; }
   }
   assert.match(printed, /error: \/widgets\/a: bad \\u\{1b\}\[2J\n/);
-  assert.match(printed, /does not run gh api \(source "prs", every 5m\)\n {2}asks a\.test, sends the secret key\n/);
+  assert.match(printed, /does not run wpctl set-volume \(source "loud", every 5m\)\n {2}contacts a\.test \(source "a", every 5m\), sends the secret key\n {2}\/widgets\/deep/);
 
   const ask = (path, { host = address.host, method = "GET", body } = {}) => new Promise((done, failed) => {
     request({ host: "127.0.0.1", port: address.port, path, method, headers: { host } }, done).on("error", failed).end(body);
@@ -72,20 +110,21 @@ test("the preview asks for its token and its own name, and passes a key on and a
   assert.equal(await status(`${base}shaders/common.glsl`), 200);
   assert.equal(await status(`${base}icons/Phosphor.ttf`), 200);
   assert.equal(await status(`${base}renderer/../preview.mjs`), 404);
-  assert.equal(await status(`${base}renderer/../samples.js`), 404);
+  assert.equal(await status(`${base}icons/../../web/renderer/index.js`), 404);
   assert.equal(await status(`${base}icons/LICENSE`), 404);
 
   const events = await ask(`${base}events`);
   let event = "", model;
-  for await (const line of createInterface({ input: events })) {
+  for await (const line of lines(events)) {
     if (line.startsWith("event: ")) event = line.slice(7);
     if (line === "") event = "";
     if (!line.startsWith("data: ")) continue;
     const data = JSON.parse(line.slice(6));
     if (event === "notes") {
-      assert.deepEqual(data.map((note) => note.split(":")[0]), ["error", "not run without --allow-commands"]);
+      assert.deepEqual(data.map((note) => note.split(":")[0]), ["error", "not run without --allow-commands", "not run without --allow-commands"]);
     } else if (data.type === "snapshot") {
       model = data;
+      assert.equal(model.root.children[0].text, "one\u2028two");
       assert.equal(await status(`${base}input`, { method: "POST", body: '{\n"cmd": "key", "key": "x"}' }), 200);
     } else if (data.type === "patch") {
       assert.ok(applyPatch(model, data).ok);

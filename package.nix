@@ -3,11 +3,12 @@
 #
 # darwin: $out/Applications/Vestal.app, plus $out/bin/vestal for the CLI.
 # Linux: $out/bin/vestal, the CLI, which starts the GTK 4 UI,
-# $out/libexec/vestal/vestal-ui, and $out/bin/vestal-preview (web/preview.mjs). Its wrapper puts wpctl (WirePlumber),
+# $out/libexec/vestal/vestal-ui. The wrapper of vestal puts wpctl (WirePlumber),
 # playerctl and notify-send (libnotify) on PATH, after the caller's own, for
 # the volume, the media player and the timer's notifications. The UI's fonts
 # (Geist, Geist Mono, Phosphor) are installed in
 # $out/share/vestal/{fonts,icons}, where the binaries look for them.
+# $out/bin/vestal-preview is web/preview.mjs.
 {
   lib,
   stdenv,
@@ -101,7 +102,8 @@ in
   pname = "vestal";
   inherit version;
 
-  # Only what SwiftPM reads, so editing docs doesn't trigger a rebuild.
+  # Only what SwiftPM reads and the draft preview, so editing docs doesn't
+  # trigger a rebuild.
   # Package.swift declares the test target, and SwiftPM refuses the package
   # without its directory even when it builds no tests.
   src = lib.fileset.toSource {
