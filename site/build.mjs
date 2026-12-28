@@ -752,7 +752,7 @@ ${groups.map((g) => `## ${g.name === "For agents and UIs" ? "For agents" : g.nam
 
 ## Optional
 
-- [llms-full.txt](${SITE}/llms-full.txt): AGENTS.md, every reference topic and the guides in one file
+- [llms-full.txt](${SITE}/llms-full.txt): AGENTS.md (which has the recipes), the other reference topics and the guides in one file
 - [Source](${content.repo}): the repository
 `;
   const full = [groups[2], groups[1], groups[0]].flatMap((g) => g.pages).filter((p) => p.topic && !p.recipes);

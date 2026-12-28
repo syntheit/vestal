@@ -55,7 +55,7 @@ Where each kind appears:
 
 `$secrets` and `$env` exist only in the text fields of source definitions and in the `headers` and `body` of a `request` action, so a secret can never reach the screen or `vestal render` output.
 
-These names are reserved: a template parameter or a `vars` entry may not use `value`, `data`, `item`, `index`, `parent`, `sources`, `meta`, `history`, `params`, `widget`, `view`, `boundKey`, `tz`, `os`, `env` or `secrets` (check-config error).
+These names are reserved: a template parameter or a `vars` entry may not use `value`, `data`, `item`, `index`, `parent`, `sources`, `meta`, `history`, `params`, `widget`, `view`, `tz`, `os`, `env` or `secrets` (check-config error).
 
 `vars` binds names for a subtree. Each entry is an expression, and an entry may use the others it names:
 

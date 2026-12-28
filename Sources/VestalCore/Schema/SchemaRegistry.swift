@@ -356,7 +356,7 @@ public enum SchemaRegistry {
                       "Path of the one value to show: field names separated by dots (the leading dot is optional) and [N] indexes. "
                       + "A legacy path, never jq."),
             SchemaKey("picks", .shape("picks"), examples: [.object(["buy": .string("compra"), "sell": .string("venta")])],
-                      "Paths of two values, shown as buy / sell. A missing one shows as empty."),
+                      "Paths of two values, shown as buy / sell. Without sell, only buy is shown."),
             SchemaKey("format", .format, examples: [.string("decimal"), .string("thousands")],
                       "decimal (alias %.2f): two decimals. integer: the same as int. Or a format name of text, such as int, fixed:N, thousands or percent. "
                       + "A value it can't format shows as is. Absent: text as it is, whole numbers whole, others with two decimals."),

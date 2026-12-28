@@ -644,7 +644,7 @@
         },
         "picks": {
           "$ref": "#/$defs/picks",
-          "description": "Paths of two values, shown as buy / sell. A missing one shows as empty.",
+          "description": "Paths of two values, shown as buy / sell. Without sell, only buy is shown.",
           "examples": [
             {
               "buy": "compra",
