@@ -4,13 +4,13 @@
 
 | Key | Default | |
 |---|---|---|
-| `palette` | `tokyo-night` | A [built-in palette](#colors) (`tokyo-night`, `catppuccin`, `gruvbox`, `nord`) or a key of `palettes`. |
+| `palette` | `tokyo-night` | A [built-in palette](#colors) (`tokyo-night`, `catppuccin`, `gruvbox`, `nord`) or a key of `palettes`. An unknown name falls back to `tokyo-night`. |
 | `background` | `aurora` | `aurora` (animated, over the blurred desktop), `blur` (the blurred desktop), `none` (the palette's `bg`), or a background of the library ([below](#backgrounds)) as a name or an object `{ "type": ..., ... }`. A UI that can't draw the aurora draws `blur`. |
 | `backgroundFPS` | `30` | Frames a second of the aurora or a library background, 1 to 60. |
 | `backgroundResolution` | per background | The share of the screen's pixels the aurora or a library background renders at, 0.1 to 1, scaled up to fit. The default is in the table below; the aurora's is `0.35` on Linux and `1` on macOS. |
-| `dim` | Linux `0.5`, macOS none | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `aurora` and `blur`. About `0.75` to `0.85` hides busy windows behind the dashboard. macOS by default keeps the material's own tint; set, it adds `bg` over it. On Linux it lies over vestal's own blur (`backdrop` `self`), or over the compositor's (`compositor`), where it is the knob for how much shows through: Hyprland can't set blur strength per layer, and below its `ignore_alpha` (0.3 by default) it blurs only behind the aurora's ribbons, not the tint (check-config warns). Over a bright desktop that is not enough to read by, so without `dim` vestal also darkens its own blur (`backdrop` `self`) to at most 30% brightness, unless the palette is light. Clamped to 0 to 1. |
-| `backdrop` | Linux `self` | Linux only (macOS ignores it). `self`: vestal captures the output it is about to cover right before it shows and blurs it itself, heavily, under `bg` at `dim` (the window is opaque). `compositor`: a translucent window over the compositor's blur. `none`: translucent, no blur. Without screen capture (`ext-image-copy-capture-v1` or `wlr-screencopy-unstable-v1`) a show falls back to `compositor`. |
-| `blur` | `48` | Linux, `backdrop` `self`: the blur radius in points, 0 to 200. |
+| `dim` | Linux `0.5`, macOS none | 0 to 1: the opacity of the palette's `bg` over the blurred desktop, for `aurora` and `blur`. About `0.75` to `0.85` hides busy windows behind the dashboard. macOS by default keeps the material's own tint; set, it adds `bg` over it. On Linux it lies over vestal's own blur (`backdrop` `self`), or over the compositor's (`compositor`), where it is the knob for how much shows through: Hyprland can't set blur strength per layer, and below its `ignore_alpha` (0.3 by default, `programs.vestal.hyprland.ignoreAlpha`) it blurs only behind the aurora's ribbons, not the tint (check-config warns). Over a bright desktop that is not enough to read by, so without `dim` vestal also darkens its own blur (`backdrop` `self`) to at most 30% brightness, unless the palette is light. Clamped to 0 to 1. |
+| `backdrop` | Linux `self` | Linux only (macOS always blurs with the window's material): what is behind the dashboard, `self`, `compositor` or `none` ([below](#what-is-behind-it-on-linux)). |
+| `blur` | `48` | Linux, `backdrop` `self`: the blur radius in points, 0 to 200, about twice a Gaussian's standard deviation. A change counts from the next show. |
 | `palettes` | none | Name → `{ "extends": "<palette>", "colors": { name: color } }`. |
 | `colors` | none | Colors added to, or replacing, the chosen palette's. |
 | `typeface` | `system` | A named set of fonts that fills the four roles at once: `system`, `geist`, `inter`, `plex`, `instrument` or `fira` ([Fonts](#fonts)). |
@@ -19,6 +19,16 @@
 | `scale` | `1` | Multiplies every text, icon and fixed size (numeric widths and heights, min/max sizes, column widths, the view's `maxWidth`, popup widths, corner radii, the thickness of rings and lines; not gaps, padding, borders, dividers or the `ticks` around a ring): for large screens or reading from afar. |
 | `density` | `comfortable` | How much room the built-in presets take. `"comfortable"`: the full-size look. `"compact"`: about half the height: a clock (every `face`) about two thirds the size with the date and world clocks on one line under it, no section titles or rules where the rows explain themselves (hosts, currencies, weather; the agenda keeps a small title), shorter and thinner bars, currencies and weather on one line each, plan-usage resets beside the bars, and about half the space between blocks. Same parameters at both; a template you override stays yours. The `title` of `systemHealth`, `keyValueList` and `weatherCard` is accepted and not drawn; a `section` (yours too) gets a small title and no rule. `vestal docs preset/<name>` shows both bodies. Views without a `gap` use `12` instead of `24`. `vestal print-config --expanded` shows the bodies in use. |
 | `icons` | platform | `native`: the macOS UI draws the presets' icons as SF Symbols (the default on macOS). `phosphor`: the bundled Phosphor font everywhere (`vestal docs icons`). |
+
+### What is behind it on Linux
+
+`theme.backdrop` says what `aurora`, `blur` and the library backgrounds are drawn over:
+
+- `self` (the default): right before it shows, vestal captures the output it is about to cover (the focused one), blurs the picture itself and draws it in an opaque window, under `bg` at `dim`. The picture is taken once per show, so windows that change behind the dashboard don't show through. It needs a compositor with `ext-image-copy-capture-v1` or `wlr-screencopy-unstable-v1`: Hyprland, sway, river, niri and most wlroots ones.
+- `compositor`: a translucent window over whatever blur the compositor adds. For Hyprland that is the `blur` layer rule, which the Home Manager module adds only when the config says `compositor`.
+- `none`: a translucent window, no blur asked for.
+
+When `self` can't capture the screen (no such protocol, several outputs and no way to learn the focused one, a rotated output, a failed or slow capture), that show falls back to `compositor`, and the log says so once. With the Home Manager module that is a translucent window without blur.
 
 ## Fonts
 
@@ -32,6 +42,8 @@ Text draws in one of four roles, each a font family:
 | `rounded` | the clock's date line | SF Pro Rounded | same as `sans` |
 
 `style.font` on any widget takes a role name or a family name (`"font": "mono"`, `"font": "Instrument Serif"`). It may also be a comma-separated list, of which the first usable entry counts: `display` is usable when the theme sets that role (a typeface or `theme.fonts.display`), a family name always is. The clock faces use `"display, Inter Tight"`: the theme's display font, else the face's own. A family that is neither bundled nor installed draws as `sans`; `vestal check-config` says so with an `unknown-font` note.
+
+On Linux text is drawn a little heavier than its weight says, to look as it does on macOS: FreeType's stem darkening is on, and below bold the weight goes up one step (400 as 500, 600 as 700). `VESTAL_FONT_WEIGHT_OFFSET=0` in vestal's environment draws the weights as given, and a `FREETYPE_PROPERTIES` of your own replaces the darkening.
 
 ### Typefaces
 

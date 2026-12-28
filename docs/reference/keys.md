@@ -1,6 +1,6 @@
 # Keys
 
-While the dashboard is open, keys run actions. (The key that opens it is `hotkey` on macOS; on Linux bind `vestal toggle` in the compositor, for example Hyprland's `bind = , Home, exec, vestal toggle`.)
+While the dashboard is open, keys run actions. What opens it is [below](#opening-it).
 
 A key is written like the `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`, `"enter"`, `"left"`, `"right"`, `"up"`, `"down"`, `"f5"`, with the modifiers `cmd` (alias `super`), `ctrl`, `alt` and `shift` joined by `+`. Letters are case-insensitive.
 
@@ -47,3 +47,11 @@ Inside a widget with a `key`, `$boundKey` is the key it got, or `null` when it h
 check-config reports keys that aren't keys (`invalid-key`) and bindings of the reserved ones, two views with the same key and a view's key that the top-level `keys` bind too (`key-conflict`). When two widgets bind the same key explicitly, the first in tree order wins: check with `vestal render --press <key>`.
 
 Test a key without a screen: `vestal render --press h` renders the model after pressing `h` (it opens popups and switches views, but never runs a command).
+
+## Opening it
+
+The top-level `hotkey` is the key that shows and hides the dashboard on macOS, such as `"f3"` or `"cmd+shift+space"`. It is taken from every app, so a letter, a digit, `space` or `escape` needs `cmd`, `ctrl` or `alt` (`shift` alone is not enough); `f1` to `f20`, `home` and `end` may stand alone. Letters and digits are the key positions of a US layout. One that vestal can't read registers nothing, and `check-config` and `vestal status` warn. `null`, the default, registers nothing: bind `vestal toggle` in skhd or another program instead.
+
+Wayland has no global hotkeys, so on Linux bind `vestal toggle` in the compositor, for example Hyprland's `bind = , Home, exec, vestal toggle`. With `programs.vestal.hyprland.enable` the Home Manager module makes that bind from `hotkey`.
+
+`"gesture": "pinch"` opens the dashboard with the old Launchpad gesture (macOS only): pinching in with a thumb and three fingers opens it, spreading them closes it. It fades with the fingers; lifting past halfway, or a quick flick, completes it, and lifting earlier puts it back. It is read from the trackpad through a private framework and needs no permission, but the system's own use of the gesture has to be off: System Settings > Trackpad > More Gestures > Apps, or `defaults write com.apple.dock showLaunchpadGestureEnabled -bool false`.
