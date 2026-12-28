@@ -92,7 +92,7 @@ final class ExprFixtureTests: XCTestCase {
             return "expected error \"\(expectedError)\", got \(show(outputs))"
         }
         if kind == "compile" {
-            return error.kind == .syntax || error.kind == .compile ? nil : "expected a compile error, got \(error)"
+            return [.syntax, .compile, .unknownFunction].contains(error.kind) ? nil : "expected a compile error, got \(error)"
         }
         if !loose && error.message != expectedError {
             return "error\n    want: \(expectedError)\n    got:  \(error.message)"

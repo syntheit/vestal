@@ -281,14 +281,30 @@ final class ExprTests: XCTestCase {
     }
 
     func testCompileErrorsSuggestFixes() {
-        func message(_ expr: String) -> String? {
-            do { _ = try JQExpression(expr); return nil } catch { return (error as? JQError)?.message }
+        func error(_ expr: String) -> JQError? {
+            do { _ = try JQExpression(expr); return nil } catch { return error as? JQError }
         }
-        XCTAssertEqual(message("lenght"), "lenght/0 is not defined; did you mean length?")
-        XCTAssertEqual(message("map"), "map/0 is not defined (defined: map/1)")
-        XCTAssertEqual(message("rates"), "rates/0 is not defined; did you mean paths? To read a field, write .rates")
-        XCTAssertEqual(message("temperature"), "temperature/0 is not defined; to read a field, write .temperature")
-        XCTAssertEqual(message(".foo-bar"), #"bar/0 is not defined; for a key containing '-', write ."foo-bar""#)
+        func message(_ expr: String) -> String? { error(expr)?.message }
+        for (expr, said, suggestion) in [
+            ("lenght", "unknown function 'lenght'", "length"),
+            ("map", "unknown function 'map' with 0 arguments (it takes 1)", nil),
+            ("length(1)", "unknown function 'length' with 1 argument (it takes 0)", nil),
+            ("sub(\"a\")", "unknown function 'sub' with 1 argument (it takes 2 or 3)", nil),
+            ("def f(a): a; f", "unknown function 'f' with 0 arguments (it takes 1)", nil),
+            ("def double: . * 2; dubble", "unknown function 'dubble' (to read a field, write .dubble)", "double"),
+            ("rates", "unknown function 'rates' (to read a field, write .rates)", "paths"),
+            ("rates.EUR", "unknown function 'rates'", ".rates"),
+            ("data[0]", "unknown function 'data'", ".data"),
+            ("temperature", "unknown function 'temperature'", ".temperature"),
+            ("temperature(1)", "unknown function 'temperature'", nil),
+            (".foo-bar", "unknown function 'bar' (a key with a '-' needs quotes)", #"."foo-bar""#),
+            (".a.x-y-z | length", "unknown function 'y' (a key with a '-' needs quotes)", #"."x-y-z""#),
+            (".5-foo", "unknown function 'foo' (to read a field, write .foo)", "floor"),
+        ] as [(String, String, String?)] {
+            XCTAssertEqual(error(expr)?.kind, .unknownFunction, expr)
+            XCTAssertEqual(message(expr), said)
+            XCTAssertEqual(error(expr)?.suggestion, suggestion, expr)
+        }
         XCTAssertEqual(message("{a: 1 + 2}"),
                        "unexpected '+' in object value; an object value must be a term or a pipe of terms, so wrap it in parentheses, e.g. {key: (.a + .b)}")
         XCTAssertEqual(message("1 == 1 == 1"), "'==' cannot follow '==' without parentheses (these operators do not chain)")

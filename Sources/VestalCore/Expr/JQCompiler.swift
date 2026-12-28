@@ -419,7 +419,7 @@ final class JQCompiler {
         } else {
             target = nil
         }
-        guard let target else { throw error(undefinedMessage(name, arity, offset: offset), offset) }
+        guard let target else { throw unknownFunction(name, arity, offset: offset) }
         calls.append(JQReferences.Call(name: name, arity: arity, arguments: args.map { arg in
             if case .literal(let v) = arg { return v }
             return nil
@@ -432,78 +432,47 @@ final class JQCompiler {
         "get_prog_origin", "get_jq_origin", "modulemeta",
     ]
 
-    func undefinedMessage(_ name: String, _ arity: Int, offset: Int) -> String {
+    /// The error for a call that nothing defines, with what was probably
+    /// meant: another number of arguments, a key with a hyphen, a field
+    /// without its dot, or a function with a similar name.
+    func unknownFunction(_ name: String, _ arity: Int, offset: Int) -> JQError {
         if JQCompiler.unsupported.contains(name) {
-            return "\(name)/\(arity) is not available in vestal expressions (no input, environment or I/O)"
+            return error("\(name)/\(arity) is not available in vestal expressions (no input, environment or I/O)", offset)
         }
-        var message = "\(name)/\(arity) is not defined"
-        // `.foo-bar` parses as `.foo - bar`: suggest the quoted key.
-        if arity == 0, offset >= 3, offset <= source.count, source[offset - 1] == "-" {
-            var start = offset - 1
-            while start > 0, JQLexer.isIdentChar(source[start - 1]) { start -= 1 }
-            if start < offset - 1, start > 0, source[start - 1] == "." {
-                var key = String.UnicodeScalarView()
-                key.append(contentsOf: source[start..<offset])
-                var quoted = ""
-                JQValue.writeJSONString(String(key) + name, to: &quoted)
-                return message + "; for a key containing '-', write .\(quoted)"
-            }
+        var error = JQError.at(.unknownFunction, "unknown function '\(name)'", source: source, offset: offset)
+        // `.foo-bar` parses as `.foo - bar`.
+        func inKey(_ c: Unicode.Scalar) -> Bool { JQLexer.isIdentChar(c) || c == "-" }
+        if arity == 0, offset > 0, source[offset - 1] == "-",
+           let dot = source[..<offset].lastIndex(where: { !inKey($0) }), source[dot] == ".", JQLexer.isIdentStart(source[dot + 1]) {
+            var key = String.UnicodeScalarView()
+            key.append(contentsOf: source[(dot + 1)...].prefix(while: inKey))
+            error.message += " (a key with a '-' needs quotes)"
+            error.suggestion = "." + JQValue.string(String(key)).jsonText()
+            return error
         }
-        // Other arities of the same name.
-        var arities: Set<Int> = []
+        var defined = Set([Array(globals.keys), Array(natives.keys), Array(extensions.keys), Array(extensionDefs.keys)].joined())
         for entry in scope {
-            if case .function(let n, let a, _) = entry, n == name { arities.insert(a) }
-            if case .param(let n, _) = entry, n == name { arities.insert(0) }
+            if case .function(let n, let a, _) = entry { defined.insert("\(n)/\(a)") }
+            if case .param(let n, _) = entry { defined.insert("\(n)/0") }
         }
-        var allKeys: [String] = Array(globals.keys)
-        allKeys.append(contentsOf: natives.keys)
-        allKeys.append(contentsOf: extensions.keys)
-        allKeys.append(contentsOf: extensionDefs.keys)
-        for key in allKeys + Array(preludeDefs.keys) {
-            let parts = key.split(separator: "/")
-            if parts.count == 2, parts[0] == name, let a = Int(parts[1]), !key.hasPrefix("_") { arities.insert(a) }
+        let arities = Dictionary(grouping: defined.filter { !$0.hasPrefix("_") }) { String($0.prefix { $0 != "/" }) }
+        if let others = arities[name] {
+            let taken = others.map { $0.dropFirst(name.count + 1) }.sorted().joined(separator: " or ")
+            error.message += " with \(arity) argument\(arity == 1 ? "" : "s") (it takes \(taken))"
+            return error
         }
-        if !arities.isEmpty {
-            let list = arities.sorted().map { "\(name)/\($0)" }.joined(separator: ", ")
-            return message + " (defined: \(list))"
-        }
-        // Near misses among public builtins.
-        var candidates = Set<String>()
-        for key in allKeys where !key.hasPrefix("_") {
-            if let base = key.split(separator: "/").first { candidates.insert(String(base)) }
-        }
-        let distances = candidates.map { ($0, JQCompiler.editDistance($0, name)) }
-        let best = distances.map(\.1).min() ?? Int.max
-        let limit = name.count > 4 ? 2 : 1
-        let close = distances.filter { $0.1 == best && best <= limit }.map(\.0).sorted()
-        if !close.isEmpty {
-            message += "; did you mean \(close.prefix(3).joined(separator: ", "))?"
-        }
-        // A bare word is often a field name without its dot.
-        if arity == 0 && (close.isEmpty || best > 1) {
-            message += close.isEmpty ? "; to read a field, write .\(name)" : " To read a field, write .\(name)"
-        }
-        return message
-    }
-
-    /// Edit distance counting a swap of neighbors as one edit.
-    static func editDistance(_ a: String, _ b: String) -> Int {
-        let a = Array(a), b = Array(b)
-        if a.isEmpty { return b.count }
-        if b.isEmpty { return a.count }
-        var d = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in 0...a.count { d[i][0] = i }
-        for j in 0...b.count { d[0][j] = j }
-        for i in 1...a.count {
-            for j in 1...b.count {
-                let cost = a[i - 1] == b[j - 1] ? 0 : 1
-                d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
-                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
-                    d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
-                }
+        let close = DidYouMean.suggestions(for: name, among: Array(arities.keys)).first
+        let end = offset + name.unicodeScalars.count
+        let isPath = end < source.count && (source[end] == "." || source[end] == "[")
+        if arity == 0, isPath || close == nil {
+            error.suggestion = "." + name
+        } else {
+            error.suggestion = close
+            if arity == 0, let close, DidYouMean.distance(close, name) > 1 {
+                error.message += " (to read a field, write .\(name))"
             }
         }
-        return d[a.count][b.count]
+        return error
     }
 
     // MARK: References

@@ -794,9 +794,7 @@ struct V04Checker: ConfigFindings {
             let trimmed = source.trimmingCharacters(in: .whitespaces)
             if legacyHint, !trimmed.hasPrefix("."), JQExpression.isLegacyPath(trimmed),
                error.code == "expr-unknown-function" || error.code == "expr-syntax" {
-                let jq = JQExpression.normalizeLegacyPath(trimmed)
-                error.message += " (a dot path? in jq it is \(jq))"
-                error.suggestion = jq
+                error.suggestion = JQExpression.normalizeLegacyPath(trimmed)
             }
             report(error, path: path)
         case .success(let compiled):

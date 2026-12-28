@@ -13,6 +13,8 @@ public struct JQError: Error, Equatable, Sendable, CustomStringConvertible {
         case syntax
         /// It parses but refers to something undefined or unsupported.
         case compile
+        /// It parses but calls a function that nothing defines.
+        case unknownFunction
         /// Evaluation failed (jq's runtime errors, `error(...)`).
         case runtime
         /// An evaluation limit was hit (steps, depth, outputs, sizes).
@@ -32,6 +34,8 @@ public struct JQError: Error, Equatable, Sendable, CustomStringConvertible {
     public var offset: Int?
     /// The offending source line with a caret under `column`.
     public var snippet: String?
+    /// For an unknown function, what to write in its place.
+    public var suggestion: String?
 
     /// A runtime error raised with a value, like jq's `error(v)`.
     public static func raised(_ value: JQValue) -> JQError {
@@ -50,7 +54,7 @@ public struct JQError: Error, Equatable, Sendable, CustomStringConvertible {
 
     public var description: String {
         switch kind {
-        case .syntax, .compile:
+        case .syntax, .compile, .unknownFunction:
             var s = kind == .syntax ? "syntax error" : "error"
             if let line, let column { s += " at line \(line), column \(column)" }
             s += ": " + message
