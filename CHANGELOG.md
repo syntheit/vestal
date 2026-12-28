@@ -238,3 +238,7 @@
 - An item of `keyValue` with `"when": false` is hidden, as a widget is. It was drawn.
 - `?` lists the keys that work now, with what each does. `up` and `down` select anything clickable, such as a headline or a build, and `enter` opens it. Keys that the config binds keep their meaning, and `"keys": {"up": []}` turns one off.
 - Linux: vestal no longer crashes now and then when a command ends or a client disconnects, most often right after a start with many `command` sources.
+- `vestal <command> --help` and `vestal help <command>` print a command's arguments. `vestal help` alone is now one line per command.
+- Every command takes `--name=value` besides `--name value`, ends its options at `--`, and suggests the option you probably meant. An unknown command gets a did-you-mean too, without the whole help after it.
+- With `--json`, a usage or lookup error of any command is the documented `{"error": {"code", "message", "suggestion"}}` on stderr; most printed text. `suggestion` is one name: `vestal fetch --json` could give two run together. `check-config --json` has its did-you-mean there instead of in `message`.
+- A second argument to `vestal explain` or `press --dry-run` is a usage error. It was read as the path of a config. A path or a name that starts with `-` goes after `--`.

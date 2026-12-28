@@ -156,14 +156,14 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "bench-render" {
 #endif
 
 switch CLI.parse(Array(CommandLine.arguments.dropFirst())) {
-case .usageError(let message):
-    emit(CLI.Output(status: 2, stderr: "vestal: \(message)\n\(CLI.usage)\n"))
+case .failure(let output):
+    emit(output)
 
 case .command(.version):
     emit(CLI.Output(status: 0, stdout: "vestal \(BuildInfo.build)\n"))
 
-case .command(.help):
-    emit(CLI.Output(status: 0, stdout: CLI.usage + "\n"))
+case .command(.help(let text)):
+    emit(CLI.Output(status: 0, stdout: text + "\n"))
 
 case .command(.checkConfig(let arguments)):
     emit(ConfigCommands.checkConfig(arguments))

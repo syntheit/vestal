@@ -75,8 +75,6 @@ final class HeadlessTests: XCTestCase {
     func testParseStatusJSON() {
         XCTAssertEqual(CLI.parse(["status", "--json"]), .command(.send(IPCRequest(.status), json: true)))
         XCTAssertEqual(CLI.parse(["status"]), .command(.send(IPCRequest(.status))))
-        XCTAssertEqual(CLI.parse(["status", "--yaml"]), .usageError("'status' takes no arguments"))
-        XCTAssertTrue(CLI.usage.contains("status [--json]"))
     }
 
     func testSendPrintsTheReplysMessage() {

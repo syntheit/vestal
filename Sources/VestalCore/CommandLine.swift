@@ -48,6 +48,8 @@ struct CommandSyntax: Sendable {
     /// `-1` and `-.a` are operands, not unknown options.
     var dashedOperands = false
 
+    var help: String { usage + "\n\n`vestal docs cli` explains the arguments." }
+
     var options: Set<String> { flags.union(values).union(lists) }
 
     /// After `--` everything is an operand; `-` always is one.

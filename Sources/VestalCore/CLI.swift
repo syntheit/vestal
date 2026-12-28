@@ -6,33 +6,6 @@ import Foundation
 // and carries out the result; everything that decides lives here, so it is
 // tested on Linux.
 //
-//   vestal                  start the dashboard and show it; if an instance
-//                           runs already, show that one
-//   vestal daemon           start it hidden (the launch agent does this); if
-//                           an instance of this build runs, exit 0; if one of
-//                           another build runs, ask it to quit and take over
-//   vestal toggle | show [view]
-//                           tell the running instance; with none, start one
-//                           and show it. A view must exist in the config
-//                           (exit 4 otherwise)
-//   vestal hide | reload | status | quit
-//                           tell the running instance; with none, say so and
-//                           exit 1 (reload never starts one)
-//   vestal status --json    the running instance's status as JSON, stats
-//                           included
-//   vestal version | help | check-config | print-config | schema | docs | icons
-//                           local; no instance needed
-//   vestal sources | fetch   the instance if one runs, else local
-//                           (SourceCommands)
-//   vestal claude-statusline retired (ClaudeStatusLine)
-//   vestal subscribe        stream the running instance's render model
-//                           (SubscribeCommand)
-//   vestal capabilities     what this machine supports (CapabilitiesCommand)
-//   vestal screenshot       render a view to a PNG (ScreenshotCommand)
-//   vestal gallery          render every sample to a PNG (GalleryCommand)
-//   vestal init             write a starter config (Starters)
-//   vestal login-item       start at login (macOS app bundles; LoginItemCommand)
-//
 // Exit codes: 0 ok, 1 error or not running,
 // 2 usage, 3 the config has errors, 4 not found (a view, a docs topic, a
 // source).
@@ -47,7 +20,9 @@ public enum CLI {
         /// A request for the running instance; `json` prints a status as JSON.
         case send(IPCRequest, json: Bool = false)
         case version
-        case help
+        /// `vestal help`, or with a command `vestal help <command>` and
+        /// `vestal <command> --help`: the text to print.
+        case help(String = CLI.usage)
         case checkConfig([String])
         case printConfig([String])
         /// `vestal sources ...` (SourceCommands).
@@ -86,26 +61,61 @@ public enum CLI {
 
     public enum Parsed: Equatable, Sendable {
         case command(Command)
-        /// Bad arguments: this message and the usage go to stderr, exit 2.
-        case usageError(String)
+        /// Bad arguments: print this and exit 2.
+        case failure(Output)
     }
+
+    /// Every command with the arguments it takes.
+    static let commands: [String: CommandSyntax] = [
+        "daemon": CommandSyntax(usage: "usage: vestal daemon [--headless]", flags: ["headless"]),
+        "toggle": CommandSyntax(usage: "usage: vestal toggle [view]", operands: 1),
+        "show": CommandSyntax(usage: "usage: vestal show [view]", operands: 1),
+        "hide": CommandSyntax(usage: "usage: vestal hide"),
+        "reload": CommandSyntax(usage: "usage: vestal reload"),
+        "status": CommandSyntax(usage: "usage: vestal status [--json]", flags: ["json"]),
+        "quit": CommandSyntax(usage: "usage: vestal quit"),
+        "press": PressCommand.syntax,
+        "check-config": ConfigCommands.checkSyntax,
+        "print-config": ConfigCommands.printSyntax,
+        "schema": ConfigCommands.schemaSyntax,
+        "eval": EvalCommand.syntax,
+        "render": RenderCommands.syntax,
+        "explain": RenderCommands.explainSyntax,
+        "screenshot": ScreenshotCommand.syntax,
+        "gallery": GalleryCommand.syntax,
+        "sources": SourceCommands.sourcesSyntax,
+        "fetch": SourceCommands.fetchSyntax,
+        "capabilities": CapabilitiesCommand.syntax,
+        "subscribe": SubscribeCommand.syntax,
+        "init": InitCommand.syntax,
+        "docs": DocsCommand.syntax,
+        "icons": IconsCommand.syntax,
+        "login-item": CommandSyntax(usage: "usage: vestal login-item on|off|status", operands: 1),
+        "claude-statusline": ClaudeStatusLine.syntax,
+        "version": CommandSyntax(usage: "usage: vestal version"),
+        "help": CommandSyntax(usage: "usage: vestal help [command]", operands: 1),
+    ]
 
     /// `arguments` without the program name. A `-psn_…` argument, which
     /// LaunchServices adds to some launches, is ignored.
     public static func parse(_ arguments: [String]) -> Parsed {
-        let arguments = arguments.filter { !$0.hasPrefix("-psn_") }
-        guard let name = arguments.first else { return .command(.start(hidden: false)) }
-        if name == "--headless" {
-            guard arguments.count == 1 else { return .usageError("'--headless' takes no arguments") }
-            return .command(.start(hidden: false, headless: true))
+        var rest = arguments.filter { !$0.hasPrefix("-psn_") }
+        let first = rest.first ?? "-"
+        let name = ["-v": "version", "--version": "version", "-h": "help", "--help": "help"][first] ?? first
+        let bare = name.hasPrefix("-")
+        if !bare { rest.removeFirst() }
+        func unknown(_ name: String) -> Parsed {
+            .failure(.failure(CLIError("unknown command '\(name)'",
+                                       suggestions: DidYouMean.suggestions(for: name, among: Array(commands.keys)),
+                                       more: "\n`vestal help` lists the commands."), json: rest.contains("--json")))
         }
-        let rest = Array(arguments.dropFirst())
-        let command: Command
+        guard let syntax = bare ? CommandSyntax(usage: "usage: vestal [--headless]", flags: ["headless"]) : commands[name] else {
+            return unknown(name)
+        }
+        // What follows `claude-statusline --then` is another program's.
+        let own = name == "claude-statusline" ? rest.prefix(1) : rest.prefix { $0 != "--" }
+        if own.contains("--help") || own.contains("-h") { return .command(.help(syntax.help)) }
         switch name {
-        case "daemon" where rest == ["--headless"]: return .command(.start(hidden: true, headless: true))
-        case "daemon": command = .start(hidden: true)
-        case "version", "--version", "-v": command = .version
-        case "help", "--help", "-h": command = .help
         case "check-config": return .command(.checkConfig(rest))
         case "print-config": return .command(.printConfig(rest))
         case "sources": return .command(.sources(rest))
@@ -123,21 +133,28 @@ public enum CLI {
         case "screenshot": return .command(.screenshot(rest))
         case "gallery": return .command(.gallery(rest))
         case "init": return .command(.initConfig(rest))
-        case "login-item":
-            switch LoginItemCommand.parse(rest) {
-            case .success(let action): return .command(.loginItem(action))
-            case .failure(let error): return .usageError(error.message)
-            }
-        case "show" where !rest.isEmpty, "toggle" where !rest.isEmpty:
-            guard rest.count == 1, !rest[0].hasPrefix("-") else { return .usageError("'\(name)' takes one view at most") }
-            return .command(.send(IPCRequest(IPCCommand(rawValue: name)!, view: rest[0])))
-        case "status" where rest == ["--json"]: return .command(.send(IPCRequest(.status), json: true))
-        default:
-            guard let ipc = IPCCommand(rawValue: name) else { return .usageError("unknown command '\(name)'") }
-            command = .send(IPCRequest(ipc))
+        default: break
         }
-        guard rest.isEmpty else { return .usageError("'\(name)' takes no arguments") }
-        return .command(command)
+        do throws(CLIError) {
+            let given = try syntax.read(rest), operand = given.operands.first
+            switch name {
+            case "daemon": return .command(.start(hidden: true, headless: given.has("headless")))
+            case "version": return .command(.version)
+            case "help":
+                guard let operand else { return .command(.help()) }
+                return commands[operand].map { .command(.help($0.help)) } ?? unknown(operand)
+            case "login-item":
+                guard let action = operand.flatMap(LoginItemCommand.Action.init) else {
+                    throw CLIError("'login-item' takes one of: on, off, status")
+                }
+                return .command(.loginItem(action))
+            default:
+                guard let command = IPCCommand(rawValue: name) else {
+                    return .command(.start(hidden: false, headless: given.has("headless")))
+                }
+                return .command(.send(IPCRequest(command, view: operand), json: given.has("json")))
+            }
+        } catch { return .failure(syntax.failure(error, rest)) }
     }
 
     public static let usage = """
@@ -145,119 +162,54 @@ public enum CLI {
 
         With no command, vestal starts the dashboard and shows it, or shows the
         instance that is already running. It stays running while hidden.
+        `vestal --headless` runs without a UI.
 
-        Commands:
-          daemon [--headless]  Start hidden (the launch agent runs this). If vestal
-                               runs already: exit 0, or replace it if it is another build.
-                               --headless (also for bare `vestal`, or
-                               VESTAL_HEADLESS=1): no UI, only the sources and
-                               these commands
-          toggle [view]        Show or hide the dashboard; starts vestal if needed.
-                               With a view: hide it if shown on that view, else
-                               show that view
-          show [view]          Show the dashboard; starts vestal if needed. A view
-                               must be one of the config's (exit 4 otherwise)
+        `vestal help <command>` or `vestal <command> --help` lists the options of a
+        command; `vestal docs cli` explains them all.
+
+        The running instance:
+          toggle [view]        Show or hide the dashboard; starts vestal if needed
+          show [view]          Show the dashboard; starts vestal if needed
           hide                 Hide the dashboard
+          press <key>          Send a key to the dashboard; --dry-run only says what
+                               the key does
+          status               The config file, warnings, sources and machine stats
           reload               Read the config file again (it is also watched)
-          status [--json]      The running instance: pid, build, config file,
-                               warnings, each source's age and last error, and
-                               this machine's stats (CPU, memory, temperature,
-                               disks, battery, volume, uptime, network); --json
-                               prints the same as JSON
           quit                 Quit the running instance
-          check-config [path|-] [--json] [--strict] [--platform macos|linux|all] [--commands]
-                               Check a config file (default: the one vestal loads;
-                               - reads stdin): each finding with its JSON pointer,
-                               line and a did-you-mean. --commands lists the
-                               programs it can run, the files it reads and the
-                               addresses it asks or links to
-          print-config [path|-] [--origins | --expanded | --templates]
-                               Print the effective config as JSON, defaults merged
-                               in; --origins shows which layer set each value,
-                               --expanded the config after templates and the
-                               legacy adapter, --templates every template
-          eval <expr> [--source <name> | --input <file|-> | --null-input] [--template]
-                      [--var <name>=<json>]... [--at <time>] [--cached|--fetch] [--json]
-                               Evaluate a jq expression as a widget would, with the
-                               vestal functions and the config's functions
-          render [--format tree|json|text] [--view <name>] [--press <key>]... [--at <time>]
-                 [--cached|--fetch|--data <dir>] [--strict] [--record <dir>]
-                               Print the render model of a view: an outline (tree),
-                               the snapshot (json) or a rough picture (text);
-                               --record keeps the live data as fixtures for --data
-          explain <node id or widget key> [--view <name>] [--json]
-                               Everything about one widget: template chain, source,
-                               vars, when, fields as written and as resolved
-          capabilities [--json] [--config <path>]
-                               What works on this machine: each built-in source's
-                               backend, icon fonts, screenshots, the hotkey, and the
-                               programs the config runs (found or missing)
-          subscribe [--view <name>] [--while-hidden] [--role ui|observer|control]
-                    [--control] [--input]
-                               Print the running instance's render-model stream
-                               (NDJSON: hello, snapshot, patch, visibility, effect)
-          screenshot <out.png> [--view <name>] [--press <key>]... [--at <time>]
-                     [--cached|--fetch|--data <dir>] [--size <w>x<h>] [--scale <n>]
-                     [--background solid|transparent] [--background-time <seconds>]
-                     [--frames <file.json>] [--json]
-                               Draw a view offscreen to a PNG with the dashboard's own
-                               renderer: macOS with no window or running instance;
-                               Linux through the running dashboard (nothing appears
-                               while it is hidden), else with GTK in a Wayland session
-                               (the screen as it is, so no --size, --scale or
-                               --background); --frames writes every node's frame,
-                               clipped and truncated flags
-          gallery [--out <dir>] [--only <name>...] [--scale <n>] [--json]
-                               Render every sample (`docs samples`) to <dir>/<name>.png
-                               with index.json and README.md (--scale is macOS only);
-                               without a screen, only validate them and write
-                               index.json with "image": null
-          init [--starter <id>] [--list] [--print] [--force] [--path <file>]
-                               Write a starter dashboard's config to the config path
-                               (default starter: default); --list shows them, --print
-                               prints one, --force replaces an existing file after
-                               copying it to <file>.bak-<timestamp>
+          daemon               Start hidden (the launch agent runs this)
+          subscribe            Print the live render-model stream
           login-item on|off|status
-                               macOS, from the app bundle (DMG or Homebrew): start
-                               vestal at login, hidden. Off until you turn it on;
-                               a Nix launch agent is separate
-          press <key> [--dry-run]
-                               Send a key to the running dashboard, as if typed on
-                               it; --dry-run says what it is bound to instead (local,
-                               with render's data options)
-          schema [--out <file>]
-                               Print the config's JSON Schema
-          docs [topic] [--list] [--search <text>] [--json]
-                               The built-in documentation; start with `docs agents`
-          icons [query] [--limit <n>] [--json]
-                               Search the bundled icon names (Phosphor): name,
-                               weights and code point; at most 50 per query
-          sources [--json]     Every source: type, refresh, when, age, status and the
-                               widgets that read it (from the running instance, or
-                               the disk cache when none runs)
-          fetch <name>         Fetch a source now and print its data as JSON;
-                               --shape prints an outline of its paths (--json too),
-                               --raw the data before transform, --cached the last
-                               data without fetching, --local fetches in this
-                               process, --timeout <duration>. See docs/CONFIG.md
-          claude-statusline [--then <command...>]
-                               Retired: prints a notice, or runs the command
-                               (vestal docs ai-usage)
-          version             Print the version and build
-          help                 Show this message
+                               Start vestal at login (macOS app bundle)
 
-        hide, reload, status and quit never start vestal: they exit 1 when it is
-        not running. Exit codes: 0 ok, 1 error or not running, 2 usage, 3 the
-        config has errors (check-config), 4 not found (a view, a docs topic, a
-        source, an icon), 5 not supported here (screenshot without a renderer).
-        On Linux the dashboard is a GTK 4 layer-shell surface (Wayland; X11 gets a
-        fullscreen window). Without a display vestal exits 1 (so a service
-        restarts it); --headless runs without a UI: it fetches sources, serves
-        these commands and streams the render model to subscribers (`vestal
-        subscribe`), and show, hide and toggle change the visibility it reports.
+        Writing a config:
+          init                 Write a starter config; --list shows the starters
+          check-config [path]  Check a config; --commands lists what it runs, reads
+                               and contacts
+          print-config [path]  The effective config, defaults merged in
+          schema               The JSON Schema of the config
+          eval <expr>          Evaluate a jq expression as a widget would
+          docs [topic]         The documentation; start with `docs agents`
+          icons [query]        Search the icon names
 
-        The config is read from $VESTAL_CONFIG, else $XDG_CONFIG_HOME/vestal/config.json
-        (default ~/.config/vestal/config.json); see docs/CONFIG.md.
+        Looking at the data and the result:
+          capabilities         What works on this machine
+          sources              Every source: age, status and what reads it
+          fetch <name>         Fetch a source now and print its data; --shape
+                               outlines it
+          render               Print a view as an outline, JSON or text
+          explain <widget>     Everything about one widget: why it shows or doesn't
+          screenshot <out.png> Draw a view to a PNG
+          gallery              Draw every sample to a PNG
+
+        Other:
+          claude-statusline    Retired (`vestal docs ai-usage`)
+          version              Print the version and build
+          help [command]       Show this message, or a command's options
+
+        Exit codes: 0 ok, 1 error or not running, 2 usage, 3 the config or an
+        expression has errors, 4 not found, 5 not supported here. The config is
+        $VESTAL_CONFIG, else $XDG_CONFIG_HOME/vestal/config.json (default
+        ~/.config/vestal/config.json).
         """
 
     // MARK: Commands for the running instance

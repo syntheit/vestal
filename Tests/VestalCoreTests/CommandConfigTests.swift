@@ -22,34 +22,7 @@ final class CommandConfigTests: XCTestCase {
     /// Runs `vestal <arguments>`.
     private func run(_ arguments: [String], environment: [String: String] = [:],
                      client: SourceCommands.Client? = nil) -> ConfigCommands.Output {
-        let rest = Array(arguments.dropFirst())
-        let platform = SourcePlatform(), home = dir.path, client = client ?? notRunning
-        let cache = SnapshotCache(directory: dir.path + "/cache")
-        switch arguments[0] {
-        case "sources":
-            return SourceCommands.sources(rest, environment: environment, home: home, client: client, cache: cache)
-        case "fetch":
-            return SourceCommands.fetch(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
-        case "eval":
-            return EvalCommand.run(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
-        case "render":
-            return RenderCommands.render(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
-        case "explain":
-            return RenderCommands.explain(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
-        case "press":
-            return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client)
-        case "screenshot":
-            return ScreenshotCommand.run(rest, environment: environment, home: home, platform: platform, client: client,
-                                         renderer: { _ in 0 })
-        case "capabilities":
-            let host = CapabilitiesCommand.Host(os: "linux", ui: nil, screenshot: .init(false, ""),
-                                                hotkey: .init(false, ""), platform: platform)
-            return CapabilitiesCommand.run(rest, host: host, environment: environment, home: home, client: client)
-        case "schema": return ConfigCommands.schema(rest, home: home)
-        case "print-config": return ConfigCommands.printConfig(rest, environment: environment, home: home)
-        case "check-config": return ConfigCommands.checkConfig(rest, environment: environment, home: home)
-        default: fatalError(arguments[0])
-        }
+        runVestal(arguments, environment: environment, home: dir, client: client ?? notRunning)
     }
 
     private let commands = [

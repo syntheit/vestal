@@ -17,7 +17,7 @@ final class CLITests: XCTestCase {
         XCTAssertEqual(CLI.parse(["fetch", "system", "--shape"]), .command(.fetch(["system", "--shape"])))
         XCTAssertEqual(CLI.parse(["version"]), .command(.version))
         XCTAssertEqual(CLI.parse(["--version"]), .command(.version))
-        XCTAssertEqual(CLI.parse(["-h"]), .command(.help))
+        XCTAssertEqual(CLI.parse(["-h"]), .command(.help()))
         XCTAssertEqual(CLI.parse(["check-config", "a.json"]), .command(.checkConfig(["a.json"])))
         XCTAssertEqual(CLI.parse(["print-config"]), .command(.printConfig([])))
         XCTAssertEqual(CLI.parse(["schema", "--out", "s.json"]), .command(.schema(["--out", "s.json"])))
@@ -28,7 +28,7 @@ final class CLITests: XCTestCase {
         XCTAssertEqual(CLI.parse(["login-item", "off"]), .command(.loginItem(.off)))
         XCTAssertEqual(CLI.parse(["login-item", "status"]), .command(.loginItem(.status)))
         for bad in [["login-item"], ["login-item", "maybe"], ["login-item", "on", "off"]] {
-            guard case .usageError = CLI.parse(bad) else { return XCTFail("\(bad) should be a usage error") }
+            guard case .failure = CLI.parse(bad) else { return XCTFail("\(bad) should be a usage error") }
         }
         // LaunchServices may add a process serial number.
         XCTAssertEqual(CLI.parse(["-psn_0_12345"]), .command(.start(hidden: false)))
@@ -38,18 +38,23 @@ final class CLITests: XCTestCase {
     }
 
     func testUsageErrors() {
-        XCTAssertEqual(CLI.parse(["bogus"]), .usageError("unknown command 'bogus'"))
-        XCTAssertEqual(CLI.parse(["Toggle"]), .usageError("unknown command 'Toggle'"))
-        XCTAssertEqual(CLI.parse(["toggle", "a", "b"]), .usageError("'toggle' takes one view at most"))
-        XCTAssertEqual(CLI.parse(["show", "--view"]), .usageError("'show' takes one view at most"))
-        XCTAssertEqual(CLI.parse(["hide", "main"]), .usageError("'hide' takes no arguments"))
-        XCTAssertEqual(CLI.parse(["daemon", "-x"]), .usageError("'daemon' takes no arguments"))
-        XCTAssertEqual(CLI.parse(["--headless", "daemon"]), .usageError("'--headless' takes no arguments"))
+        func check(_ arguments: [String], _ message: String, file: StaticString = #filePath, line: UInt = #line) {
+            guard case .failure(let output) = CLI.parse(arguments) else { return XCTFail("\(arguments)", file: file, line: line) }
+            XCTAssertEqual(output, CLI.Output(status: 2, stderr: "vestal: \(message)\n"), file: file, line: line)
+        }
+        check(["bogus"], "unknown command 'bogus'\n`vestal help` lists the commands.")
+        check(["vresion"], "unknown command 'vresion'; did you mean \"version\"?\n`vestal help` lists the commands.")
+        check(["help", "rendr"], "unknown command 'rendr'; did you mean \"render\"?\n`vestal help` lists the commands.")
+        check(["toggle", "a", "b"], "unexpected argument 'b'\nusage: vestal toggle [view]")
+        check(["show", "--view"], "unknown option '--view'\nusage: vestal show [view]")
+        check(["hide", "main"], "unexpected argument 'main'\nusage: vestal hide")
+        check(["daemon", "-x"], "unknown option '-x'\nusage: vestal daemon [--headless]")
+        check(["--headless", "daemon"], "unexpected argument 'daemon'\nusage: vestal [--headless]")
+        check(["status", "--yaml"], "unknown option '--yaml'\nusage: vestal status [--json]")
     }
 
     func testHelpListsEveryCommand() {
-        for name in ["daemon", "toggle", "show", "hide", "reload", "status", "quit",
-                     "check-config", "print-config", "schema", "docs", "icons", "screenshot", "version", "help"] {
+        for name in CLI.commands.keys {
             XCTAssertTrue(CLI.usage.contains("\n  \(name) "), "help lacks \(name)")
         }
     }
