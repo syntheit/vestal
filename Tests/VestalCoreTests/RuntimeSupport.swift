@@ -361,6 +361,9 @@ final class LocalHTTPServer: @unchecked Sendable {
     }
 }
 
+/// A screenshot renderer that draws no picture and no nodes.
+let drawsNothing: ScreenshotCommand.Renderer = { _, _ in ScreenshotCommand.Drawing(width: nil, height: nil, scale: 1, frames: []) }
+
 /// Runs `vestal <arguments>`, for the commands that don't need an instance,
 /// as main.swift does.
 func runVestal(_ arguments: [String], environment: [String: String] = [:], home: URL,
@@ -383,7 +386,7 @@ func runVestal(_ arguments: [String], environment: [String: String] = [:], home:
         return RenderCommands.explain(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
     case .press(let rest): return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client)
     case .screenshot(let rest):
-        return ScreenshotCommand.run(rest, environment: environment, home: home, platform: platform, client: client, renderer: { _ in 0 })
+        return ScreenshotCommand.run(rest, environment: environment, home: home, platform: platform, client: client, renderer: drawsNothing)
     case .capabilities(let rest):
         let host = CapabilitiesCommand.Host(os: "linux", ui: nil, screenshot: .init(false, ""), hotkey: .init(false, ""), platform: platform)
         return CapabilitiesCommand.run(rest, host: host, environment: environment, home: home, client: client)

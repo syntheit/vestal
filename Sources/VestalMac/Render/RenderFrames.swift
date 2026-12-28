@@ -11,14 +11,6 @@ import VestalCore
 // ancestor, `truncated` texts cut by `lines`. Only offscreen renders ask for
 // frames; the app draws without probes.
 
-/// One node's frame, as the GTK UI writes it.
-public struct RenderedFrame: Codable, Equatable {
-    public var id: String
-    public var x: Double, y: Double, width: Double, height: Double
-    public var clipped: Bool
-    public var truncated: Bool
-}
-
 /// Frames by node id, written during rendering on the main thread.
 final class FrameCollector: @unchecked Sendable {
     static let space = "vestal-stage"

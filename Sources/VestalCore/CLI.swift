@@ -47,8 +47,7 @@ public enum CLI {
         case capabilities([String])
         /// `vestal press ...` (PressCommand).
         case press([String])
-        /// `vestal screenshot ...`: MacScreenshotCommand on macOS,
-        /// ScreenshotCommand with the GTK renderer on Linux.
+        /// `vestal screenshot ...` (ScreenshotCommand).
         case screenshot([String])
         /// `vestal gallery ...` (GalleryCommand).
         case gallery([String])

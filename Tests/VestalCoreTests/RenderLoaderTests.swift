@@ -32,7 +32,7 @@ final class RenderLoaderTests: XCTestCase {
         case "eval": return EvalCommand.run(rest, environment: environment, home: home, platform: platform, client: client, cache: cache)
         case "press": return PressCommand.run(rest, environment: environment, home: home, platform: platform, client: client)
         default: return ScreenshotCommand.run(rest, environment: environment, home: home, platform: platform, client: client,
-                                              renderer: { _ in 0 })
+                                              renderer: drawsNothing)
         }
     }
 
