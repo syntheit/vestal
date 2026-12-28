@@ -30,7 +30,7 @@ By default a mount watches whether it is on screen and moves only then. A page w
 
 `update` follows "Patches" in `docs/reference/render-model.md`: ops apply in order, a `base` that is not the last `seq` returns `false` and sends `{cmd: "snapshot"}` through `onInput`. A change of `view` animates (slide, fade or none, 250/180 ms, fade under reduced motion). Dots, the popup (scrim and card) and the transition come from the model.
 
-Input: clicks on `action` nodes send `invoke`; keys (in the key grammar) go as `key` while the mount is focused; a pointer drag or two-finger scroll swipes pages with the native thresholds and sends `page`. The static site acts on none of these unless it passes `views`, which makes arrows, tab and view keys switch locally. A `vestal subscribe` bridge would feed `update` and forward `onInput`.
+Input: clicks on `action` nodes send `invoke`; keys (in the key grammar) go as `key` while the mount is focused; a pointer drag or two-finger scroll swipes pages with the native thresholds and sends `page`. The static site acts on none of these unless it passes `views`, which makes arrows, tab and view keys switch locally. `preview.mjs` feeds `update` from a vestal's `subscribe` stream and passes `onInput` on.
 
 Screen readers: an `action` node is `role="button"`, a node with an `alt` is one `role="img"` of that name (a `group` when something in it can be clicked), and drawings and icons are hidden. A reader presses a button with its own cursor; buttons take no keyboard focus, because the keys belong to the dashboard.
 
@@ -47,6 +47,14 @@ Screen readers: an `action` node is `role="button"`, a node with an `alt` is one
 | `renderer/clock.js` | The clock faces: analog (SVG, hands turned by a driver that runs only while the mount is on screen, every face on the page from one shared timer), flip (DOM tiles folded with the Web Animations API), the ring's ticks, labels and dot. The pure arithmetic mirrors `ClockFaces.swift`. |
 | `renderer/backgrounds.js` | Shared WebGL2 context and frame loop, shader loader. |
 | `renderer/pages.js`, `patch.js`, `color.js` | Paging and swipe, patches, palette. |
+
+## Preview
+
+```sh
+node web/preview.mjs draft.json [--port 8000] [--allow-commands] [--vestal .build/debug/vestal]
+```
+
+A draft in a browser, live (Linux; installed as `vestal-preview`; what it runs and shows is in `vestal docs cli`). It starts `vestal daemon --draft` with its own runtime, cache and temporary folder, passes that instance's stream (`docs/reference/protocol.md`) to the page as server-sent events and takes the page's input as `POST`. It listens on 127.0.0.1, answers only under a random path and only to the names `127.0.0.1` and `localhost`. Pictures (`image`) draw their empty state.
 
 ## Backgrounds
 
@@ -65,10 +73,10 @@ The script (through `samples.mjs`, as the website's build does) runs `vestal ren
 ## Tests
 
 ```sh
-nix develop -c node --test web/renderer/*.test.mjs
+nix develop -c node --test web/*.test.mjs web/renderer/*.test.mjs
 ```
 
-Layout math (with a fixed-pitch fake measurer), patches, paging and swipe, drawing helpers. `conformance.test.mjs` compares the defaults and the arithmetic that exist in Swift too (clock faces, ring, moon, matrix, sparkline, swipe, sky, background values) with `Tests/VestalCoreTests/Fixtures/render/conformance.json`, which the core writes: after a change there, run `VESTAL_UPDATE_GOLDENS=1 swift test --filter ConformanceTests`, then these tests. `nix flake check` runs them too, with the site build.
+Layout math (with a fixed-pitch fake measurer), patches, paging and swipe, drawing helpers, and the preview against a stub vestal. `conformance.test.mjs` compares the defaults and the arithmetic that exist in Swift too (clock faces, ring, moon, matrix, sparkline, swipe, sky, background values) with `Tests/VestalCoreTests/Fixtures/render/conformance.json`, which the core writes: after a change there, run `VESTAL_UPDATE_GOLDENS=1 swift test --filter ConformanceTests`, then these tests. `nix flake check` runs them too, with the site build.
 
 ## Limits
 

@@ -43,7 +43,7 @@ stdenvNoCC.mkDerivation {
   doCheck = true;
   checkPhase = ''
     runHook preCheck
-    node --test web/renderer/*.test.mjs site/src/*.test.mjs
+    node --test web/*.test.mjs web/renderer/*.test.mjs site/src/*.test.mjs
     runHook postCheck
   '';
 

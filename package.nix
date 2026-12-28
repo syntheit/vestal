@@ -3,7 +3,7 @@
 #
 # darwin: $out/Applications/Vestal.app, plus $out/bin/vestal for the CLI.
 # Linux: $out/bin/vestal, the CLI, which starts the GTK 4 UI,
-# $out/libexec/vestal/vestal-ui. Its wrapper puts wpctl (WirePlumber),
+# $out/libexec/vestal/vestal-ui, and $out/bin/vestal-preview (web/preview.mjs). Its wrapper puts wpctl (WirePlumber),
 # playerctl and notify-send (libnotify) on PATH, after the caller's own, for
 # the volume, the media player and the timer's notifications. The UI's fonts
 # (Geist, Geist Mono, Phosphor) are installed in
@@ -117,6 +117,9 @@ in
       ./Resources/samples
       ./Resources/starters
       ./Resources/shaders
+      ./web/preview.mjs
+      ./web/samples.mjs
+      (lib.fileset.fileFilter (file: file.hasExt "js") ./web/renderer)
     ];
   };
 
@@ -206,6 +209,12 @@ in
         cp -r Resources/starters "$out/share/vestal/starters"
         # The background shaders (GLSL), embedded in the binary too.
         cp -r Resources/shaders "$out/share/vestal/shaders"
+        # The draft preview, which runs on the user's own node, with the two
+        # typefaces under the names that the web renderer asks for.
+        mkdir -p "$out/share/vestal/web/fonts" "$out/bin"
+        cp -r web/. "$out/share/vestal/web/"
+        cp -r Resources/fonts/geist Resources/fonts/geist-mono "$out/share/vestal/web/fonts/"
+        ln -s ../share/vestal/web/preview.mjs "$out/bin/vestal-preview"
         makeBinaryWrapper "$out/libexec/vestal/vestal" "$out/bin/vestal" \
           --suffix PATH : ${
             lib.makeBinPath [

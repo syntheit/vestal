@@ -20,7 +20,7 @@ The tests are XCTest, in `Tests/VestalCoreTests`. A test that needs an internal 
 
 - Linux: `nix develop -c swift test`, or part of it with `--filter ExprTests` or `--filter ExprTests/testName`. A test that compares with a golden file rewrites it with `VESTAL_UPDATE_GOLDENS=1`; do that on Linux, whose date texts they hold.
 - macOS: `swift test` needs Xcode; the Command Line Tools have no XCTest.
-- Web renderer and website: `node --test web/renderer/*.test.mjs site/src/*.test.mjs`. Browser checks are in [web/README.md](../../web/README.md).
+- Web renderer and website: `node --test web/*.test.mjs web/renderer/*.test.mjs site/src/*.test.mjs`. Browser checks are in [web/README.md](../../web/README.md).
 
 Every sample has such a golden, the text tree. It leaves out paddings, backgrounds, click targets and popups, so a refactor of presets or the render engine also runs `scripts/render-snapshots.sh write DIR` before the change and `scripts/render-snapshots.sh compare DIR` after it. For every page of the samples, starters, recipes, examples and frozen 0.5.0 configs that compares the whole render model, what each click and key does, and the popups they open (all but the built-in `alt+i` one).
 
@@ -86,7 +86,7 @@ Tried once on GitHub's `macos-15` runner (macOS 15.8, Apple M1 (Virtual), 3 core
 | `Sources/CGtk4`, `CSQLite`, `CWaylandCapture` | C modules: GTK headers, the system SQLite (Thunderbird caches), Wayland screen capture for the Linux blurred backdrop. |
 | `Sources/vestal` | `main.swift`, the entry point. |
 | `Sources/vestal-ui` | The GTK program, Linux only. `vestal` replaces itself with it for the dashboard and starts it to draw a screenshot, so commands do not load GTK. It has to be in the same directory. |
-| `web/renderer` | The web renderer used by the site and `web/build-gallery.mjs`, dependency-free JavaScript. |
+| `web/renderer` | The web renderer used by the site, `web/preview.mjs` and `web/build-gallery.mjs`, dependency-free JavaScript. |
 | `Resources` | Bundled fonts, Phosphor icons, background shaders, preset samples and starters. |
 | `nix` | Package checks, the Home Manager module, the site build and the generators below. |
 | `site` | The website; `node site/build.mjs` writes `site/dist`. See [site/README.md](../../site/README.md). |

@@ -29,7 +29,11 @@ in
           vestal
           pkgs.jq
         ]
-        ++ lib.optionals isDarwin [ pkgs.python3 ];
+        ++ lib.optionals isDarwin [ pkgs.python3 ]
+        ++ lib.optionals isLinux [
+          pkgs.nodejs
+          pkgs.curl
+        ];
       }
       (
         ''
@@ -147,6 +151,19 @@ in
           wait "$daemon"
           test ! -e "$XDG_RUNTIME_DIR/vestal.sock"
           grep -q 'running headless' daemon.log
+          # The draft preview runs from the package and leaves nothing behind.
+          echo '{"widgets": {"a": {"type": "text", "text": "in the browser"}}, "views": {"main": {"children": ["a"]}}}' > draft.json
+          node ${vestal}/bin/vestal-preview draft.json > preview.out &
+          preview=$!
+          for _ in $(seq 100); do grep -q ^http: preview.out && break; sleep 0.1; done
+          url=$(grep ^http: preview.out)
+          for file in page.js renderer/index.js shaders/aurora.glsl icons/Phosphor.ttf fonts/geist/Geist-Variable.ttf fonts/inter/Inter-Variable.ttf; do
+            curl -sf "$url$file" > /dev/null
+          done
+          (curl -sN --max-time 5 "$url"events || true) | grep -qm1 'in the browser'
+          kill "$preview"
+          wait "$preview"
+          test -z "$(find "$TMPDIR" -maxdepth 1 -name 'vestal-preview-*')"
         ''
         + lib.optionalString isDarwin ''
           app=${vestal}/Applications/Vestal.app
