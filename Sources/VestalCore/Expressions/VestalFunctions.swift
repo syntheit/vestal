@@ -385,7 +385,7 @@ public enum VestalFunctions {
     private static func uses12Hour(_ own: JQValue, _ context: JQEvalContext) -> Bool {
         let config = (context.userInfo[modelKey] as? RenderConfigModel)?.hour12 ?? .null
         let choice = config != .null && (own == .null || own == .string("auto")) ? config : own
-        return choice == .string("auto") ? SystemLocale.uses12Hour(locale(context)) : choice.isTruthy
+        return choice == .string("auto") ? SystemLocale.uses12Hour(locale(context)) : choice == .bool(true)
     }
 
     private static func clock(_ input: JQValue, zone id: JQValue, _ own: JQValue, _ context: JQEvalContext) throws -> JQValue {

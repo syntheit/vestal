@@ -77,8 +77,10 @@ final class ClockFormatTests: XCTestCase {
         switch node {
         case .string(let text): return [(key, text)]
         case .array(let items): return items.flatMap { strings($0, key: key) }
-        // Its two-digit hour is no 24-hour one: AM or PM is under it.
-        case .object(let members): return members["type"] == .string("flip") ? [] : members.flatMap { strings($1, key: $0) }
+        // A flip clock's hour has two digits, "05" with PM under it: only that zero is left out.
+        case .object(let members) where members["type"] == .string("flip"):
+            return [("text", String((members["text"]?.stringValue ?? "").drop { $0 == "0" }))]
+        case .object(let members): return members.flatMap { strings($1, key: $0) }
         default: return []
         }
     }
@@ -96,7 +98,7 @@ final class ClockFormatTests: XCTestCase {
                 where text != "18:24" {  // what is left on the focus timer
                     if text.range(of: #"\d:\d\d [AP]M"#, options: .regularExpression) != nil { times += 1 }
                     XCTAssertNil(text.range(of: #"(?<![\d:])(0\d|1[3-9]|2[0-3]):[0-5]\d\b(?! [AP]M)"#, options: .regularExpression), "\(sample.name) \(view): \(text)")
-                    if key == "label" || key == "labels" {
+                    if key == "label" || key == "labels" || sample.name == "forecast" {
                         XCTAssertNil(text.range(of: #"^(0\d|1[3-9]|2[0-3])$"#, options: .regularExpression), "\(sample.name) \(view): \(text)")
                     }
                 }
@@ -138,6 +140,7 @@ final class ClockFormatTests: XCTestCase {
             XCTAssertEqual(try shown("uses_12h", setting, locale: locale), .bool(auto.hasSuffix("M")), setting + locale)
             XCTAssertEqual(try shown("now | fmt_clock(\(zone); true)", setting, locale: locale), .string("12:46 PM"))
             XCTAssertEqual(try shown("now | fmt_clock(\(zone); false)", setting, locale: locale), .string("12:46"))
+            XCTAssertEqual(try shown("now | fmt_clock(\(zone); \"false\")", setting, locale: locale), .string("12:46"))
         }
         XCTAssertEqual(try shown("null | fmt_clock"), .null)
         XCTAssertEqual(try shown(#""2026-09-27T18:05:00" | to_epoch | fmt_clock(null) | length"#), .int(5))
