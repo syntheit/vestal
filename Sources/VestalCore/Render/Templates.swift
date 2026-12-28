@@ -145,6 +145,29 @@ public struct TemplateDefinition: Equatable, Sendable {
 
     public var isSource: Bool { source != nil }
 
+    /// Whether this is one of the presets that are older than templates
+    /// (`OriginalWidgets`), where a value of the wrong type counts as absent.
+    var isOriginal: Bool { builtin && OriginalWidgets.keysByType[name] != nil }
+
+    /// Whether a wrong value of `key` counts as absent.
+    func isLenient(_ key: String) -> Bool { isOriginal || takesTitle && key == "title" }
+
+    /// What is wrong with the parameter `key` of an instance at `path` that
+    /// has `value` there, or nothing. The registry checks the keys that an
+    /// original preset has always had.
+    func problem(_ key: String, _ value: AnyJSON?, _ path: String) -> ConfigWarning? {
+        guard let param = params[key], !isOriginal || key != "title" && !OriginalWidgets.keysByType[name]!.contains(key) else { return nil }
+        guard let value else {
+            guard param.required, param.defaultValue == nil else { return nil }
+            return ConfigWarning(kind: .missingKey, path: path, message: "\(name) needs \"\(key)\"; the widget is not shown", severity: .error)
+        }
+        guard var problem = param.problem(value) else { return nil }
+        problem.path = "\(path).\(key)"
+        problem.message += !isLenient(key) ? "; the widget is not shown" : key == "title" ? "; no header is drawn" : "; the default is used"
+        problem.severity = isLenient(key) ? nil : .error
+        return problem
+    }
+
     init(name: String, json: AnyJSON, builtin: Bool) {
         let object = json.objectValue ?? [:]
         self.name = name

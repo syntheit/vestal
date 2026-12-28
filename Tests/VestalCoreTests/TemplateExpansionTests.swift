@@ -156,24 +156,21 @@ final class TemplateExpansionTests: XCTestCase {
     }
 
     func testASectionOfYourOwnWithoutATitleDrawsNone() {
-        let e = expand("""
+        let text = """
             { "templates": { "section": { "override": true, "params": { "children": { "type": "widgets" } },
                                           "widget": { "type": "stack", "children": [{ "param": "children" }] } } },
               "widgets": { "s": { "type": "section", "title": "T", "children": [{ "type": "text", "text": "x" }] } } }
-            """)
-        XCTAssertEqual(e.warnings.map(\.path), ["widgets.s.title"])
-        XCTAssertEqual(widget(e, "s")["children"], .array([.object(["type": .string("text"), "text": .string("x")])]))
+            """
+        XCTAssertEqual(ConfigLoader.load(data: Data(text.utf8)).warnings.map(\.path), ["widgets.s.title"])
+        XCTAssertEqual(widget(expand(text), "s")["children"], .array([.object(["type": .string("text"), "text": .string("x")])]))
     }
 
     func testUnknownKeysWarnWithSuggestions() {
-        let e = expand("""
-            { "widgets": { "s": { "type": "section", "titel": "T" } } }
-            """)
-        let warning = e.warnings.first { $0.code == "unknown-key" }
-        XCTAssertNotNil(warning, "\(e.warnings)")
-        XCTAssertEqual(warning?.path, "widgets.s.titel")
-        XCTAssertEqual(warning?.suggestions.first, "title")
-        XCTAssertNil(warning?.severity)  // a warning
+        let text = #"{ "widgets": { "s": { "type": "section", "titel": "T" } } }"#, e = expand(text)
+        let found = ConfigLoader.load(data: Data(text.utf8)).warnings
+        XCTAssertEqual(found.map(\.path), ["widgets.s.titel"])
+        XCTAssertEqual(found.first?.suggestions.first, "title")
+        XCTAssertNil(found.first?.severity)  // a warning
         XCTAssertEqual(widget(e, "s")["type"], .string("stack"))  // still shown
     }
 
