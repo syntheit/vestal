@@ -53,7 +53,7 @@ extension SchemaRegistry {
         SchemaKey("span", .integer(minimum: 1), default: .int(1), examples: [.int(2)], computed: true,
                   "Grid columns this child takes."),
         SchemaKey("action", .any, examples: [.object(["open": .string("{{ .url }}")])],
-                  "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held. \"confirm\": \"Restart it?\" asks first."),
+                  "An action or a list of actions, run on click and on key: run, request, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held. \"confirm\": \"Restart it?\" asks first."),
         SchemaKey("key", .string, examples: [.string("g"), .string("auto")], computed: true,
                   "A key that runs action; auto takes the first free letter of keyHint."),
         SchemaKey("keyHint", .string, kind: .text, examples: [.string("{{ .name }}")],
@@ -555,6 +555,7 @@ extension SchemaRegistry {
                 "[threshold, color] pairs for a number."),
             key("colors", .map(.color), .object(["on": .string("warn")]), "State or word to color, before stateColors."),
             key("color", .color, .string("accent"), "The state's color, whatever it is."),
+            key("toggle", .boolean, .bool(true), "A click turns a light, switch, fan or input_boolean on or off; a lock or cover asks first."),
         ]),
         SchemaShape("sparkHistory", "A sparkline's own history on its source.", keys: [
             key("size", .integer(minimum: 1, maximum: HistorySpec.maxSize), default: .int(HistorySpec.defaultSize), .int(288), "Samples kept."),

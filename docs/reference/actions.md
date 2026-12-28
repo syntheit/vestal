@@ -5,6 +5,7 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 | Action | Fields | What happens | Hides the dashboard |
 |---|---|---|---|
 | `run` | The value **is** the argv, a list of text: `{"run": ["gh", "pr", "view", "--web", "{{ .url }}"]}`. Siblings: `timeout` (`"30s"`), `env` (object of text), `optimistic` (expr), `refreshAfter` | Runs the program without a shell, in the background, and kills it if it is still running after `timeout` (30 seconds by default). To start a program that stays open, let a shell put it in the background: `["sh", "-c", "kitty &"]`. A leading `~/` expands. When the program exits, the widget's source is fetched again (`refreshAfter`: `false`, a name, or a list of names instead). `optimistic` computes data that replaces the source's at once, until its next fetch: `. + {exists: (.exists \| not)}`. | no |
+| `request` | text: an `http` or `https` address. Siblings: `method` (`POST` by default, or `PUT`, `PATCH`, `DELETE`, `GET`), `headers` (object of text), `body` (text, or JSON sent as `application/json`), `timeout`, `optimistic`, `refreshAfter` | Sends an HTTP request, the way to switch a light or call any web service (below). `headers` and `body` can hold `{{ $secrets.<name> }}`. `timeout`, `optimistic` and `refreshAfter` are those of `run`. An answer other than 2xx is a failure; what a good one says is ignored. | no |
 | `open` | text: a URL or a path | `open` on macOS, `xdg-open` on Linux, with no time limit. When vestal runs as a systemd service, the program gets a scope of its own, so it stays open when vestal stops. A target written with a `{{ }}` hole may carry fetched data, so it opens only `http:`, `https:` and `mailto:` links (lowercase, no spaces); anything else is refused with an error. A literal target is not restricted. | yes |
 | `copy` | text | Puts the text on the clipboard (the UI does it). | no |
 | `refresh` | a source name, a list of names, `"*"` (all), or `true` (the widget's source) | Fetches now. | no |
@@ -35,6 +36,40 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
   "views": { "main": { "children": ["tasks"] } }
 }
 ```
+
+A `request` that finishes a task by its id, with a token from `secrets`:
+
+```json
+{
+  "version": 1,
+  "secrets": { "tasks": { "file": "~/.config/vestal/secrets/tasks.token" } },
+  "sources": {
+    "tasks": { "type": "http", "url": "https://tasks.example.com/api/open", "headers": { "Authorization": "Bearer {{ $secrets.tasks }}" } }
+  },
+  "widgets": {
+    "tasks": {
+      "type": "list", "source": "tasks", "items": ".", "rowId": ".id",
+      "row": {
+        "type": "text", "text": "{{ .title }}",
+        "action": {
+          "request": "https://tasks.example.com/api/tasks/{{ .id }}/close",
+          "headers": { "Authorization": "Bearer {{ $secrets.tasks }}" },
+          "body": { "closedFrom": "vestal" },
+          "optimistic": "$data | map(select(.id != $item.id))"
+        }
+      }
+    }
+  },
+  "views": { "main": { "children": ["tasks"] } }
+}
+```
+
+- Where it goes is the config's own text, so that data can't send a token elsewhere. Write out the scheme, host and port. In a template they can come from a parameter: `"{{ $url }}/api"`, when `url` has a value written in the config. A parameter whose value has a `{{ }}` hole or an `{"expr"}`, `vars`, a function, a row or the values a popup gets at a click don't count: `check-config` reports `request-origin`, and nothing is sent. Neither may the address have a user name in it.
+- A hole after that stays in its place: its value is escaped, `/` included, so `../x` is one segment of the path. A value that is empty or `..` there stops the request.
+- A redirect is followed only on the same scheme, host and port.
+- Each hole is evaluated once, when clicked: data that holds `{{ $secrets.x }}` is sent as that text. A hole with `$secrets` or `$env` can't read data too; put the data in a hole beside it. A hole that fails stops the request.
+- A hole gives text: `"level": "{{ .n }}"` sends `"5"`. For a number write the body as text, `"body": "{\"level\": {{ .n | tojson }}}"`, with a `Content-Type` header. `tojson` keeps the value a single one: without it, data could add members of its own to the body. An `{"expr"}` in `headers` or `body` is not computed.
+- No secret is shown: `check-config --commands` lists the host and the names of the secrets it gets, `press --dry-run` and a `confirm` show the holes as written.
 
 Every action also takes `hide` (a boolean) to override that default: `{"open": "…", "hide": false}`. Use a list for several effects:
 
@@ -77,7 +112,7 @@ A `run` that toggles something and shows it at once (the privacy toggle of the `
 }
 ```
 
-An action that fails says why in a line at the top of the view, in `diagnostics` and in the log. The line goes when the dashboard hides, or when an action of a later click or key succeeds. One that fails after the dashboard has hidden, such as a link that would not open, is there the next time it shows. Only `run`, `open` and `toggleTodo` say whether they worked.
+An action that fails says why in a line at the top of the view, in `diagnostics` and in the log. The line goes when the dashboard hides, or when an action of a later click or key succeeds. One that fails after the dashboard has hidden, such as a link that would not open, is there the next time it shows. Only `run`, `request`, `open` and `toggleTodo` say whether they worked.
 
 A key that is held down runs its action once. Only moving through the pages, `view` and the volume steps of `audio` go on. `"repeat": true` makes any action go on, and `"repeat": false` stops one that would:
 
@@ -91,4 +126,4 @@ A key that is held down runs its action once. Only moving through the pages, `vi
 }
 ```
 
-Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and questions, and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).
+Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and questions, and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses that its links open and its `request` actions ask (`vestal docs cli`).

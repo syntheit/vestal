@@ -297,7 +297,7 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         if history?.isEmpty == true { history = nil }
         maxAge    = c.lenient(String.self, .maxAge)
         cache     = c.lenient(Bool.self, .cache) ?? (canonical != "timer")
-        method    = c.lenient(String.self, .method).map { $0.uppercased() } ?? "GET"
+        method    = c.lenient(String.self, .method).map { $0.uppercased() }.flatMap { Self.methods.contains($0) ? $0 : nil } ?? "GET"
         headers   = c.lenient([String: String].self, .headers)
         body      = c.lenient(AnyJSON.self, .body)
         path      = c.lenient(String.self, .path)

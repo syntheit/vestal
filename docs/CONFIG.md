@@ -200,7 +200,7 @@ What an expression sees:
 | `$tz`, `$os` | The local IANA time zone, and `"macos"` or `"linux"`. |
 | `now` | The time in epoch seconds. Using it makes the widget update every second while the dashboard is shown. |
 
-These names are reserved: a template parameter or a `vars` entry can't use them. `$secrets` and `$env` exist only in source definitions (see [sources](#sources)), so a secret can't end up on screen.
+These names are reserved: a template parameter or a `vars` entry can't use them. `$secrets` and `$env` exist only in source definitions (see [sources](#sources)) and in the `headers` and `body` of a [`request`](#actions), so a secret can't end up on screen.
 
 The functions vestal adds to jq (`fmt_fixed`, `fmt_bytes`, `fmt_relative`, `fmt_time`, `step`, `color_mix`, `to_epoch`, `find`, `pct`, …) are listed with examples by `vestal docs functions`. Numbers are formatted the American way (`5.19`, `1,234,567` where a function groups digits) whatever the system locale. The jq subset itself is in [docs/dev/expression-engine.md](dev/expression-engine.md).
 
@@ -653,6 +653,7 @@ A key is written like `hotkey`: `"h"`, `"2"`, `"tab"`, `"shift+tab"`, `"space"`,
 | Action | Fields | What happens | Hides the dashboard |
 |---|---|---|---|
 | `run` | a list of text: the argv. `timeout` (`"30s"`), `env`, `optimistic` (expr), `refreshAfter` (true, false, or source names) | Runs the program without a shell, off the main thread (`~` expands as for `command` sources), and kills it after `timeout`. `optimistic` gives the widget's source new data at once, until the next fetch, such as `. + {exists: (.exists \| not)}`. When the program exits, the widget's source is fetched again (`refreshAfter: true`, the default), or the named sources are. | no |
+| `request` | text: an http(s) address. `method` (`POST`), `headers`, `body`, `timeout`, `optimistic`, `refreshAfter` | Sends an HTTP request; `headers` and `body` can hold `{{ $secrets.<name> }}`. Its scheme, host and port have to be written in the config. See `vestal docs actions`. | no |
 | `open` | text: a URL or path | `open` on macOS, `xdg-open` on Linux. A target written with a `{{ }}` hole may carry fetched data, so it opens only `http:`, `https:` and `mailto:` links (lowercase, no spaces); anything else is refused with an error. A literal target is not restricted. | yes |
 | `copy` | text | Put on the clipboard (by the UI). | no |
 | `refresh` | a source name, a list, `"*"`, or `true` (the widget's source) | Fetch now. | no |

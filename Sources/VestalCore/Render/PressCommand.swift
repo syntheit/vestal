@@ -93,6 +93,11 @@ public enum PressCommand {
         return Output(status: 0, stdout: lines.joined(separator: "\n") + "\n", stderr: notes)
     }
 
+    private static func after(_ refreshAfter: [String], _ optimistic: JQValue?, _ source: String?) -> String {
+        (optimistic == nil ? "" : source.map { ", optimistic update of \($0)" } ?? "")
+            + (refreshAfter.isEmpty ? "" : ", then refresh \(refreshAfter.joined(separator: ", "))")
+    }
+
     /// One effect in words.
     static func describe(_ effect: RenderActionEffect, session: RenderSession, popupBefore: Bool) -> String {
         switch effect {
@@ -100,9 +105,10 @@ public enum PressCommand {
             var text = "run \(AnyJSON.array(argv.map(AnyJSON.string)).canonicalText())"
             if !env.isEmpty { text += " with env \(env.keys.sorted().joined(separator: ", "))" }
             text += ", timeout \(Int(min(timeout ?? RenderActionRunner.defaultTimeout, 1e9)))s"
-            if optimistic != nil, let source { text += ", optimistic update of \(source)" }
-            if !refreshAfter.isEmpty { text += ", then refresh \(refreshAfter.joined(separator: ", "))" }
-            return text
+            return text + after(refreshAfter, optimistic, source)
+        case .request(let request, let refreshAfter, let optimistic, let source):
+            return "request \(request.summary), timeout \(Int(min(request.source.timeoutSeconds, 1e9)))s" + after(refreshAfter, optimistic, source)
+        case .requestRefused(let reason): return "refuse to send a request (\(reason))"
         case .open(let target): return "open \(target)"
         case .openRefused(let target): return "refuse to open \(target) (data-derived, not http, https or mailto)"
         case .copy(let text): return "copy \(AnyJSON.string(text).canonicalText())"

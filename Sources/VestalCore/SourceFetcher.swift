@@ -312,14 +312,16 @@ public struct LiveFetcher: SourceFetcher {
     /// One HTTP request with `source`'s method, headers, body and timeout.
     /// Returns the body (at most `maxBytes`) and the response.
     /// `authorization`, when given, is sent as the Authorization header
-    /// before the source's own `headers`, which can override it.
-    static func download(_ url: URL, source: SourceConfig, authorization: String? = nil) async throws -> (Data, HTTPURLResponse?) {
+    /// before the source's own `headers`, which can override it. `refusing` is
+    /// `URLSession.vestalData`'s.
+    static func download(_ url: URL, source: SourceConfig, authorization: String? = nil,
+                         refusing: (@Sendable (URL) async -> Bool)? = nil) async throws -> (Data, HTTPURLResponse?) {
         var request = URLRequest(url: url, timeoutInterval: source.timeoutSeconds)
         // wttr.in rejects an empty User-Agent. A stable one also helps with
         // upstream rate limits.
         request.setValue("vestal/\(BuildInfo.version)", forHTTPHeaderField: "User-Agent")
-        request.httpMethod = source.method == "POST" ? "POST" : "GET"
-        if source.method == "POST", let body = source.body {
+        request.httpMethod = source.method
+        if source.method != "GET", let body = source.body {
             if case .string(let text) = body {
                 request.httpBody = Data(text.utf8)
             } else {
@@ -329,13 +331,15 @@ public struct LiveFetcher: SourceFetcher {
         }
         if let authorization { request.setValue(authorization, forHTTPHeaderField: "Authorization") }
         for (name, value) in source.headers ?? [:] { request.setValue(value, forHTTPHeaderField: name) }
-        let (data, response) = try await URLSession.vestalData(for: request, limit: maxBytes)
+        let (data, response) = try await URLSession.vestalData(for: request, limit: maxBytes, refusing: refusing)
         return (data, response as? HTTPURLResponse)
     }
 
     static func httpURL(_ text: String?) -> URL? {
         guard let text, ConfigValidator.isHTTPURL(text) else { return nil }
-        return URL(string: text)
+        // Foundation on Linux doesn't fetch from "HTTP://".
+        let scheme = text.prefix { $0 != ":" }
+        return URL(string: scheme.lowercased() + text.dropFirst(scheme.count))
     }
 
     // MARK: Command
@@ -741,12 +745,10 @@ public enum RedirectPolicy {
     /// (credentials, tokens, cookies) is removed from `new`, and a `new` that
     /// isn't a GET is refused: its body may hold a token too.
     public static func follow(from old: URLRequest, to new: URLRequest) -> URLRequest? {
-        guard let a = old.url, let b = new.url,
-              let from = a.scheme?.lowercased(), let to = b.scheme?.lowercased(),
-              to == "http" || to == "https", let toHost = b.host?.lowercased() else { return nil }
-        if from == "https" && to == "http" { return nil }
-        func port(_ url: URL, _ scheme: String) -> Int { url.port ?? (scheme == "https" ? 443 : 80) }
-        if from == to, a.host?.lowercased() == toHost, port(a, from) == port(b, to) { return new }
+        guard let a = old.url, let b = new.url, let to = b.scheme?.lowercased(),
+              to == "http" || to == "https", b.host != nil else { return nil }
+        if a.scheme?.lowercased() == "https" && to == "http" { return nil }
+        if isSameOrigin(a, b) { return new }
         guard (new.httpMethod ?? "GET") == "GET" else { return nil }
         var stripped = new
         let carried = Set((old.allHTTPHeaderFields ?? [:]).keys.map { $0.lowercased() } + ["authorization", "cookie", "proxy-authorization"])
@@ -754,6 +756,12 @@ public enum RedirectPolicy {
             stripped.setValue(nil, forHTTPHeaderField: name)
         }
         return stripped
+    }
+
+    /// Whether two web addresses have the same scheme, host and port.
+    static func isSameOrigin(_ a: URL, _ b: URL) -> Bool {
+        func port(_ url: URL) -> Int { url.port ?? (url.scheme?.lowercased() == "https" ? 443 : 80) }
+        return a.scheme?.lowercased() == b.scheme?.lowercased() && a.host?.lowercased() == b.host?.lowercased() && port(a) == port(b)
     }
 }
 

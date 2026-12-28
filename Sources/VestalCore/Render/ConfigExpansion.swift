@@ -29,6 +29,8 @@ public struct ExpandedConfig: Equatable, Sendable {
     var inlineSourcePaths: [String: String] = [:]
     /// The source template each inline source was written with, if any.
     var inlineSourceTemplates: [String: String] = [:]
+    /// The secrets that `request` actions name.
+    var requestSecrets: Set<String> = []
     /// `legacy` info diagnostics: each coupling the adapter applied.
     public var notes: [ConfigWarning]
     /// The view names the user's own layers (the file and its platform block)
@@ -102,7 +104,7 @@ public enum ConfigExpansion {
         let warnings = expander.warnings + ignored.sorted().map {
             ConfigWarning(kind: .unknownKey, path: $0, message: "only vestal sets this key; it is ignored")
         }
-        for key in Expander.sourceRoots { top[key] = top[key].map { expander.nameSources($0, path: key) } }
+        for key in Expander.sourceRoots { top[key] = top[key].map { expander.nameSources($0, path: key, parameters: [:]) } }
 
         // What the popups will read has to be known before they open.
         var drawn = [top["widgets"], top["views"]].compactMap { $0 }
@@ -116,16 +118,18 @@ public enum ConfigExpansion {
                 let popup = popup(widget, path: path, registry: registry, widgets: expander.raw) { _, _ in ComputedValue.unknown }
                 drawn.append(popup.widget)
                 next += popup.expander.popups
-                expander.addSources(of: popup.expander)
+                expander.addFindings(of: popup.expander)
             }
         }
         var sources = top["sources"]?.objectValue ?? [:]
         sources.merge(expander.inlineSources) { named, _ in named }
         registerSparklineHistories(drawn, in: &sources)
         if !sources.isEmpty { top["sources"] = .object(sources) }
-        var expanded = ExpandedConfig(tree: .object(top), registry: registry, warnings: warnings, notes: notes + expander.notes)
+        var expanded = ExpandedConfig(tree: .object(top), registry: registry, warnings: warnings + expander.requestProblems,
+                                      notes: notes + expander.notes)
         expanded.inlineSourcePaths = expander.sourcePaths
         expanded.inlineSourceTemplates = expander.sourceTemplates
+        expanded.requestSecrets = expander.requestSecrets
         return expanded
     }
 
@@ -197,7 +201,7 @@ public enum ConfigExpansion {
         }
         var expander = Expander(registry: registry, raw: widgets)
         let expanded = expander.widget(.object(members), path: path, depth: 0, chain: [])
-        return (expander.nameSources(expanded, path: path, inPopup: true), expander)
+        return (expander.nameSources(expanded, path: path, inPopup: true, parameters: [:]), expander)
     }
 
     /// The history name a sparkline's `value` + `history` records under.
@@ -236,6 +240,31 @@ public enum ConfigExpansion {
     }
 
     // MARK: Load-time text with template parameters
+
+    /// The data parameters that an expression below `widget` sees, inside
+    /// others that give it `outer`. One that a `vars` hides is not there.
+    static func parameters(below widget: [String: AnyJSON], in outer: [String: AnyJSON]) -> [String: AnyJSON] {
+        var parameters = outer
+        if let own = widget["$params"]?.objectValue {
+            parameters.merge(own) { _, new in new }
+            parameters["params"] = own["params"] ?? .object(own)
+        }
+        for name in (widget["vars"]?.objectValue ?? [:]).keys { parameters[name] = nil }
+        return parameters
+    }
+
+    /// The value of a hole that only names a parameter, where the config's own
+    /// text settles it.
+    static func parameter(_ expression: String, in parameters: [String: AnyJSON]) -> AnyJSON? {
+        // Where a `vars` hides `$params`, or a name an expression always has.
+        guard expression.range(of: #"^\$(params\.)?[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil,
+              let all = parameters["params"] else { return nil }
+        let path = expression.dropFirst().split(separator: ".").map(String.init)
+        let isReserved = ExprEnvironment.reservedVariables.union(["ENV", "__loc__"]).contains(path[0])
+        guard let value = path.count == 2 ? all.objectValue?[path[1]] : isReserved ? nil : parameters[path[0]],
+              !ComputedValue.isIn(value), !ComputedValue.isExpression(value) else { return nil }
+        return value
+    }
 
     /// Parameter holes run while a config loads, on the main actor during a
     /// reload: a budget far under a frame.
@@ -339,6 +368,10 @@ struct Expander {
     /// The path of each inline source and remote host, where it was met first.
     private(set) var sourcePaths: [String: String] = [:]
     private(set) var sourceTemplates: [String: String] = [:]
+    /// The `request` actions that can't be sent, and the secrets that the
+    /// others name.
+    private(set) var requestProblems: [ConfigWarning] = []
+    private(set) var requestSecrets: Set<String> = []
     /// The definitions of these sources by name; apart, those found only
     /// in popups and without a `when`.
     private var namedSources: [String: AnyJSON] = [:]
@@ -366,13 +399,28 @@ struct Expander {
 
     /// `value` with a name in place of every inline source in it, those of
     /// popups included. A definition that isn't usable stays where it is,
-    /// unless the user has `written` it: then its error is shown.
-    mutating func nameSources(_ value: AnyJSON, path: String, written: Bool = false, inPopup: Bool = false) -> AnyJSON {
+    /// unless the user has `written` it: then its error is shown. With
+    /// `parameters`, those in scope once the templates are expanded, it also
+    /// settles where each `request` goes: a popup's when it opens.
+    mutating func nameSources(_ value: AnyJSON, path: String, written: Bool = false, inPopup: Bool = false,
+                              parameters: [String: AnyJSON]? = nil, isAction: Bool = false) -> AnyJSON {
         switch value {
         case .object(var members):
             guard ComputedValue.value(of: value) == nil else { return value }
             members["$path"] = nil
-            for key in members.keys.sorted() {
+            let parameters = parameters.map { ConfigExpansion.parameters(below: members, in: $0) }
+            if isAction, let parameters, let request = members["request"], request != .null {
+                if let settled = request.stringValue.flatMap({ RequestAction.settled($0, parameters: parameters) }) {
+                    members["request"] = .string(settled)
+                    requestSecrets.formUnion(LoadTimeText.names(of: "secrets", in: RequestAction.written(members)))
+                // (The validator checks the `url` of a homeAssistant with a toggle.)
+                } else if request != .string(DefaultPresets.homeAssistantAddress) {
+                    requestProblems.append(ConfigWarning(kind: .invalidValue, path: "\(path).request", message: RequestAction.needsOrigin,
+                                                         code: "request-origin", severity: .error))
+                }
+            }
+            let holdsActions = path == "keys" || path.hasPrefix("views.") && path.hasSuffix(".keys")
+            for key in members.keys.sorted() where !(isAction && ["headers", "body"].contains(key)) {
                 let member = members[key]!, memberPath = "\(path).\(key)"
                 if key == "source", member.objectValue?["type"]?.stringValue != nil {
                     let (definition, template) = source(member, path: memberPath, depth: 0).removing("$template")
@@ -388,20 +436,25 @@ struct Expander {
                     }
                 } else {
                     let isPopup = key == "popup" && member.objectValue != nil
-                    members[key] = nameSources(member, path: memberPath, written: written, inPopup: inPopup || isPopup)
+                    members[key] = nameSources(member, path: memberPath, written: written, inPopup: inPopup || isPopup,
+                                               parameters: isPopup || key == "$params" ? nil : parameters,
+                                               isAction: holdsActions || key == "action" || key == "rowAction")
                     if isPopup { popups.append((members[key]!, memberPath)) }
                     if key == "$params" { members[key] = ComputedValue.raw(members[key]!) }
                 }
             }
             return .object(members)
         case .array(let items):
-            return .array(items.enumerated().map { nameSources($1, path: "\(path)[\($0)]", written: written, inPopup: inPopup) })
+            return .array(items.enumerated().map { nameSources($1, path: "\(path)[\($0)]", written: written, inPopup: inPopup,
+                                                                 parameters: parameters, isAction: isAction) })
         default:
             return value
         }
     }
 
-    mutating func addSources(of other: Expander) {
+    mutating func addFindings(of other: Expander) {
+        requestProblems += other.requestProblems
+        requestSecrets.formUnion(other.requestSecrets)
         namedSources.merge(other.namedSources) { own, _ in own }
         popupSources.merge(other.popupSources) { own, _ in own }
         sourcePaths.merge(other.sourcePaths) { own, _ in own }

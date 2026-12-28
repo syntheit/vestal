@@ -247,8 +247,8 @@ extension DefaultPresets {
       "homeAssistant": {
         "description": "A grid of Home Assistant entities as tiles: icon, label, state with unit, a second line, colored by state or thresholds",
         "params": {
-          "entities": { "type": "array", "required": true, "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color}]" },
-          "url": { "type": "string", "default": "http://homeassistant.local:8123", "description": "Home Assistant's base URL" },
+          "entities": { "type": "array", "required": true, "description": "[{id, label, icon, attribute, attributeUnit, attributeLabel, since, precision, unit, thresholds, colors, color, toggle}]" },
+          "url": { "type": "string", "default": "http://homeassistant.local:8123", "description": "Home Assistant's base URL, also for toggle" },
           "refresh": { "type": "duration", "default": "30s" },
           "columns": { "type": "integer", "default": 3 },
           "stateColors": { "type": "object", "default": { "on": "warn", "open": "warn", "unlocked": "warn", "locked": "good", "closed": "good", "connected": "good", "disconnected": "bad", "home": "good", "playing": "accent", "heat": "orange", "cool": "cyan", "unavailable": "dim", "unknown": "dim" }, "description": "Word (as shown, in lower case) or state to color, for entities without numbers" }
@@ -259,9 +259,12 @@ extension DefaultPresets {
           "items": "$entities | map(if type == \"object\" then . else { id: . } end)",
           "rowId": ".id",
           "row": {
-            "type": "stack", "gap": 3, "padding": 10, "radius": 8, "background": "text@0.04", "width": "fill",
+            "type": "switch",
+            "on": "if $service == null then null elif $domain == \"lock\" or $domain == \"cover\" then \"ask\" else \"act\" end",
             "vars": {
               "e": "$data[.id]",
+              "domain": ".id | split(\".\")[0]",
+              "service": "if .toggle != true then null else {lock: {locked: \"unlock\", unlocked: \"lock\"}, cover: {closed: \"open_cover\", open: \"close_cover\"}}[$domain] // (if $domain | IN(\"light\", \"switch\", \"fan\", \"input_boolean\") then {off: \"turn_on\", on: \"turn_off\"} else {} end) | .[$e.state // \"\"] end",
               "thr": ".thresholds",
               "num": "try ($data[.id].state | tonumber) catch null",
               "prec": ".precision // 1",
@@ -273,14 +276,12 @@ extension DefaultPresets {
               "icon": ".icon // ({temperature: \"thermometer\", humidity: \"drop\", power: \"lightning\", energy: \"lightning\", battery: \"battery-medium\", door: \"door\", garage_door: \"garage\", window: \"door\", motion: \"person-simple-walk\", lock: \"lock\", illuminance: \"sun\", wind_speed: \"wind\", water: \"drop\"}[$e.attributes.device_class // \"\"]) // ({sensor: \"gauge\", light: \"lightbulb\", lock: \"lock\", switch: \"plug\", fan: \"fan\", climate: \"thermometer\", cover: \"garage\", media_player: \"play\", sun: \"sun\", person: \"house\", weather: \"sun\", camera: \"video-camera\", binary_sensor: \"shield-check\", alarm_control_panel: \"shield-check\", automation: \"toggle-left\", input_boolean: \"toggle-left\"}[.id | split(\".\")[0]]) // \"house\"",
               "second": "if .attribute != null then ($e.attributes[.attribute] as $v | if $v == null then null else ((if ($v | type) == \"number\" then (($v * 10 | round) / 10) else $v end | tostring) + (.attributeUnit // \"\") + (if .attributeLabel then \" \" + .attributeLabel else \"\" end)) end) elif .since and $e.lastChanged != null then ((now - $e.lastChanged) / 86400) as $days | \"since \" + ($e.lastChanged | fmt_time(if $days < 1 then \"HH:mm\" elif $days < 6 then \"EEE HH:mm\" else \"d MMM\" end)) else null end"
             },
-            "children": [
-              { "type": "row", "gap": 6, "children": [
-                { "type": "icon", "name": { "expr": "$icon" }, "size": 11, "color": { "expr": "if $tint == \"text\" then \"subtle\" else $tint end" } },
-                { "type": "text", "text": "{{ .label // $e.attributes.friendly_name // .id }}", "lines": 1, "style": { "size": 11, "color": "subtle" } }
-              ] },
-              { "type": "text", "text": "{{ $shown }}", "lines": 1, "style": { "size": 17, "color": { "expr": "$tint" } } },
-              { "type": "text", "text": "{{ $second }}", "when": "$second != null", "lines": 1, "style": { "size": "sm", "color": "dim" } }
-            ]
+            "cases": {
+              "act": { \#(homeAssistantTile), "action": { \#(homeAssistantRequest) } },
+              "ask": { \#(homeAssistantTile), "action": { \#(homeAssistantRequest),
+                "confirm": "{{ {lock: \"Lock\", unlock: \"Unlock\", open_cover: \"Open\", close_cover: \"Close\"}[$service] }} {{ .label // $e.attributes.friendly_name // .id }}?" } }
+            },
+            "default": { \#(homeAssistantTile) }
           }
         }
       },
@@ -324,6 +325,28 @@ extension DefaultPresets {
         }
       }
     }
+    """#
+
+    static let homeAssistantAddress = "{{ $url }}/api/services/{{ $domain }}/{{ $service }}"
+
+    /// The members of an entity's tile, and those of the action that turns it
+    /// on or off.
+    private static let homeAssistantTile = #"""
+    "type": "stack", "gap": 3, "padding": 10, "radius": 8, "background": "text@0.04", "width": "fill",
+    "children": [
+      { "type": "row", "gap": 6, "children": [
+        { "type": "icon", "name": { "expr": "$icon" }, "size": 11, "color": { "expr": "if $tint == \"text\" then \"subtle\" else $tint end" } },
+        { "type": "text", "text": "{{ .label // $e.attributes.friendly_name // .id }}", "lines": 1, "style": { "size": 11, "color": "subtle" } }
+      ] },
+      { "type": "text", "text": "{{ $shown }}", "lines": 1, "style": { "size": 17, "color": { "expr": "$tint" } } },
+      { "type": "text", "text": "{{ $second }}", "when": "$second != null", "lines": 1, "style": { "size": "sm", "color": "dim" } }
+    ]
+    """#
+    private static let homeAssistantRequest = #"""
+    "request": "\#(homeAssistantAddress)",
+    "headers": { "Authorization": "Bearer {{ $secrets.homeAssistant }}" },
+    "body": { "entity_id": "{{ .id }}" },
+    "optimistic": "$data + {($item.id): ($data[$item.id] + {state: {turn_on: \"on\", turn_off: \"off\", lock: \"locking\", unlock: \"unlocking\", open_cover: \"opening\", close_cover: \"closing\"}[$service]})}"
     """#
 
     /// `feedsJSON` as a tree.

@@ -191,6 +191,11 @@ public final class AppRuntime {
         secrets.scrub(text)
     }
 
+    /// Sends a `request` action, with the secrets it names. The error holds none.
+    func send(_ request: RequestAction) async throws {
+        _ = try await secrets.send(request.source) { try await LiveFetcher.send($0) }
+    }
+
     /// Makes `view`'s widgets the readers (the dashboard switched views):
     /// its visible-only sources become due (stale ones fetch at once while
     /// shown), the previous view's no longer do. Sources keep their data.

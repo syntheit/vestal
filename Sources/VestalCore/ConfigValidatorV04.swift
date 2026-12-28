@@ -468,6 +468,17 @@ struct V04Checker: ConfigFindings {
                     code: "unknown-source", severity: .error)
             }
         }
+        if template.builtin, template.name == "homeAssistant",
+           w["entities"]?.arrayValue?.contains(where: { $0.objectValue?["toggle"] == .bool(true) }) == true {
+            if w["source"] != nil { undefinedSecret("homeAssistant", path: path) }
+            if let url = w["url"]?.stringValue {
+                if RequestAction.originEnd(url) == nil || TextTemplate.hasHoles(url) {
+                    add(.invalidValue, "\(path).url", RequestAction.needsOrigin, code: "request-origin", severity: .error)
+                }
+            } else if !isAbsent(w["source"]), isAbsent(w["url"]) {
+                add(.missingKey, path, "toggle sends to \"url\", not to where \"source\" reads: give the widget the same \"url\"", severity: .error)
+            }
+        }
         for key in SchemaRegistry.shape("style").keys where WidgetTypes.styleShorthands.contains(key.name) && template.params[key.name] == nil {
             field(w[key.name], key, path: "\(path).\(key.name)", scope: outer, inTemplate: inTemplate)
         }
@@ -622,8 +633,8 @@ struct V04Checker: ConfigFindings {
 
     // MARK: Actions
 
-    static let actionKeys = ["run", "open", "copy", "refresh", "view", "popup", "close", "media", "audio", "timer", "toggleTodo", "hide"]
-    private static let actionSiblings = ["timeout", "env", "optimistic", "refreshAfter", "width", "source", "repeat", "line",
+    static let actionKeys = ["run", "request", "open", "copy", "refresh", "view", "popup", "close", "media", "audio", "timer", "toggleTodo", "hide"]
+    private static let actionSiblings = ["timeout", "env", "method", "headers", "body", "optimistic", "refreshAfter", "width", "source", "repeat", "line",
                                           "match", "hash", "confirm"]
 
     mutating func action(_ value: AnyJSON, path: String, scope: Scope, inTemplate: Bool = false) {
@@ -649,7 +660,8 @@ struct V04Checker: ConfigFindings {
                 add(.wrongType, "\(path).run", "expected the program and its arguments as a non-empty list of text, e.g. [\"playerctl\", \"next\"]",
                     severity: .error, expected: "array", found: run.jsonTypeName)
             }
-            for key in ["open", "copy", "view", "toggleTodo", "match", "hash", "confirm"] {
+            // The expansion checks where a `request` goes.
+            for key in ["request", "open", "copy", "view", "toggleTodo", "match", "hash", "confirm"] {
                 text(members[key], path: "\(path).\(key)", scope: scope)
             }
             actionTargets(members, path: path, inTemplate: inTemplate)
@@ -659,6 +671,12 @@ struct V04Checker: ConfigFindings {
             }
             if case .object(let env)? = members["env"] {
                 for name in env.keys.sorted() { text(env[name], path: "\(path).env.\(name)", scope: scope) }
+            }
+            for field in ["headers", "body"] {
+                if let member = members[field], ComputedValue.hasExpression(member) {
+                    add(.invalidValue, "\(path).\(field)", "{\"expr\"} is not computed here, it is sent as written: use a {{ }} hole in a text")
+                }
+                loadTimeText(members[field], path: "\(path).\(field)", scope: scope.adding(Self.loadTimeScope.variables))
             }
             expr(members["optimistic"], path: "\(path).optimistic", scope: scope)
             if case .object(let popup)? = members["popup"] {
@@ -690,6 +708,7 @@ struct V04Checker: ConfigFindings {
     /// What an action names: as written, since only text fields are evaluated.
     private mutating func actionTargets(_ members: [String: AnyJSON], path: String, inTemplate: Bool) {
         let types: [String: SchemaType] = [
+            "request": .string, "method": .oneOf(RequestAction.methods),
             "open": .string, "copy": .string, "view": .string, "toggleTodo": .string, "confirm": .string, "source": .sourceName,
             "refresh": .listOrOne(.sourceName), "refreshAfter": .listOrOne(.sourceName),
             "media": .oneOf(["playPause", "next", "previous"]), "audio": .oneOf(["toggleMute", "volumeUp", "volumeDown"]),
@@ -942,13 +961,19 @@ struct V04Checker: ConfigFindings {
         case .success(let compiled):
             guard checkVariables else { return }
             let known = scope.all
-            if known.contains("secrets") { loadTimeNames(compiled, path: path) }
+            if known.contains("secrets") {
+                loadTimeNames(compiled, path: path)
+                let used = compiled.references.variableNames, isLoadTime = !used.isDisjoint(with: ["secrets", "env"])
+                if known.contains("data"), isLoadTime, !used.isSubset(of: ["secrets", "env"]) {
+                    add(.invalidValue, path, "\"{{ \(source) }}\" reads data too: write that in a hole of its own", severity: .error)
+                }
+            }
             for use in compiled.references.variables where !known.contains(use.name) {
                 let message: String
                 if Self.rowVariables.contains(use.name) {
                     message = "$\(use.name) is only bound inside a list or table row"
                 } else if use.name == "secrets" || use.name == "env" {
-                    message = "$\(use.name) is only in scope in source definitions"
+                    message = "$\(use.name) is only in scope in source definitions, and in the headers and the body of a request"
                 } else {
                     message = "unknown variable '$\(use.name)'"
                 }

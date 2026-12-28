@@ -239,13 +239,9 @@ public struct ConfigReach {
         }
         /// `text` and the rest of a request to it.
         func request(_ text: String, _ field: String) {
-            var address = Address(text)
             let sent = SourceConfig(type: "http", url: text, method: source.method, headers: source.headers,
-                                    body: source.method == "POST" ? source.body : nil)
-            address.secrets = LoadTimeText.names(of: "secrets", in: sent).sorted()
-            address.environment = LoadTimeText.names(of: "env", in: sent)
-                .union(address.secrets.compactMap { config.secrets[$0]?.env }).sorted()
-            add(.address(address), at: at(field), owner, when)
+                                    body: source.method == "GET" ? nil : source.body)
+            add(.address(address(sent)), at: at(field), owner, when)
         }
         switch source.type {
         case "http":
@@ -270,6 +266,15 @@ public struct ConfigReach {
         default:
             break
         }
+    }
+
+    /// The address of `sent`, and the secrets that go there.
+    private func address(_ sent: SourceConfig) -> Address {
+        var address = Address(sent.url ?? "")
+        address.secrets = LoadTimeText.names(of: "secrets", in: sent).sorted()
+        address.environment = LoadTimeText.names(of: "env", in: sent)
+            .union(address.secrets.compactMap { config.secrets[$0]?.env }).sorted()
+        return address
     }
 
     /// Whether an `ics` entry, a picture or a link names a file. A hole may
@@ -310,7 +315,7 @@ public struct ConfigReach {
             if let file = secret.file { add(.file(file), at: ["secrets", name, "file"], "secret \"\(name)\"", ", when the config loads") }
             if let argv = secret.command, !argv.isEmpty {
                 add(program(argv), at: ["secrets", name, "command"], "secret \"\(name)\"" + (isDefault ? " (built-in default)" : ""),
-                    ", when a source first needs it after a load, and after an HTTP 401 or 403")
+                    ", when a source or an action first needs it after a load, and after an HTTP 401 or 403")
             }
         }
     }
@@ -432,6 +437,14 @@ public struct ConfigReach {
             if let target = members["open"] {
                 add(link: target, at: places(target, "open"), "a link of \(name)", click, scopes: scopes)
             }
+            if let target = members["request"], let text = Self.text(target) {
+                var sent = RequestAction.written(members)
+                sent.url = text
+                var address = address(sent), expressions: [String] = []
+                _ = sent.mapLoadTimeText { expressions += Self.expressions(.string($0)); return $0 }
+                address.dataFrom = sourceNames(expressions, scopes)
+                for found in places(target, "request") { add(.address(address), at: found, "an action of \(name)", click) }
+            }
             if let file = members["toggleTodo"], let path = Self.text(file) {
                 for found in places(file, "toggleTodo") {
                     add(.file(path), at: found, "an action of \(name)", click + ", which ticks a task off in it")
@@ -490,9 +503,7 @@ public struct ConfigReach {
             var address = Address(text)
             let expressions = Self.expressions(value)
             if !expressions.isEmpty {
-                address.dataFrom = reads(expressions, scopes).map { name in
-                    name.hasPrefix("inline:") ? JSONPositions.pointer(place(ofSource: name).segments) : name
-                }.sorted()
+                address.dataFrom = sourceNames(expressions, scopes)
             }
             subject = .address(address)
         }
@@ -503,29 +514,23 @@ public struct ConfigReach {
         TreeReaders.reads(expressions, in: scopes, model: model).sorted()
     }
 
+    /// Those by name; an inline source by its pointer.
+    private func sourceNames(_ expressions: [String], _ scopes: [Scope]) -> [String] {
+        reads(expressions, scopes).map { name in
+            name.hasPrefix("inline:") ? JSONPositions.pointer(place(ofSource: name).segments) : name
+        }.sorted()
+    }
+
     /// `text` with the holes that only name a template parameter filled in,
     /// where `scopes` settle it. Any other hole may depend on data or the time.
     private static func bindParameters(_ text: String, _ scopes: [Scope]) -> String {
-        var params: Scope = [:]
-        for scope in scopes {
-            if let own = scope["$params"]?.objectValue {
-                params.merge(own) { _, new in new }
-                params["params"] = own["params"] ?? .object(own)
-            }
-            for name in (scope["vars"]?.objectValue ?? [:]).keys { params[name] = nil }
-        }
-        // Where a `vars` hides `$params`, or a name an expression always has.
-        guard let all = params["params"], case .success(let template) = TextTemplate.parse(text) else { return text }
-        let reserved = ExprEnvironment.reservedVariables.union(["ENV", "__loc__"])
+        let params = scopes.reduce([:]) { ConfigExpansion.parameters(below: $1, in: $0) }
+        guard params["params"] != nil, case .success(let template) = TextTemplate.parse(text) else { return text }
         return template.parts.map { part in
             switch part {
             case .literal(let literal): return literal
             case .hole(let expression, _):
-                let isName = expression.range(of: #"^\$(params\.)?[A-Za-z_][A-Za-z0-9_]*$"#, options: .regularExpression) != nil
-                let path = expression.dropFirst().split(separator: ".").map(String.init)
-                guard isName, let value = path.count == 2 ? all.objectValue?[path[1]] : reserved.contains(path[0]) ? nil : params[path[0]],
-                      !ComputedValue.isIn(value), !ComputedValue.isExpression(value) else { return "{{ \(expression) }}" }
-                return TextTemplate.stringify(JQValue(value))
+                return ConfigExpansion.parameter(expression, in: params).map { TextTemplate.stringify(JQValue($0)) } ?? "{{ \(expression) }}"
             }
         }.joined()
     }

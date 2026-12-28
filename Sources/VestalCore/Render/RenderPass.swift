@@ -82,7 +82,7 @@ final class RenderPass {
     let os: String
     let view: String
 
-    private var diagnostics: [RenderDiagnostic] = []
+    private(set) var diagnostics: [RenderDiagnostic] = []
     private var diagnosticKeys: Set<String> = []
     private var actions: [String: RenderActionBinding] = [:]
     private var keys: [KeyCandidate] = []

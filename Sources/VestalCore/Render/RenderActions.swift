@@ -6,10 +6,9 @@ import Foundation
 // the scope the widget was written in (so `.` is the row's item). The
 // session carries out what only changes the model (`popup`, `close`,
 // `view`); everything else comes back as effects for the host to run
-// (`run`, `open`, `copy`, `refresh`, `media`, `audio`, `timer`, `toggleTodo`,
-// `hide`). `vestal
-// render --press` runs only the model's part: rendering never runs a
-// command.
+// (`run`, `request`, `open`, `copy`, `refresh`, `media`, `audio`, `timer`,
+// `toggleTodo`, `hide`). `vestal render --press` runs only the model's part:
+// rendering never runs a command.
 
 /// What an `open` action may open when its target is built from data.
 public enum OpenTarget {
@@ -28,6 +27,10 @@ public enum RenderActionEffect: Equatable, Sendable {
     /// (as widgets see it, after `transform`) until the next fetch.
     case run(argv: [String], env: [String: String], timeout: TimeInterval?, refreshAfter: [String],
              optimistic: JQValue?, source: String?)
+    /// Send this, then as `run`.
+    case request(RequestAction, refreshAfter: [String], optimistic: JQValue?, source: String?)
+    /// A `request` that must not or can't be sent, and why.
+    case requestRefused(String)
     case open(String)
     /// An `open` whose target came from data and is not a web or mail link;
     /// it is reported as a failed action, nothing is opened.
@@ -253,7 +256,13 @@ extension RenderSession {
         func text(_ template: String) -> String { pass.renderText(template, id: "action", field: "confirm", scope: scope) }
         let question = text(actions[0]["confirm"]?.stringValue ?? "")
         // A later one with a `confirm` asks for itself.
-        let does = (actions.prefix(1) + actions.dropFirst().prefix { $0["confirm"] == nil }).map { describe(.object($0), text) }
+        let does = (actions.prefix(1) + actions.dropFirst().prefix { $0["confirm"] == nil }).map { members in
+            guard members["request"] != nil else { return describe(.object(members), text) }
+            switch request(members, pass: pass, scope: scope) {
+            case .success(let request): return "request \(request.summary)"
+            case .failure(let error): return "request nothing: \(error)"
+            }
+        }
         let lines = does.map {
             #"{ "type": "text", "text": \#(Self.literal($0)), "lines": 12, "style": { "size": 12, "font": "mono", "color": "subtle" } }"#
         }
@@ -300,25 +309,18 @@ extension RenderSession {
             let resolved = argv.compactMap { text($0) }
             var env: [String: String] = [:]
             for (key, value) in members["env"]?.objectValue ?? [:] { env[key] = text(value) ?? "" }
-            var refreshAfter: [String] = scope.source.map { [$0] } ?? []
-            switch members["refreshAfter"] {
-            case .bool(false)?: refreshAfter = []
-            case .array(let names)?: refreshAfter = names.compactMap(\.stringValue)
-            case .string(let name)?: refreshAfter = [name]
-            default: break
-            }
-            var optimistic: JQValue?
-            if case .string(let expression)? = members["optimistic"] {
-                var scope = scope
-                if let data = scope.source.flatMap({ live?.data($0) }) {
-                    if scope.dot == scope.vars["data"] { scope.dot = data }
-                    scope.vars["data"] = data
-                }
-                optimistic = pass.eval(expression, id: "action", field: "optimistic", scope: scope)
-            }
             effects.append(.run(argv: resolved, env: env,
                                 timeout: members["timeout"]?.stringValue.flatMap(ConfigDuration.seconds),
-                                refreshAfter: refreshAfter, optimistic: optimistic, source: scope.source))
+                                refreshAfter: refreshAfter(members, scope), optimistic: optimistic(members, pass, scope, live),
+                                source: scope.source))
+        } else if members["request"] != nil {
+            switch request(members, pass: pass, scope: scope) {
+            case .success(let request):
+                effects.append(.request(request, refreshAfter: refreshAfter(members, scope),
+                                        optimistic: optimistic(members, pass, scope, live), source: scope.source))
+            case .failure(let error):
+                effects.append(.requestRefused(error.description))
+            }
         } else if let url = text(members["open"]) {
             // A target with a `{{ }}` hole may carry fetched data (a feed
             // link): only web and mail links. A literal target is the user's.
@@ -353,6 +355,45 @@ extension RenderSession {
         if case .bool(let explicit)? = members["hide"] { hides = explicit }
         if hides { effects.append(.hide) }
         return effects
+    }
+
+    /// The sources to fetch when a `run` or a `request` is done.
+    private func refreshAfter(_ members: [String: AnyJSON], _ scope: RenderPass.Scope) -> [String] {
+        switch members["refreshAfter"] {
+        case .bool(false)?: return []
+        case .array(let names)?: return names.compactMap(\.stringValue)
+        case .string(let name)?: return [name]
+        default: return scope.source.map { [$0] } ?? []
+        }
+    }
+
+    private func optimistic(_ members: [String: AnyJSON], _ pass: RenderPass, _ scope: RenderPass.Scope, _ live: RenderData?) -> JQValue? {
+        guard case .string(let expression)? = members["optimistic"] else { return nil }
+        var scope = scope
+        if let data = scope.source.flatMap({ live?.data($0) }) {
+            if scope.dot == scope.vars["data"] { scope.dot = data }
+            scope.vars["data"] = data
+        }
+        return pass.eval(expression, id: "action", field: "optimistic", scope: scope)
+    }
+
+    /// The request that `members` ask for, with the data of the click. A hole
+    /// that fails stops it, also when a question's yes asks again.
+    private func request(_ members: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope) -> Result<RequestAction, SourceError> {
+        do {
+            return .success(try RequestAction(members) { expression in
+                if case .success(let compiled) = pass.model.environment.compile(expression),
+                   !compiled.references.variableNames.isDisjoint(with: ["secrets", "env"]) { return nil }
+                let field = "request {{ \(expression) }}"
+                let value = pass.eval(expression, id: "action", field: field, scope: scope)
+                if let problem = pass.diagnostics.first(where: { $0.field == field }) {
+                    throw SourceError("\"{{ \(expression) }}\": \(problem.message)")
+                }
+                return TextTemplate.stringify(value)
+            })
+        } catch {
+            return .failure(error as? SourceError ?? SourceError("\(error)"))
+        }
     }
 
     /// A popup's widget at click time: its `{"expr"}` values evaluated in the

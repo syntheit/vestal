@@ -187,6 +187,16 @@ enum ComputedValue {
         }
     }
 
+    /// The JSON of a `request`, whose strings all are text.
+    private static func body(_ json: AnyJSON) -> AnyJSON {
+        if let computed = value(of: json) { return computed.mapStrings { "{{ \(constant(.string($0))) }}" } }
+        switch json {
+        case .array(let items): return .array(items.map(body))
+        case .object(let members): return .object(members.mapValues(body))
+        default: return json
+        }
+    }
+
     private static func action(_ json: AnyJSON) -> AnyJSON {
         if case .array(let actions) = json { return .array(actions.map(action)) }
         guard case .object(var members) = json, value(of: json) == nil else { return json }
@@ -196,6 +206,7 @@ enum ComputedValue {
                 // A written one is sealed when it opens.
                 if value(of: member) != nil { members[key] = nil }
             case "optimistic": members[key] = seal(member, .string, .expr)
+            case "body": members[key] = body(member)
             case "run":
                 // Data may fill in an argument, not choose the program. Items
                 // that aren't strings are skipped when it runs, so the first
@@ -205,9 +216,9 @@ enum ComputedValue {
                 } else {
                     members[key] = nil
                 }
-            case "env":
+            case "env", "headers":
                 members[key] = value(of: member) == nil ? seal(member, .map(.string), .text) : nil
-            case "open", "copy", "view", "toggleTodo", "line", "match", "hash", "confirm": members[key] = seal(member, .string, .text)
+            case "open", "request", "copy", "view", "toggleTodo", "line", "match", "hash", "confirm": members[key] = seal(member, .string, .text)
             default: members[key] = seal(member, .any, .literal)
             }
         }

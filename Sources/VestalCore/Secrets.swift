@@ -3,14 +3,15 @@ import Foundation
 // MARK: - Secrets and load-time text
 //
 // A source definition's text fields (`url`, `argv[]`, `env.*`, `headers.*`,
-// `path`, `ics[]`, `caldav[]`, `also[]`, and the strings of an http `body`) are evaluated once before the source is fetched, with
-// `$secrets` and `$env` in scope. A secret is
-// read from a file, an environment variable or a command the first time a
-// source asks for it after a (re)load, and again when a server answers HTTP
-// 401 or 403, trimmed of surrounding whitespace, and
-// kept in memory only. Every error a fetch reports is scrubbed of every
-// secret value before it reaches `vestal status`, `vestal sources` or the
-// log.
+// `path`, `ics[]`, `caldav[]`, `also[]`, and the strings of an http `body`)
+// are evaluated once before the source is fetched, with `$secrets` and `$env`
+// in scope. So are the `headers` and the `body` of a `request` action before
+// it is sent. A secret is read from a file, an environment variable or a
+// command the first time a source or an action asks for it after a (re)load,
+// and again when a server answers HTTP 401 or 403, trimmed of surrounding
+// whitespace, and kept in memory only. Every error a fetch or a request
+// reports is scrubbed of every secret value before it reaches `vestal
+// status`, `vestal sources` or the log.
 //
 // A `{{ … }}` hole is any jq expression over `$secrets` and `$env`; a
 // template's parameters were written into the text when the config was
@@ -354,8 +355,13 @@ public final class SecretStore: @unchecked Sendable {
     /// again, and when one has changed the fetch runs once more. Neither the
     /// result's `info` nor the error holds a secret.
     func fetch(_ source: SourceConfig, name: String = "", with fetcher: SourceFetcher) async throws -> FetchResult {
+        try await send(source) { try await fetcher.fetchResult($0, name: name) }
+    }
+
+    /// The same for any `send`.
+    func send(_ source: SourceConfig, with send: (SourceConfig) async throws -> FetchResult) async throws -> FetchResult {
         do {
-            var result = try await send(source, name: name, with: fetcher)
+            var result = try await trying(source, send)
             result.info = result.info.map(scrub)
             return result
         } catch {
@@ -365,11 +371,15 @@ public final class SecretStore: @unchecked Sendable {
         }
     }
 
-    private func send(_ source: SourceConfig, name: String, with fetcher: SourceFetcher) async throws -> FetchResult {
-        let sent = try await values(for: source)
+    private func trying(_ source: SourceConfig, _ send: (SourceConfig) async throws -> FetchResult) async throws -> FetchResult {
+        var sent: [String: String] = [:]
+        for name in try LoadTimeText.secretNames(in: source).sorted() { sent[name] = try await value(name) }
+        func filled(with secrets: [String: String]) throws -> SourceConfig {
+            try source.mapLoadTimeText { try LoadTimeText.evaluate($0, secrets: secrets, environment: environment) }
+        }
         let first: Result<FetchResult, Error>
         do {
-            let result = try await fetcher.fetchResult(try fill(source, with: sent), name: name)
+            let result = try await send(try filled(with: sent))
             guard result.refused else { return result }
             first = .success(result)
         } catch let error as SourceError where error.refused {
@@ -378,17 +388,7 @@ public final class SecretStore: @unchecked Sendable {
         var fresh = sent
         for (name, value) in sent { fresh[name] = (try? await self.value(name, refused: value)) ?? value }
         guard fresh != sent else { return try first.get() }
-        return try await fetcher.fetchResult(try fill(source, with: fresh), name: name)
-    }
-
-    private func values(for source: SourceConfig) async throws -> [String: String] {
-        var values: [String: String] = [:]
-        for name in try LoadTimeText.secretNames(in: source).sorted() { values[name] = try await value(name) }
-        return values
-    }
-
-    private func fill(_ source: SourceConfig, with secrets: [String: String]) throws -> SourceConfig {
-        try source.mapLoadTimeText { try LoadTimeText.evaluate($0, secrets: secrets, environment: environment) }
+        return try await send(try filled(with: fresh))
     }
 }
 
@@ -397,8 +397,8 @@ public final class SecretStore: @unchecked Sendable {
 /// Secrets a built-in source template reads that the config need not define:
 /// `github`, the token the GitHub presets send (`vestal docs templates`),
 /// is `gh auth token` until the config defines a secret of that name. It is
-/// added only when some source reads it, so a config that uses no GitHub
-/// preset gains no `gh` command.
+/// added only when some source or `request` action reads it, so a config that
+/// uses no GitHub preset gains no `gh` command.
 public enum DefaultSecrets {
     public static let github = "github"
 
@@ -406,9 +406,9 @@ public enum DefaultSecrets {
         github: SecretConfig(command: ["gh", "auth", "token"]),
     ]
 
-    /// The default secrets that `sources` read.
-    public static func needed(by sources: some Sequence<SourceConfig>) -> [String: SecretConfig] {
-        let names = Set(sources.flatMap { (try? LoadTimeText.secretNames(in: $0)) ?? [] })
+    /// The default secrets that `sources` read, and those of `names`.
+    static func needed(by sources: some Sequence<SourceConfig>, and names: Set<String>) -> [String: SecretConfig] {
+        let names = names.union(sources.flatMap { (try? LoadTimeText.secretNames(in: $0)) ?? [] })
         return definitions.filter { names.contains($0.key) }
     }
 }

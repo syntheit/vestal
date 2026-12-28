@@ -53,7 +53,7 @@ Where each kind appears:
 | `$os` | `"macos"` or `"linux"`. Prefer a `platform` block. |
 | `now` | The current time in epoch seconds. A node that calls it is re-evaluated every second while shown. |
 
-`$secrets` and `$env` exist only in the text fields of source definitions, so a secret can never reach the screen or `vestal render` output.
+`$secrets` and `$env` exist only in the text fields of source definitions and in the `headers` and `body` of a `request` action, so a secret can never reach the screen or `vestal render` output.
 
 These names are reserved: a template parameter or a `vars` entry may not use `value`, `data`, `item`, `index`, `parent`, `sources`, `meta`, `history`, `params`, `widget`, `view`, `tz`, `os`, `env` or `secrets` (check-config error).
 
