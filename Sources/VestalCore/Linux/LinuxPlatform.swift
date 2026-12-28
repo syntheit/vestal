@@ -22,7 +22,7 @@ public enum LinuxPlatform {
                               stateDirectory: SnapshotCache.platformDirectory() + "/state"),
         media: PlayerctlBackend())
 
-    /// For `LinuxApp` and `HeadlessApp`: the sources above, the inotify config watcher, and
+    /// For `LinuxApp` and `HeadlessApp`: the sources above, the config watcher, and
     /// stats for `vestal status` from their own provider, read once now so
     /// the first status has CPU and network rates since the start.
     public static func headless() -> HeadlessPlatform {
@@ -32,7 +32,7 @@ public enum LinuxPlatform {
         audio.refresh()
         return HeadlessPlatform(
             sources: sources,
-            watcher: { InotifyConfigWatcher() },
+            watcher: { PathWatcher() },
             stats: {
                 // The volume is the previous reading (wpctl is a process).
                 let volume = audio.lastKnown

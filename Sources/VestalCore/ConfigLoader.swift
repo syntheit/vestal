@@ -202,11 +202,12 @@ public enum ConfigLoader {
         (try? FileManager.default.attributesOfItem(atPath: path)) != nil
     }
 
-    /// The paths to watch for the config at `path`: its own and, when it is a
-    /// link whose target is missing, the target's, or that of the first
-    /// folder missing on the way to it.
-    public static func watchedEntries(_ path: String) -> [String] {
-        guard var entry = missingTarget(path) else { return [path] }
+    /// The entries whose folders `PathWatcher` watches for `path`: itself and,
+    /// when no file is there, the one that is missing (of a link, its target),
+    /// or the first folder missing on the way to it.
+    static func watchedEntries(_ path: String) -> Set<String> {
+        guard !FileManager.default.fileExists(atPath: path) else { return [path] }
+        var entry = missingTarget(path) ?? path
         while true {
             let folder = (entry as NSString).deletingLastPathComponent
             if folder.isEmpty || FileManager.default.fileExists(atPath: folder) { return [path, entry] }

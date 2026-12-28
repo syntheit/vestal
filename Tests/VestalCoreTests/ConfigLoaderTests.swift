@@ -106,6 +106,12 @@ final class ConfigLoaderTests: XCTestCase {
         XCTAssertEqual(ConfigLoader.watchedEntries(link), [link, "gone.json"])
     }
 
+    func testAMissingFileIsWatchedForInTheNearestFolder() throws {
+        let dir = try makeTemporaryDirectory().path
+        XCTAssertEqual(ConfigLoader.watchedEntries(dir + "/a.json"), [dir + "/a.json"])
+        XCTAssertEqual(ConfigLoader.watchedEntries(dir + "/b/c/a.json"), [dir + "/b/c/a.json", dir + "/b"])
+    }
+
     func testVestalConfigWinsEvenWhenMissing() {
         let path = ConfigLoader.resolvePath(
             environment: ["VESTAL_CONFIG": "~/cfg/vestal.json", "XDG_CONFIG_HOME": "/xdg"],

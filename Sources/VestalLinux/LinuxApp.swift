@@ -8,7 +8,7 @@ import VestalCore
 // Bare `vestal` and `vestal daemon` on Linux: the runtime, the render engine
 // and the GTK dashboard in one process, on one main thread. GLib's main loop
 // runs there and drains Dispatch's main queue (MainLoop), so the main actor,
-// the IPC handler, the signal watches and the inotify watcher all run
+// the IPC handler and the signal watches all run
 // between GTK's events. Never `dispatchMain()`: on Linux it drains the main
 // queue on another thread, where `MainActor.assumeIsolated` traps.
 //

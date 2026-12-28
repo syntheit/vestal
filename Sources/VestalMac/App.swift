@@ -131,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ResidentSurface {
         let app = ResidentApp(
             loaded: loaded, server: server,
             platform: HeadlessPlatform(
-                sources: MacPlatform.sources, watcher: { DispatchConfigWatcher() },
+                sources: MacPlatform.sources, watcher: { PathWatcher() },
                 stats: { SystemStatsSample.read(statusStats, volume: SystemBridge.readVolume()) },
                 audio: MacPlatform.audio, notify: MacPlatform.notify),
             surface: self, hotkeys: CarbonHotkeys(), gestures: MultitouchGestures())
