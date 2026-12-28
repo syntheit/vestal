@@ -1008,17 +1008,22 @@ final class IPCTests: XCTestCase {
         let idle = try RawIPCSocket(connectingTo: path)
         XCTAssertEqual(try IPCClient.send(.show, paths: [path]), .ok)  // the idle one is accepted by now
 
+        #if os(Linux)
+        let expected = 4  // and the epoll descriptor that watches the connection
+        #else
+        let expected = 3
+        #endif
         // The server closes the finished connection just after replying.
         func serverFiles() -> [OpenFile] {
             openFiles().subtracting(before).filter { $0.fd != idle.fd }
         }
         var files = serverFiles()
         let deadline = Date().addingTimeInterval(2)
-        while files.count > 3 && Date() < deadline {
+        while files.count > expected && Date() < deadline {
             Thread.sleep(forTimeInterval: 0.02)
             files = serverFiles()
         }
-        XCTAssertEqual(files.count, 3, "the lock, the listener and the idle connection")
+        XCTAssertEqual(files.count, expected, "the lock, the listener and the idle connection")
         for file in files {
             XCTAssertNotEqual(fcntl(file.fd, F_GETFD) & FD_CLOEXEC, 0, "fd \(file.fd) is not close-on-exec")
         }

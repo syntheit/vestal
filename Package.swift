@@ -17,6 +17,9 @@ let sqliteTarget = Target.systemLibrary(name: "CSQLite", pkgConfig: "sqlite3")
 let sqliteTarget = Target.systemLibrary(name: "CSQLite")
 #endif
 
+// <sys/epoll.h>, which the Glibc module leaves out; empty on macOS.
+let epollTarget = Target.systemLibrary(name: "CEpoll")
+
 #if os(Linux)
 // GTK 4, gtk4-layer-shell, libepoxy and fontconfig as one flattened
 // pkg-config module, which the Nix build and dev shell provide
@@ -50,7 +53,7 @@ let package = Package(
     targets: [
         .target(
             name: "VestalCore",
-            dependencies: ["CSQLite"],
+            dependencies: ["CSQLite", "CEpoll"],
             swiftSettings: [
                 // Swift's closure specializer runs away on the expression
                 // engine's continuation-passing evaluator (Expr/). With it a
@@ -83,6 +86,6 @@ let package = Package(
             dependencies: ["VestalCore", "CSQLite"],
             exclude: ["Fixtures"]
         ),
-    ] + [sqliteTarget] + linuxTargets,
+    ] + [sqliteTarget, epollTarget] + linuxTargets,
     swiftLanguageModes: [.v5]
 )
