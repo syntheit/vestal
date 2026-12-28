@@ -366,14 +366,10 @@ private struct Walker: ConfigFindings {
             }
             // A legacy type: its keys, the preset's extra parameters and the
             // common fields, which the engine-widget checks look at.
-            let known = SchemaRegistry.widgetKeys(preset).map(\.name)
-            unknownKeys(widget.filter { $0.key != "type" }, known, path, for: "\(canonical) widgets")
+            presetKeys(widget, preset, path)
             let params = TemplateRegistry.standard.lookup(canonical)?.params ?? [:]
             v04.common(widget.filter { WidgetTypes.commonFields.contains($0.key) && $0.key != "source" && params[$0.key] == nil },
                        path: path, scope: V04Checker.baseScope, inTemplate: false)
-            let own = SchemaRegistry.widgetTypes.first { $0.name == canonical }!.keys.filter { !["source", "title"].contains($0.name) }
-            check(widget.filter { member in own.contains { $0.name == member.key } }, own, path, for: canonical, otherwise: "nothing to show")
-            if known.contains("title") { check(widget["title"], .string, "\(path).title") }
             // The expansion reports the preset's extra parameters of a wrong type.
             for (key, value) in widget.sorted(by: { $0.key < $1.key }) where !ComputedValue.isExpression(value) {
                 if let type = SchemaRegistry.parameterTypes["\(canonical).\(key)"], params[key]?.accepts(value) == true { check(value, type, "\(path).\(key)") }
@@ -625,6 +621,18 @@ extension ConfigFindings {
                 add(.invalidValue, "\(path).\(key.name)", "must not be empty")
             }
         }
+    }
+
+    /// The keys of an original preset, and the values of its own that aren't
+    /// computed. The parameters it has besides are checked as a template's.
+    mutating func presetKeys(_ widget: [String: AnyJSON], _ preset: SchemaEntityType, _ path: String) {
+        let known = SchemaRegistry.widgetKeys(preset).map(\.name)
+        unknownKeys(widget.filter { $0.key != "type" }, known, path, for: "\(preset.name) widgets")
+        let own = SchemaRegistry.widgetTypes.first { $0.name == preset.name }!.keys.filter { key in
+            !["source", "title"].contains(key.name) && !(widget[key.name].map { $0 == .null || ComputedValue.isExpression($0) } ?? false)
+        }
+        check(widget.filter { member in own.contains { $0.name == member.key } }, own, path, for: preset.name, otherwise: "nothing to show")
+        if known.contains("title") { check(widget["title"], .string, "\(path).title") }
     }
 
     /// A value by its type in the registry; null is absent.

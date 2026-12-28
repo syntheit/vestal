@@ -244,7 +244,7 @@ extension SchemaRegistry {
             key("min", .number, default: .int(0), .int(8), computed: true, "The least space."),
         ]),
         SchemaEntityType("bars", since: "0.4", "A bar chart from an array of numbers or of {value, label, color}.", keys: [
-            key("values", .rows, kind: .expr, required: true, .string("[.hourly[].tempC | tonumber]"),
+            key("values", .rows, kind: .expr, required: true, .string("[.hourly[].tempC | tonumber]"), computed: true,
                 "An array of numbers, or of objects {value, label?, color?}: an expression or a literal array."),
             key("orientation", .oneOf(["vertical", "horizontal"]), default: .string("vertical"), .string("horizontal"), computed: true,
                 "vertical: columns, 160 by 48. horizontal: a row per bar with its label before and its value after."),
@@ -262,7 +262,7 @@ extension SchemaRegistry {
             key("placeholder", .string, kind: .text, .string("n/a"), "Shown instead of the chart when values is null."),
         ]),
         SchemaEntityType("stackedBar", since: "0.4", "One bar split into colored segments.", keys: [
-            key("segments", .rows, kind: .expr, required: true, .string("[{value: .disks[0].used, label: \"Used\"}]"),
+            key("segments", .rows, kind: .expr, required: true, .string("[{value: .disks[0].used, label: \"Used\"}]"), computed: true,
                 "An array of {value, label?, color?}: an expression or a literal array."),
             key("total", .any, kind: .expr, .string(".disks[0].total"),
                 "The whole bar. Default: the segments' sum; what they leave is drawn as the track."),
@@ -275,7 +275,7 @@ extension SchemaRegistry {
             key("placeholder", .string, kind: .text, .string("n/a"), "Shown instead of the bar when segments is null."),
         ]),
         SchemaEntityType("heatmap", since: "0.4", "A grid of cells colored by value.", keys: [
-            key("values", .rows, kind: .expr, required: true, .string("$history.stats.cpu"),
+            key("values", .rows, kind: .expr, required: true, .string("$history.stats.cpu"), computed: true,
                 "An array of numbers; null is an empty cell. An expression or a literal array."),
             key("rows", .integer(minimum: 1, maximum: 366), default: .int(7), .int(7), computed: true, "Cells down a column (direction columns) or rows."),
             key("direction", .oneOf(["columns", "rows"]), default: .string("columns"), .string("rows"), computed: true,
@@ -297,7 +297,7 @@ extension SchemaRegistry {
             key("from", .any, kind: .expr, .string("now"),
                 "The left edge: epoch seconds or ISO 8601 (an expression, or the time itself). Default: the start of today."),
             key("to", .any, kind: .expr, .string("now + 86400"), "The right edge. Default: a day after from."),
-            key("items", .rows, kind: .expr, .string("[.events[] | {start, end, label: .title}]"),
+            key("items", .rows, kind: .expr, .string("[.events[] | {start, end, label: .title}]"), computed: true,
                 "An array of {start, end?, label?, color?}; no end is a marker. An expression or a literal array."),
             key("now", .boolean, default: .bool(true), .bool(false), computed: true, "A line at the current time."),
             colorKey("nowColor", "accent", "The current-time line."),
@@ -305,7 +305,7 @@ extension SchemaRegistry {
             key("placeholder", .string, kind: .text, .string("n/a"), "Shown instead of the axis when items is null."),
         ]),
         SchemaEntityType("image", since: "0.4", "A picture from a file or an http(s) URL.", keys: [
-            key("src", .string, kind: .text, required: true, .string("~/Pictures/me.png"),
+            key("src", .string, kind: .text, required: true, .string("~/Pictures/me.png"), computed: true,
                 "A file path (~ expanded) or an http(s) URL; {{ }} holes and {\"expr\": …} compute it."),
             key("fit", .oneOf(["cover", "contain"]), default: .string("cover"), .string("contain"), computed: true,
                 "cover fills the frame and crops; contain shows the whole picture."),
@@ -315,7 +315,7 @@ extension SchemaRegistry {
             key("size", .number, .int(236), computed: true, "The face's diameter. Default: 236 without ticks, 260 with."),
             key("ticks", .oneOf(["none", "hours", "minutes", "dots"]), default: .string("hours"), .string("minutes"), computed: true,
                 "none: a hairline ring and a dot at twelve, short hands. hours: twelve marks. minutes: sixty, heavier at the hours. dots: twelve dots and short plain hands, for a dial of about 64."),
-            key("seconds", .values([.bool(false), .bool(true), .string("none"), .string("step"), .string("sweep")]), default: .bool(false), .string("sweep"), computed: true,
+            key("seconds", seconds, default: .bool(false), .string("sweep"), computed: true,
                 "false: no seconds hand. true or \"step\": it moves once a second. \"sweep\": it moves every frame while the dashboard is shown."),
             key("dateWindow", .boolean, default: .bool(false), .bool(true), computed: true, "A window with the day of the month at three o'clock."),
             key("numerals", .boolean, default: .bool(false), .bool(true), computed: true, "The numerals 1 to 12."),
@@ -383,9 +383,12 @@ extension SchemaRegistry {
         "aiPlan.show": .list(.oneOf(["claude", "codex"])),
         "aiUsage.show": .list(.oneOf(["claude", "codex"])),
         "clock.hour12": hour12,
-        "clock.seconds": .values([.bool(false), .bool(true), .string("step"), .string("sweep")]),
+        "clock.seconds": seconds,
+        "clockAnalog.seconds": seconds,
         "clockFlip.hour12": hour12,
+        "clockFlip.seconds": seconds,
         "clockMatrix.hour12": hour12,
+        "clockMatrix.seconds": seconds,
         "clockRing.hour12": hour12,
         "countdowns.items": .list(.shape("countdown")),
         "diskBreakdown.usage": .sourceName,
@@ -396,6 +399,7 @@ extension SchemaRegistry {
         "worldClocks.cities": .list(.shape("city")),
     ]
     private static let hour12 = SchemaType.values([.bool(false), .bool(true), .string("auto")])
+    private static let seconds = SchemaType.values([.bool(false), .bool(true), .string("none"), .string("step"), .string("sweep")])
 
     /// A template's parameters as schema keys.
     public static func templateKeys(_ template: TemplateDefinition) -> [SchemaKey] {

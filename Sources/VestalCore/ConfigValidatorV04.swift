@@ -269,7 +269,7 @@ struct V04Checker: ConfigFindings {
             // An icon named "" is none.
             guard let value = w[key.name], key.type != .icon || value != .string("") else {
                 if key.required {
-                    add(.missingKey, path, "missing \"\(key.name)\", which a \(type.name) needs",
+                    add(.missingKey, path, "missing \"\(key.name)\", which \(type.name) needs",
                         code: "missing-required", severity: .warning)
                 }
                 continue
@@ -286,8 +286,8 @@ struct V04Checker: ConfigFindings {
                 timelineTime(value, path: fieldPath, scope: scope)
             case "steps":
                 steps(value, path: fieldPath, scope: scope, inTemplate: inTemplate)
-            case "src" where value.stringValue == nil && value.objectValue == nil:
-                check(value, .string, fieldPath)
+            case "src" where value.stringValue == nil && !ComputedValue.isExpression(value):
+                if !(inTemplate && containsParameter(value)) { check(value, .string, fieldPath) }
             default:
                 field(value, key, path: fieldPath, scope: ["row", "rowId"].contains(key.name) ? rowScope(scope) : scope, inTemplate: inTemplate)
             }
@@ -307,6 +307,8 @@ struct V04Checker: ConfigFindings {
         guard let value, value != .null, !(inTemplate && Expander.parameterReference(value) != nil) else { return }
         var key = key
         switch (key.type, value) {
+        case _ where ComputedValue.isExpression(value) && (key.computed || key.type == .any):
+            literal(value, path: path, scope: scope)
         case _ where key.kind == .text:
             text(value, path: path, scope: scope)
         case (_, .string) where key.kind == .expr:
@@ -317,8 +319,6 @@ struct V04Checker: ConfigFindings {
             icon(name, path, severity: .error)
         case (.widget, _):
             widget(value, path: path, scope: scope, inTemplate: inTemplate)
-        case _ where ComputedValue.isExpression(value) && (key.computed || key.type == .any):
-            literal(value, path: path, scope: scope)
         case (.oneOrList(let one, let element), _):
             key.type = value.arrayValue == nil ? one : .list(element)
             field(value, key, path: path, scope: scope, inTemplate: inTemplate)
@@ -328,10 +328,12 @@ struct V04Checker: ConfigFindings {
         case (.map(let element), .object(let members)):
             key.type = element
             for name in members.keys.sorted() { field(members[name], key, path: "\(path).\(name)", scope: scope, inTemplate: inTemplate) }
-        case (.shape(let name), .object(let members)):
+        // A sparkline's history is decoded, not drawn: only a plain whole number is a size there.
+        case (.shape(let name), .object(let members)) where name != "sparkHistory":
             shape(members, name, path: path, scope: scope, inTemplate: inTemplate)
-        case (.integer, .string) where TextStyle.size(value) != nil:
-            check(.int(Int(clamping: TextStyle.size(value)!, to: -1_000_000...1_000_000)), key.type, path, default: key.defaultValue)
+        case (.integer(let low, _), _) where TextStyle.size(value) != nil:
+            // Drawn without its decimals, and as 1 when it is less.
+            check(.int(Int(clamping: TextStyle.size(value)!, to: -1_000_000...1_000_000)), key.type, path, default: low == 1 ? .int(1) : nil)
         default:
             if !(inTemplate && containsParameter(value)) { check(value, key.type, path, default: key.defaultValue) }
         }
@@ -377,6 +379,9 @@ struct V04Checker: ConfigFindings {
         // The instance's own vars land on the body's root.
         let ownVars = w["vars"]?.objectValue?.keys.map { $0 } ?? []
         let inner = outer.adding(data).adding(bodyVars).adding(ownVars).adding(["value"])
+        if !inTemplate, template.builtin, let preset = SchemaRegistry.presetWidgetTypes.first(where: { $0.name == template.name }) {
+            presetKeys(w, preset, path)
+        }
         var commons: [String: AnyJSON] = [:]
         for (key, value) in w where key != "type" {
             if let param = template.params[key] {
@@ -465,10 +470,11 @@ struct V04Checker: ConfigFindings {
     private mutating func keyValueItems(_ value: AnyJSON, _ key: SchemaKey, path: String, scope: Scope, inTemplate: Bool) {
         guard case .array(let items) = value else { return field(value, key, path: path, scope: scope, inTemplate: inTemplate) }
         for (i, entry) in items.enumerated() {
-            guard case .object(let item) = entry else { continue }
+            let itemPath = "\(path)[\(i)]"
+            if inTemplate, Expander.parameterReference(entry) != nil { continue }
+            guard case .object(let item) = entry else { check(entry, .shape("keyValueItem"), itemPath); continue }
             // What an item shares with a widget.
             let shared: Set<String> = ["source", "vars", "action", "key"]
-            let itemPath = "\(path)[\(i)]"
             let scope = common(item.filter { shared.contains($0.key) }, path: itemPath, scope: scope, inTemplate: inTemplate)
             shape(item, "keyValueItem", except: shared, path: itemPath, scope: scope, inTemplate: inTemplate)
         }

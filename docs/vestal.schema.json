@@ -14185,14 +14185,23 @@
           "x-vestal-since": "0.4"
         },
         "values": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "An array of numbers, or of objects {value, label?, color?}: an expression or a literal array.",
           "examples": [
             "[.hourly[].tempC | tonumber]"
-          ],
-          "type": [
-            "string",
-            "array",
-            "null"
           ],
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
@@ -16794,6 +16803,7 @@
           "enum": [
             false,
             true,
+            "none",
             "step",
             "sweep",
             null
@@ -17402,6 +17412,14 @@
         "seconds": {
           "default": false,
           "description": "false, true or \"step\" (once a second), \"sweep\" (every frame while shown)",
+          "enum": [
+            false,
+            true,
+            "none",
+            "step",
+            "sweep",
+            null
+          ],
           "examples": [
             false
           ],
@@ -18001,6 +18019,14 @@
         "seconds": {
           "default": false,
           "description": "true, \"step\" or \"sweep\": seconds on small tiles after the minutes",
+          "enum": [
+            false,
+            true,
+            "none",
+            "step",
+            "sweep",
+            null
+          ],
           "examples": [
             false
           ],
@@ -18574,6 +18600,14 @@
         "seconds": {
           "default": true,
           "description": "Show seconds (the default); false hides them",
+          "enum": [
+            false,
+            true,
+            "none",
+            "step",
+            "sweep",
+            null
+          ],
           "examples": [
             true
           ],
@@ -28963,14 +28997,23 @@
           "x-vestal-since": "0.4"
         },
         "values": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "An array of numbers; null is an empty cell. An expression or a literal array.",
           "examples": [
             "$history.stats.cpu"
-          ],
-          "type": [
-            "string",
-            "array",
-            "null"
           ],
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
@@ -31122,13 +31165,20 @@
           "x-vestal-since": "0.4"
         },
         "src": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "A file path (~ expanded) or an http(s) URL; {{ }} holes and {\"expr\": …} compute it.",
           "examples": [
             "~/Pictures/me.png"
-          ],
-          "type": [
-            "string",
-            "null"
           ],
           "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
@@ -39159,14 +39209,23 @@
           "x-vestal-since": "0.4"
         },
         "segments": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "An array of {value, label?, color?}: an expression or a literal array.",
           "examples": [
             "[{value: .disks[0].used, label: \"Used\"}]"
-          ],
-          "type": [
-            "string",
-            "array",
-            "null"
           ],
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
@@ -39356,13 +39415,20 @@
           "x-vestal-since": "0.4"
         },
         "src": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "A file path (~ expanded) or an http(s) URL; {{ }} holes and {\"expr\": …} compute it.",
           "examples": [
             "~/Pictures/me.png"
-          ],
-          "type": [
-            "string",
-            "null"
           ],
           "x-vestal-kind": "text",
           "x-vestal-since": "0.4"
@@ -39878,14 +39944,23 @@
           "x-vestal-since": "0.4"
         },
         "values": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "An array of numbers, or of objects {value, label?, color?}: an expression or a literal array.",
           "examples": [
             "[.hourly[].tempC | tonumber]"
-          ],
-          "type": [
-            "string",
-            "array",
-            "null"
           ],
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
@@ -45191,14 +45266,23 @@
           "x-vestal-since": "0.4"
         },
         "segments": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "An array of {value, label?, color?}: an expression or a literal array.",
           "examples": [
             "[{value: .disks[0].used, label: \"Used\"}]"
-          ],
-          "type": [
-            "string",
-            "array",
-            "null"
           ],
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
@@ -50460,14 +50544,23 @@
           "x-vestal-since": "0.4"
         },
         "items": {
+          "anyOf": [
+            {
+              "type": [
+                "string",
+                "array"
+              ]
+            },
+            {
+              "$ref": "#/$defs/computed"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "description": "An array of {start, end?, label?, color?}; no end is a marker. An expression or a literal array.",
           "examples": [
             "[.events[] | {start, end, label: .title}]"
-          ],
-          "type": [
-            "string",
-            "array",
-            "null"
           ],
           "x-vestal-kind": "expr",
           "x-vestal-since": "0.4"
