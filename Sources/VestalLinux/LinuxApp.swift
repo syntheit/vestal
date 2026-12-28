@@ -138,7 +138,7 @@ final class LinuxSurface: ResidentSurface {
         var model: RenderSnapshot?
         if let path = request.model {
             do {
-                model = try RenderFileCommand.loadModel(path)
+                model = try RenderFile.loadModel(path)
             } catch {
                 return reply(.failure("could not read the render model \(path): \(error)"))
             }
@@ -208,7 +208,7 @@ final class LinuxSurface: ResidentSurface {
         case .success(let capture):
             if let path = request.frames {
                 do {
-                    try NodeFrame.write(capture.frames, to: path)
+                    try RenderFile.writeFrames(capture.frames, to: path)
                 } catch {
                     return reply(.failure("could not write \(path): \(error.localizedDescription)"))
                 }

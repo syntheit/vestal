@@ -419,31 +419,57 @@ private struct Failure: Error, CustomStringConvertible {
 /// (`ScreenshotCommand.drawWithInstance`): the request it sends, and when it
 /// hands back to the caller's other renderer.
 final class ScreenshotInstanceTests: XCTestCase {
-    func testRequest() {
-        var sent: IPCRequest?
-        let status = ScreenshotCommand.drawWithInstance(["/s/model.json", "--frames", "/s/f.json", "--screenshot", "/tmp/a.png",
-                                                         "--at", "1790517802.5", "--background-time", "3"]) { request in
-            sent = request
-            return .ok
+    private let model = RenderSnapshot(root: RenderNode(id: "main", .spacer(.init())))
+    private let frames = [RenderedFrame(id: "main", x: 0, y: 0, width: 1, height: 1, clipped: false, truncated: true)]
+    /// A PNG's signature and header chunk, 200x100.
+    private let png = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13] + Array("IHDR".utf8) + [0, 0, 0, 200, 0, 0, 0, 100])
+
+    func testTheDashboardDraws() throws {
+        let path = try makeTemporaryDirectory().path + "/a.png"
+        func mode(_ path: String) throws -> Int? {
+            (try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? NSNumber)?.intValue
         }
-        XCTAssertEqual(status, 0)
+        var sent: IPCRequest?
+        let options = try ScreenshotCommand.parse([path, "--at", "1790517802.5", "--background-time", "3"])
+        let drawing = try ScreenshotCommand.drawWithInstance(model, options, client: { [model, frames, png] request in
+            sent = request
+            XCTAssertEqual(try RenderFile.loadModel(request.model!), model)
+            XCTAssertEqual(try mode((request.model! as NSString).deletingLastPathComponent), 0o700, "the model is private")
+            try png.write(to: URL(fileURLWithPath: request.path!))
+            chmod(request.path!, 0o600)
+            try RenderFile.writeFrames(frames, to: request.frames!)
+            return .ok
+        }, renderFile: { XCTFail("\($0)") })
+        let mask = umask(0)
+        umask(mask)
+        XCTAssertEqual(try mode(path), Int(0o666 & ~mask), "the caller's umask, not the dashboard's")
         XCTAssertEqual(sent?.command, .screenshot)
-        XCTAssertEqual(sent?.model, "/s/model.json")
-        XCTAssertEqual(sent?.frames, "/s/f.json")
-        XCTAssertEqual(sent?.path, "/tmp/a.png")
+        XCTAssertEqual(sent?.path, path)
         XCTAssertEqual(sent?.at, 1_790_517_802.5)
         XCTAssertEqual(sent?.backgroundTime, 3)
         XCTAssertEqual(try IPCRequest.parse(sent!.wireLine).get(), sent, "round trip on the wire")
+        XCTAssertEqual(drawing.width, 200)
+        XCTAssertEqual(drawing.height, 100)
+        XCTAssertEqual(drawing.frames, frames)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sent!.model!), "the model file is deleted")
     }
 
-    func testFallsBackWhenNoDashboardDraws() {
-        func status(_ reply: @escaping () throws -> IPCResponse) -> Int32? {
-            ScreenshotCommand.drawWithInstance(["/s/model.json", "--screenshot", "/tmp/a.png"]) { _ in try reply() }
+    func testFallsBackWhenNoDashboardDraws() throws {
+        let options = try ScreenshotCommand.parse(["/tmp/a.png", "--at", "1790517802.5"])
+        /// The arguments `render-file` got; nil when it was not asked.
+        func fallback(_ reply: @escaping () throws -> IPCResponse) throws -> [String]? {
+            var given: [String]?
+            _ = try ScreenshotCommand.drawWithInstance(model, options, client: { _ in try reply() }, renderFile: { [frames] in
+                given = $0
+                try RenderFile.writeFrames(frames, to: $0[2])
+            })
+            return given
         }
-        XCTAssertNil(status { throw IPCError.notRunning(path: "/tmp/vestal.sock") }, "none runs")
-        XCTAssertNil(status { IPCResponse(ok: false, error: "no renderer", code: IPCResponse.unsupported) }, "headless")
-        XCTAssertEqual(status { .failure("could not write /tmp/a.png") }, 1)
-        XCTAssertNil(ScreenshotCommand.drawWithInstance(["/s/model.json", "--size", "1x1"]) { _ in .ok },
-                     "an option only render-file knows")
+        let arguments = try XCTUnwrap(try fallback { throw IPCError.notRunning(path: "/tmp/vestal.sock") }, "none runs")
+        XCTAssertEqual(Array(arguments.suffix(6)), ["--background-time", "14.0", "--screenshot", "/tmp/a.png", "--at", "1790517802.5"])
+        XCTAssertNotNil(try fallback { IPCResponse(ok: false, error: "no renderer", code: IPCResponse.unsupported) }, "headless")
+        XCTAssertThrowsError(try fallback { .failure("could not write /tmp/a.png") }) {
+            XCTAssertEqual($0.localizedDescription, "could not write /tmp/a.png")
+        }
     }
 }

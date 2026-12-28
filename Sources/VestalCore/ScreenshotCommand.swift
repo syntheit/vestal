@@ -7,15 +7,15 @@ import Glibc
 //
 // The render model is built exactly as `vestal render` builds it (same
 // config, data modes, `--at` and `--press`), then drawn offscreen by this
-// build's own renderer: SwiftUI's ImageRenderer on macOS (no window, no
-// running instance, no screen-recording permission), GTK on Linux (which
-// needs a Wayland session; without one it exits 5). The desktop blur can't
+// build's own `Renderer`: SwiftUI on macOS (VestalMac's Screenshot.swift),
+// GTK on Linux (which needs a running dashboard or a Wayland session;
+// without either it exits 5). The desktop blur can't
 // be captured: the background is the palette's `bg` (`solid`) or transparent,
 // under the aurora or library background as it is at `--background-time`
 // seconds (14), `sky` at the hour of `--at`. `--frames` writes every node's
 // frame, with `clipped` (cut off by the window or a `clip` ancestor) and
 // `truncated` (a text cut by `lines`). It prints the path, or with `--json`
-// `{"path", "width", "height", "scale", "clipped", "truncated"}`. The GTK
+// `{"path", "width", "height", "scale", "clipped", "truncated", …}`. The GTK
 // renderer draws the screen as it is: `--size`, `--scale` and
 // `--background` are macOS-only (`fixedSize: false` refuses them), and the
 // reported size is the PNG's, in pixels at scale 1.
@@ -25,19 +25,44 @@ import Glibc
 public enum ScreenshotCommand {
     public typealias Output = ConfigCommands.Output
 
-    /// Draws a snapshot file offscreen: `render-file` arguments in, exit
-    /// status out (MacRenderFileCommand, VestalLinux's RenderFileCommand).
-    public typealias Renderer = ([String]) -> Int32
+    /// Draws a model offscreen as the options say, and writes `png`.
+    /// `run` writes the frames.
+    public typealias Renderer = (RenderSnapshot, Options) throws -> Drawing
 
     public struct Options: Sendable {
         public var render: RenderCommands.Options
-        /// `-` for none.
-        public var output: String
+        /// Absolute, like `frames`; nil for `-`, no picture.
+        public var png: String?
         public var size: (Double, Double)?
         public var scale: Double?
-        public var transparent = false
-        public var backgroundTime: Double?
+        public var transparent: Bool
+        public var backgroundTime: Double
         public var frames: String?
+    }
+
+    public struct Drawing: Sendable {
+        /// In points, `scale` pixels each. Nil when only a picture would tell.
+        var width: Double?, height: Double?
+        var scale: Double
+        var frames: [RenderedFrame]
+
+        public init(width: Double?, height: Double?, scale: Double, frames: [RenderedFrame]) {
+            self.width = width
+            self.height = height
+            self.scale = scale
+            self.frames = frames
+        }
+    }
+
+    /// Why there is no picture, and the exit status.
+    public struct Failure: LocalizedError {
+        public var errorDescription: String?
+        var status: Int32
+
+        public init(_ message: String, status: Int32 = 1) {
+            errorDescription = message
+            self.status = status
+        }
     }
 
     static let syntax = CommandSyntax(
@@ -50,6 +75,9 @@ public enum ScreenshotCommand {
             """,
         operands: 1, flags: RenderCommands.dataFlags.union(["json", "strict"]),
         values: RenderCommands.dataValues.union(["size", "scale", "background", "background-time", "frames"]))
+
+    /// The longest side of a picture, in pixels.
+    public static let maxPixels = 16_384.0
 
     /// `--background-time`'s value: seconds, 0 to a million.
     public static func backgroundTime(_ text: String) -> Double? {
@@ -72,12 +100,12 @@ public enum ScreenshotCommand {
         guard let output = given.operands.first else { throw CLIError("give the PNG's path (or - with --frames)") }
         if output == "-", !given.has("frames") { throw CLIError("- (no PNG) needs --frames") }
         return Options(
-            render: try RenderCommands.Options(given), output: output,
+            render: try RenderCommands.Options(given), png: output == "-" ? nil : absolute(output),
             size: try given.value("size", "<width>x<height> in points, like 1512x982", size),
             scale: try given.value("scale", "a number from 0 to 8", scale),
             transparent: try given.choice("background", ["solid", "transparent"]) == "transparent",
-            backgroundTime: try given.value("background-time", "a number of seconds", backgroundTime),
-            frames: given["frames"])
+            backgroundTime: try given.value("background-time", "a number of seconds", backgroundTime) ?? Backgrounds.Uniforms.stillTime,
+            frames: given["frames"].map(absolute))
     }
 
     public static func run(
@@ -87,7 +115,6 @@ public enum ScreenshotCommand {
         platform: SourcePlatform,
         client: RenderCommands.Client,
         renderer: Renderer?,
-        unsupported: String? = nil,
         fixedSize: Bool = true
     ) -> Output {
         let options: Options
@@ -96,8 +123,11 @@ public enum ScreenshotCommand {
             return syntax.failure(CLIError("--size, --scale and --background are macOS-only: "
                                                + "on Linux the screenshot is the screen as the GTK UI draws it"), arguments)
         }
-        guard let renderer, unsupported == nil else {
-            return Output(status: 5, stderr: "vestal: screenshot is not supported here: \(unsupported ?? "this build has no renderer")\n")
+        if let size = options.size, max(size.0, size.1) * (options.scale ?? 2) > maxPixels {
+            return syntax.failure(CLIError("at most \(Int(maxPixels)) pixels a side (--size times --scale)"), arguments)
+        }
+        guard let renderer else {
+            return Output(status: 5, stderr: "vestal: screenshot is not supported here: this build has no renderer\n")
         }
         let built: RenderCommands.Prepared
         switch RenderCommands.prepare(options.render, environment: environment, home: home, platform: platform, client: client) {
@@ -105,54 +135,20 @@ public enum ScreenshotCommand {
         case .success(let result): built = result
         }
 
-        // The model and the frames go through temporary files.
-        let scratch = FileManager.default.temporaryDirectory
-            .appendingPathComponent("vestal-screenshot-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString.prefix(8))")
+        let drawing: Drawing
         do {
-            // Private: the model holds whatever the dashboard shows.
-            try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true,
-                                                    attributes: [.posixPermissions: 0o700])
+            drawing = try renderer(built.snapshot, options)
+            if let frames = options.frames {
+                do { try RenderFile.writeFrames(drawing.frames, to: frames) } catch {
+                    throw Failure("could not write \(frames): \(error.localizedDescription)")
+                }
+            }
         } catch {
-            return Output(status: 1, stderr: "vestal: \(error.localizedDescription)\n")
-        }
-        defer { try? FileManager.default.removeItem(at: scratch) }
-        let model = scratch.appendingPathComponent("model.json")
-        guard let data = try? RenderJSON.encoder.encode(built.snapshot), (try? data.write(to: model)) != nil else {
-            return Output(status: 1, stderr: "vestal: could not write the render model to \(model.path)\n")
-        }
-        let png = options.output == "-" ? nil : absolute(options.output)
-        let frames = options.frames.map(absolute) ?? scratch.appendingPathComponent("frames.json").path
-        var args = [model.path, "--frames", frames]
-        if let png { args += ["--screenshot", png] }
-        if let size = options.size { args += ["--size", "\(format(size.0))x\(format(size.1))"] }
-        if let scale = options.scale { args += ["--scale", format(scale)] }
-        if options.transparent { args += ["--background", "transparent"] }
-        if let at = options.render.at { args += ["--at", String(at.timeIntervalSince1970)] }
-        if let time = options.backgroundTime { args += ["--background-time", format(time)] }
-        let status = renderer(args)
-        guard status == 0 else {
-            return Output(status: status == 2 ? 1 : status, stderr: "vestal: the renderer failed (status \(status))\n")
+            return Output(status: (error as? Failure)?.status ?? 1,
+                          stderr: built.notes + "vestal: screenshot: \(error.localizedDescription)\n")
         }
 
-        var clipped = 0, truncated = 0
-        if let bytes = FileManager.default.contents(atPath: frames), case .success(let json) = AnyJSON.parse(bytes) {
-            let list = json.arrayValue ?? json.objectValue?["frames"]?.arrayValue ?? []
-            clipped = list.filter { $0.objectValue?["clipped"] == .bool(true) }.count
-            truncated = list.filter { $0.objectValue?["truncated"] == .bool(true) }.count
-        }
-        var width = options.size?.0, height = options.size?.1
-        var scale = fixedSize ? options.scale ?? 2 : 1
-        if !fixedSize {
-            width = png.flatMap(pngSize)?.0
-            height = png.flatMap(pngSize)?.1
-        } else if let png, let pixels = pngSize(png) {
-            // What was drawn: the screen's size on Linux.
-            if width == nil || options.scale == nil {
-                width = pixels.0 / scale
-                height = pixels.1 / scale
-            }
-            if options.scale == nil, let w = width, w > 0 { scale = pixels.0 / w }
-        }
+        let clipped = drawing.frames.filter(\.clipped).count, truncated = drawing.frames.filter(\.truncated).count
         let failed = options.render.strict && !(built.snapshot.diagnostics.isEmpty && built.configErrors.isEmpty)
         var notes = built.notes + (failed ? built.configErrors.map { "vestal: config error: \($0)\n" }.joined() : "")
         if !built.snapshot.diagnostics.isEmpty {
@@ -160,22 +156,22 @@ public enum ScreenshotCommand {
         }
         if clipped + truncated > 0 {
             notes += "vestal: \(clipped) clipped and \(truncated) truncated nodes"
-                + (options.frames == nil ? "; --frames lists them" : " (see \(frames))") + "\n"
+                + (options.frames.map { " (see \($0))" } ?? "; --frames lists them") + "\n"
         }
         if options.render.json {
             let report = AnyJSON.object([
-                "path": png.map(AnyJSON.string) ?? .null,
-                "width": width.map(AnyJSON.double) ?? .null,
-                "height": height.map(AnyJSON.double) ?? .null,
-                "scale": .double(scale),
+                "path": options.png.map(AnyJSON.string) ?? .null,
+                "width": drawing.width.map(AnyJSON.double) ?? .null,
+                "height": drawing.height.map(AnyJSON.double) ?? .null,
+                "scale": .double(drawing.scale),
                 "clipped": .int(clipped),
                 "truncated": .int(truncated),
                 "diagnostics": .int(built.snapshot.diagnostics.count),
-                "frames": options.frames.map { .string(absolute($0)) } ?? .null,
+                "frames": options.frames.map(AnyJSON.string) ?? .null,
             ])
             return Output(status: failed ? 3 : 0, stdout: report.canonicalText() + "\n", stderr: notes)
         }
-        return Output(status: failed ? 3 : 0, stdout: (png ?? frames) + "\n", stderr: notes)
+        return Output(status: failed ? 3 : 0, stdout: (options.png ?? options.frames ?? "-") + "\n", stderr: notes)
     }
 
     public static func absolute(_ path: String) -> String {
@@ -197,49 +193,45 @@ public enum ScreenshotCommand {
     }
 }
 
-// MARK: - Drawn by the running dashboard (Linux)
+// MARK: - Linux
 
 extension ScreenshotCommand {
-    /// A `Renderer` step for Linux: asks the running dashboard to draw the
-    /// model file in `arguments` (`<model.json> [--frames f] [--screenshot p]
-    /// [--at epoch] [--background-time s]`, what `run` hands a renderer) offscreen, with nothing appearing on
-    /// screen while it is hidden. Nil when no dashboard can (none runs, a
-    /// headless one): the caller draws it another way.
-    /// Otherwise the exit status (a failure's message is on stderr).
-    public static func drawWithInstance(_ arguments: [String],
-                                        client: (IPCRequest) throws -> IPCResponse) -> Int32? {
-        guard let model = arguments.first else { return nil }
+    /// The `Renderer` on Linux. The running dashboard draws the model file
+    /// offscreen, with nothing appearing on screen while it is hidden. When
+    /// none can (none runs, a headless one), `vestal render-file` does, which
+    /// `renderFile` runs with these arguments.
+    public static func drawWithInstance(_ snapshot: RenderSnapshot, _ options: Options,
+                                        client: (IPCRequest) throws -> IPCResponse,
+                                        renderFile: ([String]) throws -> Void) throws -> Drawing {
+        let scratch = FileManager.default.temporaryDirectory
+            .appendingPathComponent("vestal-screenshot-\(ProcessInfo.processInfo.processIdentifier)-\(UUID().uuidString.prefix(8))")
+        // Private: the model holds whatever the dashboard shows.
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let model = scratch.appendingPathComponent("model.json"), frames = scratch.appendingPathComponent("frames.json").path
+        try RenderJSON.encoder.encode(snapshot).write(to: model)
+
         var request = IPCRequest(.screenshot)
-        request.model = model
-        var rest = arguments.dropFirst()
-        while let flag = rest.popFirst() {
-            switch flag {
-            case "--frames": request.frames = rest.popFirst()
-            case "--screenshot": request.path = rest.popFirst()
-            case "--at": request.at = rest.popFirst().flatMap(Double.init)
-            case "--background-time": request.backgroundTime = rest.popFirst().flatMap(Double.init)
-            default: return nil // an option only render-file knows
-            }
-        }
-        let response: IPCResponse
-        do {
-            response = try client(request)
-        } catch {
-            return nil
-        }
-        if response.ok {
-            // The dashboard wrote them with its own umask (a service's is
-            // often 022); they get the caller's, as a file it wrote would.
+        request.model = model.path
+        request.frames = frames
+        request.path = options.png
+        request.at = options.render.at?.timeIntervalSince1970
+        request.backgroundTime = options.backgroundTime
+        if let response = try? client(request), response.code != IPCResponse.unsupported {
+            guard response.ok else { throw Failure(response.error ?? "screenshot failed") }
+            // The dashboard wrote it with its own umask (a service's is often
+            // 022); it gets the caller's, as a file it wrote would.
             let mask = umask(0)
             umask(mask)
-            for path in [request.path, request.frames].compactMap({ $0 }) {
-                _ = chmod(path, 0o666 & ~mask)
-            }
-            return 0
+            if let png = options.png { _ = chmod(png, 0o666 & ~mask) }
+        } else {
+            var arguments = [model.path, "--frames", frames, "--background-time", String(options.backgroundTime)]
+            if let png = options.png { arguments += ["--screenshot", png] }
+            if let at = request.at { arguments += ["--at", String(at)] }
+            try renderFile(arguments)
         }
-        let message = response.error ?? "screenshot failed"
-        if response.code == IPCResponse.unsupported { return nil }
-        FileHandle.standardError.write(Data("vestal: screenshot: \(message)\n".utf8))
-        return 1
+        let size = options.png.flatMap(pngSize)
+        return Drawing(width: size?.0, height: size?.1, scale: 1, frames: try RenderFile.load([RenderedFrame].self, frames))
     }
 }

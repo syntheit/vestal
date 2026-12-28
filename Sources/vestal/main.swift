@@ -68,6 +68,10 @@ var sourcePlatform: SourcePlatform {
     #endif
 }
 
+#if os(Linux)
+var hasWayland: Bool { ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"].map { !$0.isEmpty } ?? false }
+#endif
+
 /// `vestal capabilities`: what this build and machine can do.
 var capabilitiesHost: CapabilitiesCommand.Host {
     #if os(macOS)
@@ -77,7 +81,7 @@ var capabilitiesHost: CapabilitiesCommand.Host {
         hotkey: .init(true, "`hotkey` in the config (Carbon)"),
         platform: sourcePlatform)
     #elseif os(Linux)
-    let wayland = ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"].map { !$0.isEmpty } ?? false
+    let wayland = hasWayland
     let dashboard = IPCClient.isRunning()
     return CapabilitiesCommand.Host(
         ui: "GTK 4 (layer shell)",
@@ -95,48 +99,40 @@ var capabilitiesHost: CapabilitiesCommand.Host {
     #endif
 }
 
-/// `vestal screenshot` on Linux: the portable ScreenshotCommand, drawn by
-/// the running dashboard (LinuxApp) when one answers: offscreen, and while
-/// it is hidden without anything appearing on screen, also from an SSH
-/// shell. Otherwise `vestal-ui render-file` draws it the same way, which
-/// needs a Wayland session. Both draw the screen as it is (no `--size`,
-/// `--scale` or `--background`). macOS has its own (MacScreenshotCommand).
-var linuxScreenshotRenderer: (renderer: ScreenshotCommand.Renderer?, unsupported: String?) {
-    #if os(Linux)
-    let wayland = ProcessInfo.processInfo.environment["WAYLAND_DISPLAY"].map { !$0.isEmpty } ?? false
-    return ({ arguments in
-        if let status = ScreenshotCommand.drawWithInstance(arguments, client: { try IPCClient.send($0) }) {
-            return status
+/// What draws `vestal screenshot`: SwiftUI on macOS; on Linux the running
+/// dashboard, also from an SSH shell, or else `vestal-ui render-file`, which
+/// needs a Wayland session.
+#if os(macOS)
+let screenshotRenderer: ScreenshotCommand.Renderer? = MacScreenshot.draw
+#elseif os(Linux)
+let screenshotRenderer: ScreenshotCommand.Renderer? = { snapshot, options in
+    try ScreenshotCommand.drawWithInstance(snapshot, options, client: { try IPCClient.send($0) }) { arguments in
+        guard hasWayland else {
+            throw ScreenshotCommand.Failure("no running dashboard draws it, and the GTK renderer needs a Wayland session (WAYLAND_DISPLAY is not set)", status: 5)
         }
-        guard wayland else {
-            FileHandle.standardError.write(Data("vestal: screenshot: no running dashboard draws it, and the GTK renderer needs a Wayland session (WAYLAND_DISPLAY is not set)\n".utf8))
-            return 5
+        let ui: Process
+        do { ui = try Process.run(uiProgram, arguments: ["render-file"] + arguments) } catch {
+            throw ScreenshotCommand.Failure("can't start \(uiProgram.path): \(error.localizedDescription)")
         }
-        do {
-            let ui = try Process.run(uiProgram, arguments: ["render-file"] + arguments)
-            ui.waitUntilExit()
-            return ui.terminationStatus
-        } catch {
-            FileHandle.standardError.write(Data("vestal: can't start \(uiProgram.path): \(error)\n".utf8))
-            return 1
-        }
-    }, nil)
-    #else
-    return (nil, "this build has no renderer")
-    #endif
+        ui.waitUntilExit()
+        if ui.terminationStatus != 0 { throw ScreenshotCommand.Failure("the renderer failed (status \(ui.terminationStatus))") }
+    }
 }
+#else
+let screenshotRenderer: ScreenshotCommand.Renderer? = nil
+#endif
 
-// The UIs' development entry point: draws a render-model JSON file, on
-// screen with GTK (VestalLinux/RenderFileCommand.swift) or offscreen to a PNG
-// on macOS (VestalMac/Render/RenderFileCommand.swift). Not in `CLI`:
-// it is a development tool. `vestal screenshot` shares its drawing code.
-if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "render-file" {
-    #if os(Linux)
-    becomeUI()
-    #elseif os(macOS)
-    exit(MacRenderFileCommand.run(Array(CommandLine.arguments.dropFirst(2))))
-    #endif
-}
+/// SwiftUI draws a screenshot at any size and scale, GTK the screen as it is.
+#if os(macOS)
+let fixedSize = true
+#else
+let fixedSize = false
+#endif
+
+#if os(Linux)
+// The GTK UI's development tool (VestalLinux/RenderFileCommand.swift), not in `CLI`.
+if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "render-file" { becomeUI() }
+#endif
 
 // Hidden: CPU time of the render engine, on both systems (VestalCore/Render/BenchCommand.swift).
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "bench-tick" {
@@ -193,22 +189,12 @@ case .command(.press(let arguments)):
     emit(PressCommand.run(arguments, platform: sourcePlatform, client: { try IPCClient.send($0) }))
 
 case .command(.screenshot(let arguments)):
-    #if os(macOS)
-    exit(MacScreenshotCommand.run(arguments))
-    #else
-    // The GTK renderer offscreen (needs Wayland; exit 5 without it).
-    let (renderer, unsupported) = linuxScreenshotRenderer
     emit(ScreenshotCommand.run(arguments, platform: sourcePlatform, client: { try IPCClient.send($0) },
-                               renderer: renderer, unsupported: unsupported, fixedSize: false))
-    #endif
+                               renderer: screenshotRenderer, fixedSize: fixedSize))
 
 case .command(.gallery(let arguments)):
-    #if os(macOS)
-    emit(GalleryCommand.run(arguments, platform: sourcePlatform, shoot: GalleryCommand.selfShooter))
-    #else
-    // Drawn by this executable's own `screenshot` (exit 5 without Wayland).
-    emit(GalleryCommand.run(arguments, platform: sourcePlatform, shoot: GalleryCommand.selfShooter, fixedSize: false))
-    #endif
+    // Drawn by this executable's own `screenshot`.
+    emit(GalleryCommand.run(arguments, platform: sourcePlatform, shoot: GalleryCommand.selfShooter, fixedSize: fixedSize))
 
 case .command(.initConfig(let arguments)):
     emit(InitCommand.run(arguments, reload: { _ = try? IPCClient.send(.reload) }))

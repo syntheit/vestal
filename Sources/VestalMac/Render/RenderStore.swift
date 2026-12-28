@@ -13,7 +13,7 @@ import VestalCore
 // `root`, `popup` and `theme` ops publish only what they name. The GTK UI
 // (VestalLinux/Dashboard.swift) applies patches with the same rules.
 //
-// The engine or `vestal render-file` feeds it on the main actor:
+// The engine or `vestal screenshot` feeds it on the main actor:
 //
 //   let store = RenderStore { input in … }  clicks and keys come back here
 //   store.apply(snapshot)                   a whole model
@@ -111,16 +111,13 @@ public final class RenderStore: ObservableObject {
     /// Clicks on `action` nodes (`invoke`), and `escape` for a click on the
     /// popup's scrim. Keys are the host's to send (the key monitor).
     public let send: (RenderInput) -> Void
-    /// Overrides `theme.icons.mode` (`vestal render-file --icons`).
-    public let iconMode: String?
 
     /// Every handle by node id. Ids are unique; should one repeat,
     /// the first keeps it, as `RenderSnapshot.apply` finds the first match
     /// (root before popup).
     private var index: [String: NodeHandle] = [:]
 
-    public init(iconMode: String? = nil, send: @escaping (RenderInput) -> Void) {
-        self.iconMode = iconMode
+    public init(send: @escaping (RenderInput) -> Void) {
         self.send = send
         IconFonts.register()
     }
@@ -216,7 +213,7 @@ public final class RenderStore: ObservableObject {
         var rest = theme
         rest.backgroundParams = style.theme.backgroundParams
         if rest != style.theme || snapshot == nil {
-            style = RenderStyle(theme, iconMode: iconMode.flatMap(RenderIconMode.init(rawValue:)))
+            style = RenderStyle(theme)
         }
     }
 

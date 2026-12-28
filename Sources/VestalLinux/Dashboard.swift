@@ -626,7 +626,7 @@ public final class LinuxDashboard {
     public struct Capture {
         /// The window's size in points, and its scale.
         public var width: Double, height: Double, scale: Double
-        public var frames: [NodeFrame]
+        public var frames: [RenderedFrame]
     }
 
     public struct CaptureError: Error, CustomStringConvertible {
@@ -796,8 +796,8 @@ public final class LinuxDashboard {
     /// Every node's final frame in window coordinates, in tree order, with
     /// `clipped` (cut by the window, the popup's card or a `clip` ancestor) and `truncated`
     /// (a text cut by `lines`), for `--frames`.
-    public func frames() -> [NodeFrame] {
-        var result: [NodeFrame] = []
+    public func frames() -> [RenderedFrame] {
+        var result: [RenderedFrame] = []
         let windowBounds = Rect(x: 0, y: 0, width: Double(gtk_widget_get_width(window)), height: Double(gtk_widget_get_height(window)))
         func frame(of view: NodeView) -> Rect? {
             var bounds = graphene_rect_t()
@@ -812,7 +812,7 @@ public final class LinuxDashboard {
             if let label = view.label, view.truncates {
                 truncated = pango_layout_is_ellipsized(gtk_label_get_layout(OpaquePointer(label))) != 0
             }
-            result.append(NodeFrame(id: view.node.id, x: frame.x, y: frame.y, width: frame.width, height: frame.height,
+            result.append(RenderedFrame(id: view.node.id, x: frame.x, y: frame.y, width: frame.width, height: frame.height,
                                     clipped: clipped, truncated: truncated))
             let inner = view.node.clip ? clipRect.intersection(frame) : clipRect
             for child in view.children { visit(child, clipRect: inner) }
@@ -822,20 +822,6 @@ public final class LinuxDashboard {
             for content in card.children { visit(content, clipRect: windowBounds.intersection(bounds)) }
         }
         return result
-    }
-}
-
-/// One node's frame, for `--frames`.
-public struct NodeFrame: Codable, Equatable {
-    public var id: String
-    public var x: Double, y: Double, width: Double, height: Double
-    public var clipped: Bool
-    public var truncated: Bool
-
-    static func write(_ frames: [NodeFrame], to path: String) throws {
-        let encoder = RenderJSON.encoder
-        encoder.outputFormatting.insert(.prettyPrinted)
-        try encoder.encode(frames).write(to: URL(fileURLWithPath: path))
     }
 }
 

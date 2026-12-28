@@ -5,7 +5,8 @@ import VestalCore
 
 // MARK: - vestal render-file
 //
-// The GTK UI's development entry point: draws a render-model file on screen.
+// The GTK UI's development tool: draws a render-model file on screen, or to
+// files, as `vestal screenshot` does with it when no dashboard runs.
 //
 //   vestal render-file <model.json> [--patch <patch.json>]... [--interval <s>]
 //                      [--screenshot <out.png>] [--frames <out.json>]
@@ -85,16 +86,6 @@ public enum RenderFileCommand {
         UInt32(min(max(0, seconds * 1000), Double(UInt32.max)))
     }
 
-    static func load<T: Decodable>(_ type: T.Type, _ path: String) throws -> T {
-        try RenderJSON.decoder.decode(T.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
-    }
-
-    /// A snapshot, or a bare node wrapped in one.
-    static func loadModel(_ path: String) throws -> RenderSnapshot {
-        if let snapshot = try? load(RenderSnapshot.self, path), snapshot.type == "snapshot" { return snapshot }
-        return RenderSnapshot(root: try load(RenderNode.self, path))
-    }
-
     static func fail(_ message: String, status: Int32 = 1) -> Int32 {
         FileHandle.standardError.write(Data("vestal render-file: \(message)\n".utf8))
         return status
@@ -109,8 +100,8 @@ public enum RenderFileCommand {
         let snapshot: RenderSnapshot
         let patches: [RenderPatch]
         do {
-            snapshot = try loadModel(options.model)
-            patches = try options.patches.map { try load(RenderPatch.self, $0) }
+            snapshot = try RenderFile.loadModel(options.model)
+            patches = try options.patches.map { try RenderFile.load(RenderPatch.self, $0) }
         } catch {
             return fail("\(error)")
         }
@@ -160,7 +151,7 @@ public enum RenderFileCommand {
                 dashboard.capture(model: nil, png: options.screenshot, backgroundTime: options.backgroundTime) { result in
                     do {
                         let capture = try result.get()
-                        if let path = options.frames { try NodeFrame.write(capture.frames, to: path) }
+                        if let path = options.frames { try RenderFile.writeFrames(capture.frames, to: path) }
                     } catch {
                         status = fail("\(error)")
                     }
