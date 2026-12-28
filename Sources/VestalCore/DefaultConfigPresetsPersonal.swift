@@ -21,18 +21,17 @@ extension DefaultPresets {
           "height": { "type": "number", "default": 56, "description": "Height of the strip, in points" },
           "palette": { "type": "array", "default": ["accent", "cyan", "orange", "purple", "teal", "good"], "description": "Colors given to calendars, by a hash of their name" },
           "calendarColors": { "type": "object", "default": {}, "description": "A color per calendar name: {\"Work\": \"accent\"}" },
-          "hour12": { "type": "boolean", "default": false, "description": "Times as 1:46 PM instead of 13:46" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
         },
         "widget": {
           "type": "stack", "gap": 10, "width": "fill", "align": "start",
           "source": { "param": "source" },
           "vars": {
-            "fmt": "if $hour12 then \"h:mm a\" else \"HH:mm\" end",
             "days": "def midnight: fmt_time(\"yyyy-MM-dd'T'00:00:00\") as $d | $d + ($d + fmt_time(\"xxx\") | to_epoch | fmt_time(\"xxx\")) | to_epoch; (now | midnight) as $today | [$today, ($today + 129600 | midnight)]",
             "from": "[$days[0], ([(now | fmt_time(\"yyyy-MM-dd'T'HH:00:00xxx\") | to_epoch) - $lead * 3600, $days[1] - $hours * 3600] | min)] | max",
             "events": "[.[]? | select(.allDay | not) | select(.end > $days[0] and .start < $days[1])] | sort_by(.start)",
             "overlaps": "[$events | to_entries[] | .key as $i | .value as $e | select([$events | to_entries[] | select(.key != $i and .value.start < $e.end and .value.end > $e.start)] | length > 0)] | length",
-            "status": "([$events[] | select(.start <= now and .end > now) | .end] | max) as $busy | ([$events[] | select(.start > now) | .start] | min) as $next | if $busy != null then \"busy until \" + ($busy | fmt_time($fmt)) elif $next != null then \"free until \" + ($next | fmt_time($fmt)) else \"free for the rest of the day\" end"
+            "status": "([$events[] | select(.start <= now and .end > now) | .end] | max) as $busy | ([$events[] | select(.start > now) | .start] | min) as $next | if $busy != null then \"busy until \" + ($busy | _FMT_CLOCK(null; $hour12)) elif $next != null then \"free until \" + ($next | _FMT_CLOCK(null; $hour12)) else \"free for the rest of the day\" end"
           },
           "when": "$events | length > 0",
           "children": [
@@ -57,13 +56,12 @@ extension DefaultPresets {
           "joinKey": { "type": "string", "default": "j", "description": "Opens the call link" },
           "copyKey": { "type": "string", "default": "c", "description": "Copies the call link" },
           "warn": { "type": "integer", "default": 15, "description": "Minutes before the start from which the countdown is in the warning color" },
-          "hour12": { "type": "boolean", "default": false, "description": "Times as 1:46 PM instead of 13:46" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
         },
         "widget": {
           "type": "row", "gap": 16, "width": "fill", "align": "center",
           "source": { "param": "source" },
           "vars": {
-            "fmt": "if $hour12 then \"h:mm a\" else \"HH:mm\" end",
             "ev": "[.[]? | select(.allDay | not) | select(.end > now)] | sort_by(.start) | .[0]",
             "day": "if $ev == null then \"\" else (($ev.start | fmt_time(\"yyyy-MM-dd\") | to_epoch) - (now | fmt_time(\"yyyy-MM-dd\") | to_epoch)) / 86400 | if . <= 0 then \"\" elif . == 1 then \"Tomorrow \" else ($ev.start | fmt_localized(\"EEEd\")) + \" \" end end",
             "link": "$ev | meeting_link",
@@ -79,7 +77,7 @@ extension DefaultPresets {
                 { "type": "text", "text": "{{ $mins | starts_in }}",
                   "style": { "size": 12, "weight": "semibold", "color": { "expr": "if $mins <= $warn then \"warn\" else \"accent\" end" } } }
               ] },
-              { "type": "text", "text": "{{ $day }}{{ $ev.start | fmt_time($fmt) }}–{{ $ev.end | fmt_time($fmt) }}{{ $where }}", "lines": 1,
+              { "type": "text", "text": "{{ $day }}{{ $ev.start | _FMT_CLOCK(null; $hour12) }}–{{ $ev.end | _FMT_CLOCK(null; $hour12) }}{{ $where }}", "lines": 1,
                 "style": { "size": 12, "font": "mono", "color": "subtle" } },
               { "type": "text", "when": "$note != null", "text": "{{ $note }}", "lines": 1, "style": { "size": 11, "color": "dim" } }
             ] },

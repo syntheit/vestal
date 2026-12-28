@@ -8,7 +8,7 @@ import Foundation
 // as `$hour12`, `$worldClocks`, `$seconds`, `$date`, … plus these variables
 // that every face declares (`vars(seconds:)`):
 //
-//   $h12     whether times show AM/PM (`hour12`, with "auto" resolved)
+//   $h12     whether times show AM/PM (`hour12`, or the config's)
 //   $secs    whether seconds show (`seconds`, null meaning the face's default)
 //   $dm      the date line: full, words or none (`date`, "auto" resolved)
 //   $clocks  the world clocks that apply (not the local zone, a known zone)
@@ -66,7 +66,7 @@ public enum ClockFaces {
     static func vars(seconds: Bool) -> String {
         """
         {
-          "h12": "if $hour12 == \\"auto\\" then uses_12h else $hour12 end",
+          "h12": "uses_12h($hour12)",
           "secs": "if $seconds == null then \(seconds) else $seconds != false and $seconds != \\"none\\" end",
           "dm": "if $date == \\"auto\\" then \\"full\\" else $date end",
           "clocks": "$worldClocks | map(select(.label != null and .tz != null and .tz != $tz and (.tz | tz_valid))) | uniq_by(.label)"
@@ -143,7 +143,7 @@ public enum ClockFaces {
 
     /// A world clock's time of day (`$item.tz`), in `style`.
     static func zoneTime(_ style: String) -> String {
-        "{ \"type\": \"text\", \"text\": \"{{ now | fmt_time(if $h12 then \\\"h:mm a\\\" else \\\"HH:mm\\\" end; $item.tz) }}\", \"style\": \(style) }"
+        "{ \"type\": \"text\", \"text\": \"{{ now | _FMT_CLOCK($item.tz; $hour12) }}\", \"style\": \(style) }"
     }
 
     /// The world clocks as a row of labels and times.

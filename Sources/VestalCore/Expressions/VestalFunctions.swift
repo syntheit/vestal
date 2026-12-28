@@ -62,7 +62,7 @@ public enum VestalFunctions {
     /// (default: `RenderTheme.tokyoNight`).
     public static let paletteKey = "vestal.palette"
     /// `JQEvalContext.userInfo` key of the `RenderConfigModel`, for the
-    /// sources that `problems` may name.
+    /// sources that `problems` may name and its `hour12`.
     static let modelKey = "vestal.model"
 
     /// Registers every function (legacy helpers included).
@@ -162,9 +162,11 @@ public enum VestalFunctions {
             return .string(try formatDate(t, pattern: try text(args[0], "fmt_localized"), template: true,
                                           zone: try zone(args[1], "fmt_localized", context), locale: locale(context)))
         },
-        f("uses_12h", 0) { _, _, context in
-            .bool(SystemLocale.uses12Hour(locale(context)))
-        },
+        f("fmt_clock", 0) { input, _, context in try clock(input, zone: .null, .null, context) },
+        f("fmt_clock", 1) { input, args, context in try clock(input, zone: args[0], .null, context) },
+        f("fmt_clock", 2) { input, args, context in try clock(input, zone: args[0], args[1], context) },
+        f("uses_12h", 0) { _, _, context in .bool(uses12Hour(.string("auto"), context)) },
+        f("uses_12h", 1) { _, args, context in .bool(uses12Hour(args[0], context)) },
         f("clock24", 0) { input, _, _ in
             guard let s = try optionalText(input, "clock24") else { return .null }
             return .string(AsyncData.cleanTime(s))
@@ -376,6 +378,20 @@ public enum VestalFunctions {
 
     private static func locale(_ context: JQEvalContext) -> Locale {
         context.userInfo[localeKey] as? Locale ?? .current
+    }
+
+    /// Whether times show AM/PM where the widget says `own`: null and "auto"
+    /// leave it to the config's `hour12`. Without one, null is 24-hour.
+    private static func uses12Hour(_ own: JQValue, _ context: JQEvalContext) -> Bool {
+        let config = (context.userInfo[modelKey] as? RenderConfigModel)?.hour12 ?? .null
+        let choice = config != .null && (own == .null || own == .string("auto")) ? config : own
+        return choice == .string("auto") ? SystemLocale.uses12Hour(locale(context)) : choice.isTruthy
+    }
+
+    private static func clock(_ input: JQValue, zone id: JQValue, _ own: JQValue, _ context: JQEvalContext) throws -> JQValue {
+        guard let t = try time(input, "fmt_clock") else { return .null }
+        return .string(try formatDate(t, pattern: uses12Hour(own, context) ? "h:mm a" : "HH:mm", template: false,
+                                      zone: try zone(id, "fmt_clock", context), locale: posix))
     }
 
     private static func palette(_ context: JQEvalContext) -> [String: String] {

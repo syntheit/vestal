@@ -77,6 +77,7 @@ A whole number above zero followed by `s`, `m`, `h` or `d`: `"30s"`, `"5m"`, `"4
 | `hotkey` | string or `null` | `null` | Built-in toggle hotkey, such as `"f3"` or `"cmd+shift+space"`: keys `f1`-`f20`, letters, digits, `space`, `escape` (or `esc`), `home`, `end`, with modifiers `cmd` (or `super`, the same key: Super on Linux), `ctrl`, `alt` (or `opt`) and `shift`, joined with `+`, case-insensitive. The hotkey is taken from every app, so letters, digits, `space` and `escape` need `cmd`, `ctrl` or `alt` (`shift` alone is not enough); `f1`-`f20`, `home` and `end` may stand alone. One that doesn't parse registers nothing and is a warning (`check-config`, `vestal status`). `null` registers nothing; bind `vestal toggle` in skhd, Hyprland or similar instead. On Linux vestal registers no hotkey itself (Wayland has no global hotkeys; `check-config` notes a set `hotkey` as unsupported there); the Home Manager module's `programs.vestal.hyprland.enable` turns this key into a Hyprland bind. On macOS, letters and digits are key positions on a US layout. |
 | `gesture` | `"pinch"` or `null` | `null` | Trackpad gesture for the dashboard, like `hotkey`. `"pinch"` is the old Launchpad gesture with a thumb and three fingers: pinching in opens the dashboard when it is hidden, spreading the fingers closes it when it is shown (the other way round does nothing). The dashboard fades in or out with the fingers; lifting past halfway (or with a quick flick) completes it, lifting earlier puts it back. macOS only, read from the trackpad through the private MultitouchSupport framework (no permission needed), so a `"pinch"` on macOS also needs the system's own use of that gesture turned off (System Settings > Trackpad > More Gestures > Apps, or `defaults write com.apple.dock showLaunchpadGestureEnabled -bool false`). Any other value is a warning and watches nothing. On Linux the key is accepted and ignored (an info note in `check-config`); bind `vestal toggle` in the compositor. `null` watches nothing. |
 | `theme` | object | see [theme](#theme) | Palette, background, colors, fonts, scale, density, icons. |
+| `hour12` | boolean or `"auto"` | none | How the presets and `fmt_clock` write a clock time: `true` is `1:46 PM`, `false` is `13:46`, `"auto"` is whichever the system is set to. It is what a widget's own `hour12` of `"auto"` means too; `true` or `false` on the widget wins. Without it, times are 24-hour, and `"auto"` on a widget and the hours under a `timeline` follow the system. |
 | `sources` | object | `weather`, `calendar`, `system`, `media`, `claude`, `codex` | Named data sources, see [sources](#sources). |
 | `widgets` | object | see [defaults](#built-in-defaults) | Named widgets, see [widgets](#widgets). |
 | `views` | object | `main` | Named views, see [views](#views). |
@@ -489,7 +490,7 @@ The tables below give each type's main fields. `vestal docs config` lists every 
 | `bars` | `values` (expr: numbers, or `{value, label, color}`), `orientation` (`vertical`; `horizontal`), `max` (the largest), `labels` (false vertical, true horizontal), `color` (`accent`; may use `steps`), `barWidth`, `gap` (3 vertical, 6 horizontal), `format`, `labelWidth`, `width` (160 vertical), `height` (48 vertical), `placeholder` | A bar chart: columns, or a row per bar with label and value. |
 | `stackedBar` | `segments` (expr: `{value, label, color}`), `total` (the sum), `legend` (false), `color`, `trackColor` (`track`), `radius` (half the height), `height` (8), `placeholder` | One bar split into colored segments; what they leave is the track. |
 | `heatmap` | `values` (expr: numbers, `null` is an empty cell), `rows` (7), `direction` (`columns`; `rows`), `cell` (8), `gap` (2), `radius` (2), `scale` (`["accent@0.2", "accent"]`), `steps`, `min`, `max`, `trackColor` (`track`), `placeholder` | A grid of cells colored by value (contributions style). |
-| `timeline` | `from`, `to` (times: epoch seconds or ISO 8601; today), `items` (expr: `{start, end, label, color}`), `now` (true), `nowColor` (`accent`), `color` (`accent`), `height` (36), `placeholder` | A time axis with items as bars (no `end`: a marker), tick labels in the clock's 12 or 24 hour setting, and a line at the current time. |
+| `timeline` | `from`, `to` (times: epoch seconds or ISO 8601; today), `items` (expr: `{start, end, label, color}`), `now` (true), `nowColor` (`accent`), `color` (`accent`), `height` (36), `placeholder` | A time axis with items as bars (no `end`: a marker), hours as the top-level `hour12` says, else as the system does, and a line at the current time. |
 | `image` | `src` (text: a path or http(s) URL), `width` (48), `height` (48), `fit` (`cover`; `contain`), `radius` (6) | A picture; a URL is fetched once into the cache. Missing: an empty rounded rectangle. |
 | `analog` | `size` (236), `ticks` (`hours`; `none`, `minutes`, `dots`), `seconds` (`false`; `"step"`, `"sweep"`), `dateWindow` (false), `numerals` (false), `tz` (the system's), `color`, `faceColor`, `nightFaceColor`, `secondsColor` (`bad`), `pivotColor` (`accent`) | A round clock the UI draws and runs itself, only while shown. |
 | `flip` | `text`, `small`, `size` (90), `smallSize` (40), `color`, `tileColor`, `animate` (true) | Split-flap tiles; a changed character folds over. |
@@ -772,7 +773,7 @@ The next events from a calendar source. With `days` above 1 on the source, a sma
 | `source` | string | required | A `calendar` source, or a `command`, `http` or `file` source whose JSON is the same list of events (see [calendar](#calendar)). |
 | `limit` | integer, at least 1 | `5` | At most this many events. `maxEvents` is its older name. |
 | `title` | string | `"Today"` | Section title. |
-| `hour12` | boolean | `false` | Start times as `1:46 PM` instead of `13:46`. |
+| `hour12` | boolean or `"auto"` | the config's | Start times as `1:46 PM` instead of `13:46`. |
 
 ### `systemHealth`
 
@@ -853,7 +854,7 @@ Cities side by side: the time there, a sun or moon for day or night, the offset 
 | `cities` | list of `{label, tz}` | San Francisco, New York, London, Tokyo | IANA zones; unknown ones are skipped. |
 | `workHours` | list of two numbers | `[9, 18]` | The city's own working hours. |
 | `columns` | integer | `4` | Cities per row. |
-| `hour12` | boolean | `false` | 12-hour times. |
+| `hour12` | boolean or `"auto"` | the config's | 12-hour times. |
 
 ### `sunMoon`
 
@@ -862,7 +863,7 @@ The sun's arc with a dot for now, sunrise and sunset, day length and its daily c
 | Key | Type | Default | |
 |---|---|---|---|
 | `source` | source | `"astro"` | An `astro` source (it needs `latitude` and `longitude`, so there is no default one). |
-| `hour12` | boolean | `false` | 12-hour times. |
+| `hour12` | boolean or `"auto"` | the config's | 12-hour times. |
 
 ### `countdowns`
 
@@ -893,7 +894,7 @@ Claude and Codex plan windows as full-width bars with reset times and an even-pa
 | `claudeSource`, `codexSource` | source | `"claude"`, `"codex"` | What each reads. |
 | `claudePlan`, `codexPlan` | string | none | The plan badge; Codex's default is the plan it reports. |
 | `hint` | boolean | `true` | The line explaining the tick. |
-| `hour12` | boolean | `false` | 12-hour reset times. |
+| `hour12` | boolean or `"auto"` | the config's | 12-hour reset times. |
 
 ### Developer widgets
 

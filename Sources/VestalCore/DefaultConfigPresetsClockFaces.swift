@@ -38,12 +38,12 @@ extension DefaultPresets {
           "size": { "type": "number", "default": 0, "description": "The big tiles' font size; 0 is 90" },
           "seconds": { "type": "any", "default": false, "description": "true, \"step\" or \"sweep\": seconds on small tiles after the minutes" },
           "animate": { "type": "boolean", "default": true, "description": "Fold changing tiles (never with reduced motion)" },
-          "hour12": { "type": "any", "default": false, "description": "true, false or \"auto\" (the system's)" },
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" },
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line under the tiles: none hides it" }
         },
         "widget": {
           "type": "stack", "gap": { "density": [16, 6] }, "align": "center",
-          "vars": { "h12": "$hour12 == true or ($hour12 == \"auto\" and uses_12h)", "secs": "$seconds == true or $seconds == \"step\" or $seconds == \"sweep\"" },
+          "vars": { "h12": "uses_12h($hour12)", "secs": "$seconds == true or $seconds == \"step\" or $seconds == \"sweep\"" },
           "children": [
             { "type": "flip", "size": { "expr": { "density": ["if $size > 0 then $size else 90 end", "if $size > 0 then $size else 60 end"] } }, "animate": { "param": "animate" },
               "text": "{{ now | fmt_time(if $h12 then \"hh:mm\" else \"HH:mm\" end) }}",
@@ -64,15 +64,15 @@ extension DefaultPresets {
           "cells": { "type": "string", "default": "dots", "enum": ["dots", "segments"], "description": "dots: a 5 by 7 grid per digit; segments: seven-segment digits" },
           "color": { "type": "color", "default": "cyan", "description": "The lit cells" },
           "seconds": { "type": "any", "default": true, "description": "Show seconds (the default); false hides them" },
-          "hour12": { "type": "any", "default": false, "description": "true, false or \"auto\" (the system's)" },
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" },
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line under the digits: none hides it" }
         },
         "widget": {
           "type": "stack", "gap": { "density": [18, 10] }, "align": "center",
           "vars": {
-            "h12": "$hour12 == true or ($hour12 == \"auto\" and uses_12h)",
+            "h12": "uses_12h($hour12)",
             "secs": "$seconds != false and $seconds != \"none\"",
-            "hh": "now | fmt_time(if ($hour12 == true or ($hour12 == \"auto\" and uses_12h)) then \"h\" else \"HH\" end) | if length < 2 then \" \" + . else . end"
+            "hh": "now | fmt_time(if uses_12h($hour12) then \"h\" else \"HH\" end) | if length < 2 then \" \" + . else . end"
           },
           "children": [
             { "type": "matrix", "size": { "expr": { "density": ["if $size > 0 then $size else 84 end", "if $size > 0 then $size else 56 end"] } }, "cells": { "param": "cells" }, "color": { "param": "color" },
@@ -92,13 +92,13 @@ extension DefaultPresets {
         "params": {
           "size": { "type": "number", "default": 0, "description": "The ring's diameter; 0 is 272" },
           "span": { "type": "any", "default": "day", "description": "What the ring measures: \"day\", \"work\" (09:00 to 18:00) or [\"09:00\", \"18:00\"]" },
-          "hour12": { "type": "any", "default": false, "description": "true, false or \"auto\" (the system's)" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
         },
         "widget": {
           "type": "gauge", "size": { "expr": { "density": ["if $size > 0 then $size else 272 end", "if $size > 0 then $size else 120 end"] } }, "thickness": { "density": [5, 4] }, "sweep": 360, "ticks": 24, "dot": true,
           "color": "accent", "trackColor": "text@0.08", "min": 0, "max": 1,
           "vars": {
-            "h12": "$hour12 == true or ($hour12 == \"auto\" and uses_12h)",
+            "h12": "uses_12h($hour12)",
             "t": "(now | fmt_time(\"H\") | tonumber) * 3600 + (now | fmt_time(\"m\") | tonumber) * 60 + (now | fmt_time(\"s\") | tonumber)",
             "bounds": "if $span == \"work\" then [32400, 64800] elif ($span | type) == \"array\" and ($span | length) == 2 then ($span | map(split(\":\") | (.[0] | tonumber) * 3600 + ((.[1] // \"0\") | tonumber) * 60)) else [0, 86400] end",
             "len": "[$bounds[1] - $bounds[0], 1] | max",

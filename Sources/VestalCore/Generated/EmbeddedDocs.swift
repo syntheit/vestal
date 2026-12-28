@@ -437,7 +437,7 @@ Widgets (`vestal docs widgets`, `vestal docs widget/<type>`):
 
 Every widget takes `source`, `input`, `vars`, `when`, `style`, `width`/`height` (`"fill"`), `spaceBefore`, `action`, `key`.
 
-Formatting: `fmt_fixed(1)`, `fmt_int`, `fmt_percent`, `fmt_bytes`, `fmt_rate`, `fmt_duration`, `fmt_relative`, `fmt_time("HH:mm")`, `fmt_compact`, `fmt_thousands`, `to_epoch`; on `text`, `stat` and table columns, `"format": "fixed:1"`, `"bytes"`, `"percent"`, `"relative"`, ….
+Formatting: `fmt_fixed(1)`, `fmt_int`, `fmt_percent`, `fmt_bytes`, `fmt_rate`, `fmt_duration`, `fmt_relative`, `fmt_clock` (a time of day; the top-level `hour12`: `true`, `false` or `"auto"`), `fmt_time("HH:mm")`, `fmt_compact`, `fmt_thousands`, `to_epoch`; on `text`, `stat` and table columns, `"format": "fixed:1"`, `"bytes"`, `"percent"`, `"relative"`, ….
 
 Color by threshold: `"color": {"steps": [[0, "good"], [70, "warn"], [90, "bad"]]}` (of the widget's value; `"of": ".x"` for another).
 
@@ -1992,12 +1992,15 @@ Numbers are written the American way on every system, whatever its locale (`LC_N
 | `fmt_relative` | time → distance from now | `"5m ago"`, `"3h ago"`, `"2d ago"`, `"in 25m"`, `"now"` |
 | `starts_in` | minutes → `"now"`, `"in 25m"`, `"in 2h 5m"` | `125 \| starts_in` → `"in 2h 5m"` |
 | `fmt_time(pattern)`, `fmt_time(pattern; tz)` | time → an ICU date pattern, in the local zone or `tz` | `now \| fmt_time("HH:mm"; "Asia/Tokyo")` |
-| `uses_12h` | → boolean | whether the system's locale shows 12-hour times (macOS: the user's time format setting; Linux: `LC_ALL`, `LC_TIME` or `LANG`); the `clock`'s `hour12: "auto"`. `if uses_12h then "h:mm a" else "HH:mm" end` |
-| `fmt_localized(skeleton)`, `fmt_localized(skeleton; tz)` | time → the locale's form of an ICU skeleton | `now \| fmt_localized("EEEEMMMMdy")` → `"Sunday, September 27, 2026"`; `"JJmm"`: hours and minutes in the locale's hour cycle (12-hour without AM/PM in `en_US`; for a fixed 24-hour time use `fmt_time("HH:mm")`) |
+| `fmt_clock`, `fmt_clock(tz)`, `fmt_clock(tz; hour12)` | time → the time of day, `13:46` or `1:46 PM`, as the config's top-level `hour12` says (24-hour without one) | `.start \| fmt_clock`, `now \| fmt_clock("Asia/Tokyo")`; a preset's own `hour12` goes last: `now \| fmt_clock(null; $hour12)` |
+| `uses_12h`, `uses_12h(hour12)` | → boolean | whether times are to show AM/PM: the config's `hour12`, or without one the system's locale (macOS: the user's time format setting; Linux: `LC_ALL`, `LC_TIME` or `LANG`). With a preset's own `hour12`, what that comes to. For other forms than `fmt_clock`'s: `now \| fmt_time(if uses_12h then "h a" else "HH:00" end)` |
+| `fmt_localized(skeleton)`, `fmt_localized(skeleton; tz)` | time → the locale's form of an ICU skeleton | `now \| fmt_localized("EEEEMMMMdy")` → `"Sunday, September 27, 2026"`; `"JJmm"`: hours and minutes in the locale's hour cycle (12-hour without AM/PM in `en_US`; for a fixed 24-hour time use `fmt_time("HH:mm")`, for the config's `fmt_clock`) |
 | `clock24` | 12-hour text → 24-hour | `"06:15 PM"` → `"18:15"`, `"06:15"` → `"6:15"` |
 | `capitalize` | first letter upper-cased | `"exchange"` → `"Exchange"` |
 | `titlecase` | every word capitalized | `"new york"` → `"New York"` |
 | `truncate(n)` | text cut to `n` characters, with `…` when cut | `"Windowlicker" \| truncate(6)` → `"Window…"` |
+
+A source's `transform` doesn't know the config's `hour12`: there `fmt_clock` is 24-hour. Leave the time as it is and format it in the widget.
 
 The `format` field of `text`, table columns, `keyValue` and `keyValueList` items names these: `int`, `number`, `fixed:N`, `percent`, `percent:N`, `thousands`, `thousands:N`, `compact`, `bytes`, `rate`, `duration`, `duration:N`, `uptime`, `relative`, `startsIn`, `time:<pattern>`, `localized:<skeleton>`, and the older names `integer`, `decimal` and `%.2f`.
 
@@ -2476,7 +2479,7 @@ These are the original widget types, kept as presets.
 
 ### `clock`
 
-The local time (size 56, ultralight, mono), the date, and `worldClocks` under them: `[{"label": "NYC", "tz": "America/New_York"}]`. A world clock in the local zone, or with an unknown zone, is skipped. Times are 24-hour on every system (`13:46:38`); `hour12: true` shows `1:46:38 PM`, and `hour12: "auto"` follows the system's 12 or 24 hour setting (macOS: the user's time format; Linux: `LC_ALL`, `LC_TIME` or `LANG`). The date follows the locale.
+The local time (size 56, ultralight, mono), the date, and `worldClocks` under them: `[{"label": "NYC", "tz": "America/New_York"}]`. A world clock in the local zone, or with an unknown zone, is skipped. Times are 24-hour on every system (`13:46:38`); `hour12: true` shows `1:46:38 PM`, and `hour12: "auto"` follows the system's 12 or 24 hour setting (macOS: the user's time format; Linux: `LC_ALL`, `LC_TIME` or `LANG`). A top-level `"hour12"` with one of these values sets it for every preset here, those without an `hour12` of their own too; `true` or `false` on a widget wins over it. The date follows the locale.
 
 `face` picks the look. The text faces (`mono` through `breathe`) are built from `text`, `row`, `stack`, `list`, `progress` and `icon`. Each shows the world clocks and sets its time in the `display` font role (`vestal docs styling`): the theme's `display` family (a `typeface` or `theme.fonts.display`) when it sets one, else the face's own, which ships with vestal. `theme.density: "compact"` draws every face, about two thirds the size (flip on smaller tiles, analog and ring about 120 points across), with the date and up to three world clocks on one line; `worldStyle: "chips"` draws a plain row there.
 
@@ -2520,7 +2523,7 @@ What a music player is playing, with play/pause (click the icon) and the output 
 
 ### `agendaList`
 
-The next `limit` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
+The next `limit` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`, by default the config's). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
 
 ### `systemHealth`
 
@@ -2551,7 +2554,7 @@ Cities side by side: the time there, a sun or moon for day (07:00 to 19:00) or n
 | `cities` | four cities | `[{label, tz}]`. |
 | `workHours` | `[9, 18]` | The city's own hours that count as working. |
 | `columns` | `4` | Cities per row. |
-| `hour12` | `false` | 12-hour times with AM/PM. |
+| `hour12` | the config's | 12-hour times with AM/PM. |
 
 ```json
 { "type": "worldClocks", "cities": [{ "label": "Lisbon", "tz": "Europe/Lisbon" }, { "label": "Sydney", "tz": "Australia/Sydney" }], "workHours": [8, 17], "columns": 2 }
@@ -2566,7 +2569,7 @@ The sun's place on today's arc (a line from sunrise to sunset, a dot where the s
 | Parameter | Default | |
 |---|---|---|
 | `source` | `"astro"` | An `astro` source. |
-| `hour12` | `false` | 12-hour sunrise and sunset. |
+| `hour12` | the config's | 12-hour sunrise and sunset. |
 
 ```json
 {
@@ -2624,7 +2627,7 @@ Claude and Codex plan windows, one full-width bar each: the label (`5 hours`, `W
 | `claudeSource`, `codexSource` | `"claude"`, `"codex"` | What each reads. |
 | `claudePlan`, `codexPlan` | none | The badge text (`"Max"`); Codex's default is what the app server reports. |
 | `hint` | `true` | The line explaining the tick. |
-| `hour12` | `false` | 12-hour reset times. |
+| `hour12` | the config's | 12-hour reset times. |
 
 ```json
 { "type": "aiPlan", "claudePlan": "Max" }
@@ -2973,7 +2976,7 @@ The `calendar` source starts at now, so events that have ended are not in its da
 | `height` | `56` | Points; 56 holds two rows. |
 | `palette` | `accent`, `cyan`, `orange`, `purple`, `teal`, `good` | Colors for calendars. |
 | `calendarColors` | none | `{"Work": "accent"}`. |
-| `hour12` | `false` | `1:46 PM` in the summary. |
+| `hour12` | the config's | `1:46 PM` in the summary. |
 
 ```json
 {
@@ -3004,7 +3007,7 @@ The link is found by `meeting_link` (`vestal docs functions`) in the event's `ur
 | `joinKey` | `j` | Opens the link. |
 | `copyKey` | `c` | Copies it. |
 | `warn` | `15` | Minutes before the start from which the countdown is `warn`-colored. |
-| `hour12` | `false` | `1:46 PM`. |
+| `hour12` | the config's | `1:46 PM`. |
 
 ```json
 { "type": "nextMeeting", "source": "calendar", "joinKey": "j", "copyKey": "c" }
@@ -4926,7 +4929,7 @@ A grid of square cells, as GitHub draws contributions. `values` is an expression
 
 ### `timeline`
 
-A horizontal time axis with items. `from` and `to` are the times at its edges: epoch seconds, ISO 8601 (as written, or an expression giving one; without an offset it is UTC, as in `to_epoch`); the default is today, midnight to midnight in the config's time zone. `items` is an expression (or a literal array) giving objects `{"start", "end", "label", "color"}` with times like `from`; no `end` is a point marker. Items outside the range are dropped and the rest cut at its edges; overlapping items go on separate rows. `color` is the color of items without their own (`accent`). Under the axis go tick labels at a sensible step (5 minutes to a week, at most nine of them) in the clock's 12 or 24 hour setting (`fmt_localized`). Height is 36 and the width fills. A label is drawn inside its bar, cut with an ellipsis when it is too long and left out when the bar is too small. With `now` (default `true`) a thin `nowColor` (`accent`) line marks the current time, to the minute, and the dashboard redraws as time passes.
+A horizontal time axis with items. `from` and `to` are the times at its edges: epoch seconds, ISO 8601 (as written, or an expression giving one; without an offset it is UTC, as in `to_epoch`); the default is today, midnight to midnight in the config's time zone. `items` is an expression (or a literal array) giving objects `{"start", "end", "label", "color"}` with times like `from`; no `end` is a point marker. Items outside the range are dropped and the rest cut at its edges; overlapping items go on separate rows. `color` is the color of items without their own (`accent`). Under the axis go tick labels at a sensible step (5 minutes to a week, at most nine of them), 12 or 24 hour as the config's `hour12` says, else as the system does. Height is 36 and the width fills. A label is drawn inside its bar, cut with an ellipsis when it is too long and left out when the bar is too small. With `now` (default `true`) a thin `nowColor` (`accent`) line marks the current time, to the minute, and the dashboard redraws as time passes.
 
 ```json
 { "type": "timeline", "source": "calendar", "from": "now | fmt_time(\"yyyy-MM-dd'T'08:00:00xxx\") | to_epoch", "to": "now | fmt_time(\"yyyy-MM-dd'T'20:00:00xxx\") | to_epoch", "items": "[.[] | select(.allDay | not) | {start, end, label: .title}]", "height": 44 }

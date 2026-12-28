@@ -24,12 +24,15 @@ Numbers are written the American way on every system, whatever its locale (`LC_N
 | `fmt_relative` | time → distance from now | `"5m ago"`, `"3h ago"`, `"2d ago"`, `"in 25m"`, `"now"` |
 | `starts_in` | minutes → `"now"`, `"in 25m"`, `"in 2h 5m"` | `125 \| starts_in` → `"in 2h 5m"` |
 | `fmt_time(pattern)`, `fmt_time(pattern; tz)` | time → an ICU date pattern, in the local zone or `tz` | `now \| fmt_time("HH:mm"; "Asia/Tokyo")` |
-| `uses_12h` | → boolean | whether the system's locale shows 12-hour times (macOS: the user's time format setting; Linux: `LC_ALL`, `LC_TIME` or `LANG`); the `clock`'s `hour12: "auto"`. `if uses_12h then "h:mm a" else "HH:mm" end` |
-| `fmt_localized(skeleton)`, `fmt_localized(skeleton; tz)` | time → the locale's form of an ICU skeleton | `now \| fmt_localized("EEEEMMMMdy")` → `"Sunday, September 27, 2026"`; `"JJmm"`: hours and minutes in the locale's hour cycle (12-hour without AM/PM in `en_US`; for a fixed 24-hour time use `fmt_time("HH:mm")`) |
+| `fmt_clock`, `fmt_clock(tz)`, `fmt_clock(tz; hour12)` | time → the time of day, `13:46` or `1:46 PM`, as the config's top-level `hour12` says (24-hour without one) | `.start \| fmt_clock`, `now \| fmt_clock("Asia/Tokyo")`; a preset's own `hour12` goes last: `now \| fmt_clock(null; $hour12)` |
+| `uses_12h`, `uses_12h(hour12)` | → boolean | whether times are to show AM/PM: the config's `hour12`, or without one the system's locale (macOS: the user's time format setting; Linux: `LC_ALL`, `LC_TIME` or `LANG`). With a preset's own `hour12`, what that comes to. For other forms than `fmt_clock`'s: `now \| fmt_time(if uses_12h then "h a" else "HH:00" end)` |
+| `fmt_localized(skeleton)`, `fmt_localized(skeleton; tz)` | time → the locale's form of an ICU skeleton | `now \| fmt_localized("EEEEMMMMdy")` → `"Sunday, September 27, 2026"`; `"JJmm"`: hours and minutes in the locale's hour cycle (12-hour without AM/PM in `en_US`; for a fixed 24-hour time use `fmt_time("HH:mm")`, for the config's `fmt_clock`) |
 | `clock24` | 12-hour text → 24-hour | `"06:15 PM"` → `"18:15"`, `"06:15"` → `"6:15"` |
 | `capitalize` | first letter upper-cased | `"exchange"` → `"Exchange"` |
 | `titlecase` | every word capitalized | `"new york"` → `"New York"` |
 | `truncate(n)` | text cut to `n` characters, with `…` when cut | `"Windowlicker" \| truncate(6)` → `"Window…"` |
+
+A source's `transform` doesn't know the config's `hour12`: there `fmt_clock` is 24-hour. Leave the time as it is and format it in the widget.
 
 The `format` field of `text`, table columns, `keyValue` and `keyValueList` items names these: `int`, `number`, `fixed:N`, `percent`, `percent:N`, `thousands`, `thousands:N`, `compact`, `bytes`, `rate`, `duration`, `duration:N`, `uptime`, `relative`, `startsIn`, `time:<pattern>`, `localized:<skeleton>`, and the older names `integer`, `decimal` and `%.2f`.
 

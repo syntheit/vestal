@@ -451,7 +451,7 @@ extension DefaultPresets {
                 "inc": "[(.services // [])[] | select(.incident != null) | .incident + {name: .name}] | sort_by([(.ongoing == true), (.ongoing == true and .status == \"down\"), .at]) | last",
                 "mins": "if $inc == null or $inc.seconds == null then null else ($inc.seconds / 60 | round) end",
                 "dur": "if $mins == null then \"\" elif $mins < 120 then \" \\($mins) min\" else \" \" + ($inc.seconds | fmt_duration(2)) end",
-                "line": "if $notice != null then $notice.text elif $inc == null then null else $inc.name + \": \" + $inc.status + (if $inc.at == null then \"\" else (if $mins == null then \" since \" else $dur + \", \" end) + ($inc.at | fmt_time(\"EEEE HH:mm\")) end) end"
+                "line": "if $notice != null then $notice.text elif $inc == null then null else $inc.name + \": \" + $inc.status + (if $inc.at == null then \"\" else (if $mins == null then \" since \" else $dur + \", \" end) + ($inc.at | fmt_time(\"EEEE \") + _FMT_CLOCK) end) end"
               },
               "children": [
                 { "type": "list", "gap": 9, "width": "fill", "items": ".services", "limit": { "param": "limit" }, "rowId": ".name",
@@ -503,7 +503,7 @@ extension DefaultPresets {
                       "ago": "if .last == null then \"never run\" else (now - .last) as $s | if $s < 60 then \"just now\" elif $s < 3600 then \"\\($s / 60 | floor) min ago\" elif $s < 172800 then \"\\($s / 3600 | floor)h ago\" else \"\\($s / 86400 | floor)d ago\" end end",
                       "size": "if .size == null then null elif (.size | type) == \"number\" then (.size | fmt_bytes) else (.size | tostring) end",
                       "line": "[(if .rank == 0 then \"failed \" + $ago else $ago end), (if .rank == 1 and .over != null then \"late by \" + (.over | fmt_duration(1)) else null end), .message, (if .rank == 2 then $size else null end)] | map(select(. != null and . != \"\")) | join(\" · \")",
-                      "next": "(.next // null) as $n | ($n | to_epoch) as $t | if $n == null then null elif $t == null then ($n | tostring) elif $t > now then \"next \" + ($t | if . - now < 86400 then fmt_time(\"HH:mm\") else fmt_time(\"EEE HH:mm\") end) else null end"
+                      "next": "(.next // null) as $n | ($n | to_epoch) as $t | if $n == null then null elif $t == null then ($n | tostring) elif $t > now then \"next \" + ($t | (if . - now < 86400 then \"\" else fmt_time(\"EEE \") end) + _FMT_CLOCK) else null end"
                     },
                     "children": [
                       { "type": "icon", "size": 13, "width": 16, "color": { "expr": "$c" },

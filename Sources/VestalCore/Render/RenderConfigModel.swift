@@ -34,6 +34,8 @@ public final class RenderConfigModel: @unchecked Sendable {
     public let scale: Double
     /// `theme.density`: `comfortable` or `compact`.
     public let density: String
+    /// The top-level `hour12`: true, false, "auto" or null.
+    let hour12: JQValue
     /// The config file (nil: the built-in defaults) and its `version`, for
     /// the info popup.
     public let configPath: String?
@@ -54,6 +56,7 @@ public final class RenderConfigModel: @unchecked Sendable {
         let top = expanded.top
         widgets = top["widgets"]?.objectValue ?? [:]
         density = ThemeConfig.density(top["theme"])
+        hour12 = top["hour12"].flatMap { [.bool(true), .bool(false), .string("auto")].contains($0) ? JQValue($0) : nil } ?? .null
         var views: [String: ViewSpec] = [:]
         var disabled = Set<String>()
         var expressions: [String: String] = [:]

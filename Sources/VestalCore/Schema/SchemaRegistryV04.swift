@@ -386,14 +386,10 @@ extension SchemaRegistry {
         "agendaList.limit": .integer(minimum: 1),
         "aiPlan.show": .list(.oneOf(["claude", "codex"])),
         "aiUsage.show": .list(.oneOf(["claude", "codex"])),
-        "clock.hour12": hour12,
         "clock.seconds": seconds,
         "clockAnalog.seconds": seconds,
-        "clockFlip.hour12": hour12,
         "clockFlip.seconds": seconds,
-        "clockMatrix.hour12": hour12,
         "clockMatrix.seconds": seconds,
-        "clockRing.hour12": hour12,
         "countdowns.items": .list(.shape("countdown")),
         "diskBreakdown.usage": .sourceName,
         "headlines.also": .list(.sourceName),
@@ -401,8 +397,9 @@ extension SchemaRegistry {
         "stat.deltaFormat": .format,
         "stat.format": .format,
         "worldClocks.cities": .list(.shape("city")),
-    ]
-    private static let hour12 = SchemaType.values([.bool(false), .bool(true), .string("auto")])
+    ].merging(["agendaList", "aiPlan", "aiPlanService", "clock", "clockFlip", "clockMatrix", "clockRing", "dayTimeline", "nextMeeting",
+               "sunMoon", "worldClocks"].map { ("\($0).hour12", hour12) }) { _, new in new }
+    static let hour12 = SchemaType.values([.bool(false), .bool(true), .string("auto")])
     private static let seconds = SchemaType.values([.bool(false), .bool(true), .string("none"), .string("step"), .string("sweep")])
 
     /// A template's parameters as schema keys.

@@ -859,6 +859,20 @@
           ],
           "x-vestal-kind": "literal"
         },
+        "hour12": {
+          "description": "Clock times in every preset, and what fmt_clock gives: true is 1:46 PM, false 13:46, \"auto\" whichever the system is set to. A widget's own hour12 of true or false wins. Without it times are 24-hour, except where a widget says \"auto\".",
+          "enum": [
+            false,
+            true,
+            "auto",
+            null
+          ],
+          "examples": [
+            true,
+            "auto"
+          ],
+          "x-vestal-kind": "literal"
+        },
         "keys": {
           "additionalProperties": {},
           "default": {},
@@ -6209,14 +6223,16 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "hour12": {
-          "default": false,
-          "description": "Start times as 1:46 PM instead of 13:46",
-          "examples": [
-            false
+          "default": null,
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "enum": [
+            false,
+            true,
+            "auto",
+            null
           ],
-          "type": [
-            "boolean",
-            "null"
+          "examples": [
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -6417,14 +6433,16 @@
           "x-vestal-kind": "literal"
         },
         "hour12": {
-          "default": false,
-          "description": "12-hour reset times with AM/PM",
-          "examples": [
-            false
+          "default": null,
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "enum": [
+            false,
+            true,
+            "auto",
+            null
           ],
-          "type": [
-            "boolean",
-            "null"
+          "examples": [
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -6576,14 +6594,16 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "hour12": {
-          "default": false,
-          "description": "The hour12 parameter (boolean).",
-          "examples": [
-            false
+          "default": null,
+          "description": "The hour12 parameter (any).",
+          "enum": [
+            false,
+            true,
+            "auto",
+            null
           ],
-          "type": [
-            "boolean",
-            "null"
+          "examples": [
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -8709,8 +8729,8 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "hour12": {
-          "default": false,
-          "description": "true: 12-hour times with AM/PM (1:46:38 PM, world clocks 1:46 PM); false: 24-hour (13:46:38, 13:46); \"auto\": whichever the system is set to",
+          "default": null,
+          "description": "true: 12-hour times with AM/PM (1:46:38 PM, world clocks 1:46 PM); false: 24-hour (13:46:38, 13:46); \"auto\": the config's hour12, else whichever the system is set to. Default: the config's hour12, else 24-hour",
           "enum": [
             false,
             true,
@@ -8718,7 +8738,7 @@
             null
           ],
           "examples": [
-            false
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -9187,8 +9207,8 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "hour12": {
-          "default": false,
-          "description": "true, false or \"auto\" (the system's)",
+          "default": null,
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
           "enum": [
             false,
             true,
@@ -9196,7 +9216,7 @@
             null
           ],
           "examples": [
-            false
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -9379,8 +9399,8 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "hour12": {
-          "default": false,
-          "description": "true, false or \"auto\" (the system's)",
+          "default": null,
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
           "enum": [
             false,
             true,
@@ -9388,7 +9408,7 @@
             null
           ],
           "examples": [
-            false
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -9530,8 +9550,8 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "hour12": {
-          "default": false,
-          "description": "true, false or \"auto\" (the system's)",
+          "default": null,
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
           "enum": [
             false,
             true,
@@ -9539,7 +9559,7 @@
             null
           ],
           "examples": [
-            false
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -10499,14 +10519,16 @@
           "x-vestal-kind": "literal"
         },
         "hour12": {
-          "default": false,
-          "description": "Times as 1:46 PM instead of 13:46",
-          "examples": [
-            false
+          "default": null,
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "enum": [
+            false,
+            true,
+            "auto",
+            null
           ],
-          "type": [
-            "boolean",
-            "null"
+          "examples": [
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -15032,14 +15054,16 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "hour12": {
-          "default": false,
-          "description": "Times as 1:46 PM instead of 13:46",
-          "examples": [
-            false
+          "default": null,
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "enum": [
+            false,
+            true,
+            "auto",
+            null
           ],
-          "type": [
-            "boolean",
-            "null"
+          "examples": [
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -16327,13 +16351,15 @@
           "x-vestal-kind": "literal"
         },
         "hour12": {
-          "description": "Start times as 1:46 PM instead of 13:46",
-          "examples": [
-            false
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "enum": [
+            false,
+            true,
+            "auto",
+            null
           ],
-          "type": [
-            "boolean",
-            "null"
+          "examples": [
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -20324,14 +20350,16 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "hour12": {
-          "default": false,
-          "description": "12-hour times with AM/PM",
-          "examples": [
-            false
+          "default": null,
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "enum": [
+            false,
+            true,
+            "auto",
+            null
           ],
-          "type": [
-            "boolean",
-            "null"
+          "examples": [
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -23057,14 +23085,16 @@
           "$ref": "#/$defs/widgetCommon/properties/height"
         },
         "hour12": {
-          "default": false,
-          "description": "12-hour times with AM/PM",
-          "examples": [
-            false
+          "default": null,
+          "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12",
+          "enum": [
+            false,
+            true,
+            "auto",
+            null
           ],
-          "type": [
-            "boolean",
-            "null"
+          "examples": [
+            null
           ],
           "x-vestal-kind": "literal"
         },
@@ -23714,6 +23744,20 @@
       "type": [
         "string",
         "null"
+      ],
+      "x-vestal-kind": "literal"
+    },
+    "hour12": {
+      "description": "Clock times in every preset, and what fmt_clock gives: true is 1:46 PM, false 13:46, \"auto\" whichever the system is set to. A widget's own hour12 of true or false wins. Without it times are 24-hour, except where a widget says \"auto\".",
+      "enum": [
+        false,
+        true,
+        "auto",
+        null
+      ],
+      "examples": [
+        true,
+        "auto"
       ],
       "x-vestal-kind": "literal"
     },

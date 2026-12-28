@@ -1,10 +1,12 @@
 check-config --platform linux
-  {"counts":{"error":0,"info":2,"warning":0},"status":"ok"}
+  {"counts":{"error":0,"info":3,"warning":0},"status":"ok"}
   {"code":"builtin-name","column":823,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
+  {"code":"builtin-name","column":36,"layer":"user","line":1,"message":"vestal has a function \"fmt_clock\" now too; yours is used","pointer":"/functions/fmt_clock","severity":"info"}
   {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 check-config --platform macos
-  {"counts":{"error":0,"info":2,"warning":0},"status":"ok"}
+  {"counts":{"error":0,"info":3,"warning":0},"status":"ok"}
   {"code":"builtin-name","column":823,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
+  {"code":"builtin-name","column":36,"layer":"user","line":1,"message":"vestal has a function \"fmt_clock\" now too; yours is used","pointer":"/functions/fmt_clock","severity":"info"}
   {"code":"builtin-name","column":402,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 sources
   {"definition":{"days":2,"refresh":"5m","type":"eventkit"},"name":"calendar","origin":"config","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda","old/agenda"],"when":"always"}
