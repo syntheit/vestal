@@ -13,7 +13,8 @@ export const samplesDir = join(root, "Resources", "samples");
 /** The binary at `path`; without one, the one installed with this file, what `swift build` made, or the one on PATH. */
 export function findVestal(path) {
   if (path) return resolve(path);
-  return ["../../bin/vestal", ".build/release/vestal", ".build/debug/vestal"].map((p) => join(root, p)).find(existsSync) || "vestal";
+  const installed = root.endsWith("/share/vestal");
+  return (installed ? ["../../bin/vestal"] : [".build/release/vestal", ".build/debug/vestal"]).map((p) => join(root, p)).find(existsSync) || "vestal";
 }
 
 // The environment `vestal gallery` draws in, so every render matches its PNGs.
