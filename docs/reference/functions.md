@@ -31,7 +31,7 @@ Numbers are written the American way on every system, whatever its locale (`LC_N
 | `titlecase` | every word capitalized | `"new york"` → `"New York"` |
 | `truncate(n)` | text cut to `n` characters, with `…` when cut | `"Windowlicker" \| truncate(6)` → `"Window…"` |
 
-The `format` field of `text`, table columns, `keyValue` and `keyValueList` items names these: `int`, `number`, `fixed:N`, `percent`, `percent:N`, `thousands`, `thousands:N`, `compact`, `bytes`, `rate`, `duration`, `duration:N`, `uptime`, `relative`, `startsIn`, `time:<pattern>`, `localized:<skeleton>`, and the older names `integer` and `decimal`.
+The `format` field of `text`, table columns, `keyValue` and `keyValueList` items names these: `int`, `number`, `fixed:N`, `percent`, `percent:N`, `thousands`, `thousands:N`, `compact`, `bytes`, `rate`, `duration`, `duration:N`, `uptime`, `relative`, `startsIn`, `time:<pattern>`, `localized:<skeleton>`, and the older names `integer`, `decimal` and `%.2f`.
 
 Arguments see the piped input, not the row: inside `now | fmt_time("HH:mm"; …)` the argument's `.` is `now`. Use `$item.tz`, or bind first: `.tz as $z | now | fmt_time("HH:mm"; $z)`.
 

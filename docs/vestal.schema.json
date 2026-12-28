@@ -47496,7 +47496,7 @@
               "type": "null"
             }
           ],
-          "description": "int, number, fixed:N, percent, percent:N, thousands, compact, bytes, rate, duration, uptime, relative, startsIn, time:<pattern>, localized:<skeleton>.",
+          "description": "int, number, fixed:N, percent, percent:N, thousands, thousands:N, compact, bytes, rate, duration, duration:N, uptime, relative, startsIn, time:<pattern>, localized:<skeleton>, integer, decimal, %.2f.",
           "examples": [
             "bytes"
           ],

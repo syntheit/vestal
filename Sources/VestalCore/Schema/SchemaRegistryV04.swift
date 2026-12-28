@@ -143,8 +143,7 @@ extension SchemaRegistry {
             key("text", .string, kind: .text, default: .string(""), .string("CPU {{ .cpu.percent | round }}%"), "What to show."),
             key("value", .string, kind: .expr, .string(".disks[0].free"), "Instead of text: a value run through format, between prefix and suffix."),
             key("format", .string, .string("bytes"), computed: true,
-                "int, number, fixed:N, percent, percent:N, thousands, compact, bytes, rate, duration, uptime, relative, startsIn, "
-                + "time:<pattern>, localized:<skeleton>."),
+                VestalFunctions.formatNames.joined(separator: ", ") + "."),
             key("prefix", .string, kind: .text, default: .string(""), .string("$"), "Before a formatted value."),
             key("suffix", .string, kind: .text, default: .string(""), .string(" free"), "After a formatted value."),
             key("placeholder", .string, kind: .text, default: .string("–"), .string("n/a"), "Shown when value is null."),

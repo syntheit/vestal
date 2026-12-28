@@ -498,9 +498,8 @@ private struct Walker: ConfigFindings {
             if isAbsent(item["pick"]) && isAbsent(item["picks"]) {
                 add(.missingKey, itemPath, "needs \"pick\" or \"picks\"; item ignored")
             }
-            if let format = item["format"]?.stringValue, VestalFunctions.format(format) == nil,
-               !["int", "integer", "decimal", "%.2f"].contains(format) {
-                oneOf(format, "\(itemPath).format", ["int", "decimal", "fixed:2", "thousands", "percent", "bytes"])
+            if let format = item["format"]?.stringValue, VestalFunctions.format(format) == nil {
+                oneOf(format, "\(itemPath).format", VestalFunctions.formatNames)
             }
         }
     }
