@@ -116,6 +116,8 @@ jobs:
             vestal bench-render "${args[@]}" --poll 5 --verify
           done
       - run: scripts/smoke-macos.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal"
-      # Prints what the render engine costs here; there is no limit to meet.
+      # Print what the render engine and the backgrounds cost here; there is no
+      # limit to meet.
       - run: scripts/sandbox.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal" bench-tick --config examples/full.json --data Tests/VestalCoreTests/Fixtures/full
+      - run: scripts/sandbox.sh "$PWD/dist/Vestal.app/Contents/MacOS/vestal" bench-background all --seconds 1
       - run: swift test
