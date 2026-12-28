@@ -368,11 +368,16 @@ private struct Walker: ConfigFindings {
             // common fields, which the engine-widget checks look at.
             presetKeys(widget, preset, path)
             let params = TemplateRegistry.standard.lookup(canonical)?.params ?? [:]
-            v04.common(widget.filter { WidgetTypes.commonFields.contains($0.key) && $0.key != "source" && params[$0.key] == nil },
-                       path: path, scope: V04Checker.baseScope, inTemplate: false)
+            let scope = v04.common(widget.filter { WidgetTypes.commonFields.contains($0.key) && $0.key != "source" && params[$0.key] == nil },
+                                   path: path, scope: V04Checker.baseScope.adding(params.keys), inTemplate: false)
             // The expansion reports the preset's extra parameters of a wrong type.
-            for (key, value) in widget.sorted(by: { $0.key < $1.key }) where !ComputedValue.isExpression(value) {
-                if let type = SchemaRegistry.parameterTypes["\(canonical).\(key)"], params[key]?.accepts(value) == true { check(value, type, "\(path).\(key)") }
+            for (key, value) in widget.sorted(by: { $0.key < $1.key }) {
+                guard let param = params[key] else { continue }
+                if ComputedValue.isExpression(value) {
+                    v04.literal(value, path: "\(path).\(key)", scope: scope)
+                } else if let type = SchemaRegistry.parameterTypes["\(canonical).\(key)"], param.accepts(value) {
+                    check(value, type, "\(path).\(key)")
+                }
             }
 
             switch canonical {

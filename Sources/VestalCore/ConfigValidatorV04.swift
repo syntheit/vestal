@@ -294,8 +294,9 @@ struct V04Checker: ConfigFindings {
             if key.name == "scale", let colors = value.arrayValue, colors.count != 2 {
                 add(.invalidValue, fieldPath, "scale needs two colors, [low, high]", code: "invalid-value")
             }
-            // In a chart these have always been errors.
-            guard Self.chartTypes.contains(type.name), key.type != .format, key.type != .shape("style") else { continue }
+            // In a chart these have always been errors, but for an expression that isn't computed.
+            guard Self.chartTypes.contains(type.name), key.type != .format, key.type != .shape("style"),
+                  !ComputedValue.isExpression(value) else { continue }
             for i in first..<warnings.count where warnings[i].severity == nil { warnings[i].severity = .error }
         }
     }

@@ -200,6 +200,10 @@ final class LiteralValuesTests: XCTestCase {
         XCTAssertEqual(inline(#"{"type": "agendaList", "source": "s", "maxEvents": "six", "limit": 0, "maxEvnts": 2, "title": 3}"#).sorted(),
                        [".limit invalid-value warning", ".maxEvents type-mismatch warning", ".maxEvnts unknown-key warning", ".title type-mismatch warning"])
         XCTAssertEqual(inline(#"{"type": "agendaList", "source": "s", "maxEvents": {"expr": "2"}}"#), [])
+        XCTAssertEqual(inline(#"{"type": "agendaList", "source": "s", "vars": {"n": "2"}, "maxEvents": {"expr": "$n"}}"#), [])
+        XCTAssertEqual(inline(#"{"type": "agendaList", "source": "s", "maxEvents": {"expr": "1 |"}}"#), [".maxEvents.expr expr-syntax error"])
+        XCTAssertEqual(inline(#"{"type": "systemBar", "show": {"expr": "[\"cpu\" |"}}"#), [".show.expr expr-syntax error"])
+        XCTAssertEqual(inline(#"{"type": "clock", "seconds": {"expr": "1 |"}}"#), [".seconds.expr expr-syntax error"])
         XCTAssertEqual(inline(#"{"type": "systemBar", "show": ["ramm"]}"#), [".show[0] invalid-value warning"])
         XCTAssertEqual(inline(#"{"type": "systemBar", "show": "cpu"}"#), [".show type-mismatch warning"])
         XCTAssertEqual(inline(#"{"type": "media", "player": 3}"#), [".player type-mismatch warning"])
