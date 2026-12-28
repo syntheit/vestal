@@ -235,7 +235,7 @@ linux {"code":"unsupported-platform","column":3,"found":"cmd+shift+space","layer
 # charts: /widgets/activity/children/0/children/0 = null
 {"code":"type-mismatch","column":329,"expected":"object","found":"null","layer":"user","line":1,"message":"expected a widget (an object or a widget key), found null","pointer":"/widgets/activity/children/0/children/0","severity":"error"}
 # charts, inline: /sources/calendar/refresh is "refreh"
-{"code":"unknown-key","column":34,"layer":"user","line":1,"message":"unknown key for calendar sources (known: cache, caldav, calendars, days, history, ics, includePast, maxAge, refresh, thunderbird, timeout, transform, when)","pointer":"/sources/calendar/refreh","severity":"warning","suggestion":"refresh","suggestions":["refresh"]}
+{"code":"unknown-key","column":34,"layer":"user","line":1,"message":"unknown key for calendar sources (known: cache, caldav, calendars, days, history, ics, includePast, maxAge, refresh, remind, thunderbird, timeout, transform, when)","pointer":"/sources/calendar/refreh","severity":"warning","suggestion":"refresh","suggestions":["refresh"]}
 # charts: /widgets/activity/children/0/children/0/values/62 = "x"
 # charts, inline: /widgets/activity/children/0/children/0/values/38 = []
 # charts: /widgets/activity/children/0/children/0/values/37 = true
@@ -1004,9 +1004,9 @@ macos {"code":"unknown-key","column":356,"layer":"user","line":1,"message":"unkn
 # starter-minimal: no /widgets/next/spaceBefore
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
 # starter-minimal, inline: /sources/calendar/days is "das"
-linux {"code":"unknown-key","column":100,"layer":"user","line":1,"message":"unknown key for calendar sources (known: cache, caldav, calendars, days, history, ics, includePast, maxAge, refresh, thunderbird, timeout, transform, when)","pointer":"/sources/calendar/das","severity":"warning","suggestion":"days","suggestions":["days","ics"]}
+linux {"code":"unknown-key","column":100,"layer":"user","line":1,"message":"unknown key for calendar sources (known: cache, caldav, calendars, days, history, ics, includePast, maxAge, refresh, remind, thunderbird, timeout, transform, when)","pointer":"/sources/calendar/das","severity":"warning","suggestion":"days","suggestions":["days","ics"]}
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}
-macos {"code":"unknown-key","column":100,"layer":"user","line":1,"message":"unknown key for calendar sources (known: cache, caldav, calendars, days, history, ics, includePast, maxAge, refresh, thunderbird, timeout, transform, when)","pointer":"/sources/calendar/das","severity":"warning","suggestion":"days","suggestions":["days","ics"]}
+macos {"code":"unknown-key","column":100,"layer":"user","line":1,"message":"unknown key for calendar sources (known: cache, caldav, calendars, days, history, ics, includePast, maxAge, refresh, remind, thunderbird, timeout, transform, when)","pointer":"/sources/calendar/das","severity":"warning","suggestion":"days","suggestions":["days","ics"]}
 # starter-minimal: /sources/calendar/type = []
 linux {"code":"type-mismatch","column":124,"expected":"string","found":"array","layer":"user","line":1,"message":"expected a string, found a list; source ignored","pointer":"/sources/calendar/type","severity":"warning"}
 linux {"code":"unsupported-platform","column":23,"found":"cmd+shift+space","layer":"user","line":1,"message":"'cmd+shift+space' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)","pointer":"/hotkey","severity":"info"}

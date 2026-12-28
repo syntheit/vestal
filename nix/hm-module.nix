@@ -75,7 +75,7 @@ let
 
   # Programs the daemon runs besides the user's: on Linux, playerctl for the
   # media source, wpctl (wireplumber) for volume and notify-send (libnotify)
-  # for the timer.
+  # for the timer and calendar reminders.
   platformPackages = lib.optionals isLinux [
     pkgs.playerctl
     pkgs.wireplumber
@@ -445,8 +445,8 @@ in
         where `command` sources, `run` actions and `command` secrets look
         their programs up. Add what the config calls, such as `gh` or
         `foyer-api`. On Linux, `playerctl`, `wireplumber` (`wpctl`) and
-        `libnotify` (`notify-send`), which the built-in `media`, `system` and
-        `timer` sources use, are always added.
+        `libnotify` (`notify-send`), which the built-in `media`, `system`,
+        `timer` and `calendar` sources use, are always added.
       '';
     };
 

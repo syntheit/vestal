@@ -38,6 +38,13 @@ final class ConfigReachTests: XCTestCase {
         XCTAssertEqual(programs(try reach(timer(#", "notify": false"#))), [])
     }
 
+    func testACalendarsReminder() throws {
+        let linux = try reach(#"{"sources": {"calendar": {"remind": "5m"}}}"#).filter { $0.argv.first == "notify-send" }
+        XCTAssertEqual(linux.map(\.trigger), ["source \"calendar\", before each event"])
+        XCTAssertEqual(linux.first?.pointer, "/sources/calendar/remind")
+        XCTAssertTrue(programs(try reach(#"{"sources": {"calendar": {"remind": "5m"}}}"#, .macos)).contains("osascript"))
+    }
+
     func testTheDefaults() throws {
         let linux = try reach("{}")
         XCTAssertEqual(Set(programs(linux)), ["wpctl", "playerctl"])

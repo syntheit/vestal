@@ -417,6 +417,8 @@ public enum SchemaRegistry {
             SchemaKey("includePast", .boolean, examples: [.bool(true)],
                       "true: read from the start of today instead of from now, so events that already ended are in the data too "
                       + "(the dayTimeline preset dims them). Widgets that list what is coming filter on the end time. Default: false."),
+            SchemaKey("remind", .duration, examples: [.string("5m")],
+                      "A desktop notification this long before each event that is not all day, also while the dashboard is hidden. Default: none."),
             SchemaKey("calendars", .list(.string), examples: [.array([.string("Work"), .string("Home")])],
                       "Only calendars with these names. Default: all."),
             SchemaKey("ics", .listOrOne(.string), kind: .text,
