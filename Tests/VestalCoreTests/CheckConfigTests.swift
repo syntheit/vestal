@@ -462,7 +462,7 @@ final class CheckConfigTests: XCTestCase {
         XCTAssertEqual(found.first?.message.hasPrefix("missing \"url\""), true)
     }
 
-    func testCommandsListsV04SecretsActionsAndInlineSources() throws {
+    func testCommandsListsSecretsActionsAndInlineSources() throws {
         let text = """
         {
           "secrets": {"gh": {"command": ["gh", "auth", "token"]}, "f": {"file": "~/x"}},

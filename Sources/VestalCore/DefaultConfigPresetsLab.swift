@@ -234,7 +234,7 @@ extension DefaultPresets {
     private static let aria2Keys = #"["gid", "status", "totalLength", "completedLength", "downloadSpeed", "uploadSpeed", "files", "bittorrent"]"#
 
     /// The templates, name → definition.
-    public static var labJSON: String {
+    public static var homelabJSON: String {
         #"""
         {
           "dockerPs": {
@@ -549,9 +549,9 @@ extension DefaultPresets {
         """#
     }
 
-    /// `labJSON`, parsed.
-    public static let labTree: AnyJSON = {
-        guard case .success(let tree) = AnyJSON.parse(Data(labJSON.utf8)) else { return .object([:]) }
+    /// `homelabJSON`, parsed.
+    public static let homelabTree: AnyJSON = {
+        guard case .success(let tree) = AnyJSON.parse(Data(homelabJSON.utf8)) else { return .object([:]) }
         return tree
     }()
 }

@@ -76,7 +76,7 @@ enum ComputedValue {
 
     static func seal(_ widget: [String: AnyJSON]) -> [String: AnyJSON] {
         guard let name = widget["type"]?.stringValue,
-              let type = SchemaRegistry.v04WidgetTypes.first(where: { $0.name == name }) else { return widget }
+              let type = SchemaRegistry.engineWidgetTypes.first(where: { $0.name == name }) else { return widget }
         return seal(widget, keys: SchemaRegistry.widgetKeys(type))
     }
 

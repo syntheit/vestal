@@ -2,9 +2,9 @@ import Foundation
 @testable import VestalCore
 import XCTest
 
-/// check-config on v0.4 configs: expressions, widget types, views, keys,
-/// functions, colors and icons.
-final class CheckConfigV04Tests: XCTestCase {
+/// What check-config finds in widgets, expressions, views, keys, functions,
+/// colors and icons.
+final class CheckConfigWidgetsTests: XCTestCase {
     private func find(_ all: [ConfigDiagnostic], _ pointer: String, code: String? = nil) -> ConfigDiagnostic? {
         all.first { $0.pointer == pointer && (code == nil || $0.code == code) }
     }

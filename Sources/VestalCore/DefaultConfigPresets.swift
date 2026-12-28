@@ -618,7 +618,7 @@ public enum DefaultPresets {
     /// The templates, parsed, with the presets of the other files in this enum.
     private static let tree: AnyJSON = {
         guard case .success(.object(var tree)) = AnyJSON.parse(Data(json.utf8)) else { return .object([:]) }
-        for extra in [systemTree, timeTree, clockFacesTree, devTree, labTree, feedsTree, personalTree] { tree.merge(extra.objectValue ?? [:]) { first, _ in first } }
+        for extra in [systemTree, timeTree, clockFacesTree, devTree, homelabTree, feedsTree, personalTree] { tree.merge(extra.objectValue ?? [:]) { first, _ in first } }
         return .object(tree)
     }()
 

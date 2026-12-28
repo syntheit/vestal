@@ -2,11 +2,10 @@ import Foundation
 
 // MARK: - Schema registry: the widget model
 //
-// The engine's own widget types (6 containers, 8 primitives),
-// the fields every widget takes, the shapes they use, and the
-// built-in templates as types (their parameters, from TemplateRegistry). The
-// legacy widget types in `widgetTypes` stay as they are (Config decodes them);
-// `allWidgetTypes` is every type a config may name.
+// The engine's own widget types, the fields every widget takes, the shapes
+// they use, and the built-in templates as types (their parameters, from
+// TemplateRegistry). The eight original types, presets now, are
+// `originalWidgetTypes`; `allWidgetTypes` is every type a config may name.
 
 extension SchemaRegistry {
     // MARK: Common fields
@@ -103,7 +102,7 @@ extension SchemaRegistry {
     // MARK: Types
 
     /// The engine's own widget types.
-    public static let v04WidgetTypes: [SchemaEntityType] = [
+    public static let engineWidgetTypes: [SchemaEntityType] = [
         SchemaEntityType("stack", "Children top to bottom.", keys: containerKeys(gap: 8, align: "start", row: false) + [
             key("hideEmpty", .boolean, default: .bool(false), .bool(true), computed: true,
                 "For a stack whose first child is a heading: hide it when no other child is drawn, or they draw nothing to see. A heading written alone stays."),
@@ -354,12 +353,12 @@ extension SchemaRegistry {
         ]),
     ]
 
-    /// Built-in widget templates that aren't legacy types (section, stat,
+    /// Built-in widget templates that aren't original types (section, stat,
     /// badge, claudeItem, hostDetail), their keys from the parameters.
     public static var templateWidgetTypes: [SchemaEntityType] {
-        let v03 = Set(widgetTypes.map(\.name))
+        let original = Set(originalWidgetTypes.map(\.name))
         return TemplateRegistry.standard.builtins.values
-            .filter { !$0.isSource && !v03.contains($0.name) }
+            .filter { !$0.isSource && !original.contains($0.name) }
             .sorted { $0.name < $1.name }
             .map { SchemaEntityType($0.name, $0.description ?? "A built-in template.",
                                     keys: templateKeys($0)) }
@@ -456,10 +455,9 @@ extension SchemaRegistry {
         }
     }
 
-    /// The legacy widget types as the schema and check-config see them in
-    /// Their keys plus the template's extra parameters.
+    /// The original widget types with their presets' extra parameters.
     public static var presetWidgetTypes: [SchemaEntityType] {
-        widgetTypes.map { type in
+        originalWidgetTypes.map { type in
             var type = type
             if let template = TemplateRegistry.standard.lookup(type.name) {
                 let known = Set(type.keyNames)
@@ -469,10 +467,10 @@ extension SchemaRegistry {
         }
     }
 
-    /// Every widget type a config may name, built in: legacy presets, the
+    /// Every widget type a config may name, built in: the original ones, the
     /// engine's own types and the other built-in templates.
     public static var allWidgetTypes: [SchemaEntityType] {
-        presetWidgetTypes + v04WidgetTypes + templateWidgetTypes
+        presetWidgetTypes + engineWidgetTypes + templateWidgetTypes
     }
 
     /// Every source type, source templates included.
@@ -488,7 +486,7 @@ extension SchemaRegistry {
 
     // MARK: Shapes
 
-    static let v04Shapes: [SchemaShape] = [
+    static let widgetShapes: [SchemaShape] = [
         SchemaShape("style", "Text style, inherited by everything under the widget. Fields may be {\"expr\": ...}.", keys: [
             key("size", .size(TextStyle.sizeNames), default: .string("base"), .int(12), computed: true,
                 "Points, or xs 10, sm 11, md 12, base 13, lg 14, xl 18, 2xl 24, 3xl 36, display 56."),

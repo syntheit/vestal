@@ -104,7 +104,7 @@ final class ConfigValidatorTests: XCTestCase {
     }
 
     func testUnknownTypes() {
-        // v0.4: an unknown widget type is an error from the template
+        // An unknown widget type is an error from the template
         // expansion (gauge is a type now), with a did-you-mean.
         let found = warnings(#"{"sources": {"f": {"type": "ftp"}}, "widgets": {"g": {"type": "meter", "anything": 1}}}"#)
         XCTAssertEqual(found.map(\.path), ["sources.f.type", "widgets.g.type"])

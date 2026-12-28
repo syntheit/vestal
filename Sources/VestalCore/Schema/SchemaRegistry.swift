@@ -383,7 +383,7 @@ public enum SchemaRegistry {
         SchemaShape("weatherFields", "Paths into the weather source (legacy paths, never jq).", keys: ["location", "region", "condition", "temp", "sunrise", "sunset"].map { field in
             SchemaKey(field, .string, examples: [weatherFields?.objectValue?[field] ?? .string(".x")], weatherDescriptions[field] ?? field)
         }),
-    ] + v04Shapes
+    ] + widgetShapes
 
     // MARK: Sources
 
@@ -568,7 +568,7 @@ public enum SchemaRegistry {
 
     // MARK: Widgets
 
-    public static let widgetTypes: [SchemaEntityType] = [
+    public static let originalWidgetTypes: [SchemaEntityType] = [
         SchemaEntityType("clock", "The local time and date.", keys: [
             SchemaKey("worldClocks", .list(.shape("worldClock")),
                       examples: [.array([.object(["label": .string("NYC"), "tz": .string("America/New_York")])])],

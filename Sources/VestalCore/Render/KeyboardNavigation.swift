@@ -83,7 +83,7 @@ extension RenderSession {
         let members = (action.arrayValue?.first ?? action).objectValue ?? [:]
         if let name = members["view"]?.stringValue.map(text) { return "Show \(viewInfos.first { $0.name == name }?.title ?? name)" }
         if members["popup"] != nil { return "Open a popup" }
-        guard let verb = V04Checker.actionKeys.first(where: { members[$0] != nil }), let value = members[verb] else { return "" }
+        guard let verb = WidgetValidator.actionKeys.first(where: { members[$0] != nil }), let value = members[verb] else { return "" }
         return ([verb] + (value.arrayValue ?? [value]).compactMap(\.stringValue).map(text)).joined(separator: " ")
     }
 

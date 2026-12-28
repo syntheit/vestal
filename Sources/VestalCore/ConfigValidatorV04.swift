@@ -2,21 +2,22 @@ import Foundation
 
 // MARK: - Validation of the widget model
 //
-// check-config's findings for what the engine adds: the engine's widget types and their fields, template instances,
-// views with `children`, `defaultView`, key bindings, user `functions` and
-// `templates`, colors and icons, and every expression: each expr field is
-// compiled, and each text field's `{{ }}` holes, with the variables in scope
-// at that place (the reserved names, the enclosing `vars`, a
-// template's data parameters; `$item`, `$index`, `$parent` only in rows).
+// check-config's findings for widgets of every type and their fields, template
+// instances, views with `children`, `defaultView`, key bindings, user
+// `functions` and `templates`, colors and icons, and every expression: each
+// expr field is compiled, and each text field's `{{ }}` holes, with the
+// variables in scope at that place (the reserved names, the enclosing `vars`,
+// a template's data parameters; `$item`, `$index`, `$parent` only in rows).
 // The expansion (ConfigExpansion) checks the parameters that a template's body
 // passes on.
 //
-// Walks the merged tree next to the legacy walker in ConfigValidator.swift,
-// which calls it; paths are validator paths (`widgets.cpu.value`).
+// Walks the merged tree next to the walker in ConfigValidator.swift, which
+// checks the theme and the sources and calls it. Paths are validator paths
+// (`widgets.cpu.value`).
 
-struct V04Checker: ConfigFindings {
+struct WidgetValidator: ConfigFindings {
     var warnings: [ConfigWarning] = []
-    /// Inline source objects found under widgets, for the legacy walker's
+    /// Inline source objects found under widgets, for the other walker's
     /// source checks, with the template parameters in scope.
     var inlineSources: [(definition: AnyJSON, path: String, params: Set<String>)] = []
     private var unsetVariables: Set<String> = []
@@ -55,7 +56,7 @@ struct V04Checker: ConfigFindings {
             return s
         }
 
-        var all: Set<String> { inRow ? variables.union(V04Checker.rowVariables) : variables }
+        var all: Set<String> { inRow ? variables.union(WidgetValidator.rowVariables) : variables }
     }
 
     init(top: [String: AnyJSON], platform: ConfigPlatform) {
@@ -108,7 +109,7 @@ struct V04Checker: ConfigFindings {
     }
 
     /// Global `keys`.
-    mutating func keys(_ value: AnyJSON?, path: String, scope: Scope = V04Checker.baseScope) {
+    mutating func keys(_ value: AnyJSON?, path: String, scope: Scope = WidgetValidator.baseScope) {
         let bindings = value?.objectValue ?? [:]
         for key in bindings.keys.sorted() {
             keyName(key, path: "\(path).\(key)", allowAuto: false)
@@ -228,7 +229,7 @@ struct V04Checker: ConfigFindings {
                 return
             }
             let type = OriginalWidgets.canonicalType(written)
-            if let entity = SchemaRegistry.v04WidgetTypes.first(where: { $0.name == type }) {
+            if let entity = SchemaRegistry.engineWidgetTypes.first(where: { $0.name == type }) {
                 primitive(members, entity, path: path, scope: scope, inTemplate: inTemplate)
             } else if let template = registry.lookup(type), !template.isSource {
                 instance(members, template, path: path, scope: scope, inTemplate: inTemplate)
@@ -1023,11 +1024,11 @@ public enum ConfigChecks {
     public static func builtinTemplateProblems() -> [ConfigWarning] {
         // The secret that `haStates` leaves to the config.
         let secrets = AnyJSON.object(["homeAssistant": .object([:])])
-        var checker = V04Checker(top: ["widgets": .object([:]), "sources": .object([:]), "secrets": secrets], platform: .linux)
+        var checker = WidgetValidator(top: ["widgets": .object([:]), "sources": .object([:]), "secrets": secrets], platform: .linux)
         for (name, template) in TemplateRegistry.standard.builtins.sorted(by: { $0.key < $1.key }) {
             let data = template.params.filter(\.value.isData).map(\.key)
             if let body = template.widget {
-                checker.templateBody(body, path: "templates.\(name).widget", scope: V04Checker.baseScope.adding(data))
+                checker.templateBody(body, path: "templates.\(name).widget", scope: WidgetValidator.baseScope.adding(data))
             } else if case .object(let source)? = template.source {
                 checker.sourceFields(source, path: "templates.\(name).source", params: Set(data))
             }
@@ -1035,7 +1036,7 @@ public enum ConfigChecks {
         // The compact bodies (`theme.density`), with the same parameters.
         for (name, body) in TemplateRegistry.compactBodies.sorted(by: { $0.key < $1.key }) {
             let data = TemplateRegistry.standard.builtins[name]!.params.filter(\.value.isData).map(\.key)
-            checker.templateBody(body, path: "templates.\(name).widget (compact)", scope: V04Checker.baseScope.adding(data))
+            checker.templateBody(body, path: "templates.\(name).widget (compact)", scope: WidgetValidator.baseScope.adding(data))
         }
         for source in checker.inlineSources {
             checker.sourceFields(source.definition.objectValue ?? [:], path: source.path, params: source.params)

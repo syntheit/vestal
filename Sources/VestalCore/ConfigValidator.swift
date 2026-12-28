@@ -69,19 +69,19 @@ enum ConfigValidator {
 private struct Walker: ConfigFindings {
     var warnings: [ConfigWarning] = []
     private let top: [String: AnyJSON]
-    var sourceNames: Set<String> { v04.sourceNames }
-    var platform: ConfigPlatform { v04.platform }
-    var palette: RenderPalette { v04.palette }
-    /// The engine-widget checks (ConfigValidatorV04.swift).
-    private var v04: V04Checker
+    var sourceNames: Set<String> { validator.sourceNames }
+    var platform: ConfigPlatform { validator.platform }
+    var palette: RenderPalette { validator.palette }
+    /// Checks the widgets, views, keys, templates and expressions.
+    private var validator: WidgetValidator
 
     /// The top-level keys besides `platform`, which never reaches the merged tree.
     static let topLevelKeys = SchemaRegistry.topLevel.keyNames.filter { $0 != "platform" }
 
     init(top: [String: AnyJSON], platform: ConfigPlatform, removedWidgets: Set<String>) {
         self.top = top
-        v04 = V04Checker(top: top, platform: platform)
-        v04.removedWidgets = removedWidgets
+        validator = WidgetValidator(top: top, platform: platform)
+        validator.removedWidgets = removedWidgets
     }
 
     mutating func run() {
@@ -101,19 +101,19 @@ private struct Walker: ConfigFindings {
             case "theme": theme(value)
             case "hour12": check(value, SchemaRegistry.hour12, key)
             case "sources": sources(value)
-            case "widgets": v04.widgets(value)
+            case "widgets": validator.widgets(value)
             case "views": views(value)
             case "secrets": secrets(value)
             case "defaultView":
                 check(value, .string, key)
-                v04.defaultView(value)
+                validator.defaultView(value)
             case "pages":
                 check(value, .shape("pages"), key)
-                v04.pages(value)
+                validator.pages(value)
             case "keys":
                 check(value, .map(.any), key)
-                v04.keys(value, path: key)
-            case "functions": v04.functions(value)
+                validator.keys(value, path: key)
+            case "functions": validator.functions(value)
             case "templates": templates(value)
             default:
                 add(.unknownKey, key, "unknown key (known: \(Self.topLevelKeys.joined(separator: ", ")), platform)",
@@ -125,11 +125,11 @@ private struct Walker: ConfigFindings {
             if shown == "main" { add(.missingKey, "views.main", "missing; the dashboard shows nothing") }
         }
         // Inline sources inside the engine's widgets get the source checks.
-        for inline in v04.inlineSources { source(inline.definition, inline.path, params: inline.params) }
-        for warning in v04.warnings where !warnings.contains(warning) { warnings.append(warning) }
+        for inline in validator.inlineSources { source(inline.definition, inline.path, params: inline.params) }
+        for warning in validator.warnings where !warnings.contains(warning) { warnings.append(warning) }
         // A default widget that nothing shows may read a source the user deleted.
         for (name, widget) in DefaultConfig.tree.objectValue?["widgets"]?.objectValue ?? [:]
-        where top["widgets"]?.objectValue?[name] == widget && !v04.namedWidgets.contains(name) {
+        where top["widgets"]?.objectValue?[name] == widget && !validator.namedWidgets.contains(name) {
             warnings.removeAll { $0.code == "unknown-source" && $0.path == "widgets.\(name).source" }
         }
     }
@@ -141,7 +141,7 @@ private struct Walker: ConfigFindings {
         do {
             _ = try HotkeySpec(parsing: text)
             // Reported, not silently ignored.
-            if v04.platform == .linux {
+            if validator.platform == .linux {
                 warnings.append(ConfigWarning(
                     kind: .invalidValue, path: "hotkey",
                     message: "'\(text)' is not grabbed on Linux: bind `vestal toggle` in the compositor (Hyprland: programs.vestal.hyprland.enable)",
@@ -157,7 +157,7 @@ private struct Walker: ConfigFindings {
     /// A gesture only macOS reads; Linux accepts it and does nothing.
     private mutating func gesture(_ value: AnyJSON) {
         check(value, .oneOf(["pinch"]), "gesture")
-        if v04.platform == .linux, let text = value.stringValue {
+        if validator.platform == .linux, let text = value.stringValue {
             warnings.append(ConfigWarning(
                 kind: .invalidValue, path: "gesture",
                 message: "'\(text)' is macOS only: bind `vestal toggle` in the compositor",
@@ -195,9 +195,9 @@ private struct Walker: ConfigFindings {
     /// `theme.typeface` and `theme.fonts`. A family that is neither bundled
     /// nor installed draws as its role's default.
     private mutating func themeFonts(_ theme: [String: AnyJSON]) {
-        if let font = theme["font"]?.stringValue { v04.fontFamilies(font, path: "theme.font") }
+        if let font = theme["font"]?.stringValue { validator.fontFamilies(font, path: "theme.font") }
         for role in Typefaces.roles {
-            if let family = theme["fonts"]?.objectValue?[role]?.stringValue { v04.fontFamilies(family, path: "theme.fonts.\(role)") }
+            if let family = theme["fonts"]?.objectValue?[role]?.stringValue { validator.fontFamilies(family, path: "theme.fonts.\(role)") }
         }
     }
 
@@ -220,7 +220,7 @@ private struct Walker: ConfigFindings {
             // A weather condition written as is isn't an expression.
             if key == "condition", let text = members[key]?.stringValue,
                Backgrounds.conditions.contains(text.trimmingCharacters(in: .whitespaces)) { continue }
-            v04.expr(members[key], path: "\(path).\(key)", scope: V04Checker.baseScope)
+            validator.expr(members[key], path: "\(path).\(key)", scope: WidgetValidator.baseScope)
         }
     }
 
@@ -231,7 +231,7 @@ private struct Walker: ConfigFindings {
         guard let number = theme["dim"]?.numberValue, number >= 0 else { return }
         let found = theme["dim"]!.canonicalText()
         let background = theme["background"]?.stringValue ?? "aurora"
-        if v04.platform == .linux, number < 0.3, background != "none", theme["backdrop"]?.stringValue == "compositor" {
+        if validator.platform == .linux, number < 0.3, background != "none", theme["backdrop"]?.stringValue == "compositor" {
             add(.invalidValue, "theme.dim",
                 "\(found) is below Hyprland's default ignore_alpha (0.3): Hyprland won't blur behind the dashboard "
                 + "(only the aurora's ribbons, if any); use at least 0.3, or lower programs.vestal.hyprland.ignoreAlpha",
@@ -258,9 +258,9 @@ private struct Walker: ConfigFindings {
               let type = entryType(source, path, what: "source")
         else { return }
         let canonical = SourceConfig.canonicalType(type)
-        if SourceConfig.keysByType[canonical] == nil, let template = v04.registry.lookup(type), template.isSource {
+        if SourceConfig.keysByType[canonical] == nil, let template = validator.registry.lookup(type), template.isSource {
             // A source template: the expansion checks its parameters.
-            v04.sourceFields(source, path: path, params: params)
+            validator.sourceFields(source, path: path, params: params)
             let body = template.source?.objectValue ?? [:]
             // The key without which the expanded source can't run at all.
             if let concrete = body["type"]?.stringValue.map(SourceConfig.canonicalType),
@@ -280,7 +280,7 @@ private struct Walker: ConfigFindings {
         // Decoded in upper case.
         if let method = source["method"]?.stringValue { members["method"] = .string(method.uppercased()) }
         check(members, declared.keys, path, for: "\(canonical) sources", otherwise: "the source never fetches")
-        v04.sourceFields(source, path: path, params: params)
+        validator.sourceFields(source, path: path, params: params)
         if canonical == "claude" { ignoredClaudeOptions(source, path) }
         for key in declared.keyNames {
             Self.texts(source[key], "\(path).\(key)") { text, path in
@@ -343,7 +343,7 @@ private struct Walker: ConfigFindings {
         for (name, template) in (value.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) where template.objectValue != nil {
             check(template, .shape("template"), "templates.\(name)")
         }
-        v04.templates()
+        validator.templates()
     }
 
     // MARK: Views
@@ -354,7 +354,7 @@ private struct Walker: ConfigFindings {
             let path = "views.\(name)"
             guard let view = object(entry, path, "view ignored") else { continue }
             check(entry, .shape("view"), path)
-            v04.view(name, view)
+            validator.view(name, view)
         }
     }
 }
@@ -475,7 +475,7 @@ extension ConfigFindings {
     mutating func presetKeys(_ widget: [String: AnyJSON], _ preset: SchemaEntityType, _ path: String) {
         let known = SchemaRegistry.widgetKeys(preset).map(\.name)
         unknownKeys(widget.filter { $0.key != "type" && !WidgetTypes.styleShorthands.contains($0.key) }, known, path, for: "\(preset.name) widgets")
-        let own = SchemaRegistry.widgetTypes.first { $0.name == preset.name }!.keys.filter { key in
+        let own = SchemaRegistry.originalWidgetTypes.first { $0.name == preset.name }!.keys.filter { key in
             !["source", "title"].contains(key.name) && !(widget[key.name].map { $0 == .null || ComputedValue.isExpression($0) } ?? false)
         }
         check(widget.filter { member in own.contains { $0.name == member.key } }, own, path, for: preset.name, otherwise: "nothing to show")

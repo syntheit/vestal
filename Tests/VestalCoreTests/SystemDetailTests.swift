@@ -4,7 +4,7 @@ import XCTest
 
 /// The `system` source's detail fields: per-core load, memory parts, battery
 /// detail, today's network total and the top processes.
-final class SystemDetailTests: XCTestCase {
+final class SystemHardwareTests: XCTestCase {
 
     // MARK: Per-core load
 

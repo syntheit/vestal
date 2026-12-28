@@ -143,7 +143,7 @@ final class LiteralValuesTests: XCTestCase {
             }
             return widget
         }
-        for type in SchemaRegistry.v04WidgetTypes {
+        for type in SchemaRegistry.engineWidgetTypes {
             var checkedHere = 0
             for key in type.keys + (type.name == "text" ? SchemaRegistry.commonWidgetKeys : []) {
                 tryKey(key, "widgets.w.\(key.name)", &checkedHere) { .object(base(type).merging([key.name: $0]) { $1 }) }

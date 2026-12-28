@@ -456,8 +456,8 @@ public struct SecretConfig: Codable, Equatable, Sendable {
 /// the defaults that more than one place needs.
 public enum OriginalWidgets {
     /// Keys each type accepts besides `type` (from SchemaRegistry).
-    public static let keysByType = SchemaRegistry.keysByType(SchemaRegistry.widgetTypes)
-    public static let aliases = SchemaRegistry.aliases(SchemaRegistry.widgetTypes)
+    public static let keysByType = SchemaRegistry.keysByType(SchemaRegistry.originalWidgetTypes)
+    public static let aliases = SchemaRegistry.aliases(SchemaRegistry.originalWidgetTypes)
 
     /// `type` with aliases resolved ("spotify" → "media").
     public static func canonicalType(_ type: String) -> String {
