@@ -69,7 +69,7 @@ public enum RenderDiff {
     }
 
     /// Everything but `children` and a ring's `center`.
-    static func sameOwnFields(_ a: RenderNode, _ b: RenderNode) -> Bool {
+    public static func sameOwnFields(_ a: RenderNode, _ b: RenderNode) -> Bool {
         var x = a, y = b
         x.children = x.children.map { RenderNode(id: $0.id, .spacer(.init())) }
         y.children = y.children.map { RenderNode(id: $0.id, .spacer(.init())) }
