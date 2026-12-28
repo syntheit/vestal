@@ -452,6 +452,8 @@ final class ViewsKeysActionsTests: XCTestCase {
         let h = Harness()
         h.resident.start(hidden: false)
         await waitUntil("shown") { h.engine.snapshot != nil }
+        await waitUntil("the sources") { h.text("main/flag") == "false" && h.text("main/play") == "playing" && h.text("main/mute") == "false" }
+        h.updates = []
         h.engine.key("alt+i")
         await waitUntil("info popup") { h.engine.snapshot?.popup != nil }
         XCTAssertEqual(h.engine.snapshot?.popup?.width, 360)
@@ -463,6 +465,12 @@ final class ViewsKeysActionsTests: XCTestCase {
         // alt+i again closes it; so does Escape, which hides only without a popup.
         h.engine.key("alt+i")
         await waitUntil("closed") { h.engine.snapshot?.popup == nil }
+        // Only the popup is sent, not the page under it.
+        let sent = h.updates.map { update in
+            guard case .patch(let patch) = update, patch.ops.count == 1, case .popup(let popup) = patch.ops[0] else { return "more" }
+            return popup == nil ? "closed" : "open"
+        }
+        XCTAssertEqual(sent, ["open", "closed"])
         h.engine.key("alt+i")
         await waitUntil("open again") { h.engine.snapshot?.popup != nil }
         h.engine.key("escape")

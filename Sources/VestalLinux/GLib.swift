@@ -73,13 +73,14 @@ func connectSignal<Handler>(_ instance: UnsafeMutableRawPointer, _ signal: Strin
 
 typealias VoidHandler = () -> Void
 
-/// `realize`, `unrealize`, `map` and other (GtkWidget*, gpointer) signals.
+/// `realize`, `unrealize`, `map`, a controller's `leave` and other signals
+/// without arguments of their own.
 @discardableResult
-func onWidgetSignal(_ widget: WidgetPtr, _ signal: String, _ body: @escaping VoidHandler) -> gulong {
+func onSignal(_ instance: UnsafeMutableRawPointer, _ signal: String, _ body: @escaping VoidHandler) -> gulong {
     let thunk: @convention(c) (UnsafeMutableRawPointer?, gpointer?) -> Void = { _, data in
         Box<VoidHandler>.from(data)()
     }
-    return connectSignal(widget, signal, thunk, data: Box<VoidHandler>(body).retained())
+    return connectSignal(instance, signal, thunk, data: Box<VoidHandler>(body).retained())
 }
 
 // MARK: Sources
@@ -92,6 +93,44 @@ func afterMilliseconds(_ ms: UInt32, _ body: @escaping VoidHandler) -> guint {
         return gboolean(0) // G_SOURCE_REMOVE
     }
     return g_timeout_add_full(G_PRIORITY_DEFAULT, ms, thunk, Box<VoidHandler>(body).retained(), releaseBox)
+}
+
+// MARK: Animation
+
+/// Something that moves on a widget's frame clock, so it costs nothing once
+/// done, and nothing while the widget is unmapped. One run at a time; it goes
+/// with the widget.
+final class FrameAnimation {
+    private var widget: WidgetPtr?
+    private var tick: guint = 0
+    var isRunning: Bool { tick != 0 }
+
+    static func easeOut(_ t: Double) -> Double { 1 - (1 - t) * (1 - t) }
+
+    /// Calls `step` with 0...1 on each frame for `duration` seconds, then `done`.
+    func start(on widget: WidgetPtr, duration: Double, step: @escaping (Double) -> Void, done: @escaping VoidHandler = {}) {
+        cancel()
+        var start: gint64?
+        let frame: (gint64) -> gboolean = { [weak self] now in
+            start = start ?? now
+            let t = min(1, Double(now - start!) / 1_000_000 / duration)
+            step(t)
+            guard t >= 1 else { return 1 }
+            self?.tick = 0
+            done()
+            return 0 // removed
+        }
+        let thunk: GtkTickCallback = { _, clock, data in
+            Box<(gint64) -> gboolean>.from(data)(gdk_frame_clock_get_frame_time(clock))
+        }
+        self.widget = widget
+        tick = gtk_widget_add_tick_callback(widget, thunk, Box(frame).retained(), releaseBox)
+    }
+
+    func cancel() {
+        if let widget, tick != 0 { gtk_widget_remove_tick_callback(widget, tick) }
+        tick = 0
+    }
 }
 
 // MARK: - Dispatch main queue on the GLib main loop

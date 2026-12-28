@@ -256,3 +256,5 @@
 - `vestal schema` prints less than half as much: the keys that widget and source types share are written once and referred to with `$ref`. It accepts the same configs.
 - `theme.palette` also takes `catppuccin`, `gruvbox` and `nord`, all dark. A palette of your own with one of these names still wins, with an info note in `check-config`, and may extend the built-in one: `"nord": {"extends": "nord", "colors": {…}}`.
 - `check-config` reports a palette whose `extends` names no palette, with a did-you-mean, or goes in a circle. Both were drawn in the default colors without a finding.
+- Popups open and close faster: only the popup is drawn, not the page under it again. On Linux a screenshot or a second `vestal show` no longer draws a shown dashboard anew either.
+- Linux: a clock with a sweeping second hand uses less than half the CPU: the face is drawn once, and only the hands move.

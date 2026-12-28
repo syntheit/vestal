@@ -64,19 +64,16 @@ extension NodeView {
 
     private static let tickLabelHeight = 12.0
 
-    /// A one-line Pango layout in the sans role.
-    private func chartLayout(_ text: String, size: Double, weight: Int) -> OpaquePointer? {
+    /// A one-line Pango layout.
+    func chartLayout(_ text: String, role: String = "sans", size: Double, weight: Int) -> OpaquePointer {
         let layout = pangoLayout(text)
-        let desc = pango_font_description_new()
-        pango_font_description_set_family(desc, context.theme.family(role: "sans"))
-        pango_font_description_set_absolute_size(desc, size * Double(PANGO_SCALE))
-        pango_font_description_set_weight(desc, PangoWeight(rawValue: .init(clamping: context.theme.weight(weight))))
+        let desc = context.theme.fontDescription(role: role, size: size, weight: weight)
         pango_layout_set_font_description(layout, desc)
         pango_font_description_free(desc)
         return layout
     }
 
-    private func chartLayoutSize(_ layout: OpaquePointer) -> (width: Double, height: Double) {
+    func chartLayoutSize(_ layout: OpaquePointer) -> (width: Double, height: Double) {
         var w: Int32 = 0, h: Int32 = 0
         pango_layout_get_pixel_size(layout, &w, &h)
         return (Double(w), Double(h))
@@ -84,7 +81,7 @@ extension NodeView {
 
     /// Draws `layout` with its left edge at `x`, centered on `centerY`, and
     /// releases it.
-    private func drawChartLayout(_ snapshot: OpaquePointer, _ layout: OpaquePointer, x: Double, centerY: Double, color: RGBA) {
+    func drawChartLayout(_ snapshot: OpaquePointer, _ layout: OpaquePointer, x: Double, centerY: Double, color: RGBA) {
         let size = chartLayoutSize(layout)
         gtk_snapshot_save(snapshot)
         var point = graphene_point_t(x: Float(x), y: Float(centerY - size.height / 2))
@@ -125,7 +122,8 @@ extension NodeView {
             fillRounded(snapshot, Rect(x: box.x + x0, y: box.y + top, width: barWidth, height: laneHeight),
                         radius: min(3, laneHeight / 2, barWidth / 2), color: color)
             let room = barWidth - 12
-            if let label = item.label, !label.isEmpty, laneHeight >= 12, room >= 14, let layout = chartLayout(label, size: 10, weight: 500) {
+            if let label = item.label, !label.isEmpty, laneHeight >= 12, room >= 14 {
+                let layout = chartLayout(label, size: 10, weight: 500)
                 // Whole when it fits, else cut with an ellipsis at the bar's padding.
                 if chartLayoutSize(layout).width > room {
                     pango_layout_set_width(layout, Int32(room * Double(PANGO_SCALE)))
@@ -142,7 +140,7 @@ extension NodeView {
 
         var right = -Double.infinity
         for tick in timeline.ticks where !tick.label.isEmpty {
-            guard let layout = chartLayout(tick.label, size: 9, weight: 400) else { continue }
+            let layout = chartLayout(tick.label, size: 9, weight: 400)
             let measured = chartLayoutSize(layout).width
             let left = min(max(tick.at * width - measured / 2, 0), max(0, width - measured))
             guard left >= right + 4 else {

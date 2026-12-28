@@ -332,11 +332,8 @@ public final class RenderEngine {
         click += 1
         for effect in effects {
             switch effect {
-            case .changed:
-                fullPending = true
-                schedule()
-            case .selected:
-                schedule()
+            case .changed, .selected:
+                schedule() // the session draws what is new; another view goes out whole
             case .hide:
                 onHide?()
             case .copy(let text):

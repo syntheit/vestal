@@ -42,10 +42,10 @@ function graft(node, id) {
   return copy;
 }
 
-// Every page of the starters and the full example, and the full one's popup.
+// Every page of the starters and the full example, the full one's popup, and a drawn clock.
 const samples = new URL("../Resources/samples/", import.meta.url).pathname;
 const models = [];
-for (const name of ["dashboard-full", ...readdirSync(samples).filter((name) => name.startsWith("starter-"))]) {
+for (const name of ["dashboard-full", "clock-analog-sweep", ...readdirSync(samples).filter((name) => name.startsWith("starter-"))]) {
   const sample = `${samples}${name}`;
   const { at } = JSON.parse(readFileSync(`${sample}/sample.json`));
   const data = existsSync(`${sample}/data`) ? `${sample}/data` : sample;

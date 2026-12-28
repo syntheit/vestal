@@ -8,7 +8,7 @@ import VestalCore
 // The drawing of `analog` and `flip` nodes and the marks of a `ring`, from
 // the numbers in VestalCore's ClockFaces.swift (angles, geometry, the tiles
 // that change), line for line the macOS UI's (VestalMac/Render/RenderClockFaces.swift).
-// Everything is drawn with cairo, text with Pango through cairo.
+// All but `analog` is drawn with cairo, text with Pango through cairo.
 //
 // Nothing runs while the dashboard is hidden: a fold uses the widget's
 // frame clock (it stops with the window), and a hand's timer exists only
@@ -24,12 +24,37 @@ final class FaceState {
     /// changed tiles showed before.
     var foldStart: gint64 = 0
     var before: [Int: String] = [:]
+    /// How an analog face's seconds move (`none`, `step`, `sweep`), chosen
+    /// when it is mapped.
+    private(set) var mode = "none"
+    /// An analog face without its hands, drawn once, and what it was drawn for.
+    private var face: OpaquePointer?
+    private var faceTime: (day: Int, isDay: Bool)?
+
+    deinit { dropFace() }
+
+    func dropFace() {
+        if let face { gsk_render_node_unref(face) }
+        face = nil
+    }
+
+    /// The face as `draw` drew it for that day of the month, by day or by night.
+    func face(day: Int, isDay: Bool, draw: (OpaquePointer) -> Void) -> OpaquePointer? {
+        if let face, let faceTime, faceTime == (day, isDay) { return face }
+        dropFace()
+        let snapshot = gtk_snapshot_new()!
+        draw(snapshot)
+        face = gtk_snapshot_free_to_node(snapshot)
+        faceTime = (day, isDay)
+        return face
+    }
 
     /// Redraws an analog face from now on: a sweeping hand at `sweepFPS`, a
     /// stepping one on the wall clock's seconds, as the digital clocks change,
     /// and the others every 5 seconds. A timer, not the frame clock: a smooth
     /// hand needs no more, and the clock stays asleep between frames.
     func run(_ widget: WidgetPtr, mode: String) {
+        self.mode = mode
         let step = mode == "step" ? 1.0 : 5
         let passed = Date().timeIntervalSince1970.truncatingRemainder(dividingBy: step)
         let wait = mode == "sweep" ? 1000 / Self.sweepFPS : Int((step - passed) * 1000) + 1
@@ -55,14 +80,12 @@ extension NodeView {
     func startAnalog(_ analog: RenderNode.Analog) {
         let state = FaceState()
         faceState = state
-        let mode = LinuxDashboard.reducedMotion && analog.seconds == "sweep" ? "step" : analog.seconds
-        guard RenderClock.override == nil else { return }
-        onWidgetSignal(widget, "map") { [weak self, weak state] in
+        onSignal(widget, "map") { [weak self, weak state] in
             guard let self, let state else { return }
             state.stop(self.widget)
-            state.run(self.widget, mode: mode)
+            state.run(self.widget, mode: LinuxDashboard.reducedMotion && analog.seconds == "sweep" ? "step" : analog.seconds)
         }
-        onWidgetSignal(widget, "unmap") { [weak self, weak state] in
+        onSignal(widget, "unmap") { [weak self, weak state] in
             guard let self, let state else { return }
             state.stop(self.widget)
         }
@@ -96,8 +119,6 @@ extension NodeView {
         }
         state.tick = gtk_widget_add_tick_callback(widget, tick, Unmanaged.passRetained(state).toOpaque(), releaseBox)
     }
-
-    // MARK: Analog
 
     // MARK: Matrix
 
@@ -153,96 +174,92 @@ extension NodeView {
         cairo_fill(cr)
     }
 
+    // MARK: Analog
+
     func drawAnalog(_ snapshot: OpaquePointer, _ analog: RenderNode.Analog, _ box: Rect) {
         guard box.width > 0, box.height > 0 else { return }
         let theme = context.theme
         let g = analog.geometry
-        let mode = LinuxDashboard.reducedMotion && analog.seconds == "sweep" ? "step" : analog.seconds
         let time = AnalogMath.time(RenderClock.now(), zone: analog.zone)
-        let angles = AnalogMath.angles(time, mode: mode)
-        let quiet = analog.ticks == "none"
-        var rect = box.graphene
-        let cr = gtk_snapshot_append_cairo(snapshot, &rect)
-        defer { cairo_destroy(cr) }
-        cairo_translate(cr, box.x + (box.width - g.size) / 2, box.y + (box.height - g.size) / 2)
-        let c = g.center
-        func point(_ radius: Double, _ degrees: Double) -> (x: Double, y: Double) {
-            AnalogMath.point(center: c, radius: radius, degrees: degrees)
-        }
+        let angles = AnalogMath.angles(time, mode: faceState?.mode ?? analog.seconds)
         let ink = theme.color(analog.color)
+        gtk_snapshot_save(snapshot)
+        defer { gtk_snapshot_restore(snapshot) }
+        var origin = graphene_point_t(x: Float(box.x + (box.width - g.size) / 2), y: Float(box.y + (box.height - g.size) / 2))
+        gtk_snapshot_translate(snapshot, &origin)
+        let face = faceState?.face(day: time.day, isDay: AnalogMath.isDay(hour: time.hour)) { drawFace($0, analog, g, time, ink) }
+        if let face { gtk_snapshot_append_node(snapshot, face) }
 
-        cairo_arc(cr, c, c, g.faceRadius, 0, 2 * .pi)
-        let dayFace = theme.color(analog.faceColor, default: "text@0.035")
-        setSource(cr, AnalogMath.isDay(hour: time.hour) ? dayFace : (analog.nightFaceColor.map { theme.color($0) } ?? dayFace))
-        cairo_fill_preserve(cr)
-        setSource(cr, theme.color(analog.color + (quiet ? "@0.18" : "@0.2")))
-        cairo_set_line_width(cr, 1)
-        cairo_stroke(cr)
-
-        if g.dotRadius > 0 {
-            cairo_arc(cr, c, g.dotY, g.dotRadius, 0, 2 * .pi)
-            setSource(cr, ink.withAlpha(0.75))
-            cairo_fill(cr)
-        }
-        for mark in g.dotMarks {
-            let p = point(g.tickDotOrbit, mark.degrees)
-            cairo_arc(cr, p.x, p.y, mark.major ? g.tickDotMajorRadius : g.tickDotRadius, 0, 2 * .pi)
-            setSource(cr, ink.withAlpha(0.6))
-            cairo_fill(cr)
-        }
-        cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND)
-        for tick in g.ticks {
-            let length = tick.major ? g.hourTickLength : g.minuteTickLength
-            let a = point(g.tickOuter - length, tick.degrees), b = point(g.tickOuter, tick.degrees)
-            cairo_move_to(cr, a.x, a.y)
-            cairo_line_to(cr, b.x, b.y)
-            setSource(cr, ink.withAlpha(tick.major ? 0.85 : 0.32))
-            cairo_set_line_width(cr, tick.major ? g.hourTickWidth : g.minuteTickWidth)
-            cairo_stroke(cr)
-        }
-        if g.numeralSize > 0 {
-            for hour in 1...12 {
-                let p = point(g.numeralRadius, Double(hour) * 30)
-                faceText(cr, "\(hour)", role: "sans", size: g.numeralSize, weight: 300, color: ink, x: p.x, y: p.y)
-            }
-        }
-        if let window = g.window {
-            let frame = Rect(x: window.x, y: window.y, width: window.width, height: window.height)
-            roundedPath(cr, frame, radius: 3)
-            setSource(cr, RGBA(r: 0, g: 0, b: 0, a: 0.35))
-            cairo_fill_preserve(cr)
-            setSource(cr, ink.withAlpha(0.22))
-            cairo_set_line_width(cr, 1)
-            cairo_stroke(cr)
-            faceText(cr, "\(time.day)", role: "mono", size: window.fontSize, weight: 500, color: ink,
-                     x: frame.x + frame.width / 2, y: frame.y + frame.height / 2)
-        }
         func hand(_ hand: AnalogGeometry.Hand, _ degrees: Double, _ color: RGBA) {
-            let a = point(-hand.tail, degrees), b = point(hand.length, degrees)
-            cairo_move_to(cr, a.x, a.y)
-            cairo_line_to(cr, b.x, b.y)
-            setSource(cr, color)
-            cairo_set_line_width(cr, hand.width)
-            cairo_stroke(cr)
+            drawSpoke(snapshot, center: g.center, degrees: degrees, from: -hand.tail, to: hand.length, width: hand.width, color: color)
         }
         hand(g.hour, angles.hour, ink)
         hand(g.minute, angles.minute, ink)
         if let second = g.second {
             let color = theme.color(analog.secondsColor)
             hand(second, angles.second, color)
-            let weight = point(-g.secondDotOffset, angles.second)
-            cairo_arc(cr, weight.x, weight.y, g.secondDotRadius, 0, 2 * .pi)
-            setSource(cr, color)
-            cairo_fill(cr)
+            let weight = AnalogMath.point(center: g.center, radius: -g.secondDotOffset, degrees: angles.second)
+            fillCircle(snapshot, weight, radius: g.secondDotRadius, color: color)
         }
-        cairo_arc(cr, c, c, g.pivotRadius, 0, 2 * .pi)
-        setSource(cr, theme.color(analog.pivotColor))
-        cairo_fill(cr)
-        if g.pivotHole > 0 {
-            cairo_arc(cr, c, c, g.pivotHole, 0, 2 * .pi)
-            setSource(cr, theme.color("bg"))
-            cairo_fill(cr)
+        fillCircle(snapshot, (g.center, g.center), radius: g.pivotRadius, color: theme.color(analog.pivotColor))
+        fillCircle(snapshot, (g.center, g.center), radius: g.pivotHole, color: theme.color("bg"))
+    }
+
+    /// Everything under the hands.
+    private func drawFace(_ snapshot: OpaquePointer, _ analog: RenderNode.Analog, _ g: AnalogGeometry, _ time: AnalogMath.Time, _ ink: RGBA) {
+        let theme = context.theme
+        let c = g.center
+        let dayFace = theme.color(analog.faceColor, default: "text@0.035")
+        fillCircle(snapshot, (c, c), radius: g.faceRadius,
+                   color: AnalogMath.isDay(hour: time.hour) ? dayFace : (analog.nightFaceColor.map { theme.color($0) } ?? dayFace))
+        // Borders are inside their edge, and these lie on it. At a fractional
+        // scale GTK draws the joint of two half circles twice, so the corners
+        // stop a point short of meeting.
+        let edge = g.faceRadius + 0.5
+        strokeRounded(snapshot, Rect(x: c - edge, y: c - edge, width: 2 * edge, height: 2 * edge), radius: edge - 1, width: 1,
+                      color: theme.color(analog.color + (analog.ticks == "none" ? "@0.18" : "@0.2")))
+        fillCircle(snapshot, (c, g.dotY), radius: g.dotRadius, color: ink.withAlpha(0.75))
+        for mark in g.dotMarks {
+            fillCircle(snapshot, AnalogMath.point(center: c, radius: g.tickDotOrbit, degrees: mark.degrees),
+                       radius: mark.major ? g.tickDotMajorRadius : g.tickDotRadius, color: ink.withAlpha(0.6))
         }
+        for tick in g.ticks {
+            drawSpoke(snapshot, center: c, degrees: tick.degrees, from: g.tickOuter - (tick.major ? g.hourTickLength : g.minuteTickLength),
+                      to: g.tickOuter, width: tick.major ? g.hourTickWidth : g.minuteTickWidth, color: ink.withAlpha(tick.major ? 0.85 : 0.32))
+        }
+        func text(_ text: String, role: String, size: Double, weight: Int, x: Double, y: Double) {
+            let layout = chartLayout(text, role: role, size: size, weight: weight)
+            drawChartLayout(snapshot, layout, x: x - chartLayoutSize(layout).width / 2, centerY: y, color: ink)
+        }
+        if g.numeralSize > 0 {
+            for hour in 1...12 {
+                let p = AnalogMath.point(center: c, radius: g.numeralRadius, degrees: Double(hour) * 30)
+                text("\(hour)", role: "sans", size: g.numeralSize, weight: 300, x: p.x, y: p.y)
+            }
+        }
+        if let window = g.window {
+            fillRounded(snapshot, Rect(x: window.x, y: window.y, width: window.width, height: window.height), radius: 3,
+                        color: RGBA(r: 0, g: 0, b: 0, a: 0.35))
+            strokeRounded(snapshot, Rect(x: window.x - 0.5, y: window.y - 0.5, width: window.width + 1, height: window.height + 1),
+                          radius: 3.5, width: 1, color: ink.withAlpha(0.22))
+            text("\(time.day)", role: "mono", size: window.fontSize, weight: 500,
+                 x: window.x + window.width / 2, y: window.y + window.height / 2)
+        }
+    }
+
+    /// A line with round ends, `from` to `to` points off the center, at
+    /// `degrees` clockwise from twelve.
+    private func drawSpoke(_ snapshot: OpaquePointer, center: Double, degrees: Double, from: Double, to: Double, width: Double, color: RGBA) {
+        gtk_snapshot_save(snapshot)
+        var point = graphene_point_t(x: Float(center), y: Float(center))
+        gtk_snapshot_translate(snapshot, &point)
+        gtk_snapshot_rotate(snapshot, Float(degrees))
+        fillRounded(snapshot, Rect(x: -width / 2, y: -to - width / 2, width: width, height: to - from + width), radius: width / 2, color: color)
+        gtk_snapshot_restore(snapshot)
+    }
+
+    private func fillCircle(_ snapshot: OpaquePointer, _ center: (x: Double, y: Double), radius: Double, color: RGBA) {
+        fillRounded(snapshot, Rect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius), radius: radius, color: color)
     }
 
     // MARK: Flip
@@ -255,7 +272,7 @@ extension NodeView {
         let top = theme.color(flip.tile), bottom = theme.color(flip.tileBottom), ink = theme.color(flip.color)
         let squares = FlipLayout.colonSquares(height: layout.height, scale: scale)
         let state = faceState
-        let elapsed: Double? = (state?.before.isEmpty ?? true) ? nil : Double(g_get_monotonic_time() - (state?.foldStart ?? 0)) / 1000
+        let elapsed: Double? = (state?.before.isEmpty ?? true) || RenderClock.override != nil ? nil : Double(g_get_monotonic_time() - (state?.foldStart ?? 0)) / 1000
         var rect = box.graphene
         let cr = gtk_snapshot_append_cairo(snapshot, &rect)
         defer { cairo_destroy(cr) }
@@ -365,10 +382,7 @@ extension NodeView {
     /// `text` centered on (x, y), in a font role, through Pango on cairo.
     private func faceText(_ cr: OpaquePointer?, _ text: String, role: String, size: Double, weight: Int, color: RGBA, x: Double, y: Double) {
         guard let layout = pango_cairo_create_layout(cr) else { return }
-        let desc = pango_font_description_new()
-        pango_font_description_set_family(desc, context.theme.family(role: role))
-        pango_font_description_set_absolute_size(desc, size * Double(PANGO_SCALE))
-        pango_font_description_set_weight(desc, PangoWeight(rawValue: .init(clamping: context.theme.weight(weight))))
+        let desc = context.theme.fontDescription(role: role, size: size, weight: weight)
         pango_layout_set_font_description(layout, desc)
         pango_font_description_free(desc)
         pango_layout_set_text(layout, text, -1)
