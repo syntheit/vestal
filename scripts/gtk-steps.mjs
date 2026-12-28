@@ -133,20 +133,11 @@ function draw(name, messages) {
   return { frames: readFileSync(frames, "utf8"), png: readFileSync(png) };
 }
 
-/**
- * What differs after `steps`, which come fast enough to land in fades and page
- * changes. Other pixels get four more tries at the same speed: now and then all
- * icons are drawn with slightly different edges, and stay so. Nobody knows why.
- */
+/** What differs after `steps`, which come fast enough to land in fades and page changes. */
 function difference(name, start, steps) {
   const fresh = draw(`${name}-fresh`, [steps.at(-1).next]);
-  for (let tries = 1; tries <= 5; tries++) {
-    const drawn = draw(name, [start, ...steps.flatMap((step) => step.messages)]);
-    if (drawn.frames !== fresh.frames) return "frames";
-    if (drawn.png.equals(fresh.png)) return null;
-    console.log(`seed ${seed}, ${name}: other pixels at try ${tries}`);
-  }
-  return "pixels";
+  const drawn = draw(name, [start, ...steps.flatMap((step) => step.messages)]);
+  return drawn.frames !== fresh.frames ? "frames" : !drawn.png.equals(fresh.png) ? "pixels" : null;
 }
 
 for (let run = 1; run <= RUNS; run++) {
