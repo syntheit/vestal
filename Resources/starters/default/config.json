@@ -103,7 +103,7 @@
       "children": [
         {
           "type": "text",
-          "text": "{{ now | fmt_time(\"HH:mm\") }}",
+          "text": "{{ now | fmt_clock }}",
           "style": {
             "size": 120,
             "weight": "thin",

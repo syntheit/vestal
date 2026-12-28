@@ -406,13 +406,15 @@ extension RenderPass {
     }
 
     /// Tick labels at a step that gives at most nine of them: whole hours
-    /// for a day, days for a week. Hours follow the locale's 12 or 24 hour
-    /// clock.
+    /// for a day, days for a week. Hours follow the config's `hour12`, or the
+    /// locale.
     private func ticks(from: Double, to: Double) -> [RenderNode.Timeline.Tick] {
         let span = to - from
         let steps: [Double] = [300, 600, 900, 1800, 3600, 7200, 10_800, 14_400, 21_600, 43_200, 86_400, 172_800, 604_800]
         let step = steps.first { span / $0 <= 8.001 } ?? 604_800
-        let pattern = step >= 86_400 ? "MMMd" : (step.truncatingRemainder(dividingBy: 3600) == 0 ? "j" : "jm")
+        var hour = "j"
+        if case .bool(let twelve) = model.hour12 { hour = twelve ? "h" : "H" }
+        let pattern = step >= 86_400 ? "MMMd" : (step.truncatingRemainder(dividingBy: 3600) == 0 ? hour : "\(hour)m")
         var times: [Double] = []
         if step < 86_400 {
             let offset = Double(timeZone.secondsFromGMT(for: Date(timeIntervalSince1970: from)))

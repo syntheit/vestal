@@ -25,7 +25,7 @@ final class CompatibilityTests: XCTestCase {
     }
 
     /// `mergeSettings` of nix/hm-module.nix: unlike a layer, it keeps nulls.
-    private static func settingsMerged(_ base: AnyJSON, _ over: AnyJSON) -> AnyJSON {
+    static func settingsMerged(_ base: AnyJSON, _ over: AnyJSON) -> AnyJSON {
         guard case .object(let old) = base, case .object(let new) = over else { return over }
         return .object(old.merging(new, uniquingKeysWith: settingsMerged))
     }

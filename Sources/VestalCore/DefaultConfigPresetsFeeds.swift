@@ -238,7 +238,7 @@ extension DefaultPresets {
               }
             },
             { "type": "text", "when": "$latest > 0",
-              "text": "{{ if $fresh == 0 then \"market closed\" elif $fresh < ($times | length) then \"some markets open\" else \"market open\" end }} · last quote {{ $latest | fmt_time(\"HH:mm\") }} · may be delayed 15 min",
+              "text": "{{ if $fresh == 0 then \"market closed\" elif $fresh < ($times | length) then \"some markets open\" else \"market open\" end }} · last quote {{ $latest | _FMT_CLOCK }} · may be delayed 15 min",
               "style": { "size": "sm", "font": "mono", "color": "dim" } }
           ]
         }
@@ -274,7 +274,7 @@ extension DefaultPresets {
               "shown": "if $e == null then \"–\" elif $num != null then ((($num * pow(10; $prec)) | round) / pow(10; $prec) | tostring) + $unit elif .unit and $e.state != \"unavailable\" and $e.state != \"unknown\" then $word + $unit else $word end",
               "tint": ".color // (if $e == null then \"dim\" elif $num != null then (if $thr then ($num | step($thr)) else \"text\" end) else (($state // \"\" | ascii_downcase) as $w | .colors[$e.state] // .colors[$w] // $stateColors[$w] // $stateColors[$e.state] // \"text\") end)",
               "icon": ".icon // ({temperature: \"thermometer\", humidity: \"drop\", power: \"lightning\", energy: \"lightning\", battery: \"battery-medium\", door: \"door\", garage_door: \"garage\", window: \"door\", motion: \"person-simple-walk\", lock: \"lock\", illuminance: \"sun\", wind_speed: \"wind\", water: \"drop\"}[$e.attributes.device_class // \"\"]) // ({sensor: \"gauge\", light: \"lightbulb\", lock: \"lock\", switch: \"plug\", fan: \"fan\", climate: \"thermometer\", cover: \"garage\", media_player: \"play\", sun: \"sun\", person: \"house\", weather: \"sun\", camera: \"video-camera\", binary_sensor: \"shield-check\", alarm_control_panel: \"shield-check\", automation: \"toggle-left\", input_boolean: \"toggle-left\"}[.id | split(\".\")[0]]) // \"house\"",
-              "second": "if .attribute != null then ($e.attributes[.attribute] as $v | if $v == null then null else ((if ($v | type) == \"number\" then (($v * 10 | round) / 10) else $v end | tostring) + (.attributeUnit // \"\") + (if .attributeLabel then \" \" + .attributeLabel else \"\" end)) end) elif .since and $e.lastChanged != null then ((now - $e.lastChanged) / 86400) as $days | \"since \" + ($e.lastChanged | fmt_time(if $days < 1 then \"HH:mm\" elif $days < 6 then \"EEE HH:mm\" else \"d MMM\" end)) else null end"
+              "second": "if .attribute != null then ($e.attributes[.attribute] as $v | if $v == null then null else ((if ($v | type) == \"number\" then (($v * 10 | round) / 10) else $v end | tostring) + (.attributeUnit // \"\") + (if .attributeLabel then \" \" + .attributeLabel else \"\" end)) end) elif .since and $e.lastChanged != null then ((now - $e.lastChanged) / 86400) as $days | \"since \" + ($e.lastChanged | if $days < 6 then (if $days < 1 then \"\" else fmt_time(\"EEE \") end) + _FMT_CLOCK else fmt_time(\"d MMM\") end) else null end"
             },
             "cases": {
               "act": { \#(homeAssistantTile), "action": { \#(homeAssistantRequest) } },

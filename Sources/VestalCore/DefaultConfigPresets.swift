@@ -106,7 +106,7 @@ public enum DefaultPresets {
         "params": {
           "face": { "type": "string", "default": "mono", "description": "The look: mono, thin, stacked, serif, condensed, rounded, breathe, or a drawn one: analog, flip, ring, matrix. A theme.typeface, or theme.fonts.display, replaces the font of its own that a face has" },
           "worldClocks": { "type": "array", "default": [], "description": "[{\"label\": \"NYC\", \"tz\": \"America/New_York\"}]; clocks in the local zone or with an unknown zone are skipped" },
-          "hour12": { "type": "any", "default": false, "description": "true: 12-hour times with AM/PM (1:46:38 PM, world clocks 1:46 PM); false: 24-hour (13:46:38, 13:46); \"auto\": whichever the system is set to" },
+          "hour12": { "type": "any", "default": null, "description": "true: 12-hour times with AM/PM (1:46:38 PM, world clocks 1:46 PM); false: 24-hour (13:46:38, 13:46); \"auto\": the config's hour12, else whichever the system is set to. Default: the config's hour12, else 24-hour" },
           "seconds": { "type": "any", "default": null, "description": "Show seconds. Default: the face's own (mono, condensed and rounded show them). analog: false, true or \"step\" (once a second) or \"sweep\" (every frame); flip: true shows small seconds tiles" },
           "date": { "type": "string", "default": "auto", "enum": ["auto", "full", "words", "none"], "description": "The date line: full (the locale's), none, or words (\"It is Sunday, the twenty-seventh of September\", the serif face). auto: full" },
           "size": { "type": "any", "default": null, "description": "The time's point size; the drawn faces' size: the dial's diameter (analog), the big tiles' font size (flip) or the ring's diameter (ring). Default: the face's own" },
@@ -289,7 +289,7 @@ public enum DefaultPresets {
           "limit": { "type": "integer", "default": { "param": "maxEvents" }, "description": "At most this many events" },
           "maxEvents": { "type": "integer", "default": 5, "description": "The older name of limit" },
           "title": { "type": "text", "default": "Today" },
-          "hour12": { "type": "boolean", "default": false, "description": "Start times as 1:46 PM instead of 13:46" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
         },
         "widget": {
           "type": "section", "title": { "param": "title" }, "gap": { "density": [null, 4] }, "spaceBefore": { "density": [24, 14] },
@@ -302,7 +302,7 @@ public enum DefaultPresets {
               "items": "([$events | to_entries[] | select(.value.allDay | not) | .key] | first) as $ft | $events | to_entries | map(.value + {firstTimed: (.key == $ft), day: (((.value.start | fmt_time(\"yyyy-MM-dd\") | to_epoch // $today) - $today) / 86400)}) | . as $rows | [range(length) | $rows[.] as $e | (if $e.day > 0 and (. == 0 or $rows[. - 1].day != $e.day) then {heading: (if $e.day == 1 then \"Tomorrow\" else $e.start | fmt_localized(\"EEEd\") end), start: $e.start} else empty end), $e]",
               "rowId": "(.heading // .title) + \"@\" + (.start | tostring)",
               "row": { "type": "row", "spaceBefore": { "expr": { "density": ["if .heading then 14 else null end", "if .heading then 9 else null end"] } }, "gap": { "density": [10, 8] }, "children": [
-                { "type": "text", "text": "{{ .start | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "when": "(.heading // .allDay) | not", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } },
+                { "type": "text", "text": "{{ .start | _FMT_CLOCK(null; $hour12) }}", "when": "(.heading // .allDay) | not", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } },
                 { "type": "text", "text": "{{ .title }}", "when": ".heading | not", "lines": 1, "style": { "size": { "density": [13, 12] }, "weight": "medium" } },
                 { "type": "switch", "on": "if .allDay then \"allDay\" elif .firstTimed then \"next\" else \"\" end",
                   "cases": {
@@ -564,16 +564,21 @@ public enum DefaultPresets {
         String(AnyJSON.quoted(text.replacingOccurrences(of: "\n", with: " ")).dropFirst().dropLast())
     }
 
+    /// A time of `weather_legacy` ("18:24") on the clock the config asks for.
+    private static func sunTime(_ field: String) -> String {
+        #"{{ .\#(field) | if uses_12h(null) then (strptime(\"%H:%M\") | mktime | fmt_time(\"h:mm a\"; \"UTC\"))? // . else . end }}"#
+    }
+
     /// The sunrise and sunset of weatherCard.
     static let sunTimes = #"""
     { "type": "row", "gap": { "density": [16, 10] }, "spaceBefore": { "density": [null, 14] }, "when": ".sunrise != null or .sunset != null", "children": [
       { "type": "row", "gap": 4, "when": ".sunrise != null", "children": [
         { "type": "icon", "name": "sunrise", "weight": "fill", "size": { "density": [10, 9] }, "color": "warn" },
-        { "type": "text", "text": "{{ .sunrise }}", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
+        { "type": "text", "text": "\#(sunTime("sunrise"))", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
       ] },
       { "type": "row", "gap": 4, "when": ".sunset != null", "children": [
         { "type": "icon", "name": "sunset", "weight": "fill", "size": { "density": [10, 9] }, "color": "warn" },
-        { "type": "text", "text": "{{ .sunset }}", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
+        { "type": "text", "text": "\#(sunTime("sunset"))", "style": { "size": { "density": [12, 11] }, "font": "mono", "color": "subtle" } }
       ] },
       { "type": "text", "vars": { "ctx": "sun_context(.sunrise; .sunset)" }, "when": "$ctx != null",
         "text": "{{ $ctx }}", "style": { "size": { "density": [12, 11] }, "color": "dim" } }

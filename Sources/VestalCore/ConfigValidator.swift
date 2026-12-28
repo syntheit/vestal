@@ -99,6 +99,7 @@ private struct Walker: ConfigFindings {
             case "hotkey": hotkey(value)
             case "gesture": gesture(value)
             case "theme": theme(value)
+            case "hour12": check(value, SchemaRegistry.hour12, key)
             case "sources": sources(value)
             case "widgets": v04.widgets(value)
             case "views": views(value)

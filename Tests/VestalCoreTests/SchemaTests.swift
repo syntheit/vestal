@@ -35,7 +35,7 @@ final class SchemaTests: XCTestCase {
             "claudeUsage": ["path", "fiveHourLimit", "weeklyLimit"],
         ])
         XCTAssertEqual(OriginalWidgets.aliases, ["spotify": "media"])
-        XCTAssertEqual(SchemaRegistry.topLevel.keyNames, ["$schema", "version", "hotkey", "gesture", "theme", "sources", "widgets", "views", "secrets",
+        XCTAssertEqual(SchemaRegistry.topLevel.keyNames, ["$schema", "version", "hotkey", "gesture", "theme", "hour12", "sources", "widgets", "views", "secrets",
                                                          "defaultView", "pages", "keys", "templates", "functions", "platform"])
         XCTAssertEqual(SchemaRegistry.shape("history").keyNames, ["value", "size", "every"])
         XCTAssertEqual(SchemaRegistry.shape("secret").keyNames, ["file", "env", "command"])

@@ -68,7 +68,7 @@
     "background": "aurora",
     "wall": "blue",
     "steps": [
-      { "note": "`sunMoon` would draw this, but it writes sunrise and sunset in this Mac's time zone:", "docs": "preset/sunMoon", "grep": "\\{\\{ \\.sunrise \\| fmt_time[^}]*\\}\\}", "only": true },
+      { "note": "`sunMoon` would draw this, but it writes sunrise and sunset in this Mac's time zone:", "docs": "preset/sunMoon", "grep": "\\{\\{ \\.sunrise \\| _FMT_CLOCK[^}]*\\}\\}", "only": true },
       { "note": "So the clock is `worldClocks`, and the rest is a row over an `astro` source at Vancouver's coordinates, with the times in its zone.", "shape": "vancouver", "grep": "^\\.(sunrise|sunset|moon\\.name|moon\\.phase) " },
       { "eval": ".sunrise | fmt_time(\"HH:mm\"; \"America/Vancouver\")", "source": "vancouver" },
       { "check": true },

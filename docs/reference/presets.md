@@ -283,7 +283,7 @@ These are the original widget types, kept as presets.
 
 ### `clock`
 
-The local time (size 56, ultralight, mono), the date, and `worldClocks` under them: `[{"label": "NYC", "tz": "America/New_York"}]`. A world clock in the local zone, or with an unknown zone, is skipped. Times are 24-hour on every system (`13:46:38`); `hour12: true` shows `1:46:38 PM`, and `hour12: "auto"` follows the system's 12 or 24 hour setting (macOS: the user's time format; Linux: `LC_ALL`, `LC_TIME` or `LANG`). The date follows the locale.
+The local time (size 56, ultralight, mono), the date, and `worldClocks` under them: `[{"label": "NYC", "tz": "America/New_York"}]`. A world clock in the local zone, or with an unknown zone, is skipped. Times are 24-hour on every system (`13:46:38`); `hour12: true` shows `1:46:38 PM`, and `hour12: "auto"` follows the system's 12 or 24 hour setting (macOS: the user's time format; Linux: `LC_ALL`, `LC_TIME` or `LANG`). A top-level `"hour12"` with one of these values sets it for every preset here, those without an `hour12` of their own too; `true` or `false` on a widget wins over it. The date follows the locale.
 
 `face` picks the look. The text faces (`mono` through `breathe`) are built from `text`, `row`, `stack`, `list`, `progress` and `icon`. Each shows the world clocks and sets its time in the `display` font role (`vestal docs styling`): the theme's `display` family (a `typeface` or `theme.fonts.display`) when it sets one, else the face's own, which ships with vestal. `theme.density: "compact"` draws every face, about two thirds the size (flip on smaller tiles, analog and ring about 120 points across), with the date and up to three world clocks on one line; `worldStyle: "chips"` draws a plain row there.
 
@@ -327,7 +327,7 @@ What a music player is playing, with play/pause (click the icon) and the output 
 
 ### `agendaList`
 
-The next `limit` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
+The next `limit` (5) events of `source` (a `calendar` source, or any source with the same event list) under `title` (`Today`), with 24-hour start times (`hour12: true` for `1:46 PM`, by default the config's). The first timed event shows how soon it starts, in `warn` within 15 minutes. When the source reads more than one day (`"days": 2` on a `calendar` source), each later day starts with a small heading: `Tomorrow`, then the weekday and date. A long title is cut, on one line. Hidden when there are no events left.
 
 ### `systemHealth`
 
@@ -358,7 +358,7 @@ Cities side by side: the time there, a sun or moon for day (07:00 to 19:00) or n
 | `cities` | four cities | `[{label, tz}]`. |
 | `workHours` | `[9, 18]` | The city's own hours that count as working. |
 | `columns` | `4` | Cities per row. |
-| `hour12` | `false` | 12-hour times with AM/PM. |
+| `hour12` | the config's | 12-hour times with AM/PM. |
 
 ```json
 { "type": "worldClocks", "cities": [{ "label": "Lisbon", "tz": "Europe/Lisbon" }, { "label": "Sydney", "tz": "Australia/Sydney" }], "workHours": [8, 17], "columns": 2 }
@@ -373,7 +373,7 @@ The sun's place on today's arc (a line from sunrise to sunset, a dot where the s
 | Parameter | Default | |
 |---|---|---|
 | `source` | `"astro"` | An `astro` source. |
-| `hour12` | `false` | 12-hour sunrise and sunset. |
+| `hour12` | the config's | 12-hour sunrise and sunset. |
 
 ```json
 {
@@ -431,7 +431,7 @@ Claude and Codex plan windows, one full-width bar each: the label (`5 hours`, `W
 | `claudeSource`, `codexSource` | `"claude"`, `"codex"` | What each reads. |
 | `claudePlan`, `codexPlan` | none | The badge text (`"Max"`); Codex's default is what the app server reports. |
 | `hint` | `true` | The line explaining the tick. |
-| `hour12` | `false` | 12-hour reset times. |
+| `hour12` | the config's | 12-hour reset times. |
 
 ```json
 { "type": "aiPlan", "claudePlan": "Max" }
@@ -780,7 +780,7 @@ The `calendar` source starts at now, so events that have ended are not in its da
 | `height` | `56` | Points; 56 holds two rows. |
 | `palette` | `accent`, `cyan`, `orange`, `purple`, `teal`, `good` | Colors for calendars. |
 | `calendarColors` | none | `{"Work": "accent"}`. |
-| `hour12` | `false` | `1:46 PM` in the summary. |
+| `hour12` | the config's | `1:46 PM` in the summary. |
 
 ```json
 {
@@ -811,7 +811,7 @@ The link is found by `meeting_link` (`vestal docs functions`) in the event's `ur
 | `joinKey` | `j` | Opens the link. |
 | `copyKey` | `c` | Copies it. |
 | `warn` | `15` | Minutes before the start from which the countdown is `warn`-colored. |
-| `hour12` | `false` | `1:46 PM`. |
+| `hour12` | the config's | `1:46 PM`. |
 
 ```json
 { "type": "nextMeeting", "source": "calendar", "joinKey": "j", "copyKey": "c" }

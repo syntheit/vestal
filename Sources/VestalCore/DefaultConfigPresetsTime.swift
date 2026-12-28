@@ -22,7 +22,7 @@ extension DefaultPresets {
             ] },
           "workHours": { "type": "array", "default": [9, 18], "description": "[start, end]: the hours of the day, in the city's own time, that count as working" },
           "columns": { "type": "integer", "default": 4, "description": "Cities per row" },
-          "hour12": { "type": "boolean", "default": false, "description": "12-hour times with AM/PM" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
         },
         "widget": {
           "type": "list", "direction": "grid", "columns": { "param": "columns" }, "gap": 18, "width": "fill",
@@ -42,7 +42,7 @@ extension DefaultPresets {
                   "color": { "expr": "if $day then \"warn\" else \"subtle\" end" } },
                 { "type": "text", "text": "{{ .label }}", "lines": 1, "style": { "size": 11, "weight": "semibold", "color": "subtle" } }
               ] },
-              { "type": "text", "text": "{{ now | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end; $item.tz) }}",
+              { "type": "text", "text": "{{ now | _FMT_CLOCK($item.tz; $hour12) }}",
                 "style": { "size": 20, "weight": "light", "font": "mono" } },
               { "type": "text",
                 "text": "{{ if $delta == 0 then \"local\" else (if $delta > 0 then \"+\" else \"−\" end) + ($delta | fabs | tostring) + \"h\" end }}{{ if $working then \" · working\" else \"\" end }}",
@@ -90,7 +90,7 @@ extension DefaultPresets {
         "description": "The sun's place on today's arc, sunrise and sunset, day length and its daily change, and the moon's phase",
         "params": {
           "source": { "type": "source", "default": "astro", "description": "An astro source (latitude and longitude)" },
-          "hour12": { "type": "boolean", "default": false, "description": "12-hour times with AM/PM" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
         },
         "widget": {
           "type": "row", "gap": 24, "align": "start", "width": "fill", "source": { "param": "source" },
@@ -105,9 +105,9 @@ extension DefaultPresets {
                 "dotAt": "if $up then (now - .sunrise) / (.sunset - .sunrise) else null end", "dotColor": "warn" },
               { "type": "divider" },
               { "type": "row", "width": "fill", "when": ".sunrise != null", "children": [
-                { "type": "text", "text": "{{ .sunrise | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "style": { "size": 9, "font": "mono", "color": "dim" } },
+                { "type": "text", "text": "{{ .sunrise | _FMT_CLOCK(null; $hour12) }}", "style": { "size": 9, "font": "mono", "color": "dim" } },
                 { "type": "spacer" },
-                { "type": "text", "text": "{{ .sunset | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end) }}", "style": { "size": 9, "font": "mono", "color": "dim" } }
+                { "type": "text", "text": "{{ .sunset | _FMT_CLOCK(null; $hour12) }}", "style": { "size": 9, "font": "mono", "color": "dim" } }
               ] }
             ] },
             { "type": "stack", "gap": 8, "children": [
@@ -172,10 +172,10 @@ extension DefaultPresets {
               { "type": "row", "gap": 8, "children": [
                 { "type": "text", "when": ".temp != null", "text": "{{ .temp | round }}°", "style": { "size": 22, "weight": "light", "font": "mono" } },
                 { "type": "text", "when": "any($next[]; .rain != null)", "style": { "size": 12, "color": "subtle" },
-                  "text": "{{ if $rainAt != null then \"Rain from \" + ($rainAt.time | fmt_time(\"HH:00\"; $zone)) else \"No rain expected\" end }}" }
+                  "text": "{{ if $rainAt != null then \"Rain from \" + ($rainAt.time | fmt_time(if uses_12h(null) then \"h a\" else \"HH:00\" end; $zone)) else \"No rain expected\" end }}" }
               ] },
               { "type": "bars", "labels": true, "barWidth": 12, "gap": 4, "height": 40,
-                "values": "$next | map({value: (.temp - $base), label: (.time | fmt_time(\"HH\"; $zone)), color: (if .rain >= 40 then \"cyan\" else \"text@0.35\" end)})" },
+                "values": "$next | map({value: (.temp - $base), label: (.time | fmt_time(if uses_12h(null) then \"h\" else \"HH\" end; $zone)), color: (if .rain >= 40 then \"cyan\" else \"text@0.35\" end)})" },
               { "type": "bars", "barWidth": 12, "gap": 4, "height": 12, "max": 100,
                 "values": "$next | map({value: .rain, color: (if .rain >= 40 then \"cyan\" else \"cyan@0.4\" end)})" },
               { "type": "text", "text": "bars: temperature · blue: rain chance ≥ 40%", "style": { "size": 10, "color": "dim" } }
@@ -203,7 +203,7 @@ extension DefaultPresets {
           "name": { "type": "text", "required": true },
           "color": { "type": "color", "default": "accent" },
           "plan": { "type": "string", "default": "", "description": "The plan's name for the badge; default: what the source says, if it does" },
-          "hour12": { "type": "boolean", "default": false }
+          "hour12": { "type": "any", "default": null }
         },
         "widget": {
           "type": "stack", "gap": 7, "width": "fill", "when": ". != null",
@@ -229,7 +229,7 @@ extension DefaultPresets {
                     "trackColor": { "expr": "$color | alpha(0.2)" } },
                   { "type": "text", "text": "{{ $p }}%", "width": 36, "align": "end", "style": { "size": 11, "font": "mono" } },
                   { "type": "text", "width": 92, "lines": 1, "style": { "size": 10, "font": "mono", "color": "dim" },
-                    "text": "{{ if $r == null then \"\" elif $r <= now then \"new window\" elif $r - now < 86400 then \"resets \" + ($r | fmt_time(if $hour12 then \"h:mm a\" else \"HH:mm\" end)) else \"resets \" + ($r | fmt_time(\"EEE\")) end }}" }
+                    "text": "{{ if $r == null then \"\" elif $r <= now then \"new window\" elif $r - now < 86400 then \"resets \" + ($r | _FMT_CLOCK(null; $hour12)) else \"resets \" + ($r | fmt_time(\"EEE\")) end }}" }
                 ]
               }
             }
@@ -246,7 +246,7 @@ extension DefaultPresets {
           "claudePlan": { "type": "string", "default": "", "description": "The badge for Claude (Pro, Max): the usage endpoint doesn't say" },
           "codexPlan": { "type": "string", "default": "", "description": "The badge for Codex; default: the plan the app server reports" },
           "hint": { "type": "boolean", "default": true, "description": "The line explaining the tick" },
-          "hour12": { "type": "boolean", "default": false, "description": "12-hour reset times with AM/PM" }
+          "hour12": { "type": "any", "default": null, "description": "12-hour times with AM/PM: true, false or \"auto\"; default the config's hour12" }
         },
         "widget": {
           "type": "stack", "gap": 12, "width": "fill",

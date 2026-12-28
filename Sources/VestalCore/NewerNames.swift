@@ -12,7 +12,7 @@ struct NewerNames {
     var palettes: Set<String> = []
 
     /// Tests set their own.
-    static var current = NewerNames(templates: ["problems", "aiService"], functions: ["problems"],
+    static var current = NewerNames(templates: ["problems", "aiService"], functions: ["problems", "fmt_clock"],
                                     palettes: ["catppuccin", "gruvbox", "nord"])
 
     static func note(_ kind: String, _ name: String, path: String) -> ConfigWarning {

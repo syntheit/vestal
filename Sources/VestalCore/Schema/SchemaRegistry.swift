@@ -166,6 +166,9 @@ public enum SchemaRegistry {
                       + "ignored on Linux. null registers nothing."),
             SchemaKey("theme", .shape("theme"), default: defaults("theme"), examples: [.object(["background": .string("blur")])],
                       "Palette and background."),
+            SchemaKey("hour12", hour12, examples: [.bool(true), .string("auto")],
+                      "Clock times in every preset, and what fmt_clock gives: true is 1:46 PM, false 13:46, \"auto\" whichever the system "
+                      + "is set to. A widget's own hour12 of true or false wins. Without it times are 24-hour, except where a widget says \"auto\"."),
             SchemaKey("sources", .map(.source), default: defaults("sources"),
                       examples: [.object(["rates": .object(["type": .string("http"), "url": .string("https://api.example.com/rates.json"),
                                                             "refresh": .string("4h")])])],
