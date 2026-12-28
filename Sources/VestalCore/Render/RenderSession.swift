@@ -203,8 +203,23 @@ public final class RenderSession {
         view = name
     }
 
-    /// The open popup when it is one of vestal's own: `vestal.info` or `vestal.keys`.
+    /// The open popup when it is one of vestal's own: `vestal.info`,
+    /// `vestal.keys` or `vestal.confirm`.
     var builtInPopup: String?
+
+    /// What an action's `confirm` holds, with the pass and the scope of the
+    /// click: a yes does what was asked, whatever the row shows by then.
+    struct Question {
+        var text: String
+        /// In words, what a yes does.
+        var does: [String]
+        var actions: [[String: AnyJSON]]
+        var pass: RenderPass
+        var scope: RenderPass.Scope
+    }
+
+    /// The open question, gone with its popup.
+    var asked: Question?
 
     /// Opens `widget` as the popup, `width` points wide before `theme.scale`
     /// (a fixed size).
@@ -213,10 +228,9 @@ public final class RenderSession {
     }
 
     func openPopup(_ widget: [String: AnyJSON], width: Double, code: Set<String>) {
+        closePopup()
         popup = (widget, width * model.scale)
         popupCode = code
-        popupChild = nil
-        builtInPopup = nil
         // Every popup has the same ids: what was selected in the last one is not selected in this one.
         if selected?.hasPrefix("popup") == true { selected = nil }
     }
@@ -226,6 +240,7 @@ public final class RenderSession {
         popupCode = []
         popupChild = nil
         builtInPopup = nil
+        asked = nil
     }
 
     /// Whether a popup is open that shows something, or may: one not drawn yet.

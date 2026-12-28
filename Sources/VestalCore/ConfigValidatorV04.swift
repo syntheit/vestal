@@ -624,7 +624,7 @@ struct V04Checker: ConfigFindings {
 
     static let actionKeys = ["run", "open", "copy", "refresh", "view", "popup", "close", "media", "audio", "timer", "toggleTodo", "hide"]
     private static let actionSiblings = ["timeout", "env", "optimistic", "refreshAfter", "width", "source", "repeat", "line",
-                                          "match", "hash"]
+                                          "match", "hash", "confirm"]
 
     mutating func action(_ value: AnyJSON, path: String, scope: Scope, inTemplate: Bool = false) {
         switch value {
@@ -649,7 +649,7 @@ struct V04Checker: ConfigFindings {
                 add(.wrongType, "\(path).run", "expected the program and its arguments as a non-empty list of text, e.g. [\"playerctl\", \"next\"]",
                     severity: .error, expected: "array", found: run.jsonTypeName)
             }
-            for key in ["open", "copy", "view", "toggleTodo", "match", "hash"] {
+            for key in ["open", "copy", "view", "toggleTodo", "match", "hash", "confirm"] {
                 text(members[key], path: "\(path).\(key)", scope: scope)
             }
             actionTargets(members, path: path, inTemplate: inTemplate)
@@ -690,7 +690,7 @@ struct V04Checker: ConfigFindings {
     /// What an action names: as written, since only text fields are evaluated.
     private mutating func actionTargets(_ members: [String: AnyJSON], path: String, inTemplate: Bool) {
         let types: [String: SchemaType] = [
-            "open": .string, "copy": .string, "view": .string, "toggleTodo": .string, "source": .sourceName,
+            "open": .string, "copy": .string, "view": .string, "toggleTodo": .string, "confirm": .string, "source": .sourceName,
             "refresh": .listOrOne(.sourceName), "refreshAfter": .listOrOne(.sourceName),
             "media": .oneOf(["playPause", "next", "previous"]), "audio": .oneOf(["toggleMute", "volumeUp", "volumeDown"]),
         ]
@@ -706,7 +706,7 @@ struct V04Checker: ConfigFindings {
                 default: return value
                 }
             }
-            check(members[key].map(named), type, "\(path).\(key)", "it does nothing")
+            check(members[key].map(named), type, "\(path).\(key)", key == "confirm" ? "it asks without a question" : "it does nothing")
         }
         if let view = members["view"]?.stringValue, !TextTemplate.hasHoles(view) {
             unknownName(view, "view", among: viewNames, "\(path).view")
