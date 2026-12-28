@@ -207,7 +207,7 @@ public struct LiveFetcher: SourceFetcher {
         case "http": return FetchResult(data: try await fetchHTTP(source))
         case "command": return FetchResult(data: try await runCommand(source))
         case "file":
-            let path = filePath(source)
+            let path = CommandRunner.expandTilde(source.path ?? "", home: home)
             return FetchResult(data: try await BlockingRead.run(path, timeout: source.timeoutSeconds) {
                 try Self.readFile(path, parse: source.parse)
             })
@@ -254,8 +254,15 @@ public struct LiveFetcher: SourceFetcher {
         let calendars = sources.filter(\.readsSystemCalendar)
         let calendarChanged: @Sendable () -> Void = { changed(calendars) }
         platform.calendar?.follow(calendars.isEmpty ? nil : calendarChanged)
-        let files = Dictionary(grouping: sources.filter(\.isWatched), by: filePath)
-        watcher.watch(Set(files.keys)) { paths in changed(paths.flatMap { files[$0] ?? [] }) }
+        var files: [String: [SourceConfig]] = [:]
+        for source in sources where source.isWatched {
+            // As the fetch gets it (`SecretStore.fill`), except that one that
+            // reads `$secrets` is left to `refresh`.
+            guard let path = try? LoadTimeText.evaluate(
+                source.path ?? "", secrets: [:], environment: ProcessInfo.processInfo.environment) else { continue }
+            files[CommandRunner.expandTilde(path, home: home), default: []].append(source)
+        }
+        watcher.watch(Set(files.keys)) { [files] paths in changed(paths.flatMap { files[$0] ?? [] }) }
     }
 
     // MARK: HTTP
@@ -395,10 +402,6 @@ public struct LiveFetcher: SourceFetcher {
     }
 
     // MARK: File
-
-    private func filePath(_ source: SourceConfig) -> String {
-        CommandRunner.expandTilde(source.path ?? "", home: home)
-    }
 
     /// `exists` never fails; the other modes fail when the file is missing,
     /// unreadable or above 10 MiB.

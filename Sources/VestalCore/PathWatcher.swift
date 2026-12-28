@@ -26,7 +26,7 @@ public final class PathWatcher: @unchecked Sendable {
     static let delay = 0.2
 
     /// Opening a path may hang (a network mount), so not on the main thread.
-    private let queue = DispatchQueue(label: "vestal.path-watcher")
+    let queue = DispatchQueue(label: "vestal.path-watcher")
     // Used on `queue` only.
     private var paths: Set<String> = []
     private var changed: @Sendable (Set<String>) -> Void = { _ in }

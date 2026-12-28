@@ -3647,7 +3647,7 @@ A draft config (`--config` naming another file than the running instance's) neve
 |---|---|---|
 | `path` | required | A file, or a directory of `.json` files. A leading `~/` expands. |
 | `parse` | `json` | `json`, `raw`, `lines`, `feed`, `exists` or `checklist`. `exists` gives `{"exists": true, "modified": 1790000000}` and never fails. The others fail while the file is missing. |
-| `watch` | `false` | `true`: also read the file a moment after it changes, or is first written, at most five times a second. `refresh` stays as the fallback, for a network drive that doesn't tell of changes, so it can be long. A `visible` source is watched while it is shown and read again on show. |
+| `watch` | `false` | `true`: also read the file a moment after it changes, or is first written, at most five times a second. `refresh` stays as the fallback, for a network drive that doesn't tell of changes, so it can be long. A `path` that reads `$secrets` is not watched, only read every `refresh`. A `visible` source is watched while it is shown and read again on show. |
 
 `checklist` reads a markdown task list (the `todoFile` preset, `vestal docs preset/todoFile`):
 

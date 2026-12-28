@@ -574,22 +574,25 @@ final class PlayerctlFollowTests: XCTestCase {
     }
 }
 
-/// A FakeFetcher that also records the `player` lists of `follow`.
-private final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
-    let inner: FakeFetcher
+/// Records the sources of each `follow` before `inner` gets them.
+final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
+    let inner: SourceFetcher
     private let lock = NSLock()
-    private var recorded: [[[String]]] = []
+    private var recorded: [[SourceConfig]] = []
     private var changed: (@Sendable () -> Void)?
 
-    init(inner: FakeFetcher) {
+    init(inner: SourceFetcher) {
         self.inner = inner
     }
 
-    var lists: [[[String]]] {
+    var follows: [[SourceConfig]] {
         lock.lock()
         defer { lock.unlock() }
         return recorded
     }
+
+    /// The `player` lists of each `follow`.
+    var lists: [[[String]]] { follows.map { $0.map { $0.player ?? [] } } }
 
     func fireChanged() {
         lock.lock()
@@ -609,8 +612,9 @@ private final class FollowRecordingFetcher: SourceFetcher, @unchecked Sendable {
 
     func follow(_ sources: [SourceConfig], changed: @escaping @Sendable ([SourceConfig]) -> Void) {
         lock.lock()
-        recorded.append(sources.map { $0.player ?? [] })
+        recorded.append(sources)
         self.changed = { changed(sources) }
         lock.unlock()
+        inner.follow(sources, changed: changed)
     }
 }
