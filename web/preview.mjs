@@ -141,9 +141,14 @@ const pages = new Map();
 
 process.on("exit", () => {
   if (daemon) daemon.kill();
-  rmSync(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); // the instance may still be ending
+  rmSync(folder, { recursive: true, force: true });
 });
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit(0));
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => {
+  if (!daemon) process.exit(0);
+  // Until the instance has ended it can write to its folder.
+  daemon.removeAllListeners("close").on("close", () => process.exit(0));
+  daemon.kill();
+});
 function fail(message) {
   console.error(`vestal-preview: ${message}`);
   process.exit(1);
@@ -161,16 +166,17 @@ const CLAUDE = "https://api.anthropic.com/api/oauth/usage";
 // How vestal itself reads the volume, in a draft too.
 const VOLUME = JSON.stringify([["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], []]);
 
-/** Says what the draft has wrong, and what it runs and contacts. */
+/** Says what the draft has wrong, and what it runs and contacts. True when that is enough to start it. */
 async function check() {
   const [report, reach] = await Promise.all([checkConfig(), checkConfig("--commands", "--platform", "linux")]);
   const findings = (report.diagnostics || []).filter((d) => d.severity !== "info").map((d) => `${d.severity}: ${d.pointer || "/"}: ${d.message}`);
   if (report.problem) findings.push(report.problem);
+  else if (reach.problem) findings.push(`the programs and hosts can't be listed: ${reach.problem}`);
   const list = (before, names) => names.length ? `, ${before}${names.join(", ")}` : "";
   const programs = (reach.commands || []).filter((c) => JSON.stringify([c.argv, c.env]) !== VOLUME)
     .map((c) => `${c.argv.join(" ")} (${c.trigger})${list("sets ", c.env)}`);
-  // Without --allow-commands only sources ask, Claude's not: no click, link or picture does.
-  const asked = (a) => /^(an inline )?source /.test(a.trigger) && (a.address !== CLAUDE || a.secrets.length > 0);
+  // Without --allow-commands no click, link or picture asks, nor does the claude source.
+  const asked = (a) => !/^(an action of|a link of|a picture of|the background)/.test(a.trigger) && (a.address !== CLAUDE || a.secrets.length > 0);
   const contacts = (reach.addresses || []).filter((a) => allowCommands || asked(a)).map((a) =>
     `contacts ${a.host ?? a.address} (${a.trigger})${list("sends the secret ", a.secrets)}${list("sends the variable ", a.env)}${list("can send data from ", a.dataFrom)}`);
   const unknown = (reach.incomplete || []).map((pointer) => `${pointer}: opens too many popups to list all that they run and contact`);
@@ -179,7 +185,7 @@ async function check() {
   const text = [`${draft}:${said.length ? "" : " ok"}`, ...said.map((line) => `  ${plain(line)}`)].join("\n");
   if (text !== printed) console.log(printed = text);
   for (const page of pages.keys()) sendNotes(page);
-  return report.status;
+  return !report.problem && !(allowCommands && reach.problem);
 }
 
 // MARK: The instance
@@ -235,12 +241,14 @@ const server = createServer((request, response) => {
   return asset ? reply(200, TYPES[extname(path)], asset) : reply(404, "text/plain", "not found\n");
 });
 
-if (await check() === "unreadable") process.exit(1);
+if (!await check()) process.exit(1);
 watchFile(draft, { interval: 300 }, check);
-// Detached: Ctrl-C ends this script, which then ends it.
-daemon = spawn(binary, ["daemon", "--headless", ...(allowCommands ? [] : ["--draft"])], { env, detached: true, stdio: ["ignore", "ignore", "pipe"] });
-lines(daemon.stderr, (line) => console.error(plain(line)));
-daemon.on("error", (error) => fail(`${binary}: ${error.message}`));
-daemon.on("close", (code) => fail(`vestal has ended (${code})`));
 server.on("error", (error) => fail(error.message));
-server.listen(Number(port), "127.0.0.1", () => console.log(`http://127.0.0.1:${server.address().port}/${token}/`));
+server.listen(Number(port), "127.0.0.1", () => {
+  // Detached: Ctrl-C ends this script, which then ends it.
+  daemon = spawn(binary, ["daemon", "--headless", ...(allowCommands ? [] : ["--draft"])], { env, detached: true, stdio: ["ignore", "ignore", "pipe"] });
+  lines(daemon.stderr, (line) => console.error(plain(line)));
+  daemon.on("error", (error) => fail(`${binary}: ${error.message}`));
+  daemon.on("close", (code) => fail(`vestal has ended (${code})`));
+  console.log(`http://127.0.0.1:${server.address().port}/${token}/`);
+});
