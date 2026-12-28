@@ -9,7 +9,7 @@ import simd
 // MARK: - Background library (macOS)
 //
 // The shader backgrounds of `theme.background` besides the aurora
-// (AuroraView.swift): Metal ports of Resources/shaders, drawn into a
+// (AuroraView.swift): Resources/shaders as Metal (MetalSource), drawn into a
 // PacedMTKView (below, which the aurora uses too) at
 // `theme.backgroundResolution` of the screen's pixels (per background by
 // default) and scaled up by the layer, `theme.backgroundFPS` times a second
@@ -173,7 +173,7 @@ final class BackgroundPipeline {
     let state: MTLRenderPipelineState
 
     init?(device: MTLDevice, name: String, pixelFormat: MTLPixelFormat) {
-        guard let source = BackgroundShaders.source(name) else { return nil }
+        guard let source = MetalSource.background(name) else { return nil }
         let lib: MTLLibrary
         do {
             lib = try device.makeLibrary(source: source, options: nil)
@@ -181,8 +181,8 @@ final class BackgroundPipeline {
             NSLog("%@", "[vestal] background \(name): \(error)")
             return nil
         }
-        guard let vfn = lib.makeFunction(name: BackgroundShaders.vertexName),
-              let ffn = lib.makeFunction(name: BackgroundShaders.fragmentName)
+        guard let vfn = lib.makeFunction(name: MetalSource.vertexName),
+              let ffn = lib.makeFunction(name: MetalSource.fragmentName)
         else { return nil }
         let desc = MTLRenderPipelineDescriptor()
         desc.vertexFunction = vfn
