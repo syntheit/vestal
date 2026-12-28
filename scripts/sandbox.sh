@@ -15,9 +15,9 @@
 #                           /dev/dri/renderD128), for every timing
 #   --size WxH  its output (default 1920x1080)
 #
-# DIR/bin comes first on PATH. It holds stubs for claude, codex, gh and
-# playerctl, which fail and add a line to DIR/calls.log; one already there is
-# kept, so put your own first. On Linux, whatever COMMAND leaves running is
+# DIR/bin comes first on PATH. It holds stubs for claude, codex, gh, playerctl
+# and notify-send, which fail and add a line to DIR/calls.log; one already there
+# is kept, so put your own first. On Linux, whatever COMMAND leaves running is
 # stopped when it ends.
 set -euo pipefail
 
@@ -71,7 +71,7 @@ trap 'exit 143' TERM
 
 mkdir -p "$dir/home/.config" "$dir/home/.cache" "$dir/bin" "$dir/run" "$dir/tmp"
 chmod 700 "$dir/run"
-for name in claude codex gh playerctl; do
+for name in claude codex gh playerctl notify-send; do
   [ ! -e "$dir/bin/$name" ] || continue
   cat > "$dir/bin/$name" <<'STUB'
 #!/bin/sh

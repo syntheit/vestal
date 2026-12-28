@@ -27,6 +27,24 @@ final class ConfigReachTests: XCTestCase {
 
     // MARK: Built-in programs
 
+    func testATimersNotification() throws {
+        func timer(_ notify: String) -> String {
+            #"{"sources": {"t": {"type": "timer"\#(notify)}}, "widgets": {"w": {"type": "focusTimer", "source": "t"}}, "views": {"main": {"children": ["w"]}}}"#
+        }
+        let linux = try reach(timer(""))
+        XCTAssertEqual(programs(linux), ["notify-send"])
+        XCTAssertEqual(linux.first?.trigger, "source \"t\", when a phase of the timer ends")
+        XCTAssertEqual(programs(try reach(timer(""), .macos)), ["osascript"])
+        XCTAssertEqual(programs(try reach(timer(#", "notify": false"#))), [])
+    }
+
+    func testACalendarsReminder() throws {
+        let linux = try reach(#"{"sources": {"calendar": {"remind": "5m"}}}"#).filter { $0.argv.first == "notify-send" }
+        XCTAssertEqual(linux.map(\.trigger), ["source \"calendar\", before each event"])
+        XCTAssertEqual(linux.first?.pointer, "/sources/calendar/remind")
+        XCTAssertTrue(programs(try reach(#"{"sources": {"calendar": {"remind": "5m"}}}"#, .macos)).contains("osascript"))
+    }
+
     func testTheDefaults() throws {
         let linux = try reach("{}")
         XCTAssertEqual(Set(programs(linux)), ["wpctl", "playerctl"])
@@ -539,7 +557,8 @@ final class ConfigReachTests: XCTestCase {
         func listed(_ id: String) -> Set<String> {
             let loaded = ConfigLoader.load(path: path(id))
             return Set(ConfigReach(loaded, platform: .linux, environment: [:]).programs
-                .filter { !$0.owner.hasPrefix("an action") && !$0.trigger.hasSuffix("when an action refreshes it") }.map { $0.argv[0] })
+                .filter { !$0.owner.hasPrefix("an action") && !$0.trigger.hasSuffix("when an action refreshes it")
+                    && !$0.trigger.hasSuffix("when a phase of the timer ends") }.map { $0.argv[0] })
         }
         let directory = try makeTemporaryDirectory()
         let log = directory.appendingPathComponent("log")

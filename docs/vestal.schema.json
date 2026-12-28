@@ -1297,7 +1297,7 @@
         },
         "extends": {
           "default": "tokyo-night",
-          "description": "The palette it builds on.",
+          "description": "The palette it builds on: a built-in one or another of yours. One named like a built-in may extend that.",
           "examples": [
             "tokyo-night"
           ],
@@ -1855,6 +1855,21 @@
           "examples": [
             "5m",
             "4h"
+          ],
+          "x-vestal-kind": "literal"
+        },
+        "remind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A desktop notification this long before each event that is not all day, also while the dashboard is hidden. Default: none.",
+          "examples": [
+            "5m"
           ],
           "x-vestal-kind": "literal"
         },
@@ -3980,6 +3995,17 @@
           ],
           "x-vestal-kind": "literal"
         },
+        "notify": {
+          "description": "false: no desktop notification when a phase ends. Default: true.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
+        },
         "parse": {
           "description": "json: stdout must be valid JSON. raw: stdout as it is. lines: a list of its lines. feed: an RSS, Atom or JSON Feed document as {title, url, items}.",
           "enum": [
@@ -4078,6 +4104,21 @@
         },
         "refresh": {
           "$ref": "#/$defs/sourceCommon/properties/refresh"
+        },
+        "remind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A desktop notification this long before each event that is not all day, also while the dashboard is hidden. Default: none.",
+          "examples": [
+            "5m"
+          ],
+          "x-vestal-kind": "literal"
         },
         "rounds": {
           "description": "Focus rounds before the long break. Default: 4.",
@@ -4509,6 +4550,17 @@
         },
         "maxAge": {
           "$ref": "#/$defs/sourceCommon/properties/maxAge"
+        },
+        "notify": {
+          "description": "false: no desktop notification when a phase ends. Default: true.",
+          "examples": [
+            false
+          ],
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-vestal-kind": "literal"
         },
         "refresh": {
           "anyOf": [
@@ -5502,9 +5554,9 @@
         },
         "palette": {
           "default": "tokyo-night",
-          "description": "The color palette: tokyo-night, or a key of palettes. An unknown name falls back to tokyo-night.",
+          "description": "The color palette: catppuccin, gruvbox, nord, tokyo-night, or a key of palettes. An unknown name falls back to tokyo-night.",
           "examples": [
-            "tokyo-night"
+            "nord"
           ],
           "type": [
             "string",
@@ -23094,7 +23146,7 @@
       "description": "Keys that widget types share.",
       "properties": {
         "action": {
-          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held.",
+          "description": "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held. \"confirm\": \"Restart it?\" asks first.",
           "examples": [
             {
               "open": "{{ .url }}"

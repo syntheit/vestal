@@ -254,3 +254,12 @@
 - macOS: the pointer is a hand over everything clickable, as on Linux.
 - `vestal schema` and `vestal docs` no longer give the version that a key or type came with (`x-vestal-since`, `Since 0.4`). Those were all versions before 0.5.0, but for one key.
 - `vestal schema` prints less than half as much: the keys that widget and source types share are written once and referred to with `$ref`. It accepts the same configs.
+- `theme.palette` also takes `catppuccin`, `gruvbox` and `nord`, all dark. A palette of your own with one of these names still wins, with an info note in `check-config`, and may extend the built-in one: `"nord": {"extends": "nord", "colors": {…}}`.
+- `check-config` reports a palette whose `extends` names no palette, with a did-you-mean, or goes in a circle. Both were drawn in the default colors without a finding.
+- Popups open and close faster: only the popup is drawn, not the page under it again. On Linux a screenshot or a second `vestal show` no longer draws a shown dashboard anew either.
+- Linux: a clock with a sweeping second hand uses less than half the CPU: the face is drawn once, and only the hands move.
+- `focusTimer`: a desktop notification says when a focus round or a break is over, also while the dashboard is hidden, through `notify-send` (libnotify) on Linux and the system's own on macOS, which asks for permission the first time. `"notify": false` on the `timer` source turns it off. The Home Manager module puts `notify-send` on the daemon's `PATH`.
+- A running or paused timer goes on after vestal restarts, for example when a rebuild changes the package. It used to start over.
+- `"remind": "5m"` on a `calendar` source sends a desktop notification that long before each timed event, once per event and start time, also while the dashboard is hidden. Off by default.
+- An action takes `confirm`, a question: `{"run": ["docker", "restart", "{{ .Names }}"], "confirm": "Restart {{ .Names }}?"}` shows it with what will run, and `enter` or a click on Yes does exactly that. The docker recipe asks before it restarts a container.
+- macOS: opening and closing the dashboard or a popup, going to another page and swiping do much less work, so they are smoother. A list row keeps its place on screen when others come or go: only the new row fades in, not the whole list.

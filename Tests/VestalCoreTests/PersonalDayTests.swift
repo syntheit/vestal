@@ -141,8 +141,135 @@ final class TimerStateTests: XCTestCase {
         let source = try JSONDecoder().decode(SourceConfig.self, from: Data(#"{"type": "timer"}"#.utf8))
         XCTAssertEqual(source.refresh, "1s")
         XCTAssertEqual(source.when, "visible", "a hidden dashboard fetches nothing")
-        XCTAssertFalse(source.cache, "the state is not kept across restarts")
+        XCTAssertFalse(source.cache, "TimerStore keeps the state")
         XCTAssertEqual(source.showRefreshSeconds, 0, "shown: read at once")
+    }
+}
+
+/// What the resident adds to the timer: the notification at the end of a
+/// phase, and the state a restart goes on with.
+final class TimerStoreTests: XCTestCase {
+    private final class Notes: @unchecked Sendable {
+        private let lock = NSLock()
+        private var list: [String] = []
+        var all: [String] { lock.withLock { list } }
+        func add(_ title: String, _ body: String) { lock.withLock { list.append("\(title). \(body)") } }
+    }
+
+    private let notes = Notes()
+    /// Near the real time, which the store's own timer goes by.
+    private var t0 = Date()
+    private let settings = TimerSettings(focus: 1500, shortBreak: 300, longBreak: 900, rounds: 2)
+
+    override func setUp() { t0 = Date() }
+
+    private func file() throws -> String { try makeTemporaryDirectory().path + "/state/timer.json" }
+
+    private func start(_ file: String, at offset: TimeInterval = 0) -> TimerStore {
+        let store = TimerStore(), notes = notes
+        store.keep(in: file, at: t0 + offset) { notes.add($0, $1) }
+        return store
+    }
+
+    private func text(_ store: TimerStore, _ settings: TimerSettings? = nil, at offset: TimeInterval) -> String {
+        let data = store.data(settings: settings ?? self.settings, at: t0 + offset).objectValue
+        return "\(data?["phase"]?.stringValue ?? "") \(data?["state"]?.stringValue ?? "")"
+    }
+
+    func testEachPhaseIsAnnouncedOnce() throws {
+        let store = start(try file())
+        store.apply("start", settings: settings, at: t0)
+        store.settle(at: t0 + 1499)
+        XCTAssertEqual(notes.all, [])
+        store.settle(at: t0 + 1500)
+        store.settle(at: t0 + 1501)
+        XCTAssertEqual(text(store, at: 1502), "break idle")
+        XCTAssertEqual(notes.all, ["Focus round 1 of 2 is over. The break is ready to start."])
+        store.apply("start", settings: settings, at: t0 + 1600)
+        XCTAssertEqual(text(store, at: 1901), "focus idle", "a fetch may be the first to see it")
+        store.settle(at: t0 + 1901)
+        XCTAssertEqual(notes.all.dropFirst(), ["The break is over. Round 2 of 2 is ready to start."])
+        store.apply("start", settings: settings, at: t0 + 2000)
+        store.apply("start", settings: settings, at: t0 + 3501)
+        XCTAssertEqual(text(store, at: 3501), "longBreak running", "a key press may be the first to see it")
+        XCTAssertEqual(notes.all.dropFirst(2), ["Focus round 2 of 2 is over. The break is ready to start."])
+    }
+
+    func testASkippedAPausedAndASilentPhaseAreNot() throws {
+        let store = start(try file())
+        store.apply("start", settings: settings, at: t0)
+        store.apply("skip", settings: settings, at: t0 + 10)
+        store.apply("pause", settings: settings, at: t0 + 20)
+        store.settle(at: t0 + 1505)
+        XCTAssertEqual(text(store, at: 1505), "break paused")
+        var silent = settings
+        silent.notify = false
+        store.apply("start", settings: silent, at: t0 + 1510)
+        XCTAssertEqual(text(store, silent, at: 1810), "focus idle")
+        // A key that names no source keeps the settings.
+        store.apply("start", settings: nil, at: t0 + 1820)
+        store.settle(at: t0 + 3320)
+        XCTAssertEqual(text(store, silent, at: 3320), "longBreak idle")
+        XCTAssertEqual(notes.all, [])
+    }
+
+    func testAutoStartAnnouncesWhatRunsNow() throws {
+        var auto = settings
+        auto.autoStart = true
+        let store = start(try file())
+        store.apply("start", settings: auto, at: t0)
+        // The machine slept through the first focus and the break.
+        store.settle(at: t0 + 1810)
+        XCTAssertEqual(notes.all, ["The break is over. Round 2 of 2 has started."])
+        store.settle(at: t0 + 1800 + 1500 + 301)
+        XCTAssertEqual(text(store, auto, at: 3602), "longBreak running")
+        XCTAssertEqual(notes.all.count, 1, "too late")
+    }
+
+    func testARestartGoesOn() throws {
+        let file = try file()
+        start(file).apply("start", settings: settings, at: t0)
+        let mode = try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(mode?.intValue, 0o600)
+        let second = start(file, at: 700)
+        XCTAssertEqual(text(second, at: 700), "focus running")
+        second.settle(at: t0 + 1500)
+        XCTAssertEqual(notes.all, ["Focus round 1 of 2 is over. The break is ready to start."])
+        // Ended is saved too, and a phase that ends while no vestal runs is
+        // announced by the next one.
+        second.apply("start", settings: settings, at: t0 + 1600)
+        _ = start(file, at: 1950)
+        XCTAssertEqual(text(start(file, at: 1960), at: 1960), "focus idle")
+        XCTAssertEqual(notes.all.dropFirst(), ["The break is over. Round 2 of 2 is ready to start."])
+        // Until a day after.
+        XCTAssertEqual(start(file, at: 1950 + 86_401).data(settings: settings, at: t0).objectValue?["completed"], .int(0))
+        try Data("{".utf8).write(to: URL(fileURLWithPath: file))
+        XCTAssertEqual(text(start(file, at: 1970), at: 1970), "focus idle")
+    }
+
+    /// The store's own timer, with nobody asking.
+    func testItWaitsForTheEnd() async throws {
+        let store = start(try file())
+        store.apply("start", settings: TimerSettings(focus: 0.2), at: Date())
+        await waitUntil("the notification") { !self.notes.all.isEmpty }
+        XCTAssertEqual(notes.all, ["Focus round 1 of 4 is over. The break is ready to start."])
+    }
+
+    func testARestartedOneWaitsForTheEndToo() async throws {
+        let file = try file()
+        start(file).apply("start", settings: TimerSettings(focus: 0.3), at: Date())
+        let second = start(file)
+        await waitUntil("the notification") { !self.notes.all.isEmpty }
+        XCTAssertEqual(notes.all, ["Focus round 1 of 4 is over. The break is ready to start."])
+        withExtendedLifetime(second) {}
+    }
+
+    /// As in a CLI process: no file, no timer, no notification.
+    func testWithoutAResidentItIsOnlyInMemory() throws {
+        let store = TimerStore()
+        store.apply("start", settings: TimerSettings(focus: 0.01), at: t0)
+        XCTAssertEqual(text(store, at: 60), "break idle")
+        XCTAssertEqual(text(TimerStore(), at: 60), "focus idle")
     }
 }
 

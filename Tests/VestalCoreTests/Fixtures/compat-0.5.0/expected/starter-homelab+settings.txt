@@ -1,10 +1,12 @@
 check-config --platform linux
-  {"counts":{"error":0,"info":2,"warning":0},"status":"ok"}
+  {"counts":{"error":0,"info":3,"warning":0},"status":"ok"}
   {"code":"legacy","column":2310,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
+  {"code":"builtin-name","column":957,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
   {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 check-config --platform macos
-  {"counts":{"error":0,"info":2,"warning":0},"status":"ok"}
+  {"counts":{"error":0,"info":3,"warning":0},"status":"ok"}
   {"code":"legacy","column":2310,"layer":"user","line":1,"message":"systemHealth 'nasHost' reads its remote hosts from the sources host:nas","pointer":"/widgets/nasHost","severity":"info"}
+  {"code":"builtin-name","column":957,"layer":"user","line":1,"message":"vestal has a palette \"nord\" now too; yours is used","pointer":"/theme/palettes/nord","severity":"info"}
   {"code":"builtin-name","column":534,"layer":"user","line":1,"message":"vestal has a template \"problems\" now too; yours is used","pointer":"/templates/problems","severity":"info"}
 sources
   {"definition":{"days":2,"refresh":"5m","type":"eventkit"},"name":"calendar","origin":"config","refresh":"5m","status":"idle","type":"calendar","usedBy":["main/agenda","old/agenda"],"when":"always"}

@@ -186,8 +186,19 @@ final class ConfigValidatorTests: XCTestCase {
             "widgets.fx.items[0].format", "widgets.systemBar.show[1]", "widgets.systems.provider", "widgets.weather.units",
         ])
         XCTAssertEqual(Set(found.map(\.kind)), [.invalidValue])
-        XCTAssertEqual(found[1].message, "unknown value \"dracula\" (expected tokyo-night)")
+        XCTAssertEqual(found[1].message, "unknown value \"dracula\" (expected catppuccin, gruvbox, nord or tokyo-night)")
         XCTAssertEqual(found[2].message, "unknown value \"glass\" (expected aurora, blur, none, mesh, topo, stars, flow, rain, plasma, grain, sky, weather, load or artmesh)")
+    }
+
+    func testAPaletteThatExtendsNoneOrItself() {
+        XCTAssertEqual(warnings("""
+            {"theme": {"palette": "c", "palettes": {"a": {"extends": "b"}, "b": {"extends": "a"}, "c": {"extends": "a"},
+                                                    "d": {"extends": "d"}, "e": {"extends": "nrod"}, "f": {"extends": "e"}}}}
+            """).map(\.description).sorted(), [
+            "theme.palettes.a.extends: a extends b extends a: a circle; tokyo-night is used below them",
+            "theme.palettes.d.extends: d extends d: a circle; tokyo-night is used below them",
+            "theme.palettes.e.extends: unknown value \"nrod\" (expected a, b, c, catppuccin, d, e, f, gruvbox, nord or tokyo-night)",
+        ])
     }
 
     func testWrongJSONTypes() {
@@ -413,15 +424,15 @@ final class ConfigValidatorTests: XCTestCase {
 
     func testTimerAndCalendarKeys() {
         XCTAssertEqual(warnings(#"""
-        {"sources": {"t": {"type": "timer", "focus": "50m", "shortBreak": "5m", "longBreak": "1h", "rounds": 3, "task": "x", "autoStart": true},
-                     "calendar": {"includePast": true, "ics": "~/a.ics", "caldav": ["https://dav.example.com"], "thunderbird": true}}}
+        {"sources": {"t": {"type": "timer", "focus": "50m", "shortBreak": "5m", "longBreak": "1h", "rounds": 3, "task": "x", "autoStart": true, "notify": false},
+                     "calendar": {"includePast": true, "remind": "5m", "ics": "~/a.ics", "caldav": ["https://dav.example.com"], "thunderbird": true}}}
         """#), [])
         XCTAssertEqual(pairs(#"""
-        {"sources": {"t": {"type": "timer", "focus": "25", "rounds": 0, "task": 5, "autoStart": "yes"},
-                     "calendar": {"includePast": "yes", "ics": 3, "caldav": "dav.example.com"}}}
+        {"sources": {"t": {"type": "timer", "focus": "25", "rounds": 0, "task": 5, "autoStart": "yes", "notify": 1},
+                     "calendar": {"includePast": "yes", "remind": 5, "ics": 3, "caldav": "dav.example.com"}}}
         """#), [
             "sources.t.focus": .invalidValue, "sources.t.rounds": .invalidValue, "sources.t.task": .wrongType,
-            "sources.t.autoStart": .wrongType, "sources.calendar.includePast": .wrongType, "sources.calendar.ics": .wrongType,
+            "sources.t.autoStart": .wrongType, "sources.t.notify": .wrongType, "sources.calendar.includePast": .wrongType, "sources.calendar.remind": .wrongType, "sources.calendar.ics": .wrongType,
             "sources.calendar.caldav": .invalidValue,
         ])
     }

@@ -4,7 +4,7 @@
 
 | Key | Default | |
 |---|---|---|
-| `palette` | `tokyo-night` | A built-in palette or a key of `palettes`. |
+| `palette` | `tokyo-night` | A [built-in palette](#colors) (`tokyo-night`, `catppuccin`, `gruvbox`, `nord`) or a key of `palettes`. |
 | `background` | `aurora` | `aurora` (animated, over the blurred desktop), `blur` (the blurred desktop), `none` (the palette's `bg`), or a background of the library ([below](#backgrounds)) as a name or an object `{ "type": ..., ... }`. A UI that can't draw the aurora draws `blur`. |
 | `backgroundFPS` | `30` | Frames a second of the aurora or a library background, 1 to 60. |
 | `backgroundResolution` | per background | The share of the screen's pixels the aurora or a library background renders at, 0.1 to 1, scaled up to fit. The default is in the table below; the aurora's is `0.35` on Linux and `1` on macOS. |
@@ -122,7 +122,15 @@ The data-driven ones read a source through the render engine: `value`, `conditio
 
 ## Colors
 
-Prefer the semantic names; they follow the palette. `tokyo-night`, the only built-in palette:
+Four palettes are built in, all dark: `tokyo-night`, the default, `catppuccin` (its Mocha flavor), `gruvbox` and `nord`:
+
+```json
+{ "theme": { "palette": "nord" } }
+```
+
+The `aurora` background keeps its blue and violet. `"background": "none"` is the palette's `bg` alone.
+
+Prefer the semantic names; they follow the palette. `tokyo-night`:
 
 | Name | Kind | Value |
 |---|---|---|
@@ -138,6 +146,27 @@ Prefer the semantic names; they follow the palette. `tokyo-night`, the only buil
 | `scrim` | semantic | `#000000a6` (black 65%, behind popups) |
 | `blue`, `green`, `yellow`, `red` | hue | `#7aa1f7`, `#73cf8f`, `#e3c975`, `#f06b6b` |
 | `cyan`, `purple`, `teal`, `orange` | hue | `#7dcfff`, `#ba99f7`, `#73d6c2`, `#ff9e64` |
+
+The other three have the same `track` and `scrim`, and:
+
+| Name | `catppuccin` | `gruvbox` | `nord` |
+|---|---|---|---|
+| `text` | `#cdd6f4` | `#fbf1c7` | `#eceff4` |
+| `subtle` | `#bac2de` | `#d5c4a1` | `#b8c0ce` |
+| `dim` | `#9399b2` | `#a89984` | `#9aa3b2` |
+| `accent` | `#89b4fa` | `#83a598` | `#88c0d0` |
+| `good` | `#a6e3a1` | `#b8bb26` | `#a3be8c` |
+| `warn` | `#f9e2af` | `#fabd2f` | `#ebcb8b` |
+| `bad` | `#f38ba8` | `#fb4934` | `#d57d87` |
+| `bg` | `#1e1e2e` | `#282828` | `#2e3440` |
+| `blue` | `#89b4fa` | `#83a598` | `#81a1c1` |
+| `green` | `#a6e3a1` | `#b8bb26` | `#a3be8c` |
+| `yellow` | `#f9e2af` | `#fabd2f` | `#ebcb8b` |
+| `red` | `#f38ba8` | `#fb4934` | `#bf616a` |
+| `cyan` | `#89dceb` | `#8ec07c` | `#88c0d0` |
+| `purple` | `#cba6f7` | `#d3869b` | `#b48ead` |
+| `teal` | `#94e2d5` | `#689d6a` | `#8fbcbb` |
+| `orange` | `#fab387` | `#fe8019` | `#d08770` |
 
 Wherever a color goes (`color`, `background`, `trackColor`, `iconColor`, `fill`, style `color`, palette entries):
 
@@ -166,6 +195,8 @@ A palette entry may name another entry. A palette of your own:
   "views": { "main": { "children": ["clock", "hello"] } }
 }
 ```
+
+`extends` names a built-in palette (default `tokyo-night`) or another of yours. A palette of yours named `catppuccin`, `gruvbox` or `nord` wins over the built-in one, and may extend it: `"nord": {"extends": "nord", "colors": {…}}`. `vestal check-config` reports an `extends` that names no palette or goes in a circle; `tokyo-night` is used then.
 
 `color_mix(a; b; t)` and `alpha(a)` compute colors in expressions (`vestal docs functions`).
 

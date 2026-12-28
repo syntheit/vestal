@@ -60,6 +60,16 @@ final class ThemeState {
         return min(1000, max(100, heavier))
     }
 
+    /// `size` in points before scaling, the weight as `weight(_:)` makes it.
+    /// The caller frees it.
+    func fontDescription(role: String, size: Double, weight: Int) -> OpaquePointer {
+        let description = pango_font_description_new()!
+        pango_font_description_set_family(description, family(role: role))
+        pango_font_description_set_absolute_size(description, size * Double(PANGO_SCALE))
+        pango_font_description_set_weight(description, PangoWeight(rawValue: .init(clamping: self.weight(weight))))
+        return description
+    }
+
     /// The icon font family for a weight (`regular` or `fill`).
     func iconFamily(weight: String) -> String {
         theme.icons.fonts[weight] ?? (weight == "fill" ? "Phosphor-Fill" : "Phosphor")

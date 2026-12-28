@@ -822,7 +822,7 @@ programs.vestal.settings.widgets.meeting = { type = "nextMeeting"; warn = 10; };
 
 A pomodoro ring with the phase (`Focus`, `Break`, `Long break`), the round (`2 of 4`), a bar per round filling as it goes, the task and the keys. Space starts and pauses, `R` resets (when the phase is untouched, again: the whole cycle) and `N` skips to the next phase. These keys exist only while the widget is on the current view, and a widget key takes precedence over view and global `keys` (`vestal docs keys`), so a global `r` still works on every other page. The keys and the ring are clickable too.
 
-The state lives in the running vestal, in the built-in `timer` source (`vestal docs source/timer`): lengths, rounds and the task are that source's settings, and the state is not saved, so restarting vestal starts over. Nothing ticks while the dashboard is hidden: a running phase is an end time, the ring is computed from it when drawn, and a phase that ended meanwhile is settled when the dashboard is shown again; the next phase then waits, ready, unless the source has `autoStart`.
+The state lives in the running vestal, in the built-in `timer` source (`vestal docs source/timer`): lengths, rounds and the task are that source's settings. A round goes on while the dashboard is hidden and after vestal restarts, and a desktop notification says when a phase is over (`"notify": false` on the source turns that off); the next phase then waits, ready, unless the source has `autoStart`.
 
 Without `source` the preset brings a `timer` source with the usual 25m focus, 5m break and a 15m long break after 4 rounds; name your own to change them.
 

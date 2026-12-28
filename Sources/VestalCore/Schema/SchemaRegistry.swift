@@ -210,8 +210,8 @@ public enum SchemaRegistry {
                       "Merged over the rest of the file on Linux."),
         ]),
         SchemaShape("theme", "Palette and background.", keys: [
-            SchemaKey("palette", .string, default: .string("tokyo-night"), examples: [.string("tokyo-night")],
-                      "The color palette: tokyo-night, or a key of palettes. An unknown name falls back to tokyo-night."),
+            SchemaKey("palette", .string, default: .string("tokyo-night"), examples: [.string("nord")],
+                      "The color palette: \(RenderPalette.builtin.keys.sorted().joined(separator: ", ")), or a key of palettes. An unknown name falls back to tokyo-night."),
             SchemaKey("background", .nameOrShape(Backgrounds.names, "background"), default: .string("aurora"),
                       examples: [.string("blur"), .object(["type": .string("sky")])],
                       "aurora: the animated aurora over the blurred desktop. blur: the blurred desktop only. none: the palette's "
@@ -417,6 +417,8 @@ public enum SchemaRegistry {
             SchemaKey("includePast", .boolean, examples: [.bool(true)],
                       "true: read from the start of today instead of from now, so events that already ended are in the data too "
                       + "(the dayTimeline preset dims them). Widgets that list what is coming filter on the end time. Default: false."),
+            SchemaKey("remind", .duration, examples: [.string("5m")],
+                      "A desktop notification this long before each event that is not all day, also while the dashboard is hidden. Default: none."),
             SchemaKey("calendars", .list(.string), examples: [.array([.string("Work"), .string("Home")])],
                       "Only calendars with these names. Default: all."),
             SchemaKey("ics", .listOrOne(.string), kind: .text,
@@ -456,6 +458,8 @@ public enum SchemaRegistry {
                       "The task label the focusTimer preset shows."),
             SchemaKey("autoStart", .boolean, examples: [.bool(true)],
                       "true: start the next phase by itself when one ends. Default: false, the timer waits, ready, for the start key."),
+            SchemaKey("notify", .boolean, examples: [.bool(false)],
+                      "false: no desktop notification when a phase ends. Default: true."),
         ] + common("1s", "visible", cache: false)),
         SchemaEntityType("system", "This machine's CPU, memory, temperature, battery, disks, network and volume.", keys: [
             SchemaKey("disks", .list(.string), default: .array(SourceConfig.defaultDisks.map(AnyJSON.string)),

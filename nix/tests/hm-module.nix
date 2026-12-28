@@ -500,8 +500,8 @@ let
 
     "extraPackages: first on the agent PATH" =
       lib.hasPrefix "${fakeB}/bin:${home}/.nix-profile/bin:" (agent darwinExtra).EnvironmentVariables.PATH;
-    "linux: playerctl and wpctl on the service PATH" =
-      lib.hasPrefix "${lib.getBin linuxPkgs.playerctl}/bin:${lib.getBin linuxPkgs.wireplumber}/bin:/run/wrappers/bin:" (
+    "linux: playerctl, wpctl and notify-send on the service PATH" =
+      lib.hasPrefix "${lib.getBin linuxPkgs.playerctl}/bin:${lib.getBin linuxPkgs.wireplumber}/bin:${lib.getBin linuxPkgs.libnotify}/bin:/run/wrappers/bin:" (
         servicePATH linuxDaemon
       );
     "linux: extraPackages before playerctl and wpctl" =

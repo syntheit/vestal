@@ -41,8 +41,11 @@ final class StageView: NodeView {
     }
     private var motion: PageMotionRequest?
     private var motionStart = 0.0
-    private var motionProgress = 1.0
-    private var animationTick: guint = 0
+    private var motionProgress = 1.0 {
+        didSet { gtk_widget_queue_draw(widget) }
+    }
+    /// The change of page, or the return of a dragged one.
+    private let animation = FrameAnimation()
 
     init(context: RenderContext, background: BackgroundArea) {
         self.background = background
@@ -109,12 +112,9 @@ final class StageView: NodeView {
             motionStart = dragOffset
             dragOffset = 0
             motionProgress = 0
-            animate(duration: motion.duration, step: { [weak self] t in
-                self?.motionProgress = 1 - (1 - t) * (1 - t)
-            }, done: { [weak self] in
-                self?.animationTick = 0
-                self?.endMotion(keepDrag: false)
-            })
+            animation.start(on: widget, duration: motion.duration, step: { [weak self] t in
+                self?.motionProgress = FrameAnimation.easeOut(t)
+            }, done: { [weak self] in self?.endMotion(keepDrag: false) })
         } else {
             gtk_widget_unparent(old.widget)
         }
@@ -124,54 +124,20 @@ final class StageView: NodeView {
 
     /// Ends a change of page and any drag at once: the old page goes.
     func endMotion(keepDrag: Bool) {
-        stopAnimation()
+        animation.cancel()
         if let outgoing { gtk_widget_unparent(outgoing.widget) }
         outgoing = nil
         motion = nil
         motionProgress = 1
         if !keepDrag { dragOffset = 0 }
-        gtk_widget_queue_draw(widget)
     }
 
     /// The dragged page returns to rest.
     func springBack() {
         let from = dragOffset
-        animate(duration: 0.22, step: { [weak self] t in
-            self?.dragOffset = from * (1 - (1 - (1 - t) * (1 - t)))
-        }, done: { [weak self] in self?.animationTick = 0 })
-    }
-
-    private final class Animation {
-        var start: gint64 = 0
-        let duration: Double
-        let step: (Double) -> Void
-        let done: () -> Void
-        init(duration: Double, step: @escaping (Double) -> Void, done: @escaping () -> Void) {
-            self.duration = duration; self.step = step; self.done = done
-        }
-    }
-
-    /// Runs `step` with 0...1 on the frame clock for `duration` seconds
-    /// (so it costs nothing once done, and nothing while unmapped).
-    private func animate(duration: Double, step: @escaping (Double) -> Void, done: @escaping () -> Void) {
-        stopAnimation()
-        let state = Animation(duration: duration, step: step, done: done)
-        let tick: GtkTickCallback = { widget, clock, data in
-            let animation = Unmanaged<Animation>.fromOpaque(data!).takeUnretainedValue()
-            let now = gdk_frame_clock_get_frame_time(clock)
-            if animation.start == 0 { animation.start = now }
-            let t = min(1, Double(now - animation.start) / 1_000_000 / animation.duration)
-            animation.step(t)
-            gtk_widget_queue_draw(widget)
-            guard t >= 1 else { return 1 }
-            animation.done()
-            return 0 // removed; the destroy notify releases `animation`
-        }
-        animationTick = gtk_widget_add_tick_callback(widget, tick, Unmanaged.passRetained(state).toOpaque(), releaseBox)
-    }
-
-    private func stopAnimation() {
-        if animationTick != 0 { gtk_widget_remove_tick_callback(widget, animationTick); animationTick = 0 }
+        animation.start(on: widget, duration: 0.22, step: { [weak self] t in
+            self?.dragOffset = from * (1 - FrameAnimation.easeOut(t))
+        })
     }
 
     /// Where a layer is drawn and how opaque: nil at rest.
@@ -348,10 +314,7 @@ final class CardView: NodeView {
         pushRoundedClip(snapshot, bounds, radius: Self.radius)
         snapshotChildren(snapshot)
         gtk_snapshot_pop(snapshot)
-        var widths: [Float] = [1, 1, 1, 1]
-        let stroke = context.theme.color("text@0.1").gdk
-        var colors = [stroke, stroke, stroke, stroke]
-        gtk_snapshot_append_border(snapshot, &rounded, &widths, &colors)
+        strokeRounded(snapshot, bounds, radius: Self.radius, width: 1, color: context.theme.color("text@0.1"))
     }
 }
 #endif

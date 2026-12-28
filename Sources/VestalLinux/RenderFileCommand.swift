@@ -14,11 +14,14 @@ import VestalCore
 //                      [--background-time <s>]
 //
 // The model is a snapshot message or a bare node (drawn with the default
-// theme). Each `--patch` is applied `--interval` seconds (default 1) after
-// the previous step. `--screenshot` draws the model to a PNG and `--frames`
-// writes every node's frame, once the patches are in, without showing
-// anything (`LinuxDashboard.capture`); then it exits unless `--exit-after`
-// says when. The PNG has the background at `--background-time` seconds (14).
+// theme). Each `--patch`, a patch or another snapshot, is applied
+// `--interval` seconds (default 1) after the previous step. A patch that
+// fails is answered with the next snapshot, as a core would; without one it
+// is an error. `--screenshot` draws the model to a PNG and `--frames` writes
+// every node's frame, without showing anything (`LinuxDashboard.capture`);
+// with patches the dashboard is shown and drawn as it is one interval after
+// the last. Then it exits unless `--exit-after` says when. The PNG has the
+// background at `--background-time` seconds (14).
 //
 // Clicks and keys print as the `{"cmd": …}` lines a core would receive.
 // Standing in for the core, it hides on `escape`; other input has no effect
@@ -98,10 +101,13 @@ public enum RenderFileCommand {
         // which waits for the main loop).
         if options.captures { vestal_end_with_parent() }
         let snapshot: RenderSnapshot
-        let patches: [RenderPatch]
+        var updates: [RenderUpdate]
         do {
             snapshot = try RenderFile.loadModel(options.model)
-            patches = try options.patches.map { try RenderFile.load(RenderPatch.self, $0) }
+            updates = try options.patches.map {
+                if let snapshot = try? RenderFile.load(RenderSnapshot.self, $0) { return .snapshot(snapshot) }
+                return .patch(try RenderFile.load(RenderPatch.self, $0))
+            }
         } catch {
             return fail("\(error)")
         }
@@ -121,7 +127,7 @@ public enum RenderFileCommand {
             if input == .key("escape") { dashboard?.setVisible(false) }
         }
         dashboard.apply(snapshot)
-        dashboard.setVisible(!options.hidden && !options.captures, animated: true)
+        dashboard.setVisible(!options.hidden && (!options.captures || !updates.isEmpty), animated: true)
 
         // SIGUSR1 toggles; SIGINT and SIGTERM quit.
         let toggle: GSourceFunc = { data in
@@ -135,16 +141,27 @@ public enum RenderFileCommand {
         g_unix_signal_add_full(G_PRIORITY_DEFAULT, SIGINT, quit, nil, nil)
         g_unix_signal_add_full(G_PRIORITY_DEFAULT, SIGTERM, quit, nil, nil)
 
-        var delay = 0.0
-        for (n, patch) in patches.enumerated() {
-            delay += options.interval
-            afterMilliseconds(milliseconds(delay)) {
-                if !dashboard.apply(patch) {
-                    FileHandle.standardError.write(Data("vestal render-file: patch \(n + 1) (seq \(patch.seq), base \(patch.base)) does not apply; a core would resend the snapshot\n".utf8))
-                    status = 1
+        func applyNext() {
+            guard !updates.isEmpty else { return }
+            switch updates.removeFirst() {
+            case .snapshot(let snapshot):
+                dashboard.apply(snapshot)
+            case .patch(let patch) where !dashboard.apply(patch):
+                updates = Array(updates.drop { if case .snapshot = $0 { false } else { true } })
+                if updates.isEmpty {
+                    status = fail("the patch with seq \(patch.seq) and base \(patch.base) does not apply, and no snapshot follows")
                 }
+                applyNext()
+            default:
+                break
             }
         }
+        var delay = 0.0
+        for _ in updates {
+            delay += options.interval
+            afterMilliseconds(milliseconds(delay), applyNext)
+        }
+        if !updates.isEmpty { delay += options.interval }
         if options.captures {
             afterMilliseconds(milliseconds(delay)) {
                 // No model: what the patches made, not drawn anew.

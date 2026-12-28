@@ -41,6 +41,25 @@ final class NewerNamesTests: XCTestCase {
         XCTAssertEqual(palette.colors["good"], RenderPalette(theme: nil).colors["good"], "it extends the built-in one of its name")
     }
 
+    func testAPaletteMayExtendTheBuiltInOneOfItsName() throws {
+        func palette(_ nord: String, _ name: String = "nord") -> RenderPalette {
+            RenderPalette(theme: json(#"{"palette": "\#(name)", "palettes": {"nord": \#(nord), "mine": {"extends": "nord"}}}"#))
+        }
+        let builtin = try XCTUnwrap(RenderPalette.builtin["nord"])
+        let mine = ["accent": "#010203ff"]
+        // As in 0.5.0, which had no `nord`.
+        XCTAssertEqual(palette(##"{"colors": {"accent": "#010203"}}"##).colors, RenderTheme.tokyoNight.merging(mine) { $1 })
+        for name in ["nord", "mine"] {
+            let extended = palette(##"{"extends": "nord", "colors": {"accent": "#010203"}}"##, name)
+            XCTAssertEqual(extended.colors, builtin.merging(mine) { $1 }, name)
+            XCTAssertEqual(extended.problems, [])
+        }
+        XCTAssertEqual(palette("null").colors, builtin)
+        let circle = palette(##"{"extends": "mine", "colors": {"accent": "#010203"}}"##)
+        XCTAssertEqual(circle.colors, RenderTheme.tokyoNight.merging(mine) { $1 })
+        XCTAssertEqual(circle.problems, [#"palette "nord" extends itself; using tokyo-night"#])
+    }
+
     /// `aiUsage` is made of vestal's `aiService`, whatever the config calls so.
     func testAPresetKeepsItsParts() {
         let loaded = ConfigLoader.load(data: Data("""

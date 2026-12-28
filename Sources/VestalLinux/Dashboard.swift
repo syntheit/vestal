@@ -82,7 +82,7 @@ public final class LinuxDashboard {
     /// Bumped by every show and hide, so a stale fade's completion does
     /// nothing (as the macOS app does).
     private var fadeGeneration = 0
-    private var fadeTick: guint = 0
+    private let fading = FrameAnimation()
     /// A two-finger swipe in progress.
     private var swipe: PageSwipe?
     /// The keycode of the last key pressed, until it is released: its next
@@ -159,7 +159,6 @@ public final class LinuxDashboard {
 
     deinit {
         background.stop()
-        if fadeTick != 0 { gtk_widget_remove_tick_callback(stage.widget, fadeTick) }
         gtk_style_context_remove_provider_for_display(gdk_display_get_default(), OpaquePointer(css))
         g_object_unref(UnsafeMutableRawPointer(css))
         // GTK owns toplevels until they are destroyed; this drops the whole
@@ -169,9 +168,16 @@ public final class LinuxDashboard {
 
     // MARK: Model
 
-    /// Draws a whole model: theme, the view's tree and the popup.
+    /// Draws a whole model: what differs from the last one when it is the
+    /// same view, else the theme, the view's tree and the popup.
     public func apply(_ snapshot: RenderSnapshot) {
         let previous = self.snapshot
+        if var model = previous, model.view == snapshot.view,
+           apply(RenderEngine.patchOps(from: model, to: snapshot), to: &model) {
+            stage.pages = snapshot.pages
+            self.snapshot = snapshot
+            return
+        }
         let themeChanged = previous?.theme != snapshot.theme
         self.snapshot = snapshot
         if themeChanged { setTheme(snapshot.theme) }
@@ -210,7 +216,17 @@ public final class LinuxDashboard {
     @discardableResult
     public func apply(_ patch: RenderPatch) -> Bool {
         guard var model = snapshot, patch.base == model.seq else { return false }
-        for op in patch.ops {
+        snapshot = nil // until every op is in: half a patch leaves nothing to compare the next snapshot with
+        guard apply(patch.ops, to: &model) else { return false }
+        model.seq = patch.seq
+        snapshot = model
+        return true
+    }
+
+    /// Applies `ops` to `model`, which is what is drawn, and to the widgets.
+    /// False: one doesn't apply, and the widgets are part way.
+    private func apply(_ ops: [RenderPatchOp], to model: inout RenderSnapshot) -> Bool {
+        for op in ops {
             do { try model.apply(op) } catch { return false }
             switch op {
             case .replace(let id, let node):
@@ -222,7 +238,7 @@ public final class LinuxDashboard {
             case .theme(let theme):
                 // A background that follows data (the load, the weather):
                 // only the background changes, not the look of the nodes.
-                if let before = snapshot?.theme, backgroundOnly(before, theme) {
+                if backgroundOnly(context.theme.theme, theme) {
                     background.settings = BackgroundSettings(theme, still: Self.reducedMotion)
                     continue
                 }
@@ -233,20 +249,16 @@ public final class LinuxDashboard {
                 break
             }
         }
-        model.seq = patch.seq
-        snapshot = model
         return true
     }
 
-    /// `popup` is the popup as patched so far (an earlier op may have
-    /// replaced it).
-    private func replaceNode(id: String, with node: RenderNode, popup current: RenderPopup?) -> Bool {
+    /// `popup` is the popup with `node` in it.
+    private func replaceNode(id: String, with node: RenderNode, popup: RenderPopup?) -> Bool {
         guard let old = context.nodes[id] else { return false }
         if old === stage.root {
             stage.setRoot(node)
-        } else if let card = stage.card, card.children.first === old, let popup = current {
-            // The popup's own root: rebuild the card around the new node.
-            stage.setPopup(RenderPopup(id: popup.id, width: popup.width, node: node))
+        } else if let card = stage.card, card.children.first === old {
+            stage.setPopup(popup)
         } else if let parent = old.parent {
             parent.replaceChild(old, with: node)
         } else {
@@ -333,10 +345,8 @@ public final class LinuxDashboard {
             useBackdrop(backdrop)
         } else if gtk_widget_get_visible(window) == 0 {
             // No capture: the compositor's blur, on the output it chooses.
-            selfBackdrop = false
-            background.clearBackdrop()
+            dropBackdrop()
             if usesLayerShell { gtk_layer_set_monitor(gtkWindow, nil) }
-            applyThemeCSS()
         }
         updateBackgroundVisibility()
         // A screenshot taken while hidden may have the window mapped
@@ -354,7 +364,7 @@ public final class LinuxDashboard {
         gtk_window_present(gtkWindow)
         background.settings?.still = Self.reducedMotion
         background.start()
-        fade(to: 1, duration: animated ? 0.2 : 0, easeOut: true, then: nil)
+        fade(to: 1, duration: animated ? 0.2 : 0)
     }
 
     // MARK: Self backdrop
@@ -417,6 +427,14 @@ public final class LinuxDashboard {
         updateBackgroundVisibility()
     }
 
+    /// The window without a backdrop of its own; its texture goes.
+    private func dropBackdrop() {
+        selfBackdrop = false
+        background.clearBackdrop()
+        applyThemeCSS()
+        updateBackgroundVisibility()
+    }
+
     private func hide(animated: Bool) {
         guard isVisible else { return }
         stage.endMotion(keepDrag: false)
@@ -425,57 +443,35 @@ public final class LinuxDashboard {
         fadeGeneration += 1
         let generation = fadeGeneration
         isVisible = false
-        fade(to: 0, duration: animated ? 0.15 : 0, easeOut: false) { [weak self] in
+        fade(to: 0, duration: animated ? 0.15 : 0) { [weak self] in
             guard let self, generation == self.fadeGeneration else { return }
-            self.background.stop()
-            gtk_widget_set_visible(self.window, 0)
-            self.setKeyboard(interactive: false)
-            // The capture's texture goes; the next show captures again.
-            if self.selfBackdrop {
-                self.selfBackdrop = false
-                self.background.clearBackdrop()
-                self.applyThemeCSS()
-                self.updateBackgroundVisibility()
-            }
+            self.unmap()
         }
     }
 
-    /// Animates the content's opacity on the frame clock (so it costs
-    /// nothing once done, and nothing while unmapped).
-    private func fade(to target: Double, duration: Double, easeOut: Bool, then done: (() -> Void)?) {
-        if fadeTick != 0 { gtk_widget_remove_tick_callback(stage.widget, fadeTick); fadeTick = 0 }
-        let from = gtk_widget_get_opacity(stage.widget)
-        guard duration > 0, gtk_widget_get_mapped(stage.widget) != 0 || target > 0 else {
-            gtk_widget_set_opacity(stage.widget, target)
-            done?()
-            return
+    /// Unmaps the window, after a hide's fade or an offscreen capture, and
+    /// leaves it as the next show expects it.
+    private func unmap() {
+        background.stop()
+        gtk_widget_set_visible(window, 0)
+        gtk_widget_set_opacity(stage.widget, 0)
+        gtk_widget_set_opacity(window, 1)
+        setInputRegion(empty: false)
+        setKeyboard(interactive: false)
+        // The next show captures again.
+        if selfBackdrop { dropBackdrop() }
+    }
+
+    private func fade(to target: Double, duration: Double, then done: @escaping VoidHandler = {}) {
+        fading.cancel()
+        let widget = stage.widget!, from = gtk_widget_get_opacity(widget)
+        guard duration > 0, gtk_widget_get_mapped(widget) != 0 || target > 0 else {
+            gtk_widget_set_opacity(widget, target)
+            return done()
         }
-        final class Fade {
-            var start: gint64 = 0
-            let from: Double, to: Double, duration: Double, easeOut: Bool
-            let done: (() -> Void)?
-            let finished: () -> Void
-            init(from: Double, to: Double, duration: Double, easeOut: Bool, done: (() -> Void)?, finished: @escaping () -> Void) {
-                self.from = from; self.to = to; self.duration = duration; self.easeOut = easeOut
-                self.done = done; self.finished = finished
-            }
-        }
-        let state = Fade(from: from, to: target, duration: duration, easeOut: easeOut, done: done) { [weak self] in
-            self?.fadeTick = 0
-        }
-        let tick: GtkTickCallback = { widget, clock, data in
-            let fade = Unmanaged<Fade>.fromOpaque(data!).takeUnretainedValue()
-            let now = gdk_frame_clock_get_frame_time(clock)
-            if fade.start == 0 { fade.start = now }
-            let t = min(1, Double(now - fade.start) / 1_000_000 / fade.duration)
-            let eased = fade.easeOut ? 1 - (1 - t) * (1 - t) : t * t
-            gtk_widget_set_opacity(widget, fade.from + (fade.to - fade.from) * eased)
-            guard t >= 1 else { return 1 }
-            fade.finished()
-            fade.done?()
-            return 0 // removed; the destroy notify releases `fade`
-        }
-        fadeTick = gtk_widget_add_tick_callback(stage.widget, tick, Unmanaged.passRetained(state).toOpaque(), releaseBox)
+        fading.start(on: widget, duration: duration, step: { t in
+            gtk_widget_set_opacity(widget, from + (target - from) * (target > 0 ? FrameAnimation.easeOut(t) : t * t))
+        }, done: done)
     }
 
     // MARK: Effects
@@ -659,13 +655,13 @@ public final class LinuxDashboard {
         }
         let settle = offscreen || model != nil
         let clock = RenderClock.override
-        if settle { RenderClock.override = at ?? clock ?? Date() }
+        if settle { setClock(at ?? clock ?? Date()) }
         if let model { apply(model) }
         if offscreen {
             // A hide's fade may still be running: its end would unmap the
             // window mid-capture. The capture unmaps instead.
             fadeGeneration += 1
-            if fadeTick != 0 { gtk_widget_remove_tick_callback(stage.widget, fadeTick); fadeTick = 0 }
+            fading.cancel()
             background.stop()
             // The canceled fade would have given the keyboard back.
             setKeyboard(interactive: false)
@@ -675,10 +671,16 @@ public final class LinuxDashboard {
             setInputRegion(empty: true)
         }
         capturing = true
-        captureStep(attempt: 1, offscreen: offscreen, settle: settle, png: png, backgroundTime: backgroundTime) {
-            RenderClock.override = clock
+        captureStep(attempt: 1, offscreen: offscreen, settle: settle, png: png, backgroundTime: backgroundTime) { [weak self] in
+            self?.setClock(clock)
             completion($0)
         }
+    }
+
+    /// Stops the clock faces at `date`; nil: they show the time again.
+    private func setClock(_ date: Date?) {
+        RenderClock.override = date
+        for view in context.nodes.values where view.faceState != nil { gtk_widget_queue_draw(view.widget) }
     }
 
     /// Waits (100 ms steps, up to 8 s) until the window is mapped, laid out
@@ -698,7 +700,7 @@ public final class LinuxDashboard {
                                                         hiddenMeanwhile: true)))
             }
             let ready = gtk_widget_get_mapped(self.stage.widget) != 0 && gtk_widget_get_width(self.window) > 0
-                && self.fadeTick == 0 && self.stage.outgoing == nil && (!offscreen || self.isVisible || attempt >= 3) && (!settle || attempt >= 2)
+                && !self.fading.isRunning && self.stage.outgoing == nil && (!offscreen || self.isVisible || attempt >= 3) && (!settle || attempt >= 2)
             let picture = !ready ? nil : png.map { self.screenshot(to: $0, backgroundTime: backgroundTime) } ?? .saved
             if picture == nil || picture == .noBackground, attempt < 80 {
                 return self.captureStep(attempt: attempt + 1, offscreen: offscreen, settle: settle, png: png,
@@ -716,12 +718,7 @@ public final class LinuxDashboard {
                                           frames: self.frames()))
             }
             if offscreen, !self.isVisible {
-                self.background.stop()
-                gtk_widget_set_visible(self.window, 0)
-                gtk_widget_set_opacity(self.stage.widget, 0)
-                gtk_widget_set_opacity(self.window, 1)
-                self.setInputRegion(empty: false)
-                self.setKeyboard(interactive: false)
+                self.unmap()
             }
             self.capturing = false
             completion(result)
@@ -782,14 +779,10 @@ public final class LinuxDashboard {
     /// the user turns to.
     private func installPointerLeave() {
         let controller = gtk_event_controller_motion_new()!
-        let leave: @convention(c) (UnsafeMutableRawPointer?, gpointer?) -> Void = { _, data in
-            Box<() -> Void>.from(data)()
-        }
-        let relax: () -> Void = { [weak self] in
+        onSignal(UnsafeMutableRawPointer(controller), "leave") { [weak self] in
             guard let self, self.isVisible, self.keyboardInteractive, !self.keyboardRelaxed else { return }
             self.setKeyboard(interactive: true, relaxed: true)
         }
-        connectSignal(UnsafeMutableRawPointer(controller), "leave", leave, data: Box(relax).retained())
         gtk_widget_add_controller(window, controller)
     }
 

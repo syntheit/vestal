@@ -13,7 +13,84 @@ public struct RenderPalette: Equatable, Sendable {
     /// Problems with `theme.palette`, `theme.palettes` or `theme.colors`.
     public let problems: [String]
 
-    public static let builtin = ["tokyo-night": RenderTheme.tokyoNight]
+    public static let builtin = [
+        "tokyo-night": RenderTheme.tokyoNight,
+        "catppuccin": [
+            "text": "#cdd6f4ff",
+            "subtle": "#bac2deff",
+            "dim": "#9399b2ff",
+            "accent": "#89b4faff",
+            "good": "#a6e3a1ff",
+            "warn": "#f9e2afff",
+            "bad": "#f38ba8ff",
+            "bg": "#1e1e2eff",
+            "track": "#ffffff0f",
+            "scrim": "#000000a6",
+            "blue": "#89b4faff",
+            "green": "#a6e3a1ff",
+            "yellow": "#f9e2afff",
+            "red": "#f38ba8ff",
+            "cyan": "#89dcebff",
+            "purple": "#cba6f7ff",
+            "teal": "#94e2d5ff",
+            "orange": "#fab387ff",
+        ],
+        "gruvbox": [
+            "text": "#fbf1c7ff",
+            "subtle": "#d5c4a1ff",
+            "dim": "#a89984ff",
+            "accent": "#83a598ff",
+            "good": "#b8bb26ff",
+            "warn": "#fabd2fff",
+            "bad": "#fb4934ff",
+            "bg": "#282828ff",
+            "track": "#ffffff0f",
+            "scrim": "#000000a6",
+            "blue": "#83a598ff",
+            "green": "#b8bb26ff",
+            "yellow": "#fabd2fff",
+            "red": "#fb4934ff",
+            "cyan": "#8ec07cff",
+            "purple": "#d3869bff",
+            "teal": "#689d6aff",
+            "orange": "#fe8019ff",
+        ],
+        "nord": [
+            "text": "#eceff4ff",
+            "subtle": "#b8c0ceff",
+            "dim": "#9aa3b2ff",
+            "accent": "#88c0d0ff",
+            "good": "#a3be8cff",
+            "warn": "#ebcb8bff",
+            // Lighter than Nord's own red, which is hard to read as text.
+            "bad": "#d57d87ff",
+            "bg": "#2e3440ff",
+            "track": "#ffffff0f",
+            "scrim": "#000000a6",
+            "blue": "#81a1c1ff",
+            "green": "#a3be8cff",
+            "yellow": "#ebcb8bff",
+            "red": "#bf616aff",
+            "cyan": "#88c0d0ff",
+            "purple": "#b48eadff",
+            "teal": "#8fbcbbff",
+            "orange": "#d08770ff",
+        ],
+    ]
+
+    /// The palettes of the config (`theme.palettes`) that `name` is made of,
+    /// itself first, and the one below them. `colors` is nil when that isn't a
+    /// built-in one: it is unknown, or in `own` already.
+    static func lineage(of name: String, in custom: [String: AnyJSON]) -> (own: [String], base: String, colors: [String: String]?) {
+        var own: [String] = [], base = name
+        while let palette = custom[base]?.objectValue,
+              builtin[base] == nil || (base != own.last && NewerNames.current.palettes.contains(base)) {
+            if own.contains(base) { return (own, base, nil) }
+            own.append(base)
+            base = palette["extends"]?.stringValue ?? "tokyo-night"
+        }
+        return (own, base, builtin[base])
+    }
 
     /// From the config's `theme`: the chosen palette (built-in, or a
     /// key of `palettes` extending another), then `colors` over it.
@@ -21,25 +98,15 @@ public struct RenderPalette: Equatable, Sendable {
         let theme = theme?.objectValue ?? [:]
         let custom = theme["palettes"]?.objectValue ?? [:]
         var problems: [String] = []
-        var raw: [String: String] = [:]
-        func load(_ name: String, depth: Int, for child: String? = nil) {
-            if let builtin = Self.builtin[name], custom[name] == nil || name == child || !NewerNames.current.palettes.contains(name) {
-                raw.merge(builtin) { _, new in new }
-                return
-            }
-            guard depth < 8, let palette = custom[name]?.objectValue else {
-                problems.append("unknown palette \"\(name)\"; using tokyo-night")
-                raw.merge(RenderTheme.tokyoNight) { _, new in new }
-                return
-            }
-            load(palette["extends"]?.stringValue ?? "tokyo-night", depth: depth + 1, for: name)
-            for (key, value) in palette["colors"]?.objectValue ?? [:] {
+        let (own, base, colors) = Self.lineage(of: theme["palette"]?.stringValue ?? "tokyo-night", in: custom)
+        if colors == nil {
+            problems.append((own.contains(base) ? "palette \"\(base)\" extends itself" : "unknown palette \"\(base)\"") + "; using tokyo-night")
+        }
+        var raw = colors ?? RenderTheme.tokyoNight
+        for layer in own.reversed().map({ custom[$0]?.objectValue?["colors"] }) + [theme["colors"]] {
+            for (key, value) in layer?.objectValue ?? [:] {
                 if let text = value.stringValue { raw[key] = text }
             }
-        }
-        load(theme["palette"]?.stringValue ?? "tokyo-night", depth: 0)
-        for (key, value) in theme["colors"]?.objectValue ?? [:] {
-            if let text = value.stringValue { raw[key] = text }
         }
         var resolved: [String: String] = [:]
         for name in raw.keys.sorted() {
@@ -49,7 +116,7 @@ public struct RenderPalette: Equatable, Sendable {
                 problems.append("color \"\(name)\": \"\(raw[name]!)\" is not a color")
             }
         }
-        colors = resolved
+        self.colors = resolved
         self.problems = problems
     }
 

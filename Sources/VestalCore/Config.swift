@@ -55,7 +55,6 @@ extension Config: Decodable {
 // MARK: - Theme
 
 public struct ThemeConfig: Codable, Equatable, Sendable {
-    public static let palettes = ["tokyo-night"]
     /// `theme.backdrop` (Linux): who blurs the desktop behind the dashboard.
     public static let backdrops = ["self", "compositor", "none"]
     /// `theme.density`: how much room the built-in presets take.
@@ -101,7 +100,7 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
 // common `refresh`, `when`, `transform`, `history`, `maxAge` and `cache`):
 //   http      url, also, parse, method, headers, body, timeout
 //   command   argv, timeout, parse, env
-//   calendar  days, includePast, calendars, ics, caldav, thunderbird, timeout   ("eventkit" is an alias)
+//   calendar  days, includePast, remind, calendars, ics, caldav, thunderbird, timeout   ("eventkit" is an alias)
 //   file      path, parse
 //   system    disks, interfaces, processes
 //   media     player
@@ -109,7 +108,7 @@ public struct ThemeConfig: Codable, Equatable, Sendable {
 //   codex     argv
 //   astro     latitude, longitude
 //   flake     path, behind, headers, argv, timeout
-//   timer     focus, shortBreak, longBreak, rounds, task, autoStart
+//   timer     focus, shortBreak, longBreak, rounds, task, autoStart, notify
 
 public struct SourceConfig: Codable, Equatable, Sendable {
     /// Keys each type accepts besides `type` (from SchemaRegistry).
@@ -197,18 +196,20 @@ public struct SourceConfig: Codable, Equatable, Sendable {
     public var behind: Bool?                // flake: also ask GitHub how far behind each input is
     public var also: [String]?              // http: more URLs fetched with `url`; the data is then a list of the answers
     public var includePast: Bool?           // calendar: start at the beginning of today, not now (nil: false)
+    public var remind: String?              // calendar: a notification this long before each timed event (nil: none)
     public var focus: String?               // timer: focus length (duration; nil: 25m)
     public var shortBreak: String?          // timer: short break (nil: 5m)
     public var longBreak: String?           // timer: long break after the last round (nil: 15m)
     public var rounds: Int?                 // timer: focus rounds before the long break (nil: 4)
     public var task: String?                // timer: the task label shown
     public var autoStart: Bool?             // timer: start the next phase by itself (nil: false)
+    public var notify: Bool?                // timer: a desktop notification when a phase ends (nil: true)
 
     enum CodingKeys: String, CodingKey {
         case type, url, refresh, parse, argv, timeout, env, days, calendars
         case when, transform, history, maxAge, cache, method, headers, body, path
         case disks, interfaces, player, ics, thunderbird, backend, caldav, processes, latitude, longitude, behind, also
-        case includePast, focus, shortBreak, longBreak, rounds, task, autoStart
+        case includePast, remind, focus, shortBreak, longBreak, rounds, task, autoStart, notify
     }
 
     public init(
@@ -243,12 +244,14 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         behind: Bool? = nil,
         also: [String]? = nil,
         includePast: Bool? = nil,
+        remind: String? = nil,
         focus: String? = nil,
         shortBreak: String? = nil,
         longBreak: String? = nil,
         rounds: Int? = nil,
         task: String? = nil,
-        autoStart: Bool? = nil
+        autoStart: Bool? = nil,
+        notify: Bool? = nil
     ) {
         let type = Self.canonicalType(type)
         self.type = type
@@ -264,9 +267,9 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         self.latitude = latitude; self.longitude = longitude
         self.behind = behind
         self.also = also
-        self.includePast = includePast
+        self.includePast = includePast; self.remind = remind
         self.focus = focus; self.shortBreak = shortBreak; self.longBreak = longBreak
-        self.rounds = rounds; self.task = task; self.autoStart = autoStart
+        self.rounds = rounds; self.task = task; self.autoStart = autoStart; self.notify = notify
         fillDefaults()
     }
 
@@ -312,12 +315,14 @@ public struct SourceConfig: Codable, Equatable, Sendable {
         longitude = c.lenient(Double.self, .longitude)
         behind    = c.lenient(Bool.self, .behind)
         includePast = c.lenient(Bool.self, .includePast)
+        remind    = c.lenient(String.self, .remind)
         focus     = c.lenient(String.self, .focus)
         shortBreak = c.lenient(String.self, .shortBreak)
         longBreak = c.lenient(String.self, .longBreak)
         rounds    = c.lenientPositive(.rounds)
         task      = c.lenient(String.self, .task)
         autoStart = c.lenient(Bool.self, .autoStart)
+        notify    = c.lenient(Bool.self, .notify)
         fillDefaults()
     }
 

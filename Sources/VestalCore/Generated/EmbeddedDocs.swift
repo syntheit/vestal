@@ -20,7 +20,7 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 | `close` | `true` | Closes the popup. | no |
 | `media` | `playPause`, `next` or `previous`; `source` (default: the widget's source) | Controls the player of a `media` source: AppleScript on macOS, `playerctl` on Linux. | no |
 | `audio` | `toggleMute`, `volumeUp` or `volumeDown` | The default output, in steps of 5: CoreAudio on macOS, `wpctl` on Linux. | no |
-| `timer` | `start`, `pause`, `toggle`, `reset` or `skip`; `source` (default: the widget's) | Controls the process's pomodoro timer (the `timer` source), then fetches that source. `reset` puts the phase back to its full length, and when it already is, starts the whole cycle over; `skip` moves to the next phase, running if this one was. | no |
+| `timer` | `start`, `pause`, `toggle`, `reset` or `skip`; `source` (default: the widget's) | Controls the process's pomodoro timer (the `timer` source), then fetches that source. Without one, as in the global `keys`, the lengths and `notify` are those of the `timer` source last shown or acted on. `reset` puts the phase back to its full length, and when it already is, starts the whole cycle over; `skip` moves to the next phase, running if this one was. | no |
 | `toggleTodo` | text: the markdown file. Siblings `line` (from 1), `match` (the task's text) and `hash` (the file's hash as it was read: `{{ $data.hash }}` of a `parse: "checklist"` file source) | Ticks the open task on that line off, `[ ]` to `[x]`, and fetches the source. It writes the file, narrowly (below). | no |
 | `hide` | `true` | Hides the dashboard. | |
 
@@ -52,6 +52,18 @@ Every action also takes `hide` (a boolean) to override that default: `{"open": "
   "action": [ { "copy": "{{ .url }}" }, { "open": "{{ .url }}", "hide": false } ]
 }
 ```
+
+Give an action that is hard to undo a `confirm`, a text, and it asks first:
+
+```json
+{
+  "type": "text",
+  "text": "{{ .Names }}",
+  "action": { "run": ["docker", "restart", "{{ .Names }}"], "confirm": "Restart {{ .Names }}?" }
+}
+```
+
+The question opens as a popup, in place of an open one, with what will run under it: `run docker restart web`. (A command is cut after 12 lines, and its `env` is not listed.) `enter` or a click on Yes does exactly that, also when the row has changed or gone since; only `optimistic` works on the source's data as it is by then. `escape` drops it, and so does whatever closes a popup: another popup, a change of page, the dashboard hiding, a reload of the config. In a list of actions, those before the one with `confirm` run at once, and those after it wait for the answer too. A held key never answers. Use it for one action at a time: a second `confirm` further on in the list asks again. In a template, a `{"param": …}` that is `null` removes the `confirm`, as it does any key, and the action doesn't ask; a text around it (`"confirm": "Restart {{ $name }}?"`) always does.
 
 A `run` that toggles something and shows it at once (the privacy toggle of the `systemBar` preset works this way):
 
@@ -86,7 +98,7 @@ A key that is held down runs its action once. Only moving through the pages, `vi
 }
 ```
 
-Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).
+Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and questions, and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).
 
 """#,
         "agents": #"""
@@ -383,7 +395,7 @@ Color by threshold: `"color": {"steps": [[0, "good"], [70, "warn"], [90, "bad"]]
 
 Icons: Phosphor names (`vestal icons battery`), `"weight": "fill"` for solid.
 
-Actions (`vestal docs actions`): `{"open": "{{ .url }}"}`, `{"run": ["cmd", "arg"]}`, `{"copy": "…"}`, `{"refresh": "prs"}`, `{"view": "focus"}`, `{"popup": {…}}`, `{"media": "playPause"}`, `{"audio": "toggleMute"}`.
+Actions (`vestal docs actions`): `{"open": "{{ .url }}"}`, `{"run": ["cmd", "arg"]}`, `{"copy": "…"}`, `{"refresh": "prs"}`, `{"view": "focus"}`, `{"popup": {…}}`, `{"media": "playPause"}`, `{"audio": "toggleMute"}`. With `"confirm": "Restart {{ .Names }}?"` beside it, an action asks first.
 
 Common mistakes:
 
@@ -871,7 +883,7 @@ User: *"Make CPU, RAM and disk bars with their own warning levels and a note und
 
 ### Recipe `docker`: containers from a command, restarted by a click
 
-User: *"List my Docker containers; clicking one restarts it."*
+User: *"List my Docker containers; clicking one restarts it, but ask first."*
 
 ```json
 {
@@ -906,6 +918,7 @@ User: *"List my Docker containers; clicking one restarts it."*
             "width": "fill",
             "action": {
               "run": ["docker", "restart", "{{ .Names }}"],
+              "confirm": "Restart {{ .Names }}?",
               "timeout": "60s",
               "optimistic": "$data | map(if .ID == $item.ID then . + {State: \"restarting\", Status: \"Restarting\"} else . end)"
             },
@@ -926,7 +939,8 @@ User: *"List my Docker containers; clicking one restarts it."*
 
 - `docker ps --format json` prints one JSON object per line: `parse: "lines"` then `transform: "map(fromjson)"`. The source is `visible`: docker is only asked while the dashboard is shown.
 - The row's `run` action restarts the container without a shell. `optimistic` shows it as restarting at once (it replaces the source's data until the next fetch), and the source is fetched again when `docker restart` exits.
-- Tell the user: a click restarts a container (there is no confirmation); `docker` must be on the daemon's PATH.
+- `confirm` asks first, with the command under the question; `enter` or a click on Yes runs it, `escape` drops it.
+- Tell the user: a click on a container asks whether to restart it; `docker` must be on the daemon's PATH.
 - To only watch them, with state, CPU and memory, use the `containers` preset (`vestal docs presets`): `{"type": "containers"}`.
 
 ### Recipe `ai-usage`: Claude and Codex plan usage
@@ -1142,7 +1156,7 @@ Checks a config file (default: the one vestal loads; `-` reads stdin) after merg
 - `--json`: `{"file", "status", "counts": {"error", "warning", "info"}, "diagnostics": [...]}`. Each diagnostic has `severity`, `code`, `pointer`, `layer` (`user`, `platform.macos`, `platform.linux` or `defaults`), `message`, and where they apply `suggestion` (the best) and `suggestions` (up to 3), `expected` and `found`, `line` and `column`, `exprOffset`, and `platform` (for a finding only the other OS's block causes).
 - `--platform macos|linux`: check as that OS loads the file. The default, `all`, checks this OS and also the other OS's block.
 - `--commands`: list what the config can run, read and contact, wherever it is written: in a source, widget, view, key, template, preset or popup. Nothing is run, read or asked for it, text is given as written (holes are never evaluated), and no secret's value is shown. Exit 0. Three lists, each entry with where it is defined (`pointer`, `layer`) and what triggers it. A source runs `shown or hidden`, `while the dashboard is shown`, `when an action refreshes it` (no widget reads it, a `refresh` or `refreshAfter` names it), or only `when something reads it` (nothing in the config does now):
-  - Programs (`commands` in the JSON): `command` and `flake` sources, `command` secrets, `run` actions, what `systemHealth` runs for its hosts, and what the built-in sources start when something can show them: `claude` and `codex`, on Linux `wpctl` (`system`) and `playerctl` (`media`), on macOS `security` (Claude Code's login). With the environment keys it adds, the argv, and whether the program is on this machine's `PATH`.
+  - Programs (`commands` in the JSON): `command` and `flake` sources, `command` secrets, `run` actions, what `systemHealth` runs for its hosts, and what the built-in sources start when something can show them: `claude` and `codex`, on Linux `wpctl` (`system`), `playerctl` (`media`) and `notify-send` (`timer`, and `calendar` with `remind`), on macOS `security` (Claude Code's login) and `osascript` (the same notifications, where Vestal can't show notifications of its own). With the environment keys it adds, the argv, and whether the program is on this machine's `PATH`.
   - Files (`files`): what `file` and `calendar` sources, `file` secrets and pictures read, what a link opens, and the file `toggleTodo` changes.
   - Addresses (`addresses`): what `http`, `calendar`, `claude` and `flake` sources ask, and the addresses of pictures, of the `artmesh` background and of links. With the host (`null` when the config's own text does not settle it: a hole may hold it, or programs read the address differently, as with a `\` before the first `/`), the secrets and environment variables that are sent there (`secrets`, `env`), and the sources whose data the address can hold (`dataFrom`, printed as `can send data from source notes`).
 
@@ -2953,7 +2967,7 @@ programs.vestal.settings.widgets.meeting = { type = "nextMeeting"; warn = 10; };
 
 A pomodoro ring with the phase (`Focus`, `Break`, `Long break`), the round (`2 of 4`), a bar per round filling as it goes, the task and the keys. Space starts and pauses, `R` resets (when the phase is untouched, again: the whole cycle) and `N` skips to the next phase. These keys exist only while the widget is on the current view, and a widget key takes precedence over view and global `keys` (`vestal docs keys`), so a global `r` still works on every other page. The keys and the ring are clickable too.
 
-The state lives in the running vestal, in the built-in `timer` source (`vestal docs source/timer`): lengths, rounds and the task are that source's settings, and the state is not saved, so restarting vestal starts over. Nothing ticks while the dashboard is hidden: a running phase is an end time, the ring is computed from it when drawn, and a phase that ended meanwhile is settled when the dashboard is shown again; the next phase then waits, ready, unless the source has `autoStart`.
+The state lives in the running vestal, in the built-in `timer` source (`vestal docs source/timer`): lengths, rounds and the task are that source's settings. A round goes on while the dashboard is hidden and after vestal restarts, and a desktop notification says when a phase is over (`"notify": false` on the source turns that off); the next phase then waits, ready, unless the source has `autoStart`.
 
 Without `source` the preset brings a `timer` source with the usual 25m focus, 5m break and a 15m long break after 4 rounds; name your own to change them.
 
@@ -3660,6 +3674,7 @@ Events of the next `days` days, today being the first (read again at local midni
 |---|---|---|
 | `days` | `1` | Days to read, today being the first. |
 | `includePast` | `false` | `true` reads from the start of today instead of from now, so events that already ended are in the data. The `dayTimeline` preset shows them dimmed; the agenda, next-meeting and other widgets that look ahead filter on the end time and don't change. |
+| `remind` | none | A desktop notification this long (`"5m"`) before each event, also while the dashboard is hidden: `notify-send` (libnotify) on Linux, the system's own on macOS, which asks for permission the first time. Once per event and start time, also after a restart; a moved event reminds again, and all-day events never do. An event first seen later than that is announced at once, unless it has started. The events are those of the last refresh, after `transform`, so an event that a `transform` drops has no reminder; right after a start or a change of the config they may be the last saved ones. Only events within `days` are known: a time that reaches past midnight needs `"days": 2` or more. |
 | `calendars` | all | Only calendars with these names. |
 | `ics` | none | A list (or one) of `.ics` files, directories of them (such as vdirsyncer's), or `http(s)` URLs. When set, it is used on both OSes. A URL may carry `user:password@`; vestal strips it and sends it as a Basic `Authorization` header, and shows the password as `***` in messages. For Radicale, whose collection URL returns the whole calendar: `"ics": ["https://me:{{ $secrets.dav }}@dav.example.com/me/calendar-uuid/"]` (percent-encode `@`, `/`, `:` in the password). The source's `headers` are sent too. |
 | `thunderbird` | none | Thunderbird's own calendars, with no extra sync: `true` for the default profile (from `profiles.ini`, in `~/.thunderbird` on Linux or `~/Library/Thunderbird` on macOS) or a profile directory such as `"~/.thunderbird/abcd1234.default"`. vestal reads the profile's calendar databases (`calendar-data/cache.sqlite`, the offline cache of network calendars, and `local.sqlite`) from a private copy, never writing to Thunderbird's files, and skips disabled calendars. Only calendars with **Offline support** enabled (Thunderbird, Calendar properties) are cached, and the cache is as fresh as Thunderbird's last sync, so Thunderbird must have run recently. Recurrence and time zones work as for `ics`. Like `ics`, it replaces EventKit; with several set, events are combined. `calendars` filters by name. |
@@ -3687,8 +3702,9 @@ A pomodoro timer whose state lives in the running vestal. The data (the same on 
 | `rounds` | `4` | Focus rounds before the long break. |
 | `task` | none | A label for the `focusTimer` preset to show. |
 | `autoStart` | `false` | `true`: the next phase starts by itself when one ends, counted from the end of the last. Otherwise it waits, ready, for the start key. |
+| `notify` | `true` | A desktop notification when a phase ends, not when you skip it: through `notify-send` (libnotify) on Linux, the system's own on macOS, which asks for permission the first time. |
 
-`refresh` is `1s` and `when` is `visible`, so the source is read only while the dashboard is shown and something on screen uses it (and the moment it is shown); a hidden dashboard costs nothing, and a phase that ended meanwhile is settled when it is read. `cache` is `false`: the state is not saved, restarting vestal starts over. There is one timer per vestal process: every `timer` source shows the same state, with its own lengths. It is changed by the `timer` action (`vestal docs actions`): `start`, `pause`, `toggle`, `reset` and `skip`; the `focusTimer` preset binds them to space, `R` and `N`.
+`refresh` is `1s` and `when` is `visible`, so the source is read only while the dashboard is shown and something on screen uses it (and the moment it is shown). While it is hidden vestal only waits for the end of the running phase. The running vestal saves the timer (`state/timer.json` in its cache folder) and goes on with it after a restart, unless its last change, or the end of its phase, is a day old. A phase that ended more than 5 minutes ago, while the machine slept or vestal was not running, is not announced. There is one timer per vestal process: every `timer` source shows the same state, with its own lengths, and the one last shown or acted on says what happens at the end of a phase. It is changed by the `timer` action (`vestal docs actions`): `start`, `pause`, `toggle`, `reset` and `skip`; the `focusTimer` preset binds them to space, `R` and `N`.
 
 ### `system`
 
@@ -4151,7 +4167,7 @@ programs.vestal.starter = "agentops";
 
 | Key | Default | |
 |---|---|---|
-| `palette` | `tokyo-night` | A built-in palette or a key of `palettes`. |
+| `palette` | `tokyo-night` | A [built-in palette](#colors) (`tokyo-night`, `catppuccin`, `gruvbox`, `nord`) or a key of `palettes`. |
 | `background` | `aurora` | `aurora` (animated, over the blurred desktop), `blur` (the blurred desktop), `none` (the palette's `bg`), or a background of the library ([below](#backgrounds)) as a name or an object `{ "type": ..., ... }`. A UI that can't draw the aurora draws `blur`. |
 | `backgroundFPS` | `30` | Frames a second of the aurora or a library background, 1 to 60. |
 | `backgroundResolution` | per background | The share of the screen's pixels the aurora or a library background renders at, 0.1 to 1, scaled up to fit. The default is in the table below; the aurora's is `0.35` on Linux and `1` on macOS. |
@@ -4269,7 +4285,15 @@ The data-driven ones read a source through the render engine: `value`, `conditio
 
 ## Colors
 
-Prefer the semantic names; they follow the palette. `tokyo-night`, the only built-in palette:
+Four palettes are built in, all dark: `tokyo-night`, the default, `catppuccin` (its Mocha flavor), `gruvbox` and `nord`:
+
+```json
+{ "theme": { "palette": "nord" } }
+```
+
+The `aurora` background keeps its blue and violet. `"background": "none"` is the palette's `bg` alone.
+
+Prefer the semantic names; they follow the palette. `tokyo-night`:
 
 | Name | Kind | Value |
 |---|---|---|
@@ -4285,6 +4309,27 @@ Prefer the semantic names; they follow the palette. `tokyo-night`, the only buil
 | `scrim` | semantic | `#000000a6` (black 65%, behind popups) |
 | `blue`, `green`, `yellow`, `red` | hue | `#7aa1f7`, `#73cf8f`, `#e3c975`, `#f06b6b` |
 | `cyan`, `purple`, `teal`, `orange` | hue | `#7dcfff`, `#ba99f7`, `#73d6c2`, `#ff9e64` |
+
+The other three have the same `track` and `scrim`, and:
+
+| Name | `catppuccin` | `gruvbox` | `nord` |
+|---|---|---|---|
+| `text` | `#cdd6f4` | `#fbf1c7` | `#eceff4` |
+| `subtle` | `#bac2de` | `#d5c4a1` | `#b8c0ce` |
+| `dim` | `#9399b2` | `#a89984` | `#9aa3b2` |
+| `accent` | `#89b4fa` | `#83a598` | `#88c0d0` |
+| `good` | `#a6e3a1` | `#b8bb26` | `#a3be8c` |
+| `warn` | `#f9e2af` | `#fabd2f` | `#ebcb8b` |
+| `bad` | `#f38ba8` | `#fb4934` | `#d57d87` |
+| `bg` | `#1e1e2e` | `#282828` | `#2e3440` |
+| `blue` | `#89b4fa` | `#83a598` | `#81a1c1` |
+| `green` | `#a6e3a1` | `#b8bb26` | `#a3be8c` |
+| `yellow` | `#f9e2af` | `#fabd2f` | `#ebcb8b` |
+| `red` | `#f38ba8` | `#fb4934` | `#bf616a` |
+| `cyan` | `#89dceb` | `#8ec07c` | `#88c0d0` |
+| `purple` | `#cba6f7` | `#d3869b` | `#b48ead` |
+| `teal` | `#94e2d5` | `#689d6a` | `#8fbcbb` |
+| `orange` | `#fab387` | `#fe8019` | `#d08770` |
 
 Wherever a color goes (`color`, `background`, `trackColor`, `iconColor`, `fill`, style `color`, palette entries):
 
@@ -4313,6 +4358,8 @@ A palette entry may name another entry. A palette of your own:
   "views": { "main": { "children": ["clock", "hello"] } }
 }
 ```
+
+`extends` names a built-in palette (default `tokyo-night`) or another of yours. A palette of yours named `catppuccin`, `gruvbox` or `nord` wins over the built-in one, and may extend it: `"nord": {"extends": "nord", "colors": {…}}`. `vestal check-config` reports an `extends` that names no palette or goes in a circle; `tokyo-night` is used then.
 
 `color_mix(a; b; t)` and `alpha(a)` compute colors in expressions (`vestal docs functions`).
 

@@ -39,6 +39,7 @@ On Linux `nix flake check` also draws, in a headless sway with Mesa's software r
 - `backgrounds`: every `theme.background` draws, none is blank and no two are the same. The pictures are in the result.
 - `frames`: where every node of the starters and ten samples ends up at 1280x720 and 1920x1080, compared with `nix/tests/frames`. When a change moves something on purpose, copy the new frames over with the command at the top of the file.
 - `clicks`: a mouse click opens a link and a key opens another, on a running vestal; a held key acts once unless its action has `"repeat": true`; and a click counts in a view that is shrunk to fit, and when a patch replaces its node before the release. A view that a patch makes too tall must look the same as one that was so from the start. Then it prints how many times vestal calls `gtk_widget_measure` for the first layout and for one patch.
+- `steps`: 200 random steps from the models of the full example and the starters, 5 at a time: patches, whole snapshots, and patches that fail and are answered with a snapshot. Then every node's frame and every pixel must equal a fresh render of the last model. It says which step went wrong. `scripts/gtk-steps.mjs` runs it on a debug build and takes a seed for other steps. A change to how the GTK UI applies updates should pass with a few seeds.
 
 The two tools behind `clicks` are in `scripts/gtk-tools`; `nix build .#checks.x86_64-linux.clicks.tools` builds both. The keyboard is nixpkgs' `wtype`: `wtype -s 500 -P o -s 2000 -p o` holds `o` for 2 s (the first wait lets vestal see the new keyboard). For example, with `vestal daemon` shown in `scripts/sandbox.sh --display software --size 1280x720`:
 
@@ -51,7 +52,7 @@ On macOS every pull request is compared with its base. `scripts/compare-macos.sh
 
 ## Run it without touching your account
 
-`scripts/sandbox.sh COMMAND` runs a vestal binary of any version, or a script that calls one, with its own home, config, cache and runtime folders, without a display or D-Bus, and with stubs for `claude`, `codex`, `gh` and `playerctl`. The top of the script lists its options.
+`scripts/sandbox.sh COMMAND` runs a vestal binary of any version, or a script that calls one, with its own home, config, cache and runtime folders, without a display or D-Bus, and with stubs for `claude`, `codex`, `gh`, `playerctl` and `notify-send`. The top of the script lists its options.
 
 ```sh
 scripts/sandbox.sh .build/debug/vestal capabilities
@@ -119,7 +120,7 @@ These are committed. A test fails when one drifts from its source, so rerun the 
 Hidden subcommands (not in `vestal --help`) measure CPU use without showing a window. The last two are macOS-only.
 
 - `vestal bench-tick --data <dir> [--ticks <n>] [--config <path>] [--view <name>] [--at <time>]` prints the CPU time of the engine alone: a whole render, a tick (the next second), the diff into a patch, and the encoded model. Use it for changes to the expression engine or the render pass.
-- `vestal bench-render --config <path> --data <dir> [--seconds <n>] [--at <time>] [--size <w>x<h>] [--view <name>] [--poll <n>] [--other <dir>] [--realtime] [--verify]` runs what a shown dashboard does every second (render the tick, diff, apply the patch, lay out in a window that is never shown) and prints CPU time per step. Every `n` ticks it polls all sources, with the same data or, with `--other`, the other folder's and back. `--verify` instead checks, after each poll and at the end, that the frames and the picture are those of a fresh render, and exits 1 when they differ. `--steps` instead prints how long a whole model, a popup and a change of page take to be laid out.
+- `vestal bench-render --config <path> --data <dir> [--seconds <n>] [--at <time>] [--size <w>x<h>] [--view <name>] [--poll <n>] [--other <dir>] [--realtime] [--verify]` runs what a shown dashboard does every second (render the tick, diff, apply the patch, lay out in a window that is never shown) and prints CPU time per step. Every `n` ticks it polls all sources, with the same data or, with `--other`, the other folder's and back. `--verify` instead keeps the key help open, checks at every step that nodes that stay keep their views, and after each poll and at the end that the frames and the picture are those of a fresh render, and exits 1 when not. `--steps` instead prints how long a whole model, a popup and a change of page take to be laid out.
 - `vestal bench-background [name... | all | burst <name>] [--seconds <n>] [--fps <n>] [--size <w>x<h>] [--scale <x>]` draws backgrounds (default: all, aurora first) in the `MTKView` the dashboard uses and prints the process CPU percentage. `burst` prints the time of one draw instead.
 
 ### Baselines (Linux)

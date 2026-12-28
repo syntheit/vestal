@@ -28,10 +28,11 @@ import VestalCore
 //
 // `--verify` checks that each tick's model is the one a whole render gives
 // (what the tick replays is still true). Each tick also lengthens some texts
-// (sizes change deep in the tree) and recolors others and some icons. After
-// each poll and at the end, once the rows have moved, every node's frame and
-// the picture must be those of a fresh render: no view and no layout cache is
-// stale. It prints no times. Exit 1 when anything differs.
+// (sizes change deep in the tree) and recolors others and some icons, also in
+// the key help, which is open as a popup. A node that stays must keep its
+// view. After each poll and at the end, once the rows have moved, every node's
+// frame and the picture must be those of a fresh render: no view and no layout
+// cache is stale. It prints no times. Exit 1 when anything differs.
 //
 // `--steps` times what a person waits for instead of ticks: a whole model,
 // the key help opening as a popup, and the next page and back, from the change
@@ -111,9 +112,10 @@ public enum RenderBench {
             prepared = p
         }
         guard let session = prepared.session, var data = prepared.data else { return fail("no local session") }
-        if steps {
-            guard let help = try? prepare({ $0.press = ["?"] }).get().snapshot, help.popup != nil,
-                  let next = try? prepare({ $0.press = ["right"] }).get().snapshot, next.view != prepared.snapshot.view else {
+        let help = try? prepare({ $0.press = ["?"] }).get().snapshot
+        if steps || verify, help?.popup == nil { return fail("the key help did not open") }
+        if steps, let help {
+            guard let next = try? prepare({ $0.press = ["right"] }).get().snapshot, next.view != prepared.snapshot.view else {
                 return fail("--steps needs a view with a page to its right")
             }
             MainActor.assumeIsolated { timeSteps(prepared.snapshot, help: help, next: next, width: width, height: height) }
@@ -127,7 +129,18 @@ public enum RenderBench {
 
         return MainActor.assumeIsolated {
             let store = RenderStore { _ in }
-            var snapshot = prepared.snapshot
+            /// What `--verify` shows in place of the session's model.
+            func dressed(_ snapshot: RenderSnapshot, tick: Int?) -> RenderSnapshot {
+                guard verify else { return snapshot }
+                var snapshot = snapshot
+                snapshot.popup = help?.popup
+                if let tick {
+                    snapshot.root = reword(snapshot.root, tick: tick)
+                    if let node = snapshot.popup?.node { snapshot.popup?.node = reword(node, tick: tick) }
+                }
+                return snapshot
+            }
+            var snapshot = dressed(prepared.snapshot, tick: nil)
             store.apply(snapshot)
             let collector = verify ? FrameCollector() : nil
             let window = host(store, collector: collector, width: width, height: height)
@@ -149,26 +162,31 @@ public enum RenderBench {
                     if fresh.root != next.root || fresh.popup != next.popup {
                         failure = "the model at tick \(tick) differs from a whole render"
                     }
-                    next.root = Self.reword(next.root, tick: tick)
                 }
+                next = dressed(next, tick: tick)
+                let before = verify ? handles(store) : [:]
                 let (model, patch) = RenderEngine.patch(from: snapshot, to: next)
                 let t1 = cpuSeconds()
                 LayoutCounters.reset()
                 snapshot = model
                 if let patch {
-                    let applied = store.changesRows(patch)
-                        ? withAnimation(.easeInOut(duration: 0.3)) { store.apply(patch) } : store.apply(patch)
-                    if !applied {
+                    if !store.apply(patch) {
                         // As the app does: the whole model again.
                         resyncs += 1
                         var whole = session.render(data: data, now: moment)
                         whole.seq = model.seq + 1
-                        if verify, let tick { whole.root = Self.reword(whole.root, tick: tick) }
+                        whole = dressed(whole, tick: tick)
                         store.apply(whole)
                         snapshot = whole
                     }
                 }
                 let t2 = cpuSeconds()
+                if verify {
+                    let after = handles(store)
+                    if let id = before.first(where: { id, handle in after[id].map { $0 !== handle } ?? false })?.key {
+                        failure = "the view of \(id) was made again"
+                    }
+                }
                 Self.flush(window)
                 let t3 = cpuSeconds()
                 engine += t1 - t0; apply += t2 - t1; layout += t3 - t2
@@ -188,26 +206,31 @@ public enum RenderBench {
                 }
             }
             var comparisons = 0, frames = 0
-            /// What the patches left on screen against a fresh render.
-            @MainActor func compare(_ collector: FrameCollector, tick: Int) {
-                // The row animation takes 0.3 s.
-                idle(until: CACurrentMediaTime() + 0.4)
-                flush(window)
+            /// What the patches left on screen against a fresh render: how it differs.
+            @MainActor func compare(_ collector: FrameCollector, tick: Int) -> String? {
                 let freshStore = RenderStore { _ in }, freshCollector = FrameCollector()
                 freshStore.apply(snapshot)
                 let freshWindow = host(freshStore, collector: freshCollector, width: width, height: height)
                 let screen = CGRect(x: 0, y: 0, width: width, height: height)
-                let patched = collector.frames(of: store, window: screen)
                 let fresh = freshCollector.frames(of: freshStore, window: screen)
-                let differ = zip(patched, fresh).filter { $0 != $1 }
-                if patched.count != fresh.count || !differ.isEmpty {
-                    failure = "tick \(tick): \(patched.count) frames patched, \(fresh.count) fresh, \(differ.count) differ"
-                        + differ.prefix(10).map { "\n  \($0)\n  \($1)" }.joined()
-                } else if picture(window) != picture(freshWindow) {
-                    failure = "tick \(tick): the frames are the same, the picture is not"
-                }
                 comparisons += 1
                 frames = fresh.count
+                // The row animation takes 0.3 s, and longer on a busy machine.
+                let limit = CACurrentMediaTime() + 3
+                var pause = 0.4
+                while true {
+                    idle(until: CACurrentMediaTime() + pause)
+                    flush(window)
+                    let patched = collector.frames(of: store, window: screen)
+                    let same = patched == fresh
+                    if same, picture(window) == picture(freshWindow) { return nil }
+                    pause = 0.1
+                    guard CACurrentMediaTime() >= limit else { continue }
+                    if same { return "tick \(tick): the frames are the same, the picture is not" }
+                    let differ = zip(patched, fresh).filter { $0 != $1 }
+                    return "tick \(tick): \(patched.count) frames patched, \(fresh.count) fresh, \(differ.count) differ"
+                        + differ.prefix(10).map { "\n  \($0)\n  \($1)" }.joined()
+                }
             }
             let start = cpuSeconds(), wallStart = CACurrentMediaTime()
             for tick in 1...seconds {
@@ -222,7 +245,7 @@ public enum RenderBench {
                     evaluate(at: moment.addingTimeInterval(-0.5), changed: session.sourcesRead, tick: nil)
                 }
                 evaluate(at: moment, changed: [], tick: tick)
-                if let collector, polled || tick == seconds { compare(collector, tick: tick) }
+                if failure == nil, let collector, polled || tick == seconds { failure = compare(collector, tick: tick) }
                 if let failure {
                     print("verify: FAILED: \(failure)")
                     return 1
@@ -277,6 +300,14 @@ public enum RenderBench {
         for (change, ms) in zip(changes, times.map { $0.sorted() }) {
             print(change.name + String(format: ": %.1f ms (%.1f to %.1f)", ms[rounds / 2], ms[0], ms[rounds - 1]))
         }
+    }
+
+    /// The store's handles by node id, the first of each.
+    @MainActor
+    private static func handles(_ store: RenderStore) -> [String: NodeHandle] {
+        func all(_ handle: NodeHandle) -> [NodeHandle] { [handle] + handle.children.flatMap { all($0) } }
+        return Dictionary([store.root, store.popup?.handle].compactMap { $0 }.flatMap { all($0) }.map { ($0.node.id, $0) },
+                          uniquingKeysWith: { first, _ in first })
     }
 
     /// Runs the run loop, with its timers and animations, until `due`.

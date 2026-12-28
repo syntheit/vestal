@@ -40,7 +40,8 @@ final class RenderContext {
 }
 
 class NodeView {
-    private(set) var node: RenderNode
+    /// As it was built: after a patch its `children` have the new nodes, not this.
+    let node: RenderNode
     private(set) var widget: WidgetPtr!
     unowned let context: RenderContext
     weak var parent: NodeView?
@@ -150,10 +151,7 @@ class NodeView {
     /// caller owns the returned list.
     private func textAttributes(_ text: RenderNode.Text) -> OpaquePointer? {
         let attrs = pango_attr_list_new()
-        let desc = pango_font_description_new()
-        pango_font_description_set_family(desc, context.theme.family(role: text.font))
-        pango_font_description_set_absolute_size(desc, text.size * Double(PANGO_SCALE))
-        pango_font_description_set_weight(desc, PangoWeight(rawValue: .init(clamping: context.theme.weight(text.weight))))
+        let desc = context.theme.fontDescription(role: text.font, size: text.size, weight: text.weight)
         pango_attr_list_insert(attrs, pango_attr_font_desc_new(desc))
         pango_font_description_free(desc)
         let c = context.theme.color(text.color)
@@ -181,7 +179,6 @@ class NodeView {
         gtk_widget_insert_after(view.widget, widget, old.widget)
         gtk_widget_unparent(old.widget)
         children[index] = view
-        self.node.children[index] = node
     }
 
     // MARK: Hinting
@@ -193,21 +190,18 @@ class NodeView {
 
     func setHinting(_ on: Bool) {
         if on, hinted { return }
-        if let label, let used = gtk_widget_get_pango_context(label) {
-            if on {
-                let fresh = gtk_widget_create_pango_context(label)!
-                pango_cairo_context_set_font_options(used, pango_cairo_context_get_font_options(fresh))
-                g_object_unref(UnsafeMutableRawPointer(fresh))
-            } else {
-                unhint(used)
-            }
+        let drawn = label ?? widget
+        let used = gtk_widget_get_pango_context(drawn)!
+        if on {
+            let fresh = gtk_widget_create_pango_context(drawn)!
+            pango_cairo_context_set_font_options(used, pango_cairo_context_get_font_options(fresh))
+            g_object_unref(UnsafeMutableRawPointer(fresh))
+        } else {
+            unhint(used)
         }
-        if on != hinted, let iconLayout {
-            g_object_unref(UnsafeMutableRawPointer(iconLayout))
-            self.iconLayout = nil
-        }
+        if on != hinted { faceState?.dropFace() }
         // GTK doesn't draw a widget again that only moves.
-        if on != hinted { gtk_widget_queue_draw(label ?? widget) }
+        if on != hinted { gtk_widget_queue_draw(drawn) }
         hinted = on
         for child in children { child.setHinting(on) }
     }
@@ -678,14 +672,7 @@ class NodeView {
             fillRounded(snapshot, bounds, radius: node.radius, color: context.theme.color(background))
         }
         if let border = node.border, border.width > 0 {
-            var rounded = GskRoundedRect()
-            var rect = bounds.graphene
-            gsk_rounded_rect_init_from_rect(&rounded, &rect, Float(node.radius))
-            let w = Float(border.width)
-            let c = context.theme.color(border.color).gdk
-            var widths: [Float] = [w, w, w, w]
-            var colors: [GdkRGBA] = [c, c, c, c]
-            gtk_snapshot_append_border(snapshot, &rounded, &widths, &colors)
+            strokeRounded(snapshot, bounds, radius: node.radius, width: border.width, color: context.theme.color(border.color))
         }
     }
 
@@ -839,6 +826,16 @@ func fillRounded(_ snapshot: OpaquePointer, _ rect: Rect, radius: Double, color:
     } else {
         gtk_snapshot_append_color(snapshot, &c, &g)
     }
+}
+
+/// A border of `width` inside the edge of `rect`.
+func strokeRounded(_ snapshot: OpaquePointer, _ rect: Rect, radius: Double, width: Double, color: RGBA) {
+    var rounded = GskRoundedRect()
+    var g = rect.graphene
+    gsk_rounded_rect_init_from_rect(&rounded, &g, Float(radius))
+    var widths = [Float](repeating: Float(width), count: 4)
+    var colors = [GdkRGBA](repeating: color.gdk, count: 4)
+    gtk_snapshot_append_border(snapshot, &rounded, &widths, &colors)
 }
 
 /// `colors` spread left to right across `rect`, with rounded corners.

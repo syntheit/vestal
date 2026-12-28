@@ -114,6 +114,9 @@ public enum PressCommand {
         case .hide: return "hide the dashboard"
         case .selected(let id): return "select \(id)"
         case .changed:
+            if let asked = session.asked {
+                return "ask \(AnyJSON.string(asked.text).canonicalText()), and on enter \(asked.does.joined(separator: ", then "))"
+            }
             if let popup = session.popup {
                 let own = ["vestal.info": "open the info popup", "vestal.keys": "open the list of keys"]
                 return session.builtInPopup.flatMap { own[$0] } ?? "open a popup (width \(VestalFunctions.fmtWhole(popup.width)))" + (popupBefore ? ", replacing the open one" : "")

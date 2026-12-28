@@ -24,22 +24,16 @@ public struct RenderStageView: View {
 
     private func stage(_ size: CGSize) -> some View {
         StageLayout {
-            if let change = store.pageChange {
-                // The page leaving, while the new one comes in.
-                let motion = PageMotion.layer(arriving: false, slides: change.slides, direction: change.direction,
-                                              from: change.startOffset, progress: store.pageProgress, width: Double(size.width))
-                page(change.outgoing, motion, windowHeight: Double(size.height))
-                    .allowsHitTesting(false)
-                    .id(change.serial)
-                    .onAppear { store.runChange(change.serial) }
-                    .layoutValue(key: StageRoleKey.self, value: .root)
-            }
-            if let root = store.root {
+            // While the page changes, the one leaving, which keeps its views, under the new one.
+            ForEach([store.pageChange?.outgoing, store.root].compactMap { $0 }) { handle in
+                let arriving = handle === store.root
                 let motion = store.pageChange.map {
-                    PageMotion.layer(arriving: true, slides: $0.slides, direction: $0.direction,
-                                     progress: store.pageProgress, width: Double(size.width))
+                    PageMotion.layer(arriving: arriving, slides: $0.slides, direction: $0.direction,
+                                     from: arriving ? 0 : $0.startOffset, progress: store.pageProgress, width: Double(size.width))
                 } ?? (offset: store.dragOffset, opacity: 1)
-                page(root, motion, windowHeight: Double(size.height))
+                page(handle, motion, windowHeight: Double(size.height))
+                    .allowsHitTesting(arriving)
+                    .onAppear { store.runChange() }
                     .layoutValue(key: StageRoleKey.self, value: .root)
             }
             if let popup = store.popup {
@@ -70,7 +64,7 @@ public struct RenderStageView: View {
         // the original popup animation.
         .animation(.easeInOut(duration: 0.18), value: store.popup?.handle.id)
         .environment(\.renderStyle, store.style)
-        .environment(\.renderSend, store.send)
+        .environment(\.renderStore, store)
     }
 
     private func page(_ root: NodeHandle, _ motion: (offset: Double, opacity: Double), windowHeight: Double) -> some View {

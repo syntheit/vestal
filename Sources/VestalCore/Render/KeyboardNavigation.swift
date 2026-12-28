@@ -77,13 +77,14 @@ extension RenderSession {
         }
     }
 
-    /// An action as written, in a few words; of a list, its first.
-    private func describe(_ action: AnyJSON) -> String {
+    /// An action in a few words, its texts as `text` makes them (as written);
+    /// of a list, its first.
+    func describe(_ action: AnyJSON, _ text: (String) -> String = { $0 }) -> String {
         let members = (action.arrayValue?.first ?? action).objectValue ?? [:]
-        if let name = members["view"]?.stringValue { return "Show \(viewInfos.first { $0.name == name }?.title ?? name)" }
+        if let name = members["view"]?.stringValue.map(text) { return "Show \(viewInfos.first { $0.name == name }?.title ?? name)" }
         if members["popup"] != nil { return "Open a popup" }
         guard let verb = V04Checker.actionKeys.first(where: { members[$0] != nil }), let value = members[verb] else { return "" }
-        return ([verb] + (value.arrayValue ?? [value]).compactMap(\.stringValue)).joined(separator: " ")
+        return ([verb] + (value.arrayValue ?? [value]).compactMap(\.stringValue).map(text)).joined(separator: " ")
     }
 
     /// The `?` popup: as many columns as keep it on a 720-point screen.

@@ -178,7 +178,8 @@ extension RenderTheme {
     public static let linuxDim = 0.5
 
     /// The brightest (luma, 0...1) the GTK UI leaves its blurred capture under
-    /// the background: `text` keeps 8:1 and `dim` 3:1 on it. 1, no limit, with
+    /// the background: `tokyo-night`'s `text` keeps 8:1 and
+    /// `dim` 3:1 on it, the other palettes' `text` 5.9:1. 1, no limit, with
     /// `dim` set or a light palette.
     public var backdropCap: Double {
         func luma(_ name: String) -> Double {

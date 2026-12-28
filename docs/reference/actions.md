@@ -13,7 +13,7 @@ A widget's `action` runs when it is clicked, and when its `key` is pressed. Key 
 | `close` | `true` | Closes the popup. | no |
 | `media` | `playPause`, `next` or `previous`; `source` (default: the widget's source) | Controls the player of a `media` source: AppleScript on macOS, `playerctl` on Linux. | no |
 | `audio` | `toggleMute`, `volumeUp` or `volumeDown` | The default output, in steps of 5: CoreAudio on macOS, `wpctl` on Linux. | no |
-| `timer` | `start`, `pause`, `toggle`, `reset` or `skip`; `source` (default: the widget's) | Controls the process's pomodoro timer (the `timer` source), then fetches that source. `reset` puts the phase back to its full length, and when it already is, starts the whole cycle over; `skip` moves to the next phase, running if this one was. | no |
+| `timer` | `start`, `pause`, `toggle`, `reset` or `skip`; `source` (default: the widget's) | Controls the process's pomodoro timer (the `timer` source), then fetches that source. Without one, as in the global `keys`, the lengths and `notify` are those of the `timer` source last shown or acted on. `reset` puts the phase back to its full length, and when it already is, starts the whole cycle over; `skip` moves to the next phase, running if this one was. | no |
 | `toggleTodo` | text: the markdown file. Siblings `line` (from 1), `match` (the task's text) and `hash` (the file's hash as it was read: `{{ $data.hash }}` of a `parse: "checklist"` file source) | Ticks the open task on that line off, `[ ]` to `[x]`, and fetches the source. It writes the file, narrowly (below). | no |
 | `hide` | `true` | Hides the dashboard. | |
 
@@ -45,6 +45,18 @@ Every action also takes `hide` (a boolean) to override that default: `{"open": "
   "action": [ { "copy": "{{ .url }}" }, { "open": "{{ .url }}", "hide": false } ]
 }
 ```
+
+Give an action that is hard to undo a `confirm`, a text, and it asks first:
+
+```json
+{
+  "type": "text",
+  "text": "{{ .Names }}",
+  "action": { "run": ["docker", "restart", "{{ .Names }}"], "confirm": "Restart {{ .Names }}?" }
+}
+```
+
+The question opens as a popup, in place of an open one, with what will run under it: `run docker restart web`. (A command is cut after 12 lines, and its `env` is not listed.) `enter` or a click on Yes does exactly that, also when the row has changed or gone since; only `optimistic` works on the source's data as it is by then. `escape` drops it, and so does whatever closes a popup: another popup, a change of page, the dashboard hiding, a reload of the config. In a list of actions, those before the one with `confirm` run at once, and those after it wait for the answer too. A held key never answers. Use it for one action at a time: a second `confirm` further on in the list asks again. In a template, a `{"param": …}` that is `null` removes the `confirm`, as it does any key, and the action doesn't ask; a text around it (`"confirm": "Restart {{ $name }}?"`) always does.
 
 A `run` that toggles something and shows it at once (the privacy toggle of the `systemBar` preset works this way):
 
@@ -79,4 +91,4 @@ A key that is held down runs its action once. Only moving through the pages, `vi
 }
 ```
 
-Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).
+Nothing runs from `vestal render`, `vestal eval` or `vestal check-config`: `vestal render --press <key>` only opens popups and questions, and switches views. `vestal check-config --commands` lists the programs a config can run, `run` actions included, with what triggers each one, and the addresses its links open (`vestal docs cli`).

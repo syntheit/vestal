@@ -73,8 +73,8 @@ final class BackgroundArea {
         g_object_ref_sink(UnsafeMutableRawPointer(widget))
 
         let weakSelf: () -> BackgroundArea? = { [weak self] in self }
-        onWidgetSignal(widget, "realize") { weakSelf()?.realize() }
-        onWidgetSignal(widget, "unrealize") { weakSelf()?.unrealize() }
+        onSignal(widget, "realize") { weakSelf()?.realize() }
+        onSignal(widget, "unrealize") { weakSelf()?.unrealize() }
         let render: @convention(c) (UnsafeMutableRawPointer?, OpaquePointer?, gpointer?) -> gboolean = { _, _, data in
             Box<() -> BackgroundArea?>.from(data)()?.render()
             return 1

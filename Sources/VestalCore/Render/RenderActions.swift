@@ -147,7 +147,9 @@ extension RenderSession {
             return [shown ? .changed : .hide]
         }
         if ["reserved", "help"].contains(resolved.level), let name = resolved.action.objectValue?["popup"]?.stringValue {
-            openBuiltIn(name)
+            closePopup()
+            let (json, width) = name == "vestal.info" ? (Self.infoPopup(model), 360) : keysPopup()
+            openBuiltIn(name, json, width: width)
             return [.changed]
         }
         if resolved.level == "select", key != "enter" { return select(key == "down" ? 1 : -1) }
@@ -165,10 +167,8 @@ extension RenderSession {
                        isRepeat: isRepeat, data: data, now: now)
     }
 
-    /// Opens `vestal.info` or `vestal.keys`.
-    private func openBuiltIn(_ name: String) {
-        closePopup()
-        let (json, width) = name == "vestal.info" ? (Self.infoPopup(model), 360) : keysPopup()
+    /// Opens one of vestal's own popups.
+    private func openBuiltIn(_ name: String, _ json: String, width: Double) {
         guard case .success(let widget) = AnyJSON.parse(Data(json.utf8)) else { return }
         var expander = Expander(registry: .standard, raw: [:])
         let expanded = expander.widget(widget, path: "popup", depth: 0, chain: [])
@@ -207,8 +207,7 @@ extension RenderSession {
         """
             { "type": "stack", "gap": 16, "padding": 20, "width": "fill", "children": [
               { "type": "row", "align": "baseline", "width": "fill", "children": [
-                { "type": "text", "text": "\(title)", "style": { "size": 18, "weight": "semibold", "font": "mono", "tracking": 2 } },
-                { "type": "spacer" },
+                { "type": "text", "text": \(literal(title)), "width": "fill", "style": { "size": 18, "weight": "semibold", "font": "mono", "tracking": 2 } },
                 { "type": "text", "text": "esc", "background": "track", "radius": 4, "padding": [2, 6, 2, 6],
                   "style": { "size": 10, "weight": "medium", "color": "dim" } } ] },
               \(children) ] }
@@ -230,23 +229,47 @@ extension RenderSession {
         scope.dot = binding.dot
         scope.vars.merge(binding.variables) { _, new in new }
         scope.source = binding.source
-        let list: [AnyJSON]
-        switch binding.action {
-        case .array(let items): list = items
-        case .null: list = []
-        default: list = [binding.action]
-        }
-        var effects: [RenderActionEffect] = []
         data.resetReads()
-        for action in list {
-            guard case .object(let members) = action, !isRepeat || Self.repeats(members) else { continue }
-            effects += perform(members, pass: pass, scope: scope)
-        }
+        let effects = perform((binding.action.arrayValue ?? [binding.action]).compactMap(\.objectValue), isRepeat: isRepeat, pass: pass, scope: scope)
         actionReads = pass.sources.union(data.reads)
         return effects
     }
 
-    private func perform(_ members: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope) -> [RenderActionEffect] {
+    /// The actions up to one with a `confirm`, which holds itself and the rest.
+    private func perform(_ actions: [[String: AnyJSON]], isRepeat: Bool = false, pass: RenderPass, scope: RenderPass.Scope,
+                         live: RenderData? = nil) -> [RenderActionEffect] {
+        var effects: [RenderActionEffect] = []
+        for (index, members) in actions.enumerated() {
+            if members["confirm"] ?? .null != .null {
+                return isRepeat ? effects : effects + ask(Array(actions[index...]), pass: pass, scope: scope)
+            }
+            if !isRepeat || Self.repeats(members) { effects += perform(members, pass: pass, scope: scope, live: live) }
+        }
+        return effects
+    }
+
+    /// Opens the question of the first of `actions`, with what a yes does.
+    private func ask(_ actions: [[String: AnyJSON]], pass: RenderPass, scope: RenderPass.Scope) -> [RenderActionEffect] {
+        func text(_ template: String) -> String { pass.renderText(template, id: "action", field: "confirm", scope: scope) }
+        let question = text(actions[0]["confirm"]?.stringValue ?? "")
+        // A later one with a `confirm` asks for itself.
+        let does = (actions.prefix(1) + actions.dropFirst().prefix { $0["confirm"] == nil }).map { describe(.object($0), text) }
+        let lines = does.map {
+            #"{ "type": "text", "text": \#(Self.literal($0)), "lines": 12, "style": { "size": 12, "font": "mono", "color": "subtle" } }"#
+        }
+        openBuiltIn("vestal.confirm", Self.builtInPopup(question, """
+            { "type": "stack", "gap": 6, "width": "fill", "children": [\(lines.joined(separator: ", "))] },
+            { "type": "row", "id": "yes", "gap": 10, "alignSelf": "end", "background": "accent@0.2", "radius": 6, "padding": [6, 12, 6, 12],
+              "key": "enter", "action": { "vestal.confirm": true }, "children": [
+                { "type": "text", "text": "Yes", "style": { "weight": "semibold" } },
+                { "type": "text", "text": "enter", "style": { "size": 10, "weight": "medium", "color": "dim" } } ] }
+            """), width: 420)
+        asked = Question(text: question, does: does, actions: actions, pass: pass, scope: scope)
+        return [.changed]
+    }
+
+    /// `live`: the data now, when `pass` is the one of an answered question.
+    private func perform(_ members: [String: AnyJSON], pass: RenderPass, scope: RenderPass.Scope, live: RenderData?) -> [RenderActionEffect] {
         func text(_ value: AnyJSON?) -> String? {
             guard case .string(let t)? = value else { return nil }
             return pass.renderText(t, id: "action", field: "action", scope: scope)
@@ -258,6 +281,12 @@ extension RenderSession {
             // A popup that opens another may pass it a color with code.
             openPopup(expanded, width: TextStyle.size(members["width"]) ?? 520, code: code.union(popupCode))
             effects.append(.changed)
+        } else if members["vestal.confirm"] != nil, let asked {
+            closePopup()
+            var actions = asked.actions
+            actions[0]["confirm"] = nil
+            let done = perform(actions, pass: asked.pass, scope: asked.scope, live: pass.data)
+            return done.contains(.changed) ? done : [.changed] + done
         } else if members["close"] != nil {
             closePopup()
             effects.append(.changed)
@@ -280,6 +309,11 @@ extension RenderSession {
             }
             var optimistic: JQValue?
             if case .string(let expression)? = members["optimistic"] {
+                var scope = scope
+                if let data = scope.source.flatMap({ live?.data($0) }) {
+                    if scope.dot == scope.vars["data"] { scope.dot = data }
+                    scope.vars["data"] = data
+                }
                 optimistic = pass.eval(expression, id: "action", field: "optimistic", scope: scope)
             }
             effects.append(.run(argv: resolved, env: env,

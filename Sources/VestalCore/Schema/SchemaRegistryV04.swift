@@ -53,7 +53,7 @@ extension SchemaRegistry {
         SchemaKey("span", .integer(minimum: 1), default: .int(1), examples: [.int(2)], computed: true,
                   "Grid columns this child takes."),
         SchemaKey("action", .any, examples: [.object(["open": .string("{{ .url }}")])],
-                  "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held."),
+                  "An action or a list of actions, run on click and on key: run, open, copy, refresh, view, popup, close, media, audio, timer, toggleTodo, hide. \"repeat\": true runs it again while its key is held. \"confirm\": \"Restart it?\" asks first."),
         SchemaKey("key", .string, examples: [.string("g"), .string("auto")], computed: true,
                   "A key that runs action; auto takes the first free letter of keyHint."),
         SchemaKey("keyHint", .string, kind: .text, examples: [.string("{{ .name }}")],
@@ -561,7 +561,7 @@ extension SchemaRegistry {
             key("every", .duration, .string("5m"), "The least time between samples. Default: the source's refresh."),
         ]),
         SchemaShape("palette", "A user palette.", keys: [
-            key("extends", .string, default: .string("tokyo-night"), .string("tokyo-night"), "The palette it builds on."),
+            key("extends", .string, default: .string("tokyo-night"), .string("tokyo-night"), "The palette it builds on: a built-in one or another of yours. One named like a built-in may extend that."),
             key("colors", .map(.string), .object(["accent": .string("#ff9e64")]), "Colors added or overridden."),
         ]),
         SchemaShape("fonts", "A font family per role; null means the typeface's family, else the platform default.", keys: [

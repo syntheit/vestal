@@ -10,8 +10,7 @@ import VestalCore
 // current; this file draws the change and reports swipes back (`page`).
 
 /// A change of page in flight.
-struct PageChange: Equatable {
-    var serial: Int
+struct PageChange {
     /// The page that was on screen.
     var outgoing: NodeHandle
     /// +1: the new page is later (it comes in from the right); -1: earlier.
@@ -21,8 +20,6 @@ struct PageChange: Equatable {
     /// How far a swipe had already dragged the old page, in points.
     var startOffset: Double
     var duration: Double
-
-    static func == (a: PageChange, b: PageChange) -> Bool { a.serial == b.serial }
 }
 
 // MARK: - Dots
