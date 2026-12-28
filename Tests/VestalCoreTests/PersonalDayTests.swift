@@ -158,8 +158,10 @@ final class TimerStoreTests: XCTestCase {
 
     private let notes = Notes()
     /// Near the real time, which the store's own timer goes by.
-    private let t0 = Date()
+    private var t0 = Date()
     private let settings = TimerSettings(focus: 1500, shortBreak: 300, longBreak: 900, rounds: 2)
+
+    override func setUp() { t0 = Date() }
 
     private func file() throws -> String { try makeTemporaryDirectory().path + "/state/timer.json" }
 
@@ -200,6 +202,10 @@ final class TimerStoreTests: XCTestCase {
         silent.notify = false
         store.apply("start", settings: silent, at: t0 + 1510)
         XCTAssertEqual(text(store, silent, at: 1810), "focus idle")
+        // A key that names no source keeps the settings.
+        store.apply("start", settings: nil, at: t0 + 1820)
+        store.settle(at: t0 + 3320)
+        XCTAssertEqual(text(store, silent, at: 3320), "longBreak idle")
         XCTAssertEqual(notes.all, [])
     }
 
@@ -245,10 +251,19 @@ final class TimerStoreTests: XCTestCase {
         XCTAssertEqual(notes.all, ["Focus round 1 of 4 is over. The break is ready to start."])
     }
 
+    func testARestartedOneWaitsForTheEndToo() async throws {
+        let file = try file()
+        start(file).apply("start", settings: TimerSettings(focus: 0.3), at: Date())
+        let second = start(file)
+        await waitUntil("the notification") { !self.notes.all.isEmpty }
+        XCTAssertEqual(notes.all, ["Focus round 1 of 4 is over. The break is ready to start."])
+        withExtendedLifetime(second) {}
+    }
+
     /// As in a CLI process: no file, no timer, no notification.
     func testWithoutAResidentItIsOnlyInMemory() throws {
         let store = TimerStore()
-        store.apply("start", settings: TimerSettings(focus: 0.01), at: Date())
+        store.apply("start", settings: TimerSettings(focus: 0.01), at: t0)
         XCTAssertEqual(text(store, at: 60), "break idle")
         XCTAssertEqual(text(TimerStore(), at: 60), "focus idle")
     }
