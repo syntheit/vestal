@@ -63,7 +63,7 @@ Give an action that is hard to undo a `confirm`, a text, and it asks first:
 }
 ```
 
-The question opens as a popup, in place of an open one, with what will run under it: `run docker restart web`. `enter` or a click on Yes does exactly that, also when the row has changed or gone since; only `optimistic` works on the source's data as it is by then. `escape` drops it, and so does whatever closes a popup: another popup, a change of page, the dashboard hiding, a reload of the config. In a list of actions, those before the one with `confirm` run at once, and those after it wait for the answer too. A held key never answers. Use it for one action at a time: a second `confirm` further on in the list asks again.
+The question opens as a popup, in place of an open one, with what will run under it: `run docker restart web`. (A command is cut after 12 lines, and its `env` is not listed.) `enter` or a click on Yes does exactly that, also when the row has changed or gone since; only `optimistic` works on the source's data as it is by then. `escape` drops it, and so does whatever closes a popup: another popup, a change of page, the dashboard hiding, a reload of the config. In a list of actions, those before the one with `confirm` run at once, and those after it wait for the answer too. A held key never answers. Use it for one action at a time: a second `confirm` further on in the list asks again. In a template, a `{"param": …}` that is `null` removes the `confirm`, as it does any key, and the action doesn't ask; a text around it (`"confirm": "Restart {{ $name }}?"`) always does.
 
 A `run` that toggles something and shows it at once (the privacy toggle of the `systemBar` preset works this way):
 

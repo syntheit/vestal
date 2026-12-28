@@ -51,6 +51,14 @@ final class ConfirmTests: XCTestCase {
         }
     }
 
+    func testALongQuestionWrapsBesideEsc() throws {
+        let session = session(Self.restart)
+        let d = try data(#"[{"id": 1, "name": "acme-web-frontend-1"}]"#)
+        _ = session.render(data: d, now: now)
+        _ = session.invoke("main/list/@1", data: d, now: now)
+        XCTAssertEqual(session.render(data: d, now: now).popup?.node.node(withId: "popup/0/0/0")?.width, .fill)
+    }
+
     func testARowThatIsGoneStillRunsWhatWasAsked() throws {
         let session = session(#"{ "run": ["restart", "{{ .name }}"], "confirm": "Restart?" }"#)
         let before = try data(#"[{"id": 1, "name": "web"}]"#), after = try data("[]")
@@ -70,7 +78,7 @@ final class ConfirmTests: XCTestCase {
         XCTAssertEqual(session.invoke("main/list/@1", data: d, now: now), [.copy("a"), .changed])
         XCTAssertEqual(session.render(data: d, now: now).popup?.node.allTexts, ["B?", "esc", "run b", "open file:///web", "Yes", "enter"])
         XCTAssertEqual(session.key("enter", data: d, now: now),
-                       [.changed, try run(["b"]), .openRefused("file:///web"), .changed])
+                       [try run(["b"]), .openRefused("file:///web"), .changed])
         XCTAssertEqual(session.render(data: d, now: now).popup?.node.allTexts, ["R?", "esc", "refresh", "audio volumeUp", "Yes", "enter"])
         XCTAssertEqual(session.key("enter", data: d, now: now), [.changed, .refresh(["s"]), .audio("volumeUp", source: "s")])
         XCTAssertNil(session.render(data: d, now: now).popup)

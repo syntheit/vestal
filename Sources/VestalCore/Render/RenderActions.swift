@@ -207,8 +207,7 @@ extension RenderSession {
         """
             { "type": "stack", "gap": 16, "padding": 20, "width": "fill", "children": [
               { "type": "row", "align": "baseline", "width": "fill", "children": [
-                { "type": "text", "text": \(literal(title)), "style": { "size": 18, "weight": "semibold", "font": "mono", "tracking": 2 } },
-                { "type": "spacer" },
+                { "type": "text", "text": \(literal(title)), "width": "fill", "style": { "size": 18, "weight": "semibold", "font": "mono", "tracking": 2 } },
                 { "type": "text", "text": "esc", "background": "track", "radius": 4, "padding": [2, 6, 2, 6],
                   "style": { "size": 10, "weight": "medium", "color": "dim" } } ] },
               \(children) ] }
@@ -256,7 +255,7 @@ extension RenderSession {
         // A later one with a `confirm` asks for itself.
         let does = (actions.prefix(1) + actions.dropFirst().prefix { $0["confirm"] == nil }).map { describe(.object($0), text) }
         let lines = does.map {
-            #"{ "type": "text", "text": \#(Self.literal($0)), "lines": 6, "style": { "size": 12, "font": "mono", "color": "subtle" } }"#
+            #"{ "type": "text", "text": \#(Self.literal($0)), "lines": 12, "style": { "size": 12, "font": "mono", "color": "subtle" } }"#
         }
         openBuiltIn("vestal.confirm", Self.builtInPopup(question, """
             { "type": "stack", "gap": 6, "width": "fill", "children": [\(lines.joined(separator: ", "))] },
@@ -286,7 +285,8 @@ extension RenderSession {
             closePopup()
             var actions = asked.actions
             actions[0]["confirm"] = nil
-            return [.changed] + perform(actions, pass: asked.pass, scope: asked.scope, live: pass.data)
+            let done = perform(actions, pass: asked.pass, scope: asked.scope, live: pass.data)
+            return done.contains(.changed) ? done : [.changed] + done
         } else if members["close"] != nil {
             closePopup()
             effects.append(.changed)
