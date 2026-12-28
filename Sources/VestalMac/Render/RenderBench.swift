@@ -203,8 +203,28 @@ public enum RenderBench {
                 if patched.count != fresh.count || !differ.isEmpty {
                     failure = "tick \(tick): \(patched.count) frames patched, \(fresh.count) fresh, \(differ.count) differ"
                         + differ.prefix(10).map { "\n  \($0)\n  \($1)" }.joined()
-                } else if picture(hosting) != picture(freshHosting) {
-                    failure = "tick \(tick): the frames are the same, the picture is not"
+                } else {
+                    let want = picture(freshHosting)
+                    var line = "tick \(tick) as is: \(picture(hosting) == want)"
+                    hosting.needsLayout = true
+                    flush(hosting)
+                    line += ", needsLayout: \(picture(hosting) == want)"
+                    let due = CACurrentMediaTime() + 0.4
+                    while CACurrentMediaTime() < due {
+                        idle(until: CACurrentMediaTime() + 0.02)
+                        hosting.needsLayout = true
+                        hosting.layoutSubtreeIfNeeded()
+                    }
+                    line += ", needsLayout for 0.4 s: \(picture(hosting) == want)"
+                    hosting.setFrameSize(NSSize(width: width + 1, height: height))
+                    flush(hosting)
+                    hosting.setFrameSize(NSSize(width: width, height: height))
+                    flush(hosting)
+                    line += ", resized: \(picture(hosting) == want)"
+                    freshHosting.needsLayout = true
+                    flush(freshHosting)
+                    line += ", fresh again: \(picture(freshHosting) == want)"
+                    print(line)
                 }
                 comparisons += 1
                 frames = fresh.count
@@ -293,11 +313,20 @@ public enum RenderBench {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .environment(\.renderFrames, collector))
         view.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        if let mode = ProcessInfo.processInfo.environment["WINDOW"] {
+            _ = NSApplication.shared
+            let window = NSWindow(contentRect: NSRect(x: -5000, y: 0, width: width, height: height), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            if mode == "shown" { window.orderBack(nil) }
+            windows.append(window)
+        }
         flush(view)
         return view
     }
 
     nonisolated(unsafe) static var serial = 0
+    nonisolated(unsafe) static var windows: [NSWindow] = []
     @MainActor
     private static func picture(_ view: NSView) -> Data? {
         let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!

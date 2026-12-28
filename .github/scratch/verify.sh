@@ -13,7 +13,7 @@ for name in dashboard-default dashboard-full starter-homelab starter-focus; do
   done
   echo null > "$other/media.json"
   echo "== $1 $name"
-  scripts/sandbox.sh env PICTURES="$pictures" "$PWD/dist/Vestal.app/Contents/MacOS/vestal" bench-render --poll 5 --other "$other" --verify \
+  scripts/sandbox.sh env PICTURES="$pictures" ${WINDOW:+WINDOW=$WINDOW} "$PWD/dist/Vestal.app/Contents/MacOS/vestal" bench-render --poll 5 --other "$other" --verify \
     --config "$sample/config.json" --data "$sample/data" --at "$(jq -r .at "$sample/sample.json")" --size "$(jq -r '.size | join("x")' "$sample/sample.json")" || failed=$((failed + 1))
 done
 echo "== $1: $failed of 4 failed"
