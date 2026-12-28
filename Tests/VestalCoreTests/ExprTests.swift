@@ -482,20 +482,36 @@ final class ExprTests: XCTestCase {
         XCTAssertEqual(error("[recurse(if . < 1e9 then . + 1 else empty end)] | length", 0)?.kind, .limit)
     }
 
-    func testRecursionOnASmallStackFailsCleanly() {
-        // Background threads can have 512 KiB stacks; running out of stack
-        // must be an error, not a crash.
+    /// Evaluates on a thread with the 512 KiB stack of macOS's background
+    /// threads. Running out of stack must be an error, not a crash.
+    private func onASmallStack(_ expression: String) throws -> Result<[JQValue], Error> {
+        // The builtins compile once, at the first use. A debug build needs
+        // more than 512 KiB for that.
+        _ = try one("1")
         var result: Result<[JQValue], Error>?
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
-            result = Result { try JQExpression("def f: if . > 0 then . - 1 | f else . end; 1000000 | f").run(input: .null) }
+            result = Result { try JQExpression(expression).run(input: .null) }
             done.signal()
         }
         thread.stackSize = 512 * 1024
         thread.start()
         done.wait()
-        guard case .failure(let error)? = result else { return XCTFail("expected a failure, got \(String(describing: result))") }
+        return try XCTUnwrap(result)
+    }
+
+    func testRecursionOnASmallStackFailsCleanly() throws {
+        guard case .failure(let error) = try onASmallStack("def f: if . > 0 then . - 1 | f else . end; 1000000 | f") else { return XCTFail("expected a failure") }
         XCTAssertEqual((error as? JQError)?.kind, .limit)
+    }
+
+    func testNestingOnASmallStackDoesNotCrash() throws {
+        for (open, close) in [("(", ")"), ("[", "]"), ("{a: (", ")}"), ("if ", " then 1 else 2 end")] {
+            let n = 250  // the parser allows 256
+            if case .failure(let error) = try onASmallStack(String(repeating: open, count: n) + "1" + String(repeating: close, count: n)) {
+                XCTAssertNotNil(error as? JQError, "\(error)")
+            }
+        }
     }
 
     func testModerateRecursionWorks() throws {

@@ -82,6 +82,7 @@ struct JQParser {
     var i = 0
     var nesting = 0
     static let maxNesting = 256
+    let stack = JQStackGuard()
 
     init(source: [Unicode.Scalar], tokens: [JQToken]) {
         self.src = source
@@ -201,8 +202,8 @@ struct JQParser {
     mutating func parseBinary(_ minPrec: Int) throws -> JQAST {
         nesting += 1
         defer { nesting -= 1 }
-        if nesting > JQParser.maxNesting {
-            throw error("expression nested too deeply (more than \(JQParser.maxNesting) levels)")
+        if nesting > JQParser.maxNesting || stack.exhausted() {
+            throw error("expression nested too deeply (more than \(nesting - 1) levels)")
         }
         var lhs = try parseUnary()
         while case let (op, prec, assoc)? = binaryOp(peek), prec >= minPrec {
