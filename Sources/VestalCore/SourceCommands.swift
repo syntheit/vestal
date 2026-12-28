@@ -151,41 +151,9 @@ public enum SourceCommands {
 
     // MARK: Helpers
 
-    /// "no source named "x"; did you mean "y"?" (Damerau-Levenshtein at
-    /// most 2 or a shared prefix, best 3).
+    /// "no source named "x"; did you mean "y"?"
     static func unknownSource(_ name: String, among names: [String]) -> CLIError {
-        CLIError("no source named \"\(name)\"", suggestions: suggestions(name, among: names))
-    }
-
-    static func suggestions(_ name: String, among names: [String]) -> [String] {
-        let lower = name.lowercased()
-        let scored = names.compactMap { candidate -> (String, Int)? in
-            let distance = editDistance(lower, candidate.lowercased())
-            let prefix = lower.count >= 3 && (candidate.lowercased().hasPrefix(lower) || lower.hasPrefix(candidate.lowercased()))
-            guard distance <= 2 || prefix else { return nil }
-            return (candidate, prefix ? min(distance, 2) : distance)
-        }
-        return scored.sorted { ($0.1, $0.0) < ($1.1, $1.0) }.prefix(3).map(\.0)
-    }
-
-    /// Damerau-Levenshtein (optimal string alignment) distance.
-    static func editDistance(_ a: String, _ b: String) -> Int {
-        let a = Array(a), b = Array(b)
-        guard !a.isEmpty else { return b.count }
-        guard !b.isEmpty else { return a.count }
-        var d = [[Int]](repeating: [Int](repeating: 0, count: b.count + 1), count: a.count + 1)
-        for i in 0...a.count { d[i][0] = i }
-        for j in 0...b.count { d[0][j] = j }
-        for i in 1...a.count {
-            for j in 1...b.count {
-                let cost = a[i - 1] == b[j - 1] ? 0 : 1
-                d[i][j] = min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost)
-                if i > 1, j > 1, a[i - 1] == b[j - 2], a[i - 2] == b[j - 1] {
-                    d[i][j] = min(d[i][j], d[i - 2][j - 2] + 1)
-                }
-            }
-        }
-        return d[a.count][b.count]
+        CLIError("no source named \"\(name)\"", suggestions: DidYouMean.suggestions(for: name, among: names))
     }
 
     /// The config at `path` (`-`: stdin), or the one vestal loads. Fails, with
