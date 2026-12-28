@@ -8,7 +8,7 @@ import Foundation
 // ▮▮▮▯▯.
 
 public enum RenderText {
-    public static func tree(_ snapshot: RenderSnapshot) -> String {
+    public static func tree(_ snapshot: RenderSnapshot, hidden: [HiddenWidget] = []) -> String {
         var out = ""
         func line(_ node: RenderNode, _ depth: Int) {
             out += String(repeating: "  ", count: depth) + describe(node) + "\n"
@@ -19,12 +19,20 @@ public enum RenderText {
             out += "popup width=\(number(popup.width))\n"
             line(popup.node, 1)
         }
+        return out + problems(snapshot, hidden: hidden)
+    }
+
+    /// What isn't drawn for lack of data, then the diagnostics.
+    static func problems(_ snapshot: RenderSnapshot, hidden: [HiddenWidget]) -> String {
+        var out = hidden.map { "hidden: \($0.id), \($0.why)\n" }.joined()
         out += "diagnostics: \(snapshot.diagnostics.count)\n"
-        for d in snapshot.diagnostics {
-            out += "  \(d.severity) \(d.code)" + (d.id.map { " [\($0)]" } ?? "") + (d.field.map { " \($0)" } ?? "")
-                + ": \(d.message)\n"
-        }
+        for d in snapshot.diagnostics { out += line(d) }
         return out
+    }
+
+    static func line(_ d: RenderDiagnostic) -> String {
+        "  \(d.severity) \(d.code)" + (d.id.map { " [\($0)]" } ?? "") + (d.field.map { " \($0)" } ?? "")
+            + ": \(d.message)\n"
     }
 
     static func describe(_ node: RenderNode) -> String {

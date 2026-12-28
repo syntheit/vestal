@@ -256,8 +256,10 @@ public final class Resident {
         await rendered(view: view, at: now, press: press)?.snapshot
     }
 
-    /// The same, with the sources it read that have no data.
-    private func rendered(view: String?, at now: Date, press: [String]) async -> (snapshot: RenderSnapshot, missing: [String])? {
+    /// The same, with the sources it read that have no data and the widgets
+    /// that hides.
+    private func rendered(view: String?, at now: Date, press: [String]) async
+        -> (snapshot: RenderSnapshot, missing: [String], hidden: [HiddenWidget])? {
         let model = RenderConfigModel(loaded: loaded)
         if let view, model.views[view] == nil { return nil }
         let inputs = RenderSources.inputs(runtime: runtime, names: model.sourceNames, definitions: model.sources)
@@ -268,7 +270,7 @@ public final class Resident {
             session.notices = notices
             let (snapshot, reads) = session.render(data: data, now: now, pressing: press,
                                                    readers: TreeReaders(model: model, actions: !press.isEmpty))
-            return (snapshot, data.missing(reads))
+            return (snapshot, data.missing(reads), session.hidden)
         }.value
     }
 
@@ -280,8 +282,9 @@ public final class Resident {
         let now = request.at.map { Date(timeIntervalSince1970: $0) } ?? Date()
         Task {
             let rendered = await rendered(view: request.view, at: now, press: request.press ?? [])
-            let json = rendered.flatMap { try? RenderJSON.encoder.encode($0.snapshot) }.flatMap(AnyJSON.decode)
-            reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json, missing: rendered?.missing))
+            let json = rendered.flatMap { RenderJSON.tree($0.snapshot) }
+            reply(IPCResponse(ok: json != nil, error: json == nil ? "render failed" : nil, data: json,
+                              missing: rendered?.missing, hidden: rendered?.hidden))
         }
     }
 

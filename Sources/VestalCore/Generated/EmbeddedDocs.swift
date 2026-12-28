@@ -311,7 +311,7 @@ diagnostics: 0
 - `--view <name>` renders another view; `--press <key>` presses keys first (switch views, open popups; nothing is run).
 - `--data <dir>` renders from fixture files (`<dir>/<source>.json`) instead of live data, to test states you can't produce: a CPU at 95%, an empty list, a failed source (`<dir>/<source>.error`). `--at <time>` freezes the clock.
 - Anything but `diagnostics: 0` is a problem: an expression that failed at runtime, an unknown icon or color. `--strict` exits 3 on any.
-- A line on stderr such as `vestal: prs: not loaded (draft: pass --allow-commands)` names a source that had no data: its widgets are missing from the outline, which `diagnostics: 0` doesn't tell.
+- A line such as `hidden: main/reviews, source prs: not loaded (draft: pass --allow-commands)`, before the diagnostics, names a widget left out because its source has no data. It is not a diagnostic, so look for these lines too.
 
 To see what a key does, without running anything: `vestal press <key> --dry-run --config /tmp/vestal-draft.json` prints its binding (widget, view or global) and each effect (`run [argv]`, `open <url>`, `show view …`). `vestal press <key>` sends it to the running dashboard for real.
 
@@ -331,7 +331,7 @@ resolved
 …
 ```
 
-It shows the template chain, the source and its `$meta` (did the fetch work?), each `vars` value, the `when` result, and the fields as written and as resolved. A widget whose source never loaded is hidden, not an error.
+It shows the template chain, the source and its `$meta` (did the fetch work?), each `vars` value, the `when` result, and the fields as written and as resolved, for a widget anywhere in the view or a node id from `render`. `stopped at` says why it isn't drawn: no data, its `when`, the hidden widget it is in, or that it is only in another view. A widget whose source never loaded is hidden, not an error.
 
 ### Step 7: look at it
 
@@ -392,7 +392,7 @@ Common mistakes:
 | `unknown function 'rates'` | A path in a new field needs a leading dot: `.rates.EUR`. |
 | Text shows `\(` or a JSON parse error | Use `{{ }}` in text fields, not jq's `"\(…)"`. |
 | `fmt_time(…; .tz)` is wrong or fails | Arguments see the piped input; use `$item.tz`, or `.tz as $z \| now \| fmt_time("HH:mm"; $z)`. |
-| The widget never appears | `vestal explain <key>`: usually its source has no data (a draft `command` source needs `--allow-commands`), or `when` is false, or its key isn't in the view's `children`. |
+| The widget never appears | A `hidden:` line of `vestal render`, or `stopped at` in `vestal explain <key>`: usually its source has no data (a draft `command` source needs `--allow-commands`), or `when` is false, or its key isn't in the view's `children`. |
 | Every default widget vanished | You wrote `views.main.children` without them: lists replace. |
 | Rows cut off at the bottom, or everything smaller than usual (Linux) | The view is taller than the screen, and vestal doesn't scroll. Lower `limit`; `screenshot --frames` shows `clipped`. |
 | `optimistic` uses `\|=` | Not in the subset: return new data, `. + {exists: (.exists \| not)}`. |
@@ -1166,13 +1166,13 @@ Evaluates a jq expression exactly as a widget would: the vestal functions, the c
 
 `vestal render [--format tree|json|text] [--json] [--view <name>] [--config <path>|-] [--cached|--fetch|--data <dir>] [--at <time>] [--press <key>]... [--strict] [--allow-commands] [--no-network] [--timeout <duration>] [--record <dir>]`
 
-Builds the render model and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. It ends with `diagnostics: N`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
+Builds the render model and prints it. `tree` (the default): an indented outline with node ids, the texts as shown and the style fields; the cheapest way to see what is on screen. `json` (or `--json`): the snapshot message (`vestal docs render-model`). `text`: a rough picture. `--press` presses keys first, in order: opening popups and switching views, never running commands. `tree` ends with a line for each widget left out because its source has no data (`hidden: main/news, source hn: no data yet`), then `diagnostics: N` and the diagnostics; `text` has both on stderr, and `json` has `hidden`, a list of `{"id", "source", "reason"}`, besides the snapshot's own `diagnostics`. A widget hidden by its `when` is not listed, and `hidden` ones don't count for `--strict`. `--strict` exits 3 when there are diagnostics or config errors; an unknown view exits 4.
 
 `--record <dir>` also keeps the data as fixtures for `--data`. It fetches every source the render reads, in this process, and writes them as they were before `transform`, with each failed fetch's error and the recorded histories. `<dir>` must not exist yet; only you can open it (0700, files 0600). The values of the config's `secrets` are replaced by `<secret>`, but the files hold your real data: read them before you share them. It ends with the `--data` and `--at` that render the same again; a history's samples come back evenly spaced.
 
 `vestal explain <node id or widget key> [--view <name>] [--press <key>]... [--json] [--config <path>] [--cached|--fetch|--data <dir>] [--at <time>]`
 
-Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics. A node id inside a widget (a list row) adds that node and its scope. An unknown view exits 4.
+Everything about one widget, for "why is it missing or wrong": its template chain, source (name and `$meta`), `input`, each `vars` value, the `when` result, the widget as written (expanded) and as rendered, what it depends on (sources, `now`), its key and action, and its diagnostics, all as in the render. The widget may be anywhere in the view; when it is drawn several times (in a list's rows), this is the first and `places` says how many. For one that isn't drawn, `stopped at` says why: no data, its `when`, the hidden widget it is in, or the views that do have it. A node id (a list row, or one from `render`) explains that node and the innermost widget around it. An unknown view exits 4.
 
 ## Keys
 
@@ -3115,7 +3115,7 @@ Any vestal instance serves subscribers, including one without a window (`vestal 
 
 - The instance's unix socket: `$XDG_RUNTIME_DIR/vestal.sock` on Linux (else `/run/user/<uid>/vestal.sock`, else `vestal-<uid>.sock` in the temporary directory); `vestal-<uid>.sock` in the per-user temporary directory on macOS. The instance logs the path when it starts.
 - Only the owner's processes get in: the socket is `0600` and both ends check the peer's uid.
-- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. Keys the instance doesn't know are ignored. A known one of the wrong type is refused with an error: `"at": "2020"`, or a `protocol` that is not a list. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none.
+- A request is one line. A line starting with `{` is JSON, `{"cmd": "<name>", …}`; bare words (`toggle`, `status`, …) still work. Keys the instance doesn't know are ignored. A known one of the wrong type is refused with an error: `"at": "2020"`, or a `protocol` that is not a list. One-shot requests (`toggle`, `show`, `hide`, `reload`, `status`, `quit`, `sources`, `fetch`, `render`, `eval`, `press`, `screenshot`) get one reply line and the connection closes. `render` and `eval` answer from the data the instance has and fetch nothing; `missing` in the reply names the sources they read that have none, and for `render` `hidden` lists the widgets left out for that (`id`, `source`).
 
 ## Subscribing
 

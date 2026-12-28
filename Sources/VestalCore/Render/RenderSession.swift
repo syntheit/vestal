@@ -107,6 +107,10 @@ public final class RenderSession {
         Dictionary(widgetKeys.map { ($1, $0) }, uniquingKeysWith: min)
     }
     public private(set) var actions: [String: RenderActionBinding] = [:]
+    /// For `vestal explain`: what the next renders do with one widget.
+    var tracer: WidgetTracer?
+    /// The widgets the last render left out for lack of data, in tree order.
+    public var hidden: [HiddenWidget] { rendered.flatMap(\.hidden) }
     /// What the action of the last key or click read.
     var actionReads: Set<String> = []
 
@@ -230,6 +234,7 @@ public final class RenderSession {
         refreshEnabled(data: data, now: now, changed: changed, tick: tick)
         let pass = RenderPass(model: model, data: data, now: now, view: view, timeZone: timeZone, locale: locale, os: os)
         pass.boundKeys = boundKeys
+        pass.tracer = tracer
         let spec = model.views[view] ?? ViewSpec(name: view, json: [:], density: model.density)
         let active = isActive(view)
         let full = changed == nil || renderedView != view || children.count != spec.children.count

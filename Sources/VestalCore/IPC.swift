@@ -329,10 +329,12 @@ public struct IPCResponse: Codable, Equatable, Sendable {
     public var fetchedAt: Date?
     /// For `render` and `eval`: the sources they read that have no data.
     public var missing: [String]?
+    /// For `render`: the widgets not drawn because their source has no data.
+    public var hidden: [HiddenWidget]?
 
     public init(ok: Bool, error: String? = nil, status: IPCStatus? = nil, message: String? = nil,
                 code: String? = nil, sources: [IPCSourceInfo]? = nil, data: AnyJSON? = nil,
-                fetchedAt: Date? = nil, missing: [String]? = nil) {
+                fetchedAt: Date? = nil, missing: [String]? = nil, hidden: [HiddenWidget]? = nil) {
         self.ok = ok
         self.error = error
         self.status = status
@@ -342,6 +344,7 @@ public struct IPCResponse: Codable, Equatable, Sendable {
         self.data = data
         self.fetchedAt = fetchedAt
         self.missing = missing
+        self.hidden = hidden
     }
 
     /// `{"ok":true}`
