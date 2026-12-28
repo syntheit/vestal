@@ -4,13 +4,11 @@ import Foundation
 //
 // A pomodoro timer for the `timer` source type and the `timer` action. Its
 // state (phase, round, running or paused, when the phase ends) lives in the
-// resident process, in `TimerStore.shared`, and is not saved: restarting
-// vestal starts over. Nothing ticks by itself. A running phase is a time
-// (`endsAt`), and everything else is computed from it when asked: a fetch
-// of the source, a key press, the dashboard's own clock. While the
-// dashboard is hidden the source is not fetched and the UI is not redrawn,
-// so a running timer costs nothing; a phase that ended meanwhile is settled
-// the next time the state is read.
+// resident process, in `TimerStore.shared`, which saves it for the next one.
+// Nothing ticks. A running phase is a time (`endsAt`), and everything else is
+// computed from it when asked: a fetch of the source, a key press, the
+// dashboard's own clock, and the one timer the resident sets for `endsAt`,
+// to say that the phase is over.
 //
 // The shape of the data is the same on macOS and Linux:
 //   {state, phase, round, rounds, length, remaining, endsAt, completed,
@@ -23,7 +21,7 @@ import Foundation
 // `completed` the focus phases finished since the timer was started.
 
 /// The source's settings.
-public struct TimerSettings: Equatable, Sendable {
+public struct TimerSettings: Codable, Equatable, Sendable {
     public static let defaultFocus = "25m"
     public static let defaultShortBreak = "5m"
     public static let defaultLongBreak = "15m"
@@ -35,15 +33,17 @@ public struct TimerSettings: Equatable, Sendable {
     public var rounds: Int
     public var task: String?
     public var autoStart: Bool
+    public var notify: Bool
 
     public init(focus: TimeInterval = 1500, shortBreak: TimeInterval = 300, longBreak: TimeInterval = 900,
-                rounds: Int = 4, task: String? = nil, autoStart: Bool = false) {
+                rounds: Int = 4, task: String? = nil, autoStart: Bool = false, notify: Bool = true) {
         self.focus = focus
         self.shortBreak = shortBreak
         self.longBreak = longBreak
         self.rounds = max(1, rounds)
         self.task = task
         self.autoStart = autoStart
+        self.notify = notify
     }
 
     public init(_ source: SourceConfig) {
@@ -55,7 +55,8 @@ public struct TimerSettings: Equatable, Sendable {
                   longBreak: seconds(source.longBreak, Self.defaultLongBreak),
                   rounds: source.rounds ?? Self.defaultRounds,
                   task: source.task.flatMap { $0.isEmpty ? nil : $0 },
-                  autoStart: source.autoStart ?? false)
+                  autoStart: source.autoStart ?? false,
+                  notify: source.notify ?? true)
     }
 
     func length(of phase: TimerState.Phase) -> TimeInterval {
@@ -69,9 +70,9 @@ public struct TimerSettings: Equatable, Sendable {
 
 /// The timer's state and its transitions, pure functions of the state, the
 /// settings and a time.
-public struct TimerState: Equatable, Sendable {
-    public enum Phase: String, Sendable { case focus, shortBreak = "break", longBreak }
-    public enum Status: String, Sendable { case idle, running, paused }
+public struct TimerState: Codable, Equatable, Sendable {
+    public enum Phase: String, Codable, Sendable { case focus, shortBreak = "break", longBreak }
+    public enum Status: String, Codable, Sendable { case idle, running, paused }
 
     public var phase: Phase = .focus
     /// The focus round this phase belongs to, from 1.
@@ -199,34 +200,115 @@ public struct TimerState: Equatable, Sendable {
 
 /// The process's timer. One per process: every `timer` source and every
 /// `timer` action reads and changes the same state, with the settings of the
-/// source they come from.
+/// source they come from. It is only in memory, and silent, until the
+/// resident calls `keep`: a CLI process never touches the resident's timer.
 public final class TimerStore: @unchecked Sendable {
     public static let shared = TimerStore()
 
+    /// A phase that ended longer ago (the machine slept, vestal wasn't
+    /// running) ends without a notification.
+    static let announcedWithin: TimeInterval = 300
+    /// A saved timer is forgotten this long after its last change, or after
+    /// the end of its running phase.
+    static let keptFor: TimeInterval = 86_400
+
     private let lock = NSLock()
     private var state = TimerState()
+    /// Of the source last read or acted on.
+    private var settings = TimerSettings()
+    private var file: String?
+    private var notify: Notifier?
+    /// Fires at the end of the running phase.
+    private var end: DispatchWorkItem?
 
     public init() {}
 
+    private struct Saved: Codable {
+        var at: Date
+        var state: TimerState
+        var settings: TimerSettings
+    }
+
+    /// For the resident, once: goes on with the timer saved in `file`, saves
+    /// each change there and tells `notify` when a phase ends.
+    public func keep(in file: String, at now: Date = Date(), notify: @escaping Notifier) {
+        lock.lock(); defer { lock.unlock() }
+        self.file = file
+        self.notify = notify
+        if let data = FileManager.default.contents(atPath: file),
+           let saved = try? JSONDecoder().decode(Saved.self, from: data),
+           now.timeIntervalSince(max(saved.at, saved.state.endsAt ?? saved.at)) < Self.keptFor {
+            state = saved.state
+            settings = saved.settings
+        }
+        settle(at: now)
+        waitForTheEnd()
+    }
+
     public func data(settings: TimerSettings, at now: Date) -> AnyJSON {
         lock.lock(); defer { lock.unlock() }
-        // Settled phases stay settled.
-        state = state.resolved(settings: settings, at: now)
+        self.settings = settings
+        settle(at: now)
         return state.data(settings: settings, at: now)
     }
 
-    /// Applies `command`; false for a word that isn't one.
+    /// Applies `command` with `settings` (nil: those last used); false for a
+    /// word that isn't one.
     @discardableResult
-    public func apply(_ command: String, settings: TimerSettings, at now: Date) -> Bool {
+    public func apply(_ command: String, settings: TimerSettings?, at now: Date) -> Bool {
         lock.lock(); defer { lock.unlock() }
+        let settings = settings ?? self.settings
+        self.settings = settings
+        settle(at: now)
         guard let next = state.applying(command, settings: settings, at: now) else { return false }
-        state = next
+        change(to: next, at: now)
         return true
+    }
+
+    /// Settles the phases that ended by `now` and announces the last of them.
+    func settle(at now: Date) {
+        let next = state.resolved(settings: settings, at: now)
+        guard next != state, let first = state.endsAt else { return }
+        let ended = next.endsAt?.addingTimeInterval(-settings.length(of: next.phase)) ?? first
+        if settings.notify, now.timeIntervalSince(ended) < Self.announcedWithin {
+            let isBreak = next.phase != .focus
+            notify?(isBreak ? "Focus round \(next.round) of \(settings.rounds) is over" : "The break is over",
+                    (isBreak ? "The break" : "Round \(next.round) of \(settings.rounds)")
+                        + (next.status == .running ? " has started." : " is ready to start."))
+        }
+        change(to: next, at: now)
+    }
+
+    private func change(to next: TimerState, at now: Date) {
+        guard next != state else { return }
+        state = next
+        guard let file else { return }
+        waitForTheEnd()
+        SnapshotCache.makePrivateDirectory((file as NSString).deletingLastPathComponent)
+        if let data = try? JSONEncoder().encode(Saved(at: now, state: state, settings: settings)) {
+            SnapshotCache.writePrivate(data, to: file)
+        }
+    }
+
+    /// By the wall clock, which goes on while the machine sleeps.
+    private func waitForTheEnd() {
+        end?.cancel()
+        end = nil
+        guard let endsAt = state.endsAt else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.lock.lock(); defer { self.lock.unlock() }
+            self.settle(at: Date())
+            // The clock was set back: wait again.
+            if self.state.endsAt == endsAt { self.waitForTheEnd() }
+        }
+        end = work
+        DispatchQueue.global(qos: .utility).asyncAfter(wallDeadline: .now() + endsAt.timeIntervalSinceNow, execute: work)
     }
 
     /// Back to the start (tests).
     public func reset() {
-        lock.withLock { state = TimerState() }
+        lock.withLock { (state, settings) = (TimerState(), TimerSettings()) }
     }
 
     public static let commands = ["start", "pause", "toggle", "reset", "skip"]

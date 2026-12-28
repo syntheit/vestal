@@ -3,9 +3,10 @@
 #
 # darwin: $out/Applications/Vestal.app, plus $out/bin/vestal for the CLI.
 # Linux: $out/bin/vestal, the CLI, which starts the GTK 4 UI,
-# $out/libexec/vestal/vestal-ui. Its wrapper puts wpctl (WirePlumber) and
-# playerctl on PATH, after the caller's own, for the volume and media
-# providers. The UI's fonts (Geist, Geist Mono, Phosphor) are installed in
+# $out/libexec/vestal/vestal-ui. Its wrapper puts wpctl (WirePlumber),
+# playerctl and notify-send (libnotify) on PATH, after the caller's own, for
+# the volume, the media player and the timer's notifications. The UI's fonts
+# (Geist, Geist Mono, Phosphor) are installed in
 # $out/share/vestal/{fonts,icons}, where the binaries look for them.
 {
   lib,
@@ -23,9 +24,10 @@
   # libsqlite3 and its header, for reading Thunderbird's calendar caches.
   sqlite,
   geist-font,
-  # Linux runtime tools: `wpctl get-volume` and `playerctl`.
+  # Linux runtime tools: `wpctl get-volume`, `playerctl` and `notify-send`.
   wireplumber,
   playerctl,
+  libnotify,
   # Linux: the time zone data the patched Foundation falls back to.
   tzdata,
   patchelf,
@@ -185,7 +187,7 @@ in
         makeBinaryWrapper "$app/Contents/MacOS/vestal" "$out/bin/vestal"
       ''
     else
-      # --suffix: a wpctl or playerctl the user has on PATH comes first.
+      # --suffix: a wpctl, playerctl or notify-send the user has on PATH comes first.
       ''
         # `vestal` looks for vestal-ui in its own directory.
         install -Dm755 -t "$out/libexec/vestal" "$(swiftpmBinPath)/vestal" "$(swiftpmBinPath)/vestal-ui"
@@ -209,6 +211,7 @@ in
             lib.makeBinPath [
               wireplumber
               playerctl
+              libnotify
             ]
           }
       ''

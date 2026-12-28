@@ -52,7 +52,7 @@ On macOS every pull request is compared with its base. `scripts/compare-macos.sh
 
 ## Run it without touching your account
 
-`scripts/sandbox.sh COMMAND` runs a vestal binary of any version, or a script that calls one, with its own home, config, cache and runtime folders, without a display or D-Bus, and with stubs for `claude`, `codex`, `gh` and `playerctl`. The top of the script lists its options.
+`scripts/sandbox.sh COMMAND` runs a vestal binary of any version, or a script that calls one, with its own home, config, cache and runtime folders, without a display or D-Bus, and with stubs for `claude`, `codex`, `gh`, `playerctl` and `notify-send`. The top of the script lists its options.
 
 ```sh
 scripts/sandbox.sh .build/debug/vestal capabilities

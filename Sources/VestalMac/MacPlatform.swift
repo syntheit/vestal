@@ -1,6 +1,7 @@
 #if os(macOS)
 import EventKit
 import Foundation
+import UserNotifications
 import VestalCore
 
 // MARK: - macOS platform services
@@ -22,6 +23,24 @@ enum MacPlatform {
         system: SystemSampler(stats: MacSystemStats(), audio: CoreAudioOutput(),
                               stateDirectory: SnapshotCache.platformDirectory() + "/state"),
         media: AppleScriptBackend())
+
+    /// A banner of Vestal's own, for which macOS asks once. A build that has
+    /// none (not a bundle, or not signed well enough) shows it as a script's.
+    static let notify: Notifier = { title, body in
+        guard Bundle.main.bundleURL.pathExtension == "app" else { return DesktopNotification.send(title, body) }
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { granted, _ in
+            guard granted else {
+                UNUserNotificationCenter.current().getNotificationSettings { settings in
+                    if settings.authorizationStatus != .denied { DesktopNotification.send(title, body) }
+                }
+                return
+            }
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "timer", content: content, trigger: nil))
+        }
+    }
 }
 
 // MARK: - System stats (Mach, SMC/IOKit, sysctl)

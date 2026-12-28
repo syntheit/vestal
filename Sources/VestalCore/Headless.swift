@@ -45,17 +45,21 @@ public struct HeadlessPlatform {
     public var stats: (@MainActor () -> SystemStatsSample)?
     /// The default output, for `audio` actions; nil ignores them.
     public var audio: AudioProvider?
+    /// Says that a phase of the timer is over.
+    public var notify: Notifier
 
     public init(
         sources: SourcePlatform = SourcePlatform(),
         watcher: (@MainActor () -> ConfigWatcher)? = nil,
         stats: (@MainActor () -> SystemStatsSample)? = nil,
-        audio: AudioProvider? = nil
+        audio: AudioProvider? = nil,
+        notify: @escaping Notifier = DesktopNotification.send
     ) {
         self.sources = sources
         self.watcher = watcher
         self.stats = stats
         self.audio = audio
+        self.notify = notify
     }
 }
 

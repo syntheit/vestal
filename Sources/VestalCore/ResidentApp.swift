@@ -34,6 +34,7 @@ public final class ResidentApp {
         let cache = SnapshotCache()
         runtime = AppRuntime(config: loaded.config, fetcher: LiveFetcher(platform: platform.sources), cache: cache)
         cache.removeLeftovers(of: loaded)
+        TimerStore.shared.keep(in: cache.directory + "/state/timer.json", notify: platform.notify)
         resident = Resident(loaded: loaded, runtime: runtime, surface: surface,
                             hotkeys: hotkeys, gestures: gestures, watcher: platform.watcher?(), stats: platform.stats,
                             actions: RenderActionRunner(media: platform.sources.media, audio: platform.audio))

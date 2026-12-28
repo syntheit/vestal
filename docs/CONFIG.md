@@ -310,7 +310,7 @@ Without `ics`, `caldav` or `thunderbird`, macOS reads the system calendar throug
 
 ### `timer`
 
-A pomodoro timer with its state in the running vestal (not saved: restarting starts over). Nothing ticks by itself: a running phase is an end time and widgets compute `endsAt - now`, so a hidden dashboard costs nothing. `refresh` is `1s` and `when` is `visible`. The `timer` [action](#actions) changes it; the [`focusTimer`](#focustimer) preset draws it and binds the keys.
+A pomodoro timer with its state in the running vestal, which goes on with it after a restart. When a phase ends, a desktop notification says so, also while the dashboard is hidden. Nothing ticks: a running phase is an end time and widgets compute `endsAt - now`. `refresh` is `1s` and `when` is `visible`. The `timer` [action](#actions) changes it; the [`focusTimer`](#focustimer) preset draws it and binds the keys.
 
 | Key | Type | Default | |
 |---|---|---|---|
@@ -320,6 +320,7 @@ A pomodoro timer with its state in the running vestal (not saved: restarting sta
 | `rounds` | integer | `4` | Focus rounds before the long break. |
 | `task` | text | none | A label for the `focusTimer` preset. |
 | `autoStart` | boolean | `false` | The next phase starts by itself when one ends. |
+| `notify` | boolean | `true` | A desktop notification when a phase ends: `notify-send` on Linux, the system's own on macOS. |
 
 The data: `{state, phase, round, rounds, length, remaining, endsAt, completed, task, autoStart}`. `state` is `running`, `paused` or `idle`; `phase` is `focus`, `break` or `longBreak`; `endsAt` is the end of a running phase (seconds since 1970) and `remaining` the seconds left of a paused or idle one (`null` while running). One timer per process: every `timer` source shows the same state. `vestal docs source/timer` has the rest.
 

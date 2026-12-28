@@ -21,7 +21,7 @@ final class SchemaTests: XCTestCase {
             "codex": common.union(["argv"]),
             "astro": common.union(["latitude", "longitude"]),
             "flake": common.union(["path", "behind", "headers", "argv", "timeout"]),
-            "timer": common.union(["focus", "shortBreak", "longBreak", "rounds", "task", "autoStart"]),
+            "timer": common.union(["focus", "shortBreak", "longBreak", "rounds", "task", "autoStart", "notify"]),
         ])
         XCTAssertEqual(SourceConfig.aliases, ["eventkit": "calendar"])
         XCTAssertEqual(OriginalWidgets.keysByType, [
@@ -61,7 +61,7 @@ final class SchemaTests: XCTestCase {
             type: "command", url: "u", argv: ["a"], env: [:], calendars: [], transform: ".", history: [:], maxAge: "1h",
             headers: [:], body: .null, path: "p", disks: [], interfaces: [], player: [], ics: [], thunderbird: "", backend: "auto", caldav: [], processes: 1,
             latitude: 1, longitude: 2, behind: true, also: [],
-            includePast: true, focus: "25m", shortBreak: "5m", longBreak: "15m", rounds: 4, task: "t", autoStart: true)
+            includePast: true, focus: "25m", shortBreak: "5m", longBreak: "15m", rounds: 4, task: "t", autoStart: true, notify: false)
         // The v0.3 Claude options are declared (accepted, then ignored) but
         // not decoded.
         let sourceKeys = Set(SchemaRegistry.sourceTypes.flatMap(\.keyNames)).union(["type"])

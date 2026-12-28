@@ -213,8 +213,9 @@ A pomodoro timer whose state lives in the running vestal. The data (the same on 
 | `rounds` | `4` | Focus rounds before the long break. |
 | `task` | none | A label for the `focusTimer` preset to show. |
 | `autoStart` | `false` | `true`: the next phase starts by itself when one ends, counted from the end of the last. Otherwise it waits, ready, for the start key. |
+| `notify` | `true` | A desktop notification when a phase ends, not when you skip it: through `notify-send` (libnotify) on Linux, the system's own on macOS, which asks for permission the first time. |
 
-`refresh` is `1s` and `when` is `visible`, so the source is read only while the dashboard is shown and something on screen uses it (and the moment it is shown); a hidden dashboard costs nothing, and a phase that ended meanwhile is settled when it is read. `cache` is `false`: the state is not saved, restarting vestal starts over. There is one timer per vestal process: every `timer` source shows the same state, with its own lengths. It is changed by the `timer` action (`vestal docs actions`): `start`, `pause`, `toggle`, `reset` and `skip`; the `focusTimer` preset binds them to space, `R` and `N`.
+`refresh` is `1s` and `when` is `visible`, so the source is read only while the dashboard is shown and something on screen uses it (and the moment it is shown). While it is hidden vestal only waits for the end of the running phase. The running vestal saves the timer (`state/timer.json` in its cache folder) and goes on with it after a restart, unless its last change, or the end of its phase, is a day old. A phase that ended more than 5 minutes ago, while the machine slept or vestal was not running, is not announced. There is one timer per vestal process: every `timer` source shows the same state, with its own lengths, and the one last shown or acted on says what happens at the end of a phase. It is changed by the `timer` action (`vestal docs actions`): `start`, `pause`, `toggle`, `reset` and `skip`; the `focusTimer` preset binds them to space, `R` and `N`.
 
 ### `system`
 

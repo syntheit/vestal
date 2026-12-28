@@ -234,7 +234,7 @@ public struct ConfigReach {
                 when + (isFallback ? ", when the usage API gives no answer" : ""))
         }
         if let argv = source.helper(on: platform), !entries.contains(where: { $0.argv == argv }) {
-            add(program(argv), at: at("type"), owner, when)
+            add(program(argv), at: at("type"), owner, source.type == "timer" ? ", when a phase of the timer ends" : when)
         }
         /// `text` and the rest of a request to it.
         func request(_ text: String, _ field: String) {
