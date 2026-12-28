@@ -430,7 +430,7 @@ public enum DocsCommand {
         var out = "| Key | Type | Default | Kind | |\n|---|---|---|---|---|\n"
         for key in keys {
             let parts = key.description.components(separatedBy: "Default: ")
-            let fallback = parts.count > 1 ? String(parts[1].hasSuffix(".") ? parts[1].dropLast() : parts[1][...])
+            let fallback = parts.count > 1 ? parts[1].trimmingCharacters(in: CharacterSet(charactersIn: "."))
                 : key.required ? "required" : key.defaultValue.map { "`\($0.canonicalText())`" } ?? "none"
             let kind = key.kind.rawValue + (key.computed ? " †" : "")
             let cells = [describe(key.type), fallback, kind, parts[0].trimmingCharacters(in: .whitespaces)].map { $0.replacingOccurrences(of: "|", with: "\\|") }
@@ -458,8 +458,7 @@ public enum DocsCommand {
         for shape in SchemaRegistry.shapes where !["config", "platform"].contains(shape.name) {
             section("`\(shape.name)`", shape.description, shape.keys)
         }
-        section("Every source", "The keys every source takes.",
-                SchemaRegistry.commonSourceKeys)
+        section("Every source", "The keys every source takes.", SchemaRegistry.commonSourceKeys)
         for type in SchemaRegistry.allSourceTypes {
             let aliases = type.aliases.isEmpty ? "" : " (alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + ")"
             out += "\n### Source `\(type.name)`\(aliases)\n\n\(type.description)\n\n" + sourceKeys(type)
