@@ -172,6 +172,8 @@ struct TimelineDrawing: View {
 struct ImageDrawing: View {
     let image: RenderNode.Image
     let style: RenderStyle
+    /// Draws it again on every show, when the cache looks for a newer file.
+    @ObservedObject private var pulse = RenderPulse.shared
     @Environment(\.displayScale) private var displayScale
 
     var body: some View {
