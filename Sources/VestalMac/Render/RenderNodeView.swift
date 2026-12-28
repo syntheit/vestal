@@ -1,4 +1,5 @@
 #if os(macOS)
+import AppKit
 import SwiftUI
 import VestalCore
 
@@ -24,7 +25,7 @@ struct RenderNodeView: View {
     var body: some View {
         let node = handle.node
         NodeBoxLayout(spec: handle.spec, intrinsic: intrinsic(node)) {
-            content(node)
+            content(node).accessibilityHidden(node.isDrawing)
         }
         .background {
             if let frames { FrameProbe(handle: handle, collector: frames) }
@@ -57,7 +58,7 @@ struct RenderNodeView: View {
             BarDrawing(bar: bar, style: style)
         case .ring(let ring):
             RingLayout {
-                RingDrawing(ring: ring, style: style)
+                RingDrawing(ring: ring, style: style).accessibilityHidden(true)
                 ForEach(handle.children) { RenderNodeView(handle: $0, parentAxis: nil) }
             }
         case .spark(let spark):
@@ -77,7 +78,7 @@ struct RenderNodeView: View {
         case .image(let image):
             ImageDrawing(image: image, style: style)
         case .analog(let analog):
-            AnalogDrawing(analog: analog, style: style)
+            AnalogDrawing(analog: analog, name: node.alt ?? "clock", style: style)
         case .flip(let flip):
             FlipDrawing(flip: flip, style: style)
         case .moon(let moon):
@@ -95,11 +96,40 @@ struct RenderNodeView: View {
     }
 }
 
+// MARK: - Screen readers
+
+private extension RenderNode {
+    /// Drawn, with nothing in it for VoiceOver to read: its name is `alt`.
+    var isDrawing: Bool {
+        switch content {
+        case .stack, .grid, .ring, .text, .unknown, .analog: return false
+        default: return true
+        }
+    }
+}
+
+/// A node with an `alt` is one element of that name instead of its children.
+/// An analog face names itself, with the time it shows.
+private struct NodeName: ViewModifier {
+    let node: RenderNode
+
+    func body(content: Content) -> some View {
+        if let alt = node.alt, node.type != "analog" {
+            content.accessibilityElement(children: node.isDrawing ? .ignore : .combine).accessibilityLabel(alt)
+        } else if node.action {
+            content.accessibilityElement(children: .combine)
+        } else {
+            content
+        }
+    }
+}
+
 // MARK: - Box chrome
 
 /// Background, border and radius paint the padded frame (rule 4); `clip`
 /// clips the subtree to it; `opacity` multiplies the subtree as one layer;
-/// `action` makes the whole frame a click target that sends `invoke`.
+/// `action` makes the whole frame a click target that sends `invoke`, with a
+/// hand for a pointer.
 private struct NodeChrome: ViewModifier {
     let node: RenderNode
     let style: RenderStyle
@@ -118,12 +148,20 @@ private struct NodeChrome: ViewModifier {
             }
         }
         let clipped = boxed.modifier(ClipToBox(shape: node.clip ? shape : nil))
-        let faded = clipped.modifier(SubtreeOpacity(opacity: node.opacity))
+        let named = clipped.modifier(SubtreeOpacity(opacity: node.opacity)).modifier(NodeName(node: node))
         if node.action {
             let id = node.id
-            faded.contentShape(Rectangle()).onTapGesture { send(.invoke(id: id)) }
+            named.contentShape(Rectangle())
+                .onTapGesture { send(.invoke(id: id)) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { send(.invoke(id: id)) }
+                // Set, never pushed: a click often removes the node before the pointer leaves it.
+                .onContinuousHover { phase in
+                    if case .active = phase { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+                }
+                .onDisappear { NSCursor.arrow.set() }
         } else {
-            faded
+            named
         }
     }
 }
