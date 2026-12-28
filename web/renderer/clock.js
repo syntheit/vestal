@@ -1,5 +1,5 @@
 // Drawn clock faces: the `analog` and `flip` nodes and the marks of a `ring`.
-// The arithmetic is VestalCore's ClockFaces.swift (angles, geometry, flip
+// The arithmetic is VestalCore's ClockGeometry.swift (angles, geometry, flip
 // layout, which tiles change), line for line; the drawing is SVG for the
 // analog face and DOM with CSS 3D for the flip tiles, after the SwiftUI and
 // GTK renderers (RenderClockFaces.swift, NodeClockFaces.swift).
