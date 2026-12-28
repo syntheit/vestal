@@ -414,7 +414,7 @@ public enum DocsCommand {
         for shape in SchemaRegistry.shapes where !["config", "platform"].contains(shape.name) {
             section("`\(shape.name)`", shape.description, shape.keys)
         }
-        for type in SchemaRegistry.sourceTypes {
+        for type in SchemaRegistry.allSourceTypes {
             let aliases = type.aliases.isEmpty ? "" : " (alias: " + type.aliases.map { "`\($0)`" }.joined(separator: ", ") + ")"
             section("Source `\(type.name)`\(aliases)", type.description, type.keys)
         }

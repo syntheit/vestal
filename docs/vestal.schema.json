@@ -560,7 +560,7 @@
         "interval": {
           "$ref": "#/$defs/duration",
           "default": "5s",
-          "description": "How often a url host is polled while the dashboard is shown.",
+          "description": "How often a url host is polled while the dashboard is shown, from the end of the last poll. At a start foyer's last good result is shown if it is less than 30 minutes old.",
           "examples": [
             "10s"
           ],
@@ -575,7 +575,7 @@
           "x-vestal-kind": "literal"
         },
         "name": {
-          "description": "Display name. Required, except for a local host, which is named after this machine.",
+          "description": "Display name. Required, except for a local host, which is named after this machine (swift for swift.local).",
           "examples": [
             "web"
           ],
@@ -583,7 +583,7 @@
           "x-vestal-kind": "text"
         },
         "source": {
-          "description": "local: this machine, read in-process. Any other value names a source whose JSON is a foyer /api/health payload.",
+          "description": "local: this machine, read in-process; its popup lists the root volume on macOS and every disk-backed file system on Linux. Any other value names a source whose JSON is a foyer /api/health payload, read as often as that source's refresh says.",
           "examples": [
             "local",
             "health"
@@ -592,7 +592,7 @@
           "x-vestal-kind": "literal"
         },
         "url": {
-          "description": "The host's foyer base URL.",
+          "description": "The host's base URL, for the widget's provider.",
           "examples": [
             "https://web.example.com"
           ],
@@ -608,7 +608,7 @@
       "properties": {
         "format": {
           "$ref": "#/$defs/format",
-          "description": "decimal (alias %.2f): two decimals. integer: the same as int. Or a format name of text, such as int, fixed:N, thousands or percent. Absent, or a value it can't format: as is.",
+          "description": "decimal (alias %.2f): two decimals. integer: the same as int. Or a format name of text, such as int, fixed:N, thousands or percent. A value it can't format shows as is. Absent: text as it is, whole numbers whole, others with two decimals.",
           "examples": [
             "decimal",
             "thousands"
@@ -625,7 +625,7 @@
         },
         "match": {
           "additionalProperties": {},
-          "description": "When the source's JSON is a list, use the first element whose fields equal all of these values.",
+          "description": "When the source's JSON is a list, use the first element whose fields equal all of these values. 1 matches 1.0.",
           "examples": [
             {
               "casa": "blue"
@@ -644,7 +644,7 @@
         },
         "picks": {
           "$ref": "#/$defs/picks",
-          "description": "Paths of two values, shown as buy / sell.",
+          "description": "Paths of two values, shown as buy / sell. Without sell, only buy is shown.",
           "examples": [
             {
               "buy": "compra",

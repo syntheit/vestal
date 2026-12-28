@@ -1,6 +1,6 @@
 # Config syntax in 10 minutes
 
-Everything vestal draws comes from one JSON file, `~/.config/vestal/config.json`. This page is the grammar of that file: its shape, how data gets onto the screen, the two kinds of expression, colors, secrets, per-OS blocks, and how each looks in Nix. [Your first dashboard by hand](first-dashboard.md) is the hands-on version; `vestal docs config` and the [configuration reference](../CONFIG.md) list every key.
+Everything vestal draws comes from one JSON file, `~/.config/vestal/config.json`. This page is the grammar of that file: its shape, how data gets onto the screen, the two kinds of expression, colors, secrets, per-OS blocks, and how each looks in Nix. [Your first dashboard by hand](first-dashboard.md) is the hands-on version; `vestal docs config` and the [configuration reference](../reference/config.md) list every key.
 
 ## The file
 

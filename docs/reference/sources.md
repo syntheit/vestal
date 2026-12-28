@@ -33,7 +33,7 @@ A source fetches data on a schedule and keeps the last good result. Widgets read
 |---|---|---|
 | `type` | required | `http`, `command`, `file`, `calendar` (alias `eventkit`), `timer`, `system`, `media`, `claude`, `codex`, `astro`, `flake`, or a source template such as `foyer`, `openMeteo` or `github`. |
 | `refresh` | per type | How often to fetch: `"30s"`, `"5m"`, `"4h"`, `"1d"`. |
-| `when` | per type | `always`: fetched whether or not the dashboard is shown. `visible`: only while it is shown and something in the current view can read it, with an immediate fetch on show when stale. |
+| `when` | per type | `always`: fetched whether or not the dashboard is shown. `visible`: only while it is shown and something in the current view can read it, `refresh` after its last fetch ended, with an immediate fetch on show when stale. A fetch that has started ends and is kept, also when you hide the dashboard. |
 | `transform` | none | A jq expression applied to the data before widgets see it. The cache keeps the untransformed data, so editing a transform needs no refetch. |
 | `history` | none | Named number histories for sparklines (below). |
 | `maxAge` | none | Cached data older than this is not shown at startup. |
@@ -59,11 +59,13 @@ What reads a source is worked out from the config, not from the data. A widget c
 
 Wherever a widget takes `source`, it may give a definition instead of a name: `"source": {"type": "file", "path": "~/notes/today.md", "parse": "lines"}`. Identical definitions share one fetch. Its name in `vestal sources` and the cache is `inline:<8 hex digits>`, made from the definition: change anything in it, `refresh` included, and it is a new source that starts empty, its histories too. Give a source whose chart should survive edits a name under `sources`. The files of inline sources that the config no longer has are removed when vestal starts and they are over 30 days old, unless `$VESTAL_CONFIG` is set or the config has errors or warnings. One that only a popup reads is `visible` unless it sets `when`. A definition is fixed when the config loads: when a part of it comes from a template parameter that is computed (`{"expr": …}`, or a value of the click that opens a popup), the source is never fetched and the widget reports `unknown-source`.
 
-`url`, `also`, `argv`, `env`, `headers`, `path`, `ics`, `caldav`, a text `body` and the strings of a JSON `body` are text fields evaluated before each fetch, with only `$env` (the environment), `$secrets` and template parameters in scope: `"url": "https://api.example.com/v1?key={{ $secrets.apiKey }}"`. A variable that is not set is `null`: `{{ $env.X }}` inserts nothing and `{{ $env.X // "default" }}` the default, but text functions fail on it and `@uri` and `\(…)` write the word `null`, so give those `($env.X // "")`. check-config notes each variable that is not set where it runs (`unset-variable`). There is no data and no `now` there, so one source can't depend on another's data: to chain fetches, write a `command` source. Keep secrets out of `argv`: while a program runs, every user of the machine can read its arguments. Give a `command` source its secret in `env`; use `argv` only for a program that takes it no other way, on a machine you share with nobody. In `argv` and `path`, a leading `~/` expands to the home directory.
+`url`, `also`, `argv`, `env`, `headers`, `path`, `ics`, `caldav`, a text `body` and the strings of a JSON `body` are text fields evaluated before each fetch, with only `$env` (the environment), `$secrets` and template parameters in scope: `"url": "https://api.example.com/v1?key={{ $secrets.apiKey }}"`. A variable that is not set is `null`: `{{ $env.X }}` inserts nothing and `{{ $env.X // "default" }}` the default, but text functions fail on it and `@uri` and `\(…)` write the word `null`, so give those `($env.X // "")`. check-config notes each variable that is not set where it runs (`unset-variable`). There is no data and no `now` there, so one source can't depend on another's data: to chain fetches, write a `command` source. Keep secrets out of `argv`: while a program runs, every user of the machine can read its arguments. Give a `command` source its secret in `env`; use `argv` only for a program that takes it no other way, on a machine you share with nobody. In `argv` and `path`, a leading `~/` expands to the home directory (in `argv`, a `HOME` set in `env` counts).
 
-A failed fetch keeps the last good data on screen and is tried again after a minute, then after 2, 4, 8 and at most 15 minutes until one works, but never later than `refresh`. Showing the dashboard or reloading the config tries it again at once. When a server answers HTTP 429 or 503 with `Retry-After`, vestal waits at least that long (at most a day). `$meta` (`vestal docs expressions`) tells a widget whether its data is current: `{{ if $meta.stale then "(old)" else "" end }}`.
+The last good data of each source is kept on disk, in `~/Library/Caches/Vestal/<name>.json` on macOS and `$XDG_CACHE_HOME/vestal/<name>.json` (default `~/.cache/vestal`) on Linux. A start shows it at once, and fetches again only when it is older than `refresh` or the source's definition has changed.
 
-An HTTP body or command output over 10 MiB fails the fetch. A feed keeps its first 500 items. Transformed data over 4 MiB fails. The cache directory is trimmed to 256 MiB, oldest first, and is private (`0700`, files `0600`).
+A failed fetch (an answer other than 2xx, a program that exits non-zero, output that is not valid JSON) keeps the last good data on screen and is tried again after a minute, then after 2, 4, 8 and at most 15 minutes, give or take 10%, until one works, but never later than `refresh`. Showing the dashboard or reloading the config tries it again at once. When a server answers HTTP 429 or 503 with `Retry-After`, vestal waits at least that long (at most a day). `$meta` (`vestal docs expressions`) tells a widget whether its data is current: `{{ if $meta.stale then "(old)" else "" end }}`. A source that can't work, such as an `http` one without a usable `url` or one of an unknown `type`, reports an error and is never fetched.
+
+An HTTP body, a command's output or a file over 10 MiB fails the fetch. A feed keeps its first 500 items. Transformed data over 4 MiB fails. The cache directory is trimmed to 256 MiB, oldest first, is private (`0700`, files `0600`) and holds a hash of each source's definition, not the definition.
 
 ## Secrets
 
@@ -81,7 +83,7 @@ An HTTP body or command output over 10 MiB fails the fetch. A feed keeps its fir
 }
 ```
 
-A secret is read the first time a source needs it after the config loads (a `command` secret has 10 seconds; sources that need it at the same time share one run), trimmed, kept in memory, and usable only in source-definition text as `{{ $secrets.<name> }}`. It is read again after `vestal reload`, SIGHUP or saving the config, even when the config is the same, and a source that had failed then tries at once. It is also read again when a server answers HTTP 401 or 403 to an `http`, `calendar` or `flake` source that uses it, and the fetch is repeated if the value changed; a `command` secret runs at most every 5 minutes for that. A `command` source that uses a secret has no such answer: after its token changed, reload. One name has a built-in definition: `github`, the token of the `github` source template and of the GitHub presets (`reviewQueue`, `ciStatus`, `flakeInputs` with `behind`), is `["gh", "auth", "token"]` until the config defines a secret of that name (`"github": {"env": "GITHUB_TOKEN"}`, or a `file`). It is added only when something reads it, so a config without those widgets never runs `gh`, and `vestal check-config --commands` lists it when it applies. Never write a secret's value into the config: under Nix the config is in the world-readable store. `print-config`, `render`, `status` and the logs never show secret values, and fetch errors are scrubbed of them. check-config warns about a literal-looking token in a URL, header, body, command argv or env, and reports a secret that is used but not defined (`unknown-secret`).
+A secret has exactly one of `file`, `env` and `command`. It is read the first time a source needs it after the config loads (a `command` secret has 10 seconds; sources that need it at the same time share one run), trimmed, kept in memory, and usable only in source-definition text as `{{ $secrets.<name> }}`. It is read again after `vestal reload`, SIGHUP or saving the config, even when the config is the same, and a source that had failed then tries at once. It is also read again when a server answers HTTP 401 or 403 to an `http`, `calendar` or `flake` source that uses it, and the fetch is repeated if the value changed; a `command` secret runs at most every 5 minutes for that. A `command` source that uses a secret has no such answer: after its token changed, reload. One name has a built-in definition: `github`, the token of the `github` source template and of the GitHub presets (`reviewQueue`, `ciStatus`, `flakeInputs` with `behind`), is `["gh", "auth", "token"]` until the config defines a secret of that name (`"github": {"env": "GITHUB_TOKEN"}`, or a `file`). It is added only when something reads it, so a config without those widgets never runs `gh`, and `vestal check-config --commands` lists it when it applies. Never write a secret's value into the config: under Nix the config is in the world-readable store. `print-config`, `render`, `status` and the logs never show secret values, and fetch errors are scrubbed of them. check-config warns about a literal-looking token in a URL, header, body, command argv or env, and reports a secret that is used but not defined (`unknown-secret`).
 
 ## History
 
@@ -116,7 +118,7 @@ Sparklines need past values. A source keeps named ring buffers, and they survive
 
 ### `http`
 
-Fetches a URL; the answer must have a 2xx status.
+Fetches a URL, as `vestal/<version>` in the User-Agent; the answer must have a 2xx status.
 
 | Key | Default | |
 |---|---|---|
@@ -142,7 +144,7 @@ A `parse: "feed"` source (on `http`, `command` or `file`) reads RSS 2.0, Atom 1.
 
 ### `command`
 
-Runs a program without a shell and reads its standard output. `argv[0]` is looked up on `PATH`, the usual Nix and Homebrew directories and `~/.local/bin`; under Home Manager, add the program to `programs.vestal.extraPackages`. Pipes, globs and `$VARS` don't work; to use a shell, say so: `["sh", "-c", "…"]`.
+Runs a program without a shell and reads its standard output; it must exit with status 0. `argv[0]` is looked up on `PATH`, then in `~/.nix-profile/bin`, `/etc/profiles/per-user/$USER/bin`, `/run/current-system/sw/bin`, `/opt/homebrew/bin`, `/usr/local/bin` and `~/.local/bin`; under Home Manager, add the program to `programs.vestal.extraPackages`. Pipes, globs and `$VARS` don't work; to use a shell, say so: `["sh", "-c", "…"]`.
 
 | Key | Default | |
 |---|---|---|
@@ -158,7 +160,7 @@ A draft config (`--config` naming another file than the running instance's) neve
 | Key | Default | |
 |---|---|---|
 | `path` | required | A file, or a directory of `.json` files. A leading `~/` expands. |
-| `parse` | `json` | `json`, `raw`, `lines`, `feed`, `exists` or `checklist`. `exists` gives `{"exists": true, "modified": 1790000000}` and never fails. The others fail while the file is missing. |
+| `parse` | `json` | `json`, `raw`, `lines`, `feed`, `exists` or `checklist`. `exists` gives `{"exists": true, "modified": 1790000000}`, or `{"exists": false, "modified": null}`, and never fails. The others fail while the file is missing. |
 | `watch` | `false` | `true`: also read the file a moment after it changes, or is first written, at most five times a second. `refresh` stays as the fallback, for a network drive that doesn't tell of changes, so it can be long. A `path` that reads `$secrets` is not watched, only read every `refresh`. A `visible` source is watched while it is shown and read again on show. |
 
 `checklist` reads a markdown task list (the `todoFile` preset, `vestal docs preset/todoFile`):
@@ -187,14 +189,14 @@ Events of the next `days` days, today being the first (read again at local midni
 |---|---|---|
 | `days` | `1` | Days to read, today being the first. |
 | `includePast` | `false` | `true` reads from the start of today instead of from now, so events that already ended are in the data. The `dayTimeline` preset shows them dimmed; the agenda, next-meeting and other widgets that look ahead filter on the end time and don't change. |
-| `remind` | none | A desktop notification this long (`"5m"`) before each event, also while the dashboard is hidden: `notify-send` (libnotify) on Linux, the system's own on macOS, which asks for permission the first time. Once per event and start time, also after a restart; a moved event reminds again, and all-day events never do. An event first seen later than that is announced at once, unless it has started. The events are those of the last refresh, after `transform`, so an event that a `transform` drops has no reminder; right after a start or a change of the config they may be the last saved ones. Only events within `days` are known: a time that reaches past midnight needs `"days": 2` or more. |
+| `remind` | none | A desktop notification this long (`"5m"`) before each event, also while the dashboard is hidden: `notify-send` (libnotify) on Linux, the system's own on macOS, which asks for permission the first time. Once per event and start time, also after a restart; a moved event reminds again, and all-day events never do. It writes the time with the system's 12 or 24 hours, whatever `hour12` says. An event first seen later than that is announced at once, unless it has started. The events are those of the last refresh, after `transform`, so an event that a `transform` drops has no reminder; right after a start or a change of the config they may be the last saved ones. Only events within `days` are known: a time that reaches past midnight needs `"days": 2` or more. |
 | `calendars` | all | Only calendars with these names. |
 | `ics` | none | A list (or one) of `.ics` files, directories of them (such as vdirsyncer's), or `http(s)` URLs. When set, it is used on both OSes. A URL may carry `user:password@`; vestal strips it and sends it as a Basic `Authorization` header, and shows the password as `***` in messages. For Radicale, whose collection URL returns the whole calendar: `"ics": ["https://me:{{ $secrets.dav }}@dav.example.com/me/calendar-uuid/"]` (percent-encode `@`, `/`, `:` in the password). The source's `headers` are sent too. |
 | `thunderbird` | none | Thunderbird's own calendars, with no extra sync: `true` for the default profile (from `profiles.ini`, in `~/.thunderbird` on Linux or `~/Library/Thunderbird` on macOS) or a profile directory such as `"~/.thunderbird/abcd1234.default"`. vestal reads the profile's calendar databases (`calendar-data/cache.sqlite`, the offline cache of network calendars, and `local.sqlite`) from a private copy, never writing to Thunderbird's files, and skips disabled calendars. Only calendars with **Offline support** enabled (Thunderbird, Calendar properties) are cached, and the cache is as fresh as Thunderbird's last sync, so Thunderbird must have run recently. Recurrence and time zones work as for `ics`. Like `ics`, it replaces EventKit; with several set, events are combined. `calendars` filters by name. |
 | `timeout` | `10s` | Reading a file, a directory, a Thunderbird profile or a URL fails after this long. |
 | `caldav` | none | A list (or one) of CalDAV URLs, read by vestal itself on both OSes: a calendar collection, or a server or principal URL whose event calendars are discovered (`current-user-principal`, then `calendar-home-set`; `/.well-known/caldav` is tried when the URL names no principal). `user:password@` works as for `ics` and is sent only to the entry's own host (for iCloud, also its `pNN-caldav.icloud.com` partitions). `calendars` filters by display name. The discovered list is cached in memory for a day. Radicale: `"caldav": ["http://me:{{ $secrets.dav }}@127.0.0.1:5232/"]`. Nextcloud: `"https://me:{{ $secrets.dav }}@cloud.example.com/remote.php/dav/"`. Fastmail (app password): `"https://me%40fastmail.com:{{ $secrets.dav }}@caldav.fastmail.com/dav/calendars/user/me@fastmail.com/"`. iCloud (app-specific password): `"https://me%40icloud.com:{{ $secrets.dav }}@caldav.icloud.com/"`. Google's CalDAV needs OAuth and is not supported: use Google's "Secret address in iCal format" with `ics`. |
 
-Without `ics`, `caldav` or `thunderbird`, macOS reads EventKit (the app asks for calendar access), and again within seconds of a change to your calendars, also while the dashboard is hidden; with any of them, only they are read, and they combine. A calendar that can't be read is left out until the next refresh, and `vestal sources` says why; the source fails only when none can. Linux yields `[]` with an info note: the default agenda then stays hidden. Recurring events are expanded for `FREQ` `DAILY`, `WEEKLY`, `MONTHLY` and `YEARLY` with `COUNT`, `UNTIL`, `INTERVAL`, `BYDAY`, `BYSETPOS`, `EXDATE`, `RDATE`, overridden instances and `VTIMEZONE`/`TZID` zones. An event using another rule (`BYWEEKNO`, `BYYEARDAY`, …) is left out rather than guessed, and counted in the source's note. A `TZID` that names no known zone and has no `VTIMEZONE` is read as local time, which the note says. The calendar name comes from `X-WR-CALNAME` or the file name.
+Without `ics`, `caldav` or `thunderbird`, macOS reads EventKit (the app asks for calendar access), and again within seconds of a change to your calendars, also while the dashboard is hidden; with any of them, only they are read, and they combine. A calendar that can't be read is left out until the next refresh, and `vestal sources` says why; the source fails only when none can. Linux yields `[]` with an info note: the default agenda then stays hidden. Recurring events are expanded for `FREQ` `DAILY`, `WEEKLY`, `MONTHLY` and `YEARLY` with `COUNT`, `UNTIL`, `INTERVAL`, `BYDAY`, `BYMONTHDAY`, `BYMONTH`, `BYSETPOS`, `WKST`, `EXDATE`, `RDATE`, overridden instances and `VTIMEZONE`/`TZID` zones. An event using another rule (`BYWEEKNO`, `BYYEARDAY`, …) is left out rather than guessed, and counted in the source's note. A `TZID` that names no known zone and has no `VTIMEZONE` is read as local time, which the note says. The calendar name comes from `X-WR-CALNAME`, else from the file's name, or its directory's for a file in one.
 
 ### `timer`
 
@@ -226,7 +228,7 @@ This machine, with the same shape on macOS and Linux. Units: bytes, bytes per se
 | Key | Default | |
 |---|---|---|
 | `disks` | `["/"]` | Mount points to report. |
-| `interfaces` | all but loopback | Network interfaces to sum. |
+| `interfaces` | all but loopback | Network interfaces to report and sum. On Linux the default leaves out virtual ones too: bridges, containers, VPNs. |
 | `processes` | none | How many of the busiest processes to report as `processes[]`, at most 20. Absent: `processes` is `[]` and no process is read, so a `system` source nothing reads it from costs what it always did. |
 
 ```jsonc
@@ -293,12 +295,12 @@ The Claude plan's usage (Pro and Max), from Anthropic's usage endpoint or from `
   "updatedAt": 1790528602, "source": "cli", "plan": null }   // "source": "api" or "cli"
 ```
 
-`percent` is a whole number 0-100, `resetsAt` and `updatedAt` epoch seconds, `resetsText` the reset as printed (a reset vestal can't read has `resetsAt: null`). A window may be `null`; one whose reset has passed reads `{"percent": 0, "resetsAt": null}` until the next fetch. With `backend: "auto"` (the default) vestal asks the usage endpoint with the access token of Claude Code's login (read from `$CLAUDE_CONFIG_DIR/.credentials.json`, `~/.claude` by default, on macOS also the keychain; never refreshed, written or logged), and runs `claude -p --no-session-persistence /usage` in its cache directory (no model call, no transcript) when there is no valid token or the endpoint fails; after a 429 it asks neither until the wait is over. `source` says which answered. It refreshes every `5m` while shown, and on a show when its data is over a minute old. See `vestal docs ai-usage`.
+`percent` is a whole number 0-100, `resetsAt` and `updatedAt` epoch seconds, `resetsText` the reset as printed (a reset vestal can't read has `resetsAt: null`). A window may be `null`; one whose reset has passed reads `{"percent": 0, "resetsAt": null}` until the next fetch. With `backend: "auto"` (the default) vestal asks the usage endpoint with the access token of Claude Code's login (read from `$CLAUDE_CONFIG_DIR/.credentials.json`, `~/.claude` by default, on macOS also the keychain; never refreshed, written or logged), and runs `claude -p --no-session-persistence /usage` in its cache directory (no model call, no transcript) when there is no valid token or the endpoint fails; after a 429 it runs the command once, then asks neither until the wait is over (`Retry-After`, else 15 minutes). `source` says which answered. It refreshes every `5m` while shown, and on a show when its data is over a minute old. See `vestal docs ai-usage`.
 
 | Key | Default | |
 |---|---|---|
 | `backend` | `"auto"` | `api`, `cli` or `auto` (the endpoint, else the command). |
-| `argv` | `["claude", "-p", "--no-session-persistence", "/usage"]` | The command, when `claude` isn't on `PATH`. |
+| `argv` | `["claude", "-p", "--no-session-persistence", "/usage"]` | The command, when `claude` isn't on `PATH`. A draft config (`--config`) runs one of your own only with `--allow-commands`. |
 
 ### `codex`
 
@@ -306,7 +308,7 @@ The Codex plan's usage, in the same shape as `claude`, with `source: "codex"`, `
 
 | Key | Default | |
 |---|---|---|
-| `argv` | `["codex", "app-server"]` | The app server, when `codex` isn't on `PATH`. |
+| `argv` | `["codex", "app-server"]` | The app server, when `codex` isn't on `PATH`. A draft config runs one of your own only with `--allow-commands`. |
 
 ### `astro`
 

@@ -279,7 +279,7 @@ programs.vestal.extraPackages = [ pkgs.nix pkgs.gh ];
 
 ## The original widgets
 
-These are the original widget types, kept as presets.
+These are the original widget types, kept as presets with their names, parameters and meaning (`vestal docs config`, Older configs). They set the space before them: 28 points before `systemBar` and `claudeUsage`, 24 before the ones with a title, 20 before `media`, 14 before `aiUsage`, none before `clock`; `spaceBefore` on the widget changes it.
 
 ### `clock`
 
@@ -319,11 +319,32 @@ The drawn faces (`analog`, `flip`, `ring`, `matrix`) are the same `face` paramet
 
 ### `systemBar`
 
-A row of this machine's stats from the `system` source. `show` lists the items left to right: `uptime`, `disk`, `battery`, `cpu`, `memory`, `temperature` (of the CPU; hidden without a sensor), `claudeUsage`, `codexUsage`, `network`, `privacy` (absent or empty: `uptime`, `disk`, `battery`, `claudeUsage`, `network` and `privacy`; `privacy` only shows when it is configured). `privacy` is `{"command": [argv], "stateFile": "path"}`: a microphone and camera toggle drawn at the right end, green while the state file exists, which runs the command on click (and on `p`, in the default view). `claudeSource` and `codexSource` name the sources of the Claude and Codex usage items. `trailing` is a list of extra widgets drawn at the right end after the privacy toggle, such as per-device mic and camera toggles with their own `source`, `action` and `key`.
+A row of this machine's stats from the `system` source. `show` lists the items left to right: `uptime`, `disk` (used and total space of the first of the source's `disks`), `battery`, `cpu`, `memory`, `temperature` (of the CPU; hidden without a sensor), `claudeUsage`, `codexUsage`, `network`, `privacy` (absent or empty: `uptime`, `disk`, `battery`, `claudeUsage`, `network` and `privacy`; `privacy` only shows when it is configured). `privacy` is `{"command": [argv], "stateFile": "path"}`: a microphone and camera toggle drawn at the right end, green while the state file exists, which runs the command on click. It needs both keys. `p` does the same, for the first system bar of the default view; `privacyKey` gives another bar's toggle a key. `claudeSource` and `codexSource` name the sources of the Claude and Codex usage items. `trailing` is a list of extra widgets drawn at the right end after the privacy toggle, each with its own `source`, `action` and `key`. A toggle for one microphone (Linux, with a script of your own that prints its state as JSON and switches it):
+
+```json
+{
+  "sources": {
+    "mic": { "type": "command", "argv": ["usb-toggle", "mic", "waybar"], "refresh": "2s", "when": "visible" }
+  },
+  "widgets": {
+    "systemBar": {
+      "type": "systemBar",
+      "trailing": [
+        { "type": "icon", "source": "mic", "when": ".class != null", "size": 11, "weight": "fill",
+          "name": { "expr": "if .class == \"on\" then \"microphone\" else \"microphone-slash\" end" },
+          "color": { "expr": "if .class == \"on\" then \"bad\" else \"good\" end" },
+          "action": { "run": ["sudo", "-n", "usb-toggle", "mic", "toggle"],
+                      "optimistic": ". + {class: (if .class == \"on\" then \"off\" else \"on\" end)}" },
+          "key": "ctrl+m" }
+      ]
+    }
+  }
+}
+```
 
 ### `media`
 
-What a music player is playing, with play/pause (click the icon) and the output volume (click to mute). `player` (default `auto`: on Linux the first MPRIS player that plays, a browser too; on macOS Spotify, then Music) and `hideWhenOff` (default `true`). The type `spotify` is this one with `player` `Spotify`. For player names on Linux, see `vestal docs source/media`.
+What a music player is playing, with play/pause (click the icon) and the output volume (click to mute). `player` (default `auto`: on Linux the first MPRIS player that plays, a browser too; on macOS Spotify, then Music) and `hideWhenOff` (default `true`; with `false` the row stays while nothing is loaded, with the player's name or `Nothing playing`). The type `spotify` is this one with `player` `Spotify`. For player names on Linux, see `vestal docs source/media`.
 
 ### `agendaList`
 
@@ -331,15 +352,15 @@ The next `limit` (5) events of `source` (a `calendar` source, or any source with
 
 ### `systemHealth`
 
-Hosts under `title` (`Systems`), each a row with CPU and RAM bars, temperature and uptime. `hosts`: `{"name", "url"}` for a remote host polled through `provider` (default `foyer`), `{"source": "local"}` for this machine, or `{"name", "source": "<a source>"}` whose data is a foyer health payload. Each row gets a key (`key`, or the first free letter of its name, never `p` or `i`) that opens the host's detail popup (`hostDetail`), as does a click. An offline host shows a red dot.
+Hosts under `title` (`Systems`), each a row with CPU and RAM bars, temperature and uptime. `hosts`: `{"name", "url"}` for a remote host polled through `provider` (default `foyer`), `{"source": "local"}` for this machine, or `{"name", "source": "<a source>"}` whose data is a foyer health payload (`vestal docs config` lists a host's keys). A name listed twice, in one widget or two, shows the first entry's data. Each row gets a key (`key`, or the first free letter of its name, never `p` or `i`) that opens the host's detail popup (`hostDetail`), as does a click. The hosts that name a `key` get theirs first. An offline host, whose latest poll failed, shows a red dot.
 
 ### `keyValueList`
 
-Labeled values picked out of JSON sources with dot paths: `items` of `{label, source, match, pick | picks, format}`, where `format` takes the same names as on `text` (`vestal docs functions`). New configs: use `keyValue`, whose values are jq.
+Labeled values picked out of JSON sources with dot paths: `items` of `{label, source, match, pick | picks, format}`, where `format` takes the same names as on `text` (`vestal docs functions`). `match` picks an element of a list: `{ "label": "Card", "match": { "kind": "card" }, "picks": { "buy": "bid", "sell": "ask" }, "format": "int" }` shows `bid / ask` of the first one whose `kind` is `card`. New configs: use `keyValue`, whose values are jq.
 
 ### `weatherCard`
 
-Current weather from `source` with dot paths in `fields` (`location`, `region`, `condition`, `temp`, `sunrise`, `sunset`). Without `fields` it reads the JSON of wttr.in; with them it shows those you give and no others. Hidden when none of the paths leads to anything. `units` (`metric` or `imperial`) only picks the °C or °F suffix.
+Current weather from `source` with dot paths in `fields` (`location`, `region`, `condition`, `temp`, `sunrise`, `sunset`). Without `fields` it reads the JSON of wttr.in; with them it shows those you give and no others. Hidden when none of the paths leads to anything. `units` (`metric` or `imperial`) only picks the °C or °F suffix: for Fahrenheit from wttr.in also set `"temp": ".current_condition[0].temp_F"`.
 
 ### `claudeUsage`
 

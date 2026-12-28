@@ -401,6 +401,9 @@ const recipeRenders = Object.fromEntries(await Promise.all(recipes.map(async ({ 
 const docsIndex = (await vestal(["docs"])).stdout.trimEnd();
 const version = (await vestal(["version"])).stdout.trim();
 const topicSummaries = Object.fromEntries(JSON.parse((await vestal(["docs", "--list", "--json"])).stdout).topics.map((t) => [t.topic, t.summary]));
+// Each topic as the binary prints it, with the tables it generates. The samples' folder is this build's.
+const topicTexts = Object.fromEntries(await Promise.all(Object.keys(topicSummaries).map(async (topic) =>
+  [topic, JSON.parse((await vestal(["docs", topic, "--legacy", "--json"])).stdout).text.replace(/^In `\/.*`\.\n\n/m, "")])));
 
 // MARK: Write dist/
 
@@ -536,7 +539,7 @@ for (const [path, text] of Object.entries(docs.files)) {
 }
 cpSync(join(src, "og.png"), join(dist, "og.png"));
 const indexDescription = "vestal: a full-screen dashboard on one key, for macOS and Linux, from one JSON config your agent writes.";
-const urls = ["", ...Object.keys(docs.files).filter((f) => f.endsWith(".html")).map((f) => f.replace(/index\.html$/, ""))];
+const urls = ["", ...Object.keys(docs.files).filter((f) => f.endsWith(".html") && f !== "docs/config.html").map((f) => f.replace(/index\.html$/, ""))];
 write("robots.txt", `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 write("sitemap.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}/${u}</loc></url>`).join("\n")}\n</urlset>\n`);
 // JSON inside a <script> element: no "</script" or "<!--" (as JSON escapes).
@@ -575,10 +578,10 @@ function buildDocs() {
   if (recipesStart < 0 || recipesEnd < 0) fail("AGENTS.md has no recipes section the docs can take");
   const recipesText = `${read("docs/reference/recipes.md").trimEnd()}\n\n## Complete recipes\n\n${agents.slice(recipesStart, recipesEnd).trim()}\n`;
 
-  const page = (slug, srcPath, extra = {}) => ({ slug, src: srcPath, text: extra.text || read(srcPath), ...extra });
-  const reference = ["config", "sources", "widgets", "presets", "starters", "templates", "expressions", "functions", "styling", "icons", "views", "keys", "actions", "cli", "install", "ai-usage", "samples"];
+  const page = (slug, srcPath, extra = {}) => ({ slug, src: srcPath, text: topicTexts[extra.topic] ?? read(srcPath), ...extra });
+  const reference = ["sources", "widgets", "presets", "starters", "templates", "expressions", "functions", "styling", "icons", "views", "keys", "actions", "cli", "install", "ai-usage", "samples"];
   const agentTopics = ["render-model", "protocol"];
-  const known = new Set([...reference, ...agentTopics, "recipes"]);
+  const known = new Set([...reference, ...agentTopics, "recipes", "config"]);
   for (const f of readdirSync(join(root, "docs", "reference")).filter((f) => f.endsWith(".md"))) {
     if (!known.has(f.slice(0, -3))) reference.push(f.slice(0, -3)); // a new topic shows up by itself
   }
@@ -589,7 +592,7 @@ function buildDocs() {
       page("recipes", "docs/reference/recipes.md", { text: recipesText, topic: "recipes", recipes: true }),
     ] },
     { name: "Reference", pages: [
-      page("configuration", "docs/CONFIG.md", { label: "Configuration: every key" }),
+      page("configuration", "docs/reference/config.md", { topic: "config", label: "Configuration: every key" }),
       ...reference.map((t) => page(t, `docs/reference/${t}.md`, { topic: t })),
       page("jq", "docs/dev/expression-engine.md", { label: "The jq subset" }),
     ] },
@@ -717,6 +720,9 @@ ${body}
     });
   }
 
+  // The older address of the page of every key.
+  for (const ext of ["html", "md"]) files[`docs/config.${ext}`] = files[`docs/configuration.${ext}`];
+
   // The docs home: what to read first, then everything.
   const card = (p, text) => `<a class="doc-card" href="${p.slug}.html"><b>${escHTML(p.label)}</b>${escHTML(text || "")}</a>`;
   const blurb = {
@@ -746,15 +752,10 @@ ${groups.map((g) => `## ${g.name === "For agents and UIs" ? "For agents" : g.nam
 
 ## Optional
 
-- [llms-full.txt](${SITE}/llms-full.txt): AGENTS.md, the configuration reference, every reference topic and the guides in one file
+- [llms-full.txt](${SITE}/llms-full.txt): AGENTS.md (which has the recipes), the other reference topics and the guides in one file
 - [Source](${content.repo}): the repository
 `;
-  const full = [
-    ["AGENTS.md", agents],
-    ["docs/CONFIG.md", read("docs/CONFIG.md")],
-    ...readdirSync(join(root, "docs", "reference")).filter((f) => f.endsWith(".md")).sort().map((f) => [`docs/reference/${f}`, read(`docs/reference/${f}`)]),
-    ...guideFiles.map((f) => [`docs/guide/${f}`, read(`docs/guide/${f}`)]),
-  ];
-  files["llms-full.txt"] = `# vestal: the full documentation\n\n${full.map(([path, text]) => `<!-- ${path} -->\n\n${text.trim()}\n`).join("\n---\n\n")}`;
+  const full = [groups[2], groups[1], groups[0]].flatMap((g) => g.pages).filter((p) => p.topic && !p.recipes);
+  files["llms-full.txt"] = `# vestal: the full documentation\n\n${full.map((p) => `<!-- ${p.src} -->\n\n${p.text.trim()}\n`).join("\n---\n\n")}`;
   return { files, pages: pages.length + 1 };
 }

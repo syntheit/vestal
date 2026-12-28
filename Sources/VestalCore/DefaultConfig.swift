@@ -8,8 +8,8 @@ import Foundation
 // personal belongs here; a fuller example lives in examples/full.json.
 //
 // JSON rather than Swift values, so defaults and user files merge the same
-// way (see ConfigLoader.merge). docs/CONFIG.md shows this document; keep the
-// two in step. A test checks that it parses and validates with no warnings.
+// way (see ConfigLoader.merge). A test checks that it
+// parses and validates with no warnings.
 
 public enum DefaultConfig {
     /// Where wttr.in's JSON has what a weatherCard shows. The preset's default

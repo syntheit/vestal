@@ -114,6 +114,7 @@ final class DocsTests: XCTestCase {
         XCTAssertTrue(config.hasPrefix(EmbeddedDocs.topics["config"]!), "prose first")
         XCTAssertTrue(config.contains("\n## Keys\n"), config)
         XCTAssertTrue(config.contains("\n### Widget `media` (alias: `spotify`)\n"), config)
+        XCTAssertTrue(config.contains("\n### Source `hackerNews`\n"), config)
         XCTAssertTrue(config.contains("| `maxEvents` | integer ≥ 1 | `5` | literal |"), config)
         XCTAssertTrue(config.contains("| `refresh` | duration | `\"30m\"` | literal |"), config)
         // Every row has the five cells of its header.

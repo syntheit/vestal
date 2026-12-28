@@ -335,29 +335,31 @@ public enum SchemaRegistry {
         ]),
         SchemaShape("host", "A host of a systemHealth widget. It needs url or source.", keys: [
             SchemaKey("name", .string, kind: .text, examples: [.string("web")],
-                      "Display name. Required, except for a local host, which is named after this machine."),
+                      "Display name. Required, except for a local host, which is named after this machine (swift for swift.local)."),
             SchemaKey("url", .string, kind: .text, examples: [.string("https://web.example.com")],
-                      "The host's foyer base URL."),
+                      "The host's base URL, for the widget's provider."),
             SchemaKey("source", .string, examples: [.string("local"), .string("health")],
-                      "local: this machine, read in-process. Any other value names a source whose JSON is a foyer /api/health payload."),
+                      "local: this machine, read in-process; its popup lists the root volume on macOS and every disk-backed file system on Linux. "
+                      + "Any other value names a source whose JSON is a foyer /api/health payload, read as often as that source's refresh says."),
             SchemaKey("key", .string, examples: [.string("w")],
                       "Shortcut key, such as a letter. Default: the first free letter of the name, never p or i."),
             SchemaKey("interval", .duration, default: .string(OriginalWidgets.healthInterval), examples: [.string("10s")],
-                      "How often a url host is polled while the dashboard is shown."),
+                      "How often a url host is polled while the dashboard is shown, from the end of the last poll. At a start foyer's last good "
+                      + "result is shown if it is less than 30 minutes old."),
         ]),
         SchemaShape("item", "A labeled value of a keyValueList. It needs pick or picks.", keys: [
             SchemaKey("label", .string, kind: .text, required: true, examples: [.string("EUR")], "Shown above the value."),
             SchemaKey("source", .string, examples: [.string("rates")], "Where to pick from. Default: the widget's source."),
             SchemaKey("match", .map(.any), examples: [.object(["casa": .string("blue")])],
-                      "When the source's JSON is a list, use the first element whose fields equal all of these values."),
+                      "When the source's JSON is a list, use the first element whose fields equal all of these values. 1 matches 1.0."),
             SchemaKey("pick", .string, examples: [.string("rates.EUR")],
                       "Path of the one value to show: field names separated by dots (the leading dot is optional) and [N] indexes. "
                       + "A legacy path, never jq."),
             SchemaKey("picks", .shape("picks"), examples: [.object(["buy": .string("compra"), "sell": .string("venta")])],
-                      "Paths of two values, shown as buy / sell."),
+                      "Paths of two values, shown as buy / sell. Without sell, only buy is shown."),
             SchemaKey("format", .format, examples: [.string("decimal"), .string("thousands")],
                       "decimal (alias %.2f): two decimals. integer: the same as int. Or a format name of text, such as int, fixed:N, thousands or percent. "
-                      + "Absent, or a value it can't format: as is."),
+                      + "A value it can't format shows as is. Absent: text as it is, whole numbers whole, others with two decimals."),
         ]),
         SchemaShape("history", "A number history of a source: one sample per successful fetch, at most every `every`.", keys: [
             SchemaKey("value", .string, kind: .expr, required: true, examples: [.string(".bitcoin.usd")],
